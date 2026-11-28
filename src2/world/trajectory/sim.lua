@@ -26,9 +26,11 @@
 local Sim = {}
 
 Sim.STEP = 1 / 240
--- (live, EToH kit test place 2026-11-23, R6, JumpPower 50: a jump's top 7.485 studs above the floor in three runs;
--- this push model reaches it at 1.0757 x JumpPower. V2.38.17's 1.06 gave 7.269, measured then)
-Sim.JUMP_SCALE = 1.0757
+-- (a floor jump, measured live 2026-11-28 at 240, 120, 60 and 30 FPS: first step 53.00 up at JumpPower 50, the top 7.269
+-- (7.266 at 60 / 30 FPS) every time: 1.06 x JumpPower, as V2.38.17 measured. The 1.0757 of 2026-11-23 (a 7.485 top) is
+-- a jump off a TRUSS: 38.03 out and up = 1.0757 x 50 / sqrt 2, measured on a lone truss; kept for that)
+Sim.JUMP_SCALE = 1.06
+Sim.CLIMB_JUMP_SCALE = 1.0757
 Sim.COYOTE = 0.13
 -- (trusses, measured live 2026-11-23: a climb starts when the body touches a truss face it walks into (a 0.05 s delay
 -- put the line half a stud behind the whole way up, live); climbing speed 0.7 x
@@ -50,6 +52,12 @@ local CLIMB_AWAY = 0.2 -- (how far a move must point away from a truss to climb 
 -- (the body against a wall: Roblox's contacts let the box in a little, live the root rests 0.39 - 0.48 from a wall face
 -- (the box's half depth is 0.5): the wall check uses the box this much smaller across)
 local WALL_SHRINK = 0.15
+-- (the landing, measured live 2026-11-28 in 28 drops from 1 to 70 studs, every physics step: Roblox's humanoid holds the
+-- root at its resting height with a spring that only acts on a step that STARTS below it, accel = LAND_KP x depth -
+-- LAND_KD x vertical speed (gravity cancelled); so a landing passes about one step's fall below rest, sinks (0.21
+-- studs from 5 studs up, 0.37 from 20, 1.02 from 70) and settles back in about 0.15 s. Then the state is Landed for
+-- 0.05 s, which no jump starts from)
+local LAND_KP, LAND_KD, LANDED = 3011, 110.27, 0.05
 local HEAD_FRICTION = 0.73 -- (sideways speed lost per (1 + elasticity) x vertical speed, per unit of friction: live, Plastic)
 Sim.CLEAR = nil -- (how far one wall check looks ahead, studs: 1 when nil; 0 = a check every step, for tests)
 local UP = Vector3.yAxis
@@ -110,6 +118,7 @@ function Sim.run(st, input, world, opts)
 	local h = Sim.STEP
 	local g = math.min(st.gravity or 196.2, 1000)
 	local jv = (st.jumpSpeed or 50) * Sim.JUMP_SCALE
+	local cjv = (st.jumpSpeed or 50) * Sim.CLIMB_JUMP_SCALE
 	local ground, box = st.ground or 3, st.box or Vector3.new(2, 2, 1)
 	local top = st.top or (box.Y / 2 + 1)
 	local rot = st.cf and (st.cf - st.cf.Position) or CFrame.new()
@@ -128,7 +137,15 @@ function Sim.run(st, input, world, opts)
 	local effect = world.effect or function() return nil end
 	local clear = {}
 	local hv = flat(vel)
-	local vy = onFloor and not jumping and 0 or vel.Y
+	local floorRest, landedLeft = nil, st.landedLeft or 0
+	if onFloor then
+		local fr = world.ray(pos + UP, -UP * (ground + 2), 0)
+		floorRest = fr and fr.pos.Y + ground or nil
+		-- (the floor material turns to the floor a little before the body is down on it: still falling above it, it lands)
+		if floorRest and pos.Y > floorRest + 0.01 and vel.Y < -1 then onFloor, floorRest = false, nil end
+	end
+	local settling0 = onFloor and floorRest and pos.Y < floorRest - 1e-6
+	local vy = (onFloor and not jumping and not settling0) and 0 or vel.Y
 	-- a kit bounce pad touched: the root's velocity as the kit sets it, a jump in progress ends (it goes to Freefall)
 	local launchLeft, launchV, launchAll = 0, Vector3.zero, false
 	local launchWait, launchNext = 0, nil
@@ -167,7 +184,7 @@ function Sim.run(st, input, world, opts)
 			-- climbing a truss: up / down along its face as the move points at it, a jump leaves it, at the top it steps
 			-- over, at the floor it lets go
 			if wants then
-				local V = (climb.n + UP) * (jv / math.sqrt(2)) + (UP - climb.n) * (vy / 2)
+				local V = (climb.n + UP) * (cjv / math.sqrt(2)) + (UP - climb.n) * (vy / 2)
 				local room = V.Y > 0 and ceiling(V.Y * h, t)
 				if room and room < 0.05 then
 					-- (the head already against a block over the truss: live the jump starts and the truss is grabbed again
@@ -220,9 +237,10 @@ function Sim.run(st, input, world, opts)
 				launchAll = not (math.abs(launchNext.up.X) < 0.1 and math.abs(launchNext.up.Z) < 0.1)
 				jumping, airJumped, onFloor, launchNext = false, true, false, nil
 			end
-		elseif wants and launchLeft <= 0 and not jumping and (onFloor or (offTime <= Sim.COYOTE and not airJumped)) then
+		elseif wants and launchLeft <= 0 and not jumping and landedLeft <= 0 and (onFloor or (offTime <= Sim.COYOTE and not airJumped)) then
 			jumping, airJumped, info.jumped = true, true, true
 		end
+		if landedLeft > 0 then landedLeft = landedLeft - h end
 		-- walking
 		local want = target
 		if onFloor and floorVel.Magnitude > 1e-9 then want = target + floorVel end
@@ -236,6 +254,7 @@ function Sim.run(st, input, world, opts)
 		if m > 1e-9 then hv = hv + err * (math.min(m * GAIN, (onFloor and CAP_FLOOR or CAP_AIR) * h) / m) end
 		-- vertical (the speed changes at the step's start, then the position moves at it)
 		local wasFloor = onFloor
+		local settling = onFloor and floorRest and pos.Y < floorRest - 1e-6
 		if launchLeft > 1e-9 then
 			launchLeft = launchLeft - h
 			vy = launchV.Y
@@ -243,7 +262,7 @@ function Sim.run(st, input, world, opts)
 		elseif jumping then
 			if jv - vy > 1e-3 then vy = jv else jumping = false; vy = vy - g * h end
 		elseif onFloor then
-			vy = 0
+			if settling then vy = vy + (LAND_KP * (floorRest - pos.Y) - LAND_KD * vy) * h else vy = 0 end
 		else
 			vy = vy - g * h
 		end
@@ -304,7 +323,8 @@ function Sim.run(st, input, world, opts)
 		-- the floor under the new position: stand on it (walkable), slide on it (too steep) or nothing
 		onFloor = false
 		floorVel = Vector3.zero
-		if vy <= 0 then
+		local landing = false
+		if vy <= 0 or settling then
 			local reach = ground + math.max(0, -dy) + (wasFloor and 0.5 or 0.05)
 			local hit = world.ray(pos + UP, -UP * (reach + 1), t)
 			local low = newY - (wasFloor and 0.5 or 0) - 1e-6
@@ -321,7 +341,16 @@ function Sim.run(st, input, world, opts)
 					newY = hit.pos.Y + ground
 					bounce(e)
 				elseif hit.normal.Y >= minUp then
-					newY, vy, onFloor, airJumped, floorN = hit.pos.Y + ground, 0, true, false, hit.normal
+					local rest = hit.pos.Y + ground
+					if (not wasFloor and newY < rest) or settling then
+						-- (landing or settling: below the resting height the floor spring works, no snap; back at rest it stops)
+						if settling and newY >= rest then newY, vy = rest, 0 end
+						onFloor, airJumped, floorN = true, false, hit.normal
+					else
+						newY, vy, onFloor, airJumped, floorN = rest, 0, true, false, hit.normal
+					end
+					if not wasFloor then landedLeft, landing = LANDED, true end
+					floorRest = rest
 					if e and e.kind == "conveyor" then floorVel = flat(e.vel) elseif hit.carry and hit.vel then floorVel = flat(hit.vel) end
 				else
 					newY = math.max(newY, hit.pos.Y + ground)
@@ -334,9 +363,12 @@ function Sim.run(st, input, world, opts)
 		end
 		pos = Vector3.new(pos.X, newY, pos.Z)
 		offTime = onFloor and 0 or offTime + h
-		if i % every == 0 then points[#points + 1] = pos end
+		-- (every step while landing and settling: the sink lasts a fraction of a second, a point every 1/30 s missed it and
+		-- moved the drawn landing from frame to frame)
+		if i % every == 0 or landing or settling or (onFloor and floorRest and pos.Y < floorRest - 1e-6) then points[#points + 1] = pos end
 		end
 	end
+	if points[#points] ~= pos then points[#points + 1] = pos end -- (the final point, wherever the last mark fell)
 	return points, info
 end
 

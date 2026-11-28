@@ -40,6 +40,21 @@ function Trajectory.new(E)
 	return self
 end
 
+-- in the air for the start state: no floor, or Jumping / Freefall. Live, the floor material still showed the floor for
+-- about 2 frames after a takeoff (rising at 49) and the line started "on the floor" with no upward speed (a 5.4 stud
+-- jump of the line); a start still falling onto the floor is found by the predictor itself (it looks under the root)
+function Trajectory.airborne(state, floorMaterial, vy)
+	if floorMaterial == Air then return true end
+	return state == JUMPING or state == FREEFALL
+end
+
+-- a jump still to come at the start: Jumping and not risen yet. Roblox pushes the jump speed on the first step only; the
+-- state stays Jumping a frame or two longer while the speed already falls (live: Jumping at +51.4 after the push), and
+-- pushing again there moved the line's landing 0.27 - 0.40 studs for a frame
+function Trajectory.jumpPending(state, vy)
+	return state == JUMPING and vy < 1
+end
+
 function Trajectory:wanted()
 	local E = self.E
 	local s = E.settings
@@ -420,7 +435,9 @@ function Trajectory:start(paused)
 		st.airJumped = (type(cy) == "table" and cy[2] == 1) or state == JUMPING.Value
 	else
 		cf, vel = hrp.CFrame, hrp.AssemblyLinearVelocity
-		st.onFloor = hum.FloorMaterial ~= Air
+		local state = hum:GetState()
+		st.onFloor = not Trajectory.airborne(state, hum.FloorMaterial, vel.Y)
+		st.jumping = Trajectory.jumpPending(state, vel.Y)
 		st.offTime = st.onFloor and 0 or self.air
 		st.airJumped = not st.onFloor and (self.jumped or hum:GetState() == JUMPING or (hum:GetState() == FREEFALL and vel.Y > 1))
 	end
@@ -467,7 +484,7 @@ function Trajectory:onFrameEnd(dt)
 		local hrp = E.char.hrp
 		local p, v = hrp.Position, hrp.AssemblyLinearVelocity
 		local key = string.format("%.3f,%.3f,%.3f|%.3f,%.3f,%.3f|", p.X, p.Y, p.Z, v.X, v.Y, v.Z) .. tostring(move) .. "|"
-			.. tostring(held) .. "|" .. tostring(hum.FloorMaterial) .. "|" .. tostring(E.settings:get("trajectoryTime"))
+			.. tostring(held) .. "|" .. tostring(hum:GetState()) .. "|" .. tostring(E.settings:get("trajectoryTime"))
 		-- (moving parts near: the lines follow them even while the character stands still)
 		if key == self.key and self.lines.green and #self.movers == 0 and not self.watching then return end
 		self.key = key
