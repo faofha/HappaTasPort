@@ -384,7 +384,13 @@ local TRUSS = {}
 local function trussWorld()
 	return {
 		ray = function(o, d)
-			if math.abs(d.Y) < 1e-9 then return nil end
+			if math.abs(d.Y) < 1e-9 then
+				-- (a sideways ray at the truss face x = 11, from y 0 to its top, 20)
+				if d.X <= 0 or o.X > 11 or o.Y < 0 or o.Y > 20 then return nil end
+				local t = (11 - o.X) / d.X
+				if t > 1 then return nil end
+				return { pos = o + d * t, normal = Vector3.new(-1, 0, 0), part = TRUSS, dist = d.Magnitude * t }
+			end
 			-- the truss top (x 11..13), then the floor
 			for _, y in ipairs({ 20, 0 }) do
 				local t = (y - o.Y) / d.Y
@@ -1066,6 +1072,100 @@ do
 	end
 end
 
+
+
+section("PR 4: holding jump and forward on a truss: the jump keeps the speed across it, and the truss is grabbed again in the air (live)")
+do
+	-- (the practice game's long truss: 2 x 2, y 6 .. 26, its face here at z = 0, the root 0.6 out climbing at 11.2; jump and
+	-- the move into the truss held. Live, every physics step: jump off at 32.4 out / 43.6 up, grabbed again 2 steps after
+	-- Jumping ended, 1.00 out, still flying (one controller step toward the climb speed: 41.2 up -> 22.5, 31.3 out ->
+	-- 30.7), that step carried it to 1.13 out, past the reach: let go, no second jump; out to 4.34 and back down)
+	local TRUSS = {}
+	local w = boxWorld({
+		{ lo = Vector3.new(-40, -1, -40), hi = Vector3.new(40, 0, 40), part = FLOOR },
+		{ lo = Vector3.new(-1, 6, 0), hi = Vector3.new(1, 26, 2), part = TRUSS },
+	}, { [TRUSS] = { kind = "truss", top = 26 } })
+	local st = base({ pos = Vector3.new(0, 10.05, -0.6), vel = Vector3.new(0, 11.2, 0), onFloor = false, offTime = 1,
+		climb = { n = Vector3.new(0, 0, -1), top = 26 }, cf = CFrame.lookAt(Vector3.zero, Vector3.new(0, 0, 1)) })
+	local info = {}
+	Sim.CLIMB_JUMP_SCALE = LIVE_CLIMB_JUMP_SCALE
+	local pts = Sim.run(st, { move = Vector3.new(0, 0, 1), jump = true }, w, { time = 0.4, every = 1 / 240, info = info })
+	Sim.CLIMB_JUMP_SCALE = 1
+	-- (live times shifted by the harness's 2-step delay before the first jump: 0.008 s)
+	local real = { [0.05] = { 1.84, 11.25 }, [0.1] = { 3.00, 11.86 }, [0.15] = { 3.80, 11.98 }, [0.2] = { 4.25, 11.61 }, [0.25] = { 4.34, 10.75 },
+		[0.3] = { 4.07, 9.40 }, [0.35] = { 3.44, 7.56 } }
+	for tt, r in pairs(real) do
+		local p = pts[math.floor((tt - 0.008) * 240 + 0.5) + 1]
+		local out = -p.Z
+		check(math.abs(out - r[1]) < 0.3 and math.abs(p.Y - r[2]) < 0.3, string.format("%.2f s: out %.2f y %.2f, live %.2f / %.2f", tt, out, p.Y, r[1], r[2]))
+	end
+end
+
+
+
+section("PR 4: a truss jump right after a grab keeps the speed across it (live, both ways)")
+do
+	local TRUSS = {}
+	local w = boxWorld({
+		{ lo = Vector3.new(-40, -1, -40), hi = Vector3.new(40, 0, 40), part = FLOOR },
+		{ lo = Vector3.new(-1, 6, 0), hi = Vector3.new(1, 26, 2), part = TRUSS },
+	}, { [TRUSS] = { kind = "truss", top = 26 } })
+	Sim.CLIMB_JUMP_SCALE = LIVE_CLIMB_JUMP_SCALE
+	-- (live, the step after each grab, one step of gravity in: out / up)
+	for _, c in ipairs({ { out = 0.81, v = Vector3.new(0, 27.7, -16.7), want = { 32.5, 42.8 } }, { out = 0.51, v = Vector3.new(0, 23.8, 15.4), want = { 18.4, 56.8 } } }) do
+		local st = base({ pos = Vector3.new(0, 12, -c.out), vel = c.v, onFloor = false, offTime = 1,
+			climb = { n = Vector3.new(0, 0, -1), top = 26 }, cf = CFrame.lookAt(Vector3.zero, Vector3.new(0, 0, 1)) })
+		local pts = Sim.run(st, { move = Vector3.new(0, 0, 1), jump = true }, w, { time = 3 / 240, every = 1 / 240 })
+		local vout, vup = (pts[2].Z - pts[3].Z) * 240, (pts[3].Y - pts[2].Y) * 240
+		check(math.abs(vout - c.want[1]) < 0.8 and math.abs(vup - c.want[2]) < 0.8,
+			string.format("from %.1f out / %.1f up: %.1f / %.1f, live %.1f / %.1f", -c.v.Z, c.v.Y, vout, vup, c.want[1], c.want[2]))
+	end
+	Sim.CLIMB_JUMP_SCALE = 1
+end
+
+
+
+section("PR 4: jumping from the ground into a truss that starts above the head: grabbed once the root is near its bottom (live)")
+do
+	-- (live, jump and the move into the truss held, the truss from y 6: off the ground 1.24 out, grabbed at 0.533 s with the
+	-- root at 5.19 (0.81 under the truss's bottom; at 4.98 it wasn't), jumped off at once, grabbed again 0.81 out, jumped off
+	-- again: out 2.27 at 0.600, out to 4.55, landed at 1.042)
+	local TRUSS = {}
+	local w = boxWorld({
+		{ lo = Vector3.new(-40, -1, -40), hi = Vector3.new(40, 0, 40), part = FLOOR },
+		{ lo = Vector3.new(-1, 6, 0), hi = Vector3.new(1, 26, 2), part = TRUSS },
+	}, { [TRUSS] = { kind = "truss", top = 26 } })
+	Sim.CLIMB_JUMP_SCALE = LIVE_CLIMB_JUMP_SCALE
+	Sim.JUMP_SCALE = LIVE_JUMP_SCALE
+	local st = base({ pos = Vector3.new(0, 3, -1.31), vel = Vector3.new(0, 0, 16), cf = CFrame.lookAt(Vector3.zero, Vector3.new(0, 0, 1)) })
+	local pts = Sim.run(st, { move = Vector3.new(0, 0, 1), jump = true }, w, { time = 0.6, every = 1 / 240 })
+	Sim.CLIMB_JUMP_SCALE, Sim.JUMP_SCALE = 1, 1
+	-- (times from the live 0.479 s, less the harness's 2 steps before the ground jump)
+	local real = { [0.600] = { 2.27, 7.92 }, [0.650] = { 3.37, 9.34 }, [0.700] = { 4.12, 10.28 }, [0.750] = { 4.51, 10.72 }, [0.900] = { 3.54, 9.10 } }
+	for tt, r in pairs(real) do
+		local p = pts[math.floor((tt - 0.479 - 0.008) * 240 + 0.5) + 1]
+		-- (the two grabs and jumps land within a step of live; 0.7 is what half a second of flight after them adds)
+		check(math.abs(-p.Z - r[1]) < 0.7 and math.abs(p.Y - r[2]) < 0.7, string.format("%.3f s: out %.2f y %.2f, live %.2f / %.2f", tt, -p.Z, p.Y, r[1], r[2]))
+	end
+end
+
+
+
+section("PR 4: touching a truss only above the probe (its bottom over the root by more than 0.9) is no grab (live 5.19 grabbed, 4.98 not)")
+do
+	local TRUSS = {}
+	local w = boxWorld({
+		{ lo = Vector3.new(-40, -1, -40), hi = Vector3.new(40, 0, 40), part = FLOOR },
+		{ lo = Vector3.new(-1, 6, 0), hi = Vector3.new(1, 26, 2), part = TRUSS },
+	}, { [TRUSS] = { kind = "truss", top = 26 } })
+	-- (in the air at y 4.5, flying into the face, the move held: the body's box touches the truss from 6, the probe looks up
+	-- to 5.4 only)
+	local st = base({ pos = Vector3.new(0, 4.5, -0.6), vel = Vector3.new(0, 0, 16), onFloor = false, offTime = 1, cf = CFrame.lookAt(Vector3.zero, Vector3.new(0, 0, 1)) })
+	local pts = Sim.run(st, { move = Vector3.new(0, 0, 1) }, w, { time = 0.3, every = 1 / 240 })
+	local top = -math.huge
+	for _, p in ipairs(pts) do top = math.max(top, p.Y) end
+	check(top <= 4.5 + 1e-6 and pts[#pts].Y < 3.5, string.format("it falls (highest %.2f, end %.2f)", top, pts[#pts].Y))
+end
 
 section("PR 2: a bar at head height stops the line (the head collides, live)")
 do
