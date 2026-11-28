@@ -46,12 +46,19 @@ Sim.LAUNCH_DELAY = 0.05 -- (the kit polls for the launch once a frame, its push 
 local GAIN, CAP_FLOOR, CAP_AIR = 0.625, 741.6, 143
 local SKIN = 0.01
 local FOOT = 0.1 -- (the footprint that keeps standing on an edge: the body box less this, live)
-local BACK = 0.05 -- (studs a wall check starts behind the body)
+-- (studs a wall or ceiling check starts behind the body: Roblox's casts skip a part they start in, so a body already in a
+-- wall (sliding into a corner, turning beside it) walked through it. Half the body's depth: an overlap up to about 0.4
+-- is still seen. 0.05 before PR 2)
+local BACK = 0.5
 local EDGE_STEP = 0.5 -- (how far above the feet an edge may catch the body)
 local CLIMB_AWAY = 0.2 -- (how far a move must point away from a truss to climb down, live)
 -- (the body against a wall: Roblox's contacts let the box in a little, live the root rests 0.39 - 0.48 from a wall face
 -- (the box's half depth is 0.5): the wall check uses the box this much smaller across)
 local WALL_SHRINK = 0.15
+local SKIN_TOP = 0.05 -- (the wall box stops this far under the head's top, like the ceiling check)
+-- (a face steeper than this (normal.Y below it) is a wall even when MaxSlopeAngle (89) allows it: live, a character
+-- walking or jumping at a wall leaning back 5, 15 or 30 degrees stops at it)
+local WALL_UP = 0.7
 -- (the landing, measured live 2026-11-28 in 28 drops from 1 to 70 studs, every physics step: Roblox's humanoid holds the
 -- root at its resting height with a spring that only acts on a step that STARTS below it, accel = LAND_KP x depth -
 -- LAND_KD x vertical speed (gravity cancelled); so a landing passes about one step's fall below rest, sinks (0.21
@@ -76,8 +83,18 @@ local function flat(v) return Vector3.new(v.X, 0, v.Z) end
 -- clear = { dir, left, y }: a check that looked ahead and found nothing: the steps after it in that direction, at that
 -- height, need no check until they have used up `left` (one check a stud instead of one a step; live a step pressed
 -- against a wall cost 7 us, 1.5 in the open)
-local function moveFlat(world, pos, d, hv, rot, box, minUp, clear, t)
-	local wallBox = Vector3.new(math.max(0.1, box.X - WALL_SHRINK), box.Y, math.max(0.1, box.Z - WALL_SHRINK))
+-- a wall check's hit that is a wall: a floor under the feet is the floor check's job
+local function wallHit(h, minUp)
+	if h and h.normal.Y < minUp then return h end
+	return nil
+end
+
+local function moveFlat(world, pos, d, hv, rot, box, minUp, clear, t, top)
+	-- (the box reaches from the feet of the torso box up to the head's top less SKIN_TOP: the head collides too, live
+	-- a bar at head height stops the character)
+	local hi = math.max(box.Y / 2, (top or box.Y / 2) - SKIN_TOP)
+	local wallBox = Vector3.new(math.max(0.1, box.X - WALL_SHRINK), box.Y / 2 + hi, math.max(0.1, box.Z - WALL_SHRINK))
+	local mid = UP * ((hi - box.Y / 2) / 2)
 	local met, metN = nil, nil
 	for pass = 1, 2 do
 		local len = d.Magnitude
@@ -91,8 +108,7 @@ local function moveFlat(world, pos, d, hv, rot, box, minUp, clear, t)
 		local look = math.max(len, Sim.CLEAR or 1)
 		-- (the check starts BACK studs behind the body: Roblox's casts skip a part the box starts in, and a box left a
 		-- hair inside a wall (stepping over a truss top into the wall above it, live) walked through it)
-		local hit = world.cast(rot + (pos - dir * BACK), wallBox, dir * (look + BACK), t)
-		if hit and hit.normal.Y >= minUp then hit = nil end
+		local hit = wallHit(world.cast(rot + (pos + mid - dir * BACK), wallBox, dir * (look + BACK), t), minUp)
 		local dist = hit and math.max(0, (hit.dist or look) - BACK) or look
 		if not hit or dist > len then
 			if pass == 1 then clear.dir, clear.left, clear.y = dir, dist - SKIN - len, pos.Y else clear.dir = nil end
@@ -124,7 +140,13 @@ function Sim.run(st, input, world, opts)
 	local rot = st.cf and (st.cf - st.cf.Position) or CFrame.new()
 	-- (the body turns to face where it walks, Roblox's AutoRotate: its collision box with it, live 2026-11-23)
 	if st.autoRotate ~= false and input.move and flat(input.move).Magnitude > 1e-6 then
-		rot = CFrame.lookAt(Vector3.zero, flat(input.move).Unit)
+		local turned = CFrame.lookAt(Vector3.zero, flat(input.move).Unit)
+		-- (but not into a wall: a body pressed on a wall can't turn into it, live one walking at 60 degrees into a corner
+		-- kept facing the wall; turned at once, the line's body was 0.33 in it, the wall check skipped the wall and walked
+		-- through it)
+		if not (st.cf and world.overlap and world.overlap(turned + st.pos, Vector3.new(math.max(0.1, box.X - WALL_SHRINK), box.Y, math.max(0.1, box.Z - WALL_SHRINK)))) then
+			rot = turned
+		end
 	end
 	local minUp = math.cos(math.rad(st.maxSlope or 89))
 	local move = input.move and flat(input.move) or Vector3.zero
@@ -267,7 +289,7 @@ function Sim.run(st, input, world, opts)
 			vy = vy - g * h
 		end
 		local wallPart, wallN
-		pos, hv, wallPart, wallN = moveFlat(world, pos, hv * h, hv, rot, box, minUp, clear, t)
+		pos, hv, wallPart, wallN = moveFlat(world, pos, hv * h, hv, rot, box, math.max(minUp, WALL_UP), clear, t, top)
 		local wallE = wallPart and effect(wallPart)
 		if wallE and wallE.kind == "bounce" then bounce(wallE) end
 		-- walking into a truss face starts a climb after CLIMB_DELAY of contact
@@ -294,6 +316,13 @@ function Sim.run(st, input, world, opts)
 			end
 		else
 			climbContact = 0
+		end
+		-- (in the air against a face leaning back: the contact takes the speed into it, so the fall slides along it, live
+		-- a jump at a wall leaning back 5 - 30 degrees stays at it)
+		if not onFloor and not climb and wallN and wallN.Y > 1e-3 then
+			local v = hv + UP * vy
+			local into = v:Dot(wallN)
+			if into < 0 then v = v - wallN * into; hv, vy = flat(v), v.Y end
 		end
 		local dy = vy * h
 		if dy > 0 then
