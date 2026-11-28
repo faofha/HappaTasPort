@@ -36,7 +36,9 @@ end
 
 -- ------------------------------------------------------------------------------------------------ the predictor
 local Sim = __T3("world/trajectory/sim")
+local LIVE_JUMP_SCALE, LIVE_CLIMB_JUMP_SCALE = Sim.JUMP_SCALE, Sim.CLIMB_JUMP_SCALE
 Sim.JUMP_SCALE = 1 -- (the mock controller pushes to JumpPower; live Roblox pushes 1.06 x, measured)
+Sim.CLIMB_JUMP_SCALE = 1
 local hrp, hum = E.char.hrp, E.char.hum
 M.humanoidPhysics = true
 M.robloxController = true
@@ -89,9 +91,10 @@ end
 -- the root really was then (points every 1/30 s; the mock stepped one physics step (1/240 s) at a time, as Roblox
 -- checks the floor every step: the mock only checks it at a frame start)
 local function compare(st, input, time)
-	local pts = Sim.run(st, input, W, { time = time, every = 1 / 30 })
+	-- (a point every step, compared every 1/30 s: the line also has points around a landing since PR 1)
+	local pts = Sim.run(st, input, W, { time = time, every = 1 / 240 })
 	local worst = 0
-	for k = 2, #pts do
+	for k = 9, #pts, 8 do
 		for _ = 1, 8 do M.step(1 / 240) end
 		local d = (pts[k] - hrp.Position).Magnitude
 		if d > worst then worst = d end
@@ -129,7 +132,8 @@ M.steps(10)
 hum.Jump = true
 M.step(1 / 60) -- (the mock turns the state Jumping after this frame's steps: the push starts on the next one)
 do
-	local worst = compare(startNow({ jumping = true, onFloor = true }), { move = Vector3.new(1, 0, 0), jump = false }, 0.7)
+	-- (to just before the landing: the mock character has no landing sink, the line does since PR 1)
+	local worst = compare(startNow({ jumping = true, onFloor = true }), { move = Vector3.new(1, 0, 0), jump = false }, 0.52)
 	check(worst < 0.05, "within 0.05 studs of the real jump, up to the landing (" .. worst .. ")")
 end
 
@@ -171,7 +175,8 @@ do
 	local pts, info = Sim.run(st, { move = Vector3.zero, tap = true }, W, { time = 1.5, every = 1 / 30 })
 	check(info.jumped, "it jumps")
 	local ups = 0
-	for k = 2, #pts do if pts[k].Y > pts[k - 1].Y + 1e-6 and (k == 2 or pts[k - 1].Y <= pts[k - 2].Y + 1e-6) then ups = ups + 1 end end
+	-- (a rise of more than 0.05 between points: the settle back up after the landing sink is slower)
+	for k = 2, #pts do if pts[k].Y > pts[k - 1].Y + 0.05 and (k == 2 or pts[k - 1].Y <= pts[k - 2].Y + 0.05) then ups = ups + 1 end end
 	eq(ups, 1, "once: it lands and stays down")
 	check(math.abs(pts[#pts].Y - 3) < 1e-6, "on the floor at the end (" .. pts[#pts].Y .. ")")
 	local st2 = startNow({ pos = Vector3.new(-60, 40, 0), vel = Vector3.zero, onFloor = false, offTime = 1 })
@@ -842,6 +847,122 @@ do
 	check(top(pts) <= 10 + 1e-6 and pts[#pts].Y < 9, "it falls past it (" .. tostring(pts[#pts]) .. ")")
 end
 
+local LANDINGS = {
+	[5] = { { 1, 0.6570, -40.875 }, { 1, 0.4833, -41.693 }, { 1, 0.3061, -42.510 }, { 1, 0.1256, -43.328 }, { 2, -0.1550, -23.182 }, { 1, -0.1992, -10.619 }, { 1, -0.2128, -3.261 }, { 1, -0.2091, 0.895 }, { 1, -0.1962, 3.099 }, { 1, -0.1790, 4.132 }, { 2, -0.1236, 4.403 }, { 1, -0.0930, 3.675 }, { 2, -0.0690, 2.871 }, { 1, -0.0509, 2.174 }, { 2, -0.0374, 1.620 }, { 1, -0.0275, 1.198 }, { 1, -0.0201, 0.882 }, { 2, -0.0148, 0.648 }, { 2, -0.0108, 0.476 }, { 2, -0.0079, 0.349 }, { 2, -0.0057, 0.255 }, { 1, -0.0042, 0.187 } },
+	[20] = { { 1, 0.6831, -86.655 }, { 1, 0.3187, -87.472 }, { 2, -0.2459, -47.208 }, { 1, -0.3397, -22.496 }, { 1, -0.3727, -7.939 }, { 2, -0.3511, 4.836 }, { 2, -0.2893, 7.821 }, { 2, -0.2255, 7.462 }, { 1, -0.1970, 6.862 }, { 1, -0.1486, 5.810 }, { 1, -0.1277, 5.005 }, { 2, -0.0943, 3.706 }, { 1, -0.0810, 3.187 }, { 1, -0.0696, 2.739 }, { 1, -0.0597, 2.354 }, { 2, -0.0441, 1.738 }, { 1, -0.0378, 1.493 }, { 1, -0.0325, 1.283 }, { 1, -0.0279, 1.101 }, { 1, -0.0239, 0.946 }, { 1, -0.0206, 0.812 }, { 1, -0.0176, 0.698 }, { 1, -0.0151, 0.599 }, { 1, -0.0130, 0.515 }, { 1, -0.0112, 0.442 }, { 1, -0.0096, 0.380 }, { 1, -0.0082, 0.326 }, { 1, -0.0071, 0.281 }, { 1, -0.0061, 0.241 }, { 1, -0.0053, 0.208 }, { 1, -0.0045, 0.179 } },
+	[70] = { { 1, 0.8497, -164.317 }, { 1, 0.1617, -165.135 }, { 1, -0.5298, -165.952 }, { 1, -0.8767, -83.268 }, { 1, -1.0190, -34.144 }, { 2, -1.0016, 9.920 }, { 1, -0.9271, 17.895 }, { 1, -0.8384, 21.282 }, { 1, -0.6517, 22.402 }, { 1, -0.5671, 20.281 }, { 1, -0.4918, 18.076 }, { 1, -0.4254, 15.939 }, { 1, -0.3673, 13.952 }, { 1, -0.3167, 12.150 }, { 1, -0.2728, 10.541 }, { 1, -0.2347, 9.120 }, { 1, -0.2019, 7.875 }, { 1, -0.1736, 6.790 }, { 1, -0.1492, 5.849 }, { 1, -0.1282, 5.034 }, { 1, -0.1102, 4.330 }, { 1, -0.0947, 3.724 }, { 1, -0.0813, 3.201 }, { 1, -0.0698, 2.751 }, { 1, -0.0600, 2.364 }, { 1, -0.0515, 2.031 }, { 1, -0.0442, 1.745 }, { 1, -0.0380, 1.499 }, { 1, -0.0326, 1.288 }, { 1, -0.0280, 1.107 }, { 1, -0.0240, 0.950 }, { 1, -0.0206, 0.816 }, { 1, -0.0177, 0.701 }, { 1, -0.0152, 0.602 }, { 1, -0.0131, 0.517 }, { 1, -0.0112, 0.444 }, { 1, -0.0096, 0.382 }, { 1, -0.0083, 0.328 }, { 1, -0.0071, 0.282 }, { 1, -0.0061, 0.243 }, { 1, -0.0053, 0.209 }, { 1, -0.0045, 0.179 } },
+}
+
+section("PR 1: the landing sink and settle follow the measured landings (live, 2026-11-28)")
+do
+	-- (each trace: steps since the previous row, root height over rest, vertical speed; the floor's top at y 0, rest 3)
+	for _, h in ipairs({ 5, 20, 70 }) do
+		local tr = LANDINGS[h]
+		local st = base({ pos = Vector3.new(0, 3 + tr[1][2], 0), vel = Vector3.new(0, tr[1][3], 0), onFloor = false, offTime = 1, airJumped = true })
+		local pts = Sim.run(st, { move = Vector3.zero }, kitWorld(), { time = 0.6, every = 1 / 240 })
+		local k, worst, lowR, lowP = 1, 0, 0, 0
+		for i = 2, #tr do
+			k = k + tr[i][1]
+			local p = pts[k]
+			if p then
+				local d = math.abs((p.Y - 3) - tr[i][2])
+				if d > worst then worst = d end
+			end
+			lowR = math.min(lowR, tr[i][2])
+		end
+		for _, p in ipairs(pts) do lowP = math.min(lowP, p.Y - 3) end
+		-- (70 studs: the four real runs differ by 0.024 themselves)
+		check(math.abs(lowP - lowR) < (h >= 70 and 0.03 or 0.01), h .. " studs: the same sink (" .. string.format("%.3f vs %.3f", lowP, lowR) .. ")")
+		check(worst < (h >= 70 and 0.1 or 0.04), h .. " studs: step by step within " .. string.format("%.3f", worst))
+		check(math.abs(pts[#pts].Y - 3) < 0.002, h .. " studs: settled at the resting height (" .. string.format("%.4f", pts[#pts].Y - 3) .. ")")
+	end
+end
+
+section("PR 1: a floor jump reaches the measured top: 7.269 at JumpPower 50 (live, 240 / 120 / 60 / 30 FPS)")
+do
+	local was = Sim.JUMP_SCALE
+	Sim.JUMP_SCALE = LIVE_JUMP_SCALE
+	local pts = Sim.run(base(), { move = Vector3.zero, tap = true }, kitWorld(), { time = 0.6, every = 1 / 240 })
+	Sim.JUMP_SCALE = was
+	check(math.abs(top(pts) - 3 - 7.269) < 0.01, "the top 7.269 above the floor (" .. string.format("%.3f", top(pts) - 3) .. ")")
+	check(LIVE_CLIMB_JUMP_SCALE ~= nil and math.abs(LIVE_CLIMB_JUMP_SCALE - 1.0757) < 1e-9, "a jump off a truss keeps its own measured 1.0757")
+end
+
+section("PR 1: a held jump waits for Roblox's Landed state (0.05 s, live)")
+do
+	local st = base({ pos = Vector3.new(0, 8, 0), vel = Vector3.zero, onFloor = false, offTime = 1, airJumped = true })
+	local pts = Sim.run(st, { move = Vector3.zero, jump = true }, kitWorld(), { time = 0.6, every = 1 / 240 })
+	local contact, rise
+	for i = 2, #pts do
+		if not contact and pts[i].Y <= 3 then contact = i end
+		if contact and not rise and i > contact + 2 and pts[i].Y - pts[i - 1].Y > 0.1 then rise = i end
+	end
+	local wait = contact and rise and (rise - contact) / 240
+	check(wait and wait > 0.045 and wait < 0.065, "the next jump about 0.05 s after the contact (" .. tostring(wait) .. ")")
+end
+
+section("PR 1: one landing point, whatever frame the line starts on")
+do
+	-- (a running jump: each start further along the same path must land the line on the same spot)
+	local path = Sim.run(base({ vel = Vector3.new(16, 0, 0) }), { move = Vector3.new(1, 0, 0), tap = true }, kitWorld(), { time = 1, every = 1 / 240 })
+	local landings = {}
+	for k = 8, 80, 7 do
+		local v = (path[k] - path[k - 1]) * 240 -- (the speed it reached p[k] with: the state there)
+		local st = base({ pos = path[k], vel = v, onFloor = false, offTime = 1, airJumped = true })
+		local pts = Sim.run(st, { move = Vector3.new(1, 0, 0) }, kitWorld(), { time = 1, every = 1 / 30 })
+		local above = false
+		for _, p in ipairs(pts) do
+			if p.Y > 3.3 then above = true elseif above and p.Y <= 3 + 1e-3 then landings[#landings + 1] = p.X break end
+		end
+	end
+	local lo, hi = math.huge, -math.huge
+	for _, x in ipairs(landings) do lo = math.min(lo, x); hi = math.max(hi, x) end
+	check(#landings >= 8 and hi - lo < 0.02, "the landing point stays put (spread " .. string.format("%.3f", hi - lo) .. " over " .. #landings .. " starts)")
+end
+
+section("PR 1: a start on the floor but still falling onto it lands with the sink (the Landed frame, live)")
+do
+	-- (live: Landed, the floor material Plastic, 0.58 above rest, falling at 50.8; then it sank 0.26)
+	local st = base({ pos = Vector3.new(0, 3.58, 0), vel = Vector3.new(0, -50.8, 0), onFloor = true })
+	local pts = Sim.run(st, { move = Vector3.zero }, kitWorld(), { time = 0.4, every = 1 / 240 })
+	local low = math.huge
+	for _, p in ipairs(pts) do low = math.min(low, p.Y - 3) end
+	check(low < -0.2 and low > -0.35, "it sinks like the real one (" .. string.format("%.3f", low) .. ", real -0.262 .. -0.267)")
+end
+
+section("PR 1: the line always ends with its final point")
+do
+	local pts = Sim.run(base({ vel = Vector3.new(16, 0, 0) }), { move = Vector3.new(1, 0, 0) }, kitWorld(), { time = 0.51, every = 1 / 30 })
+	check(math.abs(pts[#pts].X - (16 * 0.51)) < 0.1, "the last point is at 0.51 s, not the last 1/30 s mark (" .. pts[#pts].X .. ")")
+end
+
+section("PR 1: the start state is in the air right after a takeoff and right before a landing (live)")
+do
+	local A = __T3("world/trajectory").airborne
+	check(A ~= nil, "Trajectory.airborne exists")
+	if A then
+		local P, Air = Enum.Material.Plastic, Enum.Material.Air
+		local S = Enum.HumanoidStateType
+		check(A(S.Freefall, P, 49) == true, "rising 49 with the floor material still Plastic: in the air")
+		check(A(S.Jumping, P, 49) == true, "Jumping: in the air")
+		check(A(S.Running, P, 0) == false, "standing: on the floor")
+		check(A(S.Running, P, 4) == false, "settling back up after a landing: on the floor")
+		check(A(S.Running, Air, 0) == true, "no floor: in the air")
+	end
+end
+
+section("PR 1: still Jumping but already risen: no second push (live, the last takeoff switches)")
+do
+	local A = __T3("world/trajectory").jumpPending
+	check(A ~= nil, "Trajectory.jumpPending exists")
+	if A then
+		local S = Enum.HumanoidStateType
+		check(A(S.Jumping, 0) == true, "Jumping, not risen yet: the push comes")
+		check(A(S.Jumping, 51.36) == false, "Jumping at 51 (pushed already, gravity since): no push again")
+		check(A(S.Freefall, 0) == false, "Freefall: no push")
+	end
+end
+
 section("phase 3 bugs: the launcher query runs per quarter stud moved, not per step")
 do
 	local w = launchWorld()
@@ -927,7 +1048,8 @@ do
 end
 do
 	-- (each line has its own share of the budget: a green line that runs out leaves red its own time)
-	check(TR.lines.red ~= nil and #TR.lines.red == 31, "red has all its points (" .. tostring(TR.lines.red and #TR.lines.red) .. ")")
+	-- (31 marks for 1 s, plus a point on every step of the landing since PR 1)
+	check(TR.lines.red ~= nil and #TR.lines.red >= 31, "red has all its points (" .. tostring(TR.lines.red and #TR.lines.red) .. ")")
 end
 
 section("lines: holding jump shows only green")
@@ -1274,7 +1396,10 @@ do
 		M.step(1 / 60)
 	end
 	g = TR.lines.green
-	check(g ~= nil and math.abs(lowest(g) - (slider.Position.Y + 0.5 + 3)) < 0.1, "the line lands on it (lowest " .. tostring(lowest(g)) .. ")")
+	-- (with the landing sink since PR 1: down to about 0.4 below the resting height, then back up to it)
+	local restY = slider.Position.Y + 0.5 + 3
+	check(g ~= nil and lowest(g) < restY + 0.1 and lowest(g) > restY - 0.6 and math.abs(g[#g].Y - restY) < 0.05,
+		"the line lands on it (lowest " .. tostring(lowest(g)) .. ", end " .. tostring(g and g[#g].Y) .. ", rest " .. restY .. ")")
 	check(g ~= nil and math.abs(lastOf(g).X - (-450)) < 0.3, "and isn't carried (" .. tostring(lastOf(g)) .. ")")
 	check(#TR.movers >= 1 and TR.movers[1].carry == false and math.abs(TR.movers[1].v.X - 10) < 0.5, "measured 10 stud/s, no carry")
 	slider:Destroy()

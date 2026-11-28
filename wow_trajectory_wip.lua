@@ -11114,7 +11114,8 @@ end
 __mods["world/trajectory/sim"] = function(import)
 	local Sim = {}
 	Sim.STEP = 1 / 240
-	Sim.JUMP_SCALE = 1.0757
+	Sim.JUMP_SCALE = 1.06
+	Sim.CLIMB_JUMP_SCALE = 1.0757
 	Sim.COYOTE = 0.13
 	Sim.CLIMB_DELAY, Sim.CLIMB_K, Sim.CLIMB_OVER = 0, 0.7, 2.4
 	Sim.LAUNCH_TIME = 0.125
@@ -11126,6 +11127,7 @@ __mods["world/trajectory/sim"] = function(import)
 	local EDGE_STEP = 0.5
 	local CLIMB_AWAY = 0.2
 	local WALL_SHRINK = 0.15
+	local LAND_KP, LAND_KD, LANDED = 3011, 110.27, 0.05
 	local HEAD_FRICTION = 0.73
 	Sim.CLEAR = nil
 	local UP = Vector3.yAxis
@@ -11174,6 +11176,7 @@ __mods["world/trajectory/sim"] = function(import)
 		local h = Sim.STEP
 		local g = math.min(st.gravity or 196.2, 1000)
 		local jv = (st.jumpSpeed or 50) * Sim.JUMP_SCALE
+		local cjv = (st.jumpSpeed or 50) * Sim.CLIMB_JUMP_SCALE
 		local ground, box = st.ground or 3, st.box or Vector3.new(2, 2, 1)
 		local top = st.top or (box.Y / 2 + 1)
 		local rot = st.cf and (st.cf - st.cf.Position) or CFrame.new()
@@ -11191,7 +11194,14 @@ __mods["world/trajectory/sim"] = function(import)
 		local effect = world.effect or function() return nil end
 		local clear = {}
 		local hv = flat(vel)
-		local vy = onFloor and not jumping and 0 or vel.Y
+		local floorRest, landedLeft = nil, st.landedLeft or 0
+		if onFloor then
+			local fr = world.ray(pos + UP, -UP * (ground + 2), 0)
+			floorRest = fr and fr.pos.Y + ground or nil
+			if floorRest and pos.Y > floorRest + 0.01 and vel.Y < -1 then onFloor, floorRest = false, nil end
+		end
+		local settling0 = onFloor and floorRest and pos.Y < floorRest - 1e-6
+		local vy = (onFloor and not jumping and not settling0) and 0 or vel.Y
 		local launchLeft, launchV, launchAll = 0, Vector3.zero, false
 		local launchWait, launchNext = 0, nil
 		local climb = st.climb and { n = flat(st.climb.n).Unit, top = st.climb.top } or nil
@@ -11220,7 +11230,7 @@ __mods["world/trajectory/sim"] = function(import)
 			local wants = input.jump or (input.tap and i == 1)
 			if climb then
 				if wants then
-					local V = (climb.n + UP) * (jv / math.sqrt(2)) + (UP - climb.n) * (vy / 2)
+					local V = (climb.n + UP) * (cjv / math.sqrt(2)) + (UP - climb.n) * (vy / 2)
 					local room = V.Y > 0 and ceiling(V.Y * h, t)
 					if room and room < 0.05 then
 						vy, hv = 0, Vector3.zero
@@ -11267,9 +11277,10 @@ __mods["world/trajectory/sim"] = function(import)
 					launchAll = not (math.abs(launchNext.up.X) < 0.1 and math.abs(launchNext.up.Z) < 0.1)
 					jumping, airJumped, onFloor, launchNext = false, true, false, nil
 				end
-			elseif wants and launchLeft <= 0 and not jumping and (onFloor or (offTime <= Sim.COYOTE and not airJumped)) then
+			elseif wants and launchLeft <= 0 and not jumping and landedLeft <= 0 and (onFloor or (offTime <= Sim.COYOTE and not airJumped)) then
 				jumping, airJumped, info.jumped = true, true, true
 			end
+			if landedLeft > 0 then landedLeft = landedLeft - h end
 			local want = target
 			if onFloor and floorVel.Magnitude > 1e-9 then want = target + floorVel end
 			if onFloor and floorN.Y < 0.9999 and target.Magnitude > 1e-6 then
@@ -11280,6 +11291,7 @@ __mods["world/trajectory/sim"] = function(import)
 			local m = err.Magnitude
 			if m > 1e-9 then hv = hv + err * (math.min(m * GAIN, (onFloor and CAP_FLOOR or CAP_AIR) * h) / m) end
 			local wasFloor = onFloor
+			local settling = onFloor and floorRest and pos.Y < floorRest - 1e-6
 			if launchLeft > 1e-9 then
 				launchLeft = launchLeft - h
 				vy = launchV.Y
@@ -11287,7 +11299,7 @@ __mods["world/trajectory/sim"] = function(import)
 			elseif jumping then
 				if jv - vy > 1e-3 then vy = jv else jumping = false; vy = vy - g * h end
 			elseif onFloor then
-				vy = 0
+				if settling then vy = vy + (LAND_KP * (floorRest - pos.Y) - LAND_KD * vy) * h else vy = 0 end
 			else
 				vy = vy - g * h
 			end
@@ -11340,7 +11352,8 @@ __mods["world/trajectory/sim"] = function(import)
 			local newY = pos.Y + dy
 			onFloor = false
 			floorVel = Vector3.zero
-			if vy <= 0 then
+			local landing = false
+			if vy <= 0 or settling then
 				local reach = ground + math.max(0, -dy) + (wasFloor and 0.5 or 0.05)
 				local hit = world.ray(pos + UP, -UP * (reach + 1), t)
 				local low = newY - (wasFloor and 0.5 or 0) - 1e-6
@@ -11354,7 +11367,15 @@ __mods["world/trajectory/sim"] = function(import)
 						newY = hit.pos.Y + ground
 						bounce(e)
 					elseif hit.normal.Y >= minUp then
-						newY, vy, onFloor, airJumped, floorN = hit.pos.Y + ground, 0, true, false, hit.normal
+						local rest = hit.pos.Y + ground
+						if (not wasFloor and newY < rest) or settling then
+							if settling and newY >= rest then newY, vy = rest, 0 end
+							onFloor, airJumped, floorN = true, false, hit.normal
+						else
+							newY, vy, onFloor, airJumped, floorN = rest, 0, true, false, hit.normal
+						end
+						if not wasFloor then landedLeft, landing = LANDED, true end
+						floorRest = rest
 						if e and e.kind == "conveyor" then floorVel = flat(e.vel) elseif hit.carry and hit.vel then floorVel = flat(hit.vel) end
 					else
 						newY = math.max(newY, hit.pos.Y + ground)
@@ -11367,9 +11388,10 @@ __mods["world/trajectory/sim"] = function(import)
 			end
 			pos = Vector3.new(pos.X, newY, pos.Z)
 			offTime = onFloor and 0 or offTime + h
-			if i % every == 0 then points[#points + 1] = pos end
+			if i % every == 0 or landing or settling or (onFloor and floorRest and pos.Y < floorRest - 1e-6) then points[#points + 1] = pos end
 			end
 		end
+		if points[#points] ~= pos then points[#points + 1] = pos end
 		return points, info
 	end
 	return Sim
@@ -11459,6 +11481,13 @@ __mods["world/trajectory"] = function(import)
 			if self.gui then pcall(function() self.gui:Destroy() end) end
 		end)
 		return self
+	end
+	function Trajectory.airborne(state, floorMaterial, vy)
+		if floorMaterial == Air then return true end
+		return state == JUMPING or state == FREEFALL
+	end
+	function Trajectory.jumpPending(state, vy)
+		return state == JUMPING and vy < 1
 	end
 	function Trajectory:wanted()
 		local E = self.E
@@ -11786,7 +11815,9 @@ __mods["world/trajectory"] = function(import)
 			st.airJumped = (type(cy) == "table" and cy[2] == 1) or state == JUMPING.Value
 		else
 			cf, vel = hrp.CFrame, hrp.AssemblyLinearVelocity
-			st.onFloor = hum.FloorMaterial ~= Air
+			local state = hum:GetState()
+			st.onFloor = not Trajectory.airborne(state, hum.FloorMaterial, vel.Y)
+			st.jumping = Trajectory.jumpPending(state, vel.Y)
 			st.offTime = st.onFloor and 0 or self.air
 			st.airJumped = not st.onFloor and (self.jumped or hum:GetState() == JUMPING or (hum:GetState() == FREEFALL and vel.Y > 1))
 		end
@@ -11829,7 +11860,7 @@ __mods["world/trajectory"] = function(import)
 			local hrp = E.char.hrp
 			local p, v = hrp.Position, hrp.AssemblyLinearVelocity
 			local key = string.format("%.3f,%.3f,%.3f|%.3f,%.3f,%.3f|", p.X, p.Y, p.Z, v.X, v.Y, v.Z) .. tostring(move) .. "|"
-				.. tostring(held) .. "|" .. tostring(hum.FloorMaterial) .. "|" .. tostring(E.settings:get("trajectoryTime"))
+				.. tostring(held) .. "|" .. tostring(hum:GetState()) .. "|" .. tostring(E.settings:get("trajectoryTime"))
 			if key == self.key and self.lines.green and #self.movers == 0 and not self.watching then return end
 			self.key = key
 		end
