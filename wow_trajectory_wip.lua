@@ -11131,6 +11131,9 @@ __mods["world/trajectory/sim"] = function(import)
 	local WALL_UP = 0.7
 	local LAND_KP, LAND_KD, LANDED = 3011, 110.27, 0.05
 	local SLOPE_HOLD = 26 / 240
+	local LADDER_REACH = 1.05
+	local JUMP_GRAB_WAIT = 3 / 240
+	local PROBE_DY = { 0.9, 0, -1.5 }
 	local HEAD_FRICTION = 0.73
 	Sim.CLEAR = nil
 	local UP = Vector3.yAxis
@@ -11161,6 +11164,7 @@ __mods["world/trajectory/sim"] = function(import)
 			local look = math.max(len, Sim.CLEAR or 1)
 			local hit = wallHit(world.cast(rot + (pos + mid - dir * BACK), wallBox, dir * (look + BACK), t), minUp)
 			local dist = hit and math.max(0, (hit.dist or look) - BACK) or look
+			if pass == 1 then clear.ahead = hit end
 			if not hit or dist > len then
 				if pass == 1 then clear.dir, clear.left, clear.y = dir, dist - SKIN - len, pos.Y else clear.dir = nil end
 				pos = pos + d
@@ -11216,9 +11220,18 @@ __mods["world/trajectory/sim"] = function(import)
 		local vy = (onFloor and not jumping and not settling0) and 0 or vel.Y
 		local launchLeft, launchV, launchAll = 0, Vector3.zero, false
 		local launchWait, launchNext = 0, nil
-		local climb = st.climb and { n = flat(st.climb.n).Unit, top = st.climb.top } or nil
+		local climb = st.climb and { n = flat(st.climb.n).Unit, top = st.climb.top, p = st.climb.p } or nil
 		if climb then rot = CFrame.lookAt(Vector3.zero, -climb.n) end
 		local climbContact = 0
+		local trussFace, grabWait = nil, 0
+		local function trussProbe(p, n, len, t)
+			for _, dy in ipairs(PROBE_DY) do
+				local r = world.ray(p + UP * dy, -n * len, t)
+				local e = r and r.part and effect(r.part)
+				if e and e.kind == "truss" then return r, e end
+			end
+			return nil
+		end
 		local lqPos, lqL = nil, nil
 		local ws, jp = st.walkSpeed or 16, st.jumpSpeed or 50
 		local function ceiling(rise, t)
@@ -11240,14 +11253,21 @@ __mods["world/trajectory/sim"] = function(import)
 			local skip = false
 			local t = (i - 1) * h
 			local wants = input.jump or (input.tap and i == 1)
+			if grabWait > 0 then grabWait = grabWait - h end
+			if climb and climb.p and (pos - climb.p):Dot(climb.n) > LADDER_REACH + 1e-6 then climb = nil end
 			if climb then
 				if wants then
-					local V = (climb.n + UP) * (cjv / math.sqrt(2)) + (UP - climb.n) * (vy / 2)
+					local d = (climb.n + UP).Unit
+					local v0 = hv + UP * vy
+					local V = v0 + d * (cjv - v0:Dot(d))
 					local room = V.Y > 0 and ceiling(V.Y * h, t)
 					if room and room < 0.05 then
 						vy, hv = 0, Vector3.zero
 					else
 						hv, vy = flat(V), V.Y
+						local fr = climb.p and { pos = climb.p } or trussProbe(pos, climb.n, LADDER_REACH + 1, t)
+						trussFace = fr and { n = climb.n, top = climb.top, p = fr.pos } or nil
+						grabWait = JUMP_GRAB_WAIT
 						climb, airJumped, onFloor, info.jumped = nil, true, false, true
 						pos = pos + hv * h + UP * math.min(vy * h, room or math.huge)
 					end
@@ -11291,6 +11311,7 @@ __mods["world/trajectory/sim"] = function(import)
 				end
 			elseif wants and launchLeft <= 0 and not jumping and landedLeft <= 0 and (onFloor or (offTime <= Sim.COYOTE and not airJumped)) then
 				jumping, airJumped, info.jumped = true, true, true
+				grabWait = JUMP_GRAB_WAIT
 			end
 			if landedLeft > 0 then landedLeft = landedLeft - h end
 			local want = target
@@ -11302,6 +11323,7 @@ __mods["world/trajectory/sim"] = function(import)
 			local err = want - hv
 			local m = err.Magnitude
 			if m > 1e-9 and not (slopeHold > 0 and not onFloor and not jumping) then hv = hv + err * (math.min(m * GAIN, (onFloor and CAP_FLOOR or CAP_AIR) * h) / m) end
+			local vyStart, posStart = vy, pos
 			local wasFloor = onFloor
 			local settling = onFloor and floorRest and pos.Y < floorRest - 1e-6
 			if launchLeft > 1e-9 then
@@ -11336,13 +11358,39 @@ __mods["world/trajectory/sim"] = function(import)
 			end
 			if trussN and trussN.Magnitude > 1e-6 and target:Dot(trussN.Unit) < -0.5 * target.Magnitude then
 				climbContact = climbContact + h
-				if climbContact >= Sim.CLIMB_DELAY - 1e-9 then
-					climb, climbContact, jumping, launchLeft, launchNext = { n = trussN.Unit, top = wallE.top }, 0, false, 0, nil
+				local fr, fe = nil, nil
+				if climbContact >= Sim.CLIMB_DELAY - 1e-9 then fr, fe = trussProbe(pos, trussN.Unit, LADDER_REACH, t) end
+				if fr then
+					climb, climbContact, jumping, launchLeft, launchNext = { n = trussN.Unit, top = fe.top, p = fr.pos - UP * (fr.pos.Y - pos.Y) }, 0, false, 0, nil
 					rot = CFrame.lookAt(Vector3.zero, -climb.n)
-					vy, hv = 0, Vector3.zero
+					vy = vyStart + (Sim.CLIMB_K * ws - vyStart) * GAIN
 				end
 			else
 				climbContact = 0
+			end
+			local ahead = clear.ahead
+			local ae = not climb and not onFloor and grabWait <= 1e-9 and ahead and ahead.part and target.Magnitude > 1e-6 and effect(ahead.part)
+			if ae and ae.kind == "truss" and flat(ahead.normal).Magnitude > 1e-6 then
+				local n = flat(ahead.normal).Unit
+				if target.Unit:Dot(-n) >= -CLIMB_AWAY then
+					local r, e = trussProbe(posStart, n, LADDER_REACH, t)
+					if r then
+						climb, climbContact, jumping, launchLeft, launchNext = { n = n, top = e.top, p = r.pos - UP * (r.pos.Y - posStart.Y) }, 0, false, 0, nil
+						rot = CFrame.lookAt(Vector3.zero, -climb.n)
+						vy = vyStart + (Sim.CLIMB_K * ws - vyStart) * GAIN
+					end
+				end
+			end
+			if not climb and not onFloor and trussFace and grabWait <= 1e-9 and target.Magnitude > 1e-6 and target.Unit:Dot(-trussFace.n) >= -CLIMB_AWAY then
+				local out = (posStart - trussFace.p):Dot(trussFace.n)
+				if out <= LADDER_REACH and out > 0 then
+					local r, e = trussProbe(posStart, trussFace.n, out + 0.1, t)
+					if r then
+						climb, climbContact, jumping, launchLeft, launchNext = { n = trussFace.n, top = e.top, p = trussFace.p }, 0, false, 0, nil
+						rot = CFrame.lookAt(Vector3.zero, -climb.n)
+						vy = vyStart + (Sim.CLIMB_K * ws - vyStart) * GAIN
+					end
+				end
 			end
 			if not onFloor and not climb and wallN and wallN.Y > 1e-3 then
 				local v = hv + UP * vy
