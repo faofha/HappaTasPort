@@ -24,6 +24,7 @@ local BUDGET = 0.003
 local EVERY = 1 -- (frames between updates while the character moves)
 local Air = Enum.Material.Air
 local JUMPING, FREEFALL, CLIMBING = Enum.HumanoidStateType.Jumping, Enum.HumanoidStateType.Freefall, Enum.HumanoidStateType.Climbing
+local RUNNING, RUNNING_NP, LANDED = Enum.HumanoidStateType.Running, Enum.HumanoidStateType.RunningNoPhysics, Enum.HumanoidStateType.Landed
 local MAX_SEGMENTS = 60 -- (per line: a long Trajectory Time gets longer segments, not more of them)
 -- (phase 3: moving parts near the character, nearest first; one that moves less than this is part of the still world)
 local MAX_MOVERS, STILL = 24, 1e-3
@@ -51,6 +52,15 @@ end
 -- a jump still to come at the start: Jumping and not risen yet. Roblox pushes the jump speed on the first step only; the
 -- state stays Jumping a frame or two longer while the speed already falls (live: Jumping at +51.4 after the push), and
 -- pushing again there moved the line's landing 0.27 - 0.40 studs for a frame
+-- is a paused frame on the floor: no coyote timer, not in the air, and still, or running no faster up or down than the
+-- walk speed (running up or down a slope moves the root up or down: a vy test alone called it falling; Roblox stays
+-- Running for about 0.1 s after walking off a ledge, so a faster one is falling)
+function Trajectory.pausedOnFloor(cy, state, vy, walkSpeed)
+	if cy ~= nil or state == JUMPING.Value or state == FREEFALL.Value then return false end
+	if math.abs(vy) <= 1e-3 then return true end
+	return (state == RUNNING.Value or state == RUNNING_NP.Value or state == LANDED.Value) and math.abs(vy) <= (walkSpeed or 16)
+end
+
 function Trajectory.jumpPending(state, vy)
 	return state == JUMPING and vy < 1
 end
@@ -440,9 +450,8 @@ function Trajectory:start(paused)
 		cf, vel = ch:cframeAt(E.tl, E.frame), ch:linAt(E.tl, E.frame)
 		local cy = E.tl:getList("CY", E.frame)
 		local state = E.tl:get("State", E.frame, 1)
-		local air = state == JUMPING.Value or state == FREEFALL.Value
 		-- (CY isn't saved: a run loaded from a file has none, so a fall is told by its speed and state)
-		st.onFloor = cy == nil and math.abs(vel.Y) <= 1e-3 and not air
+		st.onFloor = Trajectory.pausedOnFloor(cy, state, vel.Y, hum.WalkSpeed)
 		st.offTime = (type(cy) == "table" and tonumber(cy[1])) or (st.onFloor and 0 or 1)
 		st.airJumped = (type(cy) == "table" and cy[2] == 1) or state == JUMPING.Value
 	else

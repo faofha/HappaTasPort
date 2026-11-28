@@ -1001,6 +1001,72 @@ do
 end
 
 
+-- a wedge rising along +Z from z = 0 to z = L (height H), the floor at y 0 around it; no walls (the slope and its back
+-- face are never walked into in these runs)
+local function wedgeWorld(deg, H)
+	local k = math.tan(math.rad(deg))
+	local L = H / k
+	local n = Vector3.new(0, math.cos(math.rad(deg)), -math.sin(math.rad(deg)))
+	local function surface(x, z)
+		if z >= 0 and z <= L and math.abs(x) <= 6 then return k * z, n end
+		return 0, Vector3.yAxis
+	end
+	local function ray(o, d)
+		if math.abs(d.Y) < 1e-9 then return nil end
+		-- (straight down only, as the predictor asks)
+		local y, nn = surface(o.X, o.Z)
+		local tt = (y - o.Y) / d.Y
+		if tt < 0 or tt > 1 then return nil end
+		return { pos = Vector3.new(o.X, y, o.Z), normal = nn, part = FLOOR, dist = d.Magnitude * tt }
+	end
+	return { ray = ray, cast = function(cf, size, d)
+		if d.Y >= 0 then return nil end
+		-- (the footprint going down meets the highest point of the wedge under it: across the top edge, the edge, which
+		-- Roblox's Blockcast reports with a flat normal, live)
+		local o = cf.Position
+		local z0, z1 = o.Z - size.Z / 2, o.Z + size.Z / 2
+		local y, nn = 0, Vector3.yAxis
+		if z1 >= 0 and z0 <= L and math.abs(o.X) <= 6 + size.X / 2 then y, nn = k * math.min(L, z1), (z1 > L and Vector3.yAxis or n) end
+		local tt = (y - o.Y) / d.Y
+		if tt < 0 or tt > 1 then return nil end
+		return { pos = Vector3.new(o.X, y, math.min(o.Z, L)), normal = nn, part = FLOOR, dist = d.Magnitude * tt }
+	end }, L
+end
+
+section("PR 3: walking up a 30 degree wedge and off its top keeps the speed along the slope (live)")
+do
+	-- (live: a wedge 6 high, the root started 3.54 up the slope at 13.86 out / 7.95 up; the real root's path after the
+	-- top edge, every 0.1 s; before PR 3 the line fell from the edge with no upward speed, 5.75 studs off. Heights from the
+	-- start: the real root rests 0.3 lower on the slope than this wedge's straight-down 3 studs, all the way up)
+	local w = wedgeWorld(30, 6)
+	local z0 = 3.54
+	local pts = Sim.run(base({ pos = Vector3.new(0, 3 + math.tan(math.rad(30)) * z0, z0), vel = Vector3.new(0, 7.95, 13.86) }), { move = Vector3.new(0, 0, 1) }, w,
+		{ time = 1.0, every = 1 / 240 })
+	local real = { [0.6] = { 6.71, 9.40 - 4.74 }, [0.7] = { 8.15, 9.81 - 4.74 }, [0.8] = { 9.75, 8.44 - 4.74 }, [0.9] = { 11.42, 4.93 - 4.74 } }
+	for tt, r in pairs(real) do
+		local p = pts[math.floor(tt * 240 + 0.5) + 1]
+		-- (the live run measured from the wedge's middle: along = z - L / 2)
+		local along = p.Z - 6 / math.tan(math.rad(30)) / 2
+		local up = p.Y - pts[1].Y
+		check(math.abs(along - r[1]) < 0.15 and math.abs(up - r[2]) < 0.3, string.format("%.1f s: (%.2f, +%.2f), live (%.2f, +%.2f)", tt, along, up, r[1], r[2]))
+	end
+end
+
+section("PR 3: a paused frame on a slope starts on the floor, not falling")
+do
+	local F = __T3("world/trajectory").pausedOnFloor
+	check(F ~= nil, "Trajectory.pausedOnFloor exists")
+	if F then
+		local RUN, FALL = Enum.HumanoidStateType.Running.Value, Enum.HumanoidStateType.Freefall.Value
+		check(F(nil, RUN, 7.95) == true, "running up a slope (vy 7.95): on the floor")
+		check(F(nil, RUN, 0) == true, "running on flat ground: on the floor")
+		check(F(nil, FALL, 0) == false, "falling: not")
+		check(F({ 0.05, 0 }, RUN, 0) == false, "a coyote timer running: not")
+		check(F(nil, RUN, -22.89, 16) == false, "still Running but falling faster than the walk speed (off a ledge): not")
+	end
+end
+
+
 section("PR 2: a bar at head height stops the line (the head collides, live)")
 do
 	-- (a bar from y 4.1 to 5.1 at x 10.5 .. 12.5: the torso box (root +- 1 = 2 .. 4) passes under it, the head (4 .. 5) doesn't)

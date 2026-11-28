@@ -65,6 +65,10 @@ local WALL_UP = 0.7
 -- studs from 5 studs up, 0.37 from 20, 1.02 from 70) and settles back in about 0.15 s. Then the state is Landed for
 -- 0.05 s, which no jump starts from)
 local LAND_KP, LAND_KD, LANDED = 3011, 110.27, 0.05
+-- (off a slope's edge the humanoid stays Running for 26 physics steps before Freefall, and in that time the root keeps
+-- its velocity exactly: live off a 30 degree wedge's top, 13.86 out / 8.00 up for 26 steps, no gravity, no air push;
+-- then it falls as usual. Off a flat ledge the same window falls with gravity from its first step)
+local SLOPE_HOLD = 26 / 240
 local HEAD_FRICTION = 0.73 -- (sideways speed lost per (1 + elasticity) x vertical speed, per unit of friction: live, Plastic)
 Sim.CLEAR = nil -- (how far one wall check looks ahead, studs: 1 when nil; 0 = a check every step, for tests)
 local UP = Vector3.yAxis
@@ -160,6 +164,7 @@ function Sim.run(st, input, world, opts)
 	local clear = {}
 	local hv = flat(vel)
 	local floorRest, landedLeft = nil, st.landedLeft or 0
+	local slopeHold = 0 -- (game time left of the hold after leaving a slope, see SLOPE_HOLD)
 	if onFloor then
 		local fr = world.ray(pos + UP, -UP * (ground + 2), 0)
 		floorRest = fr and fr.pos.Y + ground or nil
@@ -273,7 +278,7 @@ function Sim.run(st, input, world, opts)
 		end
 		local err = want - hv
 		local m = err.Magnitude
-		if m > 1e-9 then hv = hv + err * (math.min(m * GAIN, (onFloor and CAP_FLOOR or CAP_AIR) * h) / m) end
+		if m > 1e-9 and not (slopeHold > 0 and not onFloor and not jumping) then hv = hv + err * (math.min(m * GAIN, (onFloor and CAP_FLOOR or CAP_AIR) * h) / m) end
 		-- vertical (the speed changes at the step's start, then the position moves at it)
 		local wasFloor = onFloor
 		local settling = onFloor and floorRest and pos.Y < floorRest - 1e-6
@@ -282,9 +287,12 @@ function Sim.run(st, input, world, opts)
 			vy = launchV.Y
 			if launchAll then hv = flat(launchV) end
 		elseif jumping then
+			slopeHold = 0
 			if jv - vy > 1e-3 then vy = jv else jumping = false; vy = vy - g * h end
 		elseif onFloor then
 			if settling then vy = vy + (LAND_KP * (floorRest - pos.Y) - LAND_KD * vy) * h else vy = 0 end
+		elseif slopeHold > 0 then
+			slopeHold = slopeHold - h
 		else
 			vy = vy - g * h
 		end
@@ -355,14 +363,14 @@ function Sim.run(st, input, world, opts)
 		local landing = false
 		if vy <= 0 or settling then
 			local reach = ground + math.max(0, -dy) + (wasFloor and 0.5 or 0.05)
-			local hit = world.ray(pos + UP, -UP * (reach + 1), t)
+			local hit, edge = world.ray(pos + UP, -UP * (reach + 1), t), false
 			local low = newY - (wasFloor and 0.5 or 0) - 1e-6
 			if not (hit and hit.pos.Y + ground >= low) then
 				-- (no floor under the root: the body's footprint still stands on an edge, live until the root is 0.45 studs
 				-- past it facing that way: the box less 0.05 a side; falling, it lands on an edge the same way)
 				local fp = world.cast(rot + (pos + UP), Vector3.new(math.max(0.1, box.X - FOOT), 0.1, math.max(0.1, box.Z - FOOT)), -UP * (reach + 1), t)
 				-- (within a small step of the feet only: a block whose top is higher is hit on its side, live)
-				if fp and fp.pos.Y + ground >= low and fp.pos.Y + ground <= newY + EDGE_STEP and fp.normal.Y >= minUp then hit = fp end
+				if fp and fp.pos.Y + ground >= low and fp.pos.Y + ground <= newY + EDGE_STEP and fp.normal.Y >= minUp then hit, edge = fp, true end
 			end
 			if hit and hit.pos.Y + ground >= low then
 				local e = hit.part and effect(hit.part)
@@ -374,9 +382,11 @@ function Sim.run(st, input, world, opts)
 					if (not wasFloor and newY < rest) or settling then
 						-- (landing or settling: below the resting height the floor spring works, no snap; back at rest it stops)
 						if settling and newY >= rest then newY, vy = rest, 0 end
-						onFloor, airJumped, floorN = true, false, hit.normal
+						onFloor, airJumped, floorN = true, false, edge and wasFloor and floorN or hit.normal
 					else
-						newY, vy, onFloor, airJumped, floorN = rest, 0, true, false, hit.normal
+						-- (on an edge the footprint meets, Roblox reports a flat normal: the body still goes along the slope it was
+						-- on, live)
+						newY, vy, onFloor, airJumped, floorN = rest, 0, true, false, edge and wasFloor and floorN or hit.normal
 					end
 					if not wasFloor then landedLeft, landing = LANDED, true end
 					floorRest = rest
@@ -390,8 +400,16 @@ function Sim.run(st, input, world, opts)
 				end
 			end
 		end
+		-- (off a slope's edge the body keeps its speed along the slope: live, off the top of a 15 / 30 / 45 degree wedge the
+		-- real root rises at the slope's part of the walk speed; the line used to fall from the edge with none)
+		if wasFloor and not onFloor and not jumping and launchLeft <= 0 and not climb and floorN.Y < 0.9999 then
+			vy = -(hv.X * floorN.X + hv.Z * floorN.Z) / floorN.Y
+			newY = newY + vy * h
+			slopeHold = SLOPE_HOLD
+		end
 		pos = Vector3.new(pos.X, newY, pos.Z)
 		offTime = onFloor and 0 or offTime + h
+		if onFloor then slopeHold = 0 end
 		-- (every step while landing and settling: the sink lasts a fraction of a second, a point every 1/30 s missed it and
 		-- moved the drawn landing from frame to frame)
 		if i % every == 0 or landing or settling or (onFloor and floorRest and pos.Y < floorRest - 1e-6) then points[#points + 1] = pos end
