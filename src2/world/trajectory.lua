@@ -356,6 +356,13 @@ function Trajectory:world(movers)
 			if e == nil then e = effectOf(part) or false; effects[part] = e end
 			return e or nil
 		end,
+		-- (is a solid part in this box: once per prediction, see Sim.run's turn)
+		overlap = function(cf, size)
+			for _, hit in ipairs(workspace:GetPartBoundsInBox(cf, size, o)) do
+				if hit.CanCollide then return true end
+			end
+			return false
+		end,
 		-- (asked only while a jump is wanted: one box query at the body)
 		launcher = function(pos, box, rot)
 			for _, hit in ipairs(workspace:GetPartBoundsInBox(rot + pos, box, o)) do
@@ -379,13 +386,18 @@ function Trajectory:trussAhead(cf, anyPart)
 	p.FilterType = Enum.RaycastFilterType.Exclude
 	p.FilterDescendantsInstances = { self.E.char.model, workspace.CurrentCamera }
 	-- (from the root down to the feet: near the top the root is already above the truss, live; Roblox climbs on to
-	-- 2.4 studs above it)
-	local r
+	-- 2.4 studs above it. A truss at any of the three heights wins over a plain part: dzr's file, a pillar on a truss's
+	-- top was in front of the root and the line climbed it. The rays start 1 stud behind the root: a ray that starts
+	-- inside the truss doesn't see it)
+	local r, plain
 	for _, dy in ipairs({ 0, -1.5, -2.9 }) do
-		r = workspace:Raycast(cf.Position + Vector3.new(0, dy, 0), look.Unit * 3, p)
-		if r and r.Instance and (anyPart or r.Instance:IsA("TrussPart")) then break end
-		r = nil
+		local hit = workspace:Raycast(cf.Position + Vector3.new(0, dy, 0) - look.Unit, look.Unit * 4, p)
+		if hit and hit.Instance then
+			if hit.Instance:IsA("TrussPart") then r = hit break end
+			plain = plain or hit
+		end
 	end
+	if not r and anyPart then r = plain end
 	if not r then return nil end
 	local n = Vector3.new(r.Normal.X, 0, r.Normal.Z)
 	if n.Magnitude < 1e-6 then return nil end

@@ -11123,10 +11123,12 @@ __mods["world/trajectory/sim"] = function(import)
 	local GAIN, CAP_FLOOR, CAP_AIR = 0.625, 741.6, 143
 	local SKIN = 0.01
 	local FOOT = 0.1
-	local BACK = 0.05
+	local BACK = 0.5
 	local EDGE_STEP = 0.5
 	local CLIMB_AWAY = 0.2
 	local WALL_SHRINK = 0.15
+	local SKIN_TOP = 0.05
+	local WALL_UP = 0.7
 	local LAND_KP, LAND_KD, LANDED = 3011, 110.27, 0.05
 	local HEAD_FRICTION = 0.73
 	Sim.CLEAR = nil
@@ -11137,8 +11139,14 @@ __mods["world/trajectory/sim"] = function(import)
 		return st.onFloor == true or (st.offTime or math.huge) <= Sim.COYOTE
 	end
 	local function flat(v) return Vector3.new(v.X, 0, v.Z) end
-	local function moveFlat(world, pos, d, hv, rot, box, minUp, clear, t)
-		local wallBox = Vector3.new(math.max(0.1, box.X - WALL_SHRINK), box.Y, math.max(0.1, box.Z - WALL_SHRINK))
+	local function wallHit(h, minUp)
+		if h and h.normal.Y < minUp then return h end
+		return nil
+	end
+	local function moveFlat(world, pos, d, hv, rot, box, minUp, clear, t, top)
+		local hi = math.max(box.Y / 2, (top or box.Y / 2) - SKIN_TOP)
+		local wallBox = Vector3.new(math.max(0.1, box.X - WALL_SHRINK), box.Y / 2 + hi, math.max(0.1, box.Z - WALL_SHRINK))
+		local mid = UP * ((hi - box.Y / 2) / 2)
 		local met, metN = nil, nil
 		for pass = 1, 2 do
 			local len = d.Magnitude
@@ -11150,8 +11158,7 @@ __mods["world/trajectory/sim"] = function(import)
 				break
 			end
 			local look = math.max(len, Sim.CLEAR or 1)
-			local hit = world.cast(rot + (pos - dir * BACK), wallBox, dir * (look + BACK), t)
-			if hit and hit.normal.Y >= minUp then hit = nil end
+			local hit = wallHit(world.cast(rot + (pos + mid - dir * BACK), wallBox, dir * (look + BACK), t), minUp)
 			local dist = hit and math.max(0, (hit.dist or look) - BACK) or look
 			if not hit or dist > len then
 				if pass == 1 then clear.dir, clear.left, clear.y = dir, dist - SKIN - len, pos.Y else clear.dir = nil end
@@ -11181,7 +11188,10 @@ __mods["world/trajectory/sim"] = function(import)
 		local top = st.top or (box.Y / 2 + 1)
 		local rot = st.cf and (st.cf - st.cf.Position) or CFrame.new()
 		if st.autoRotate ~= false and input.move and flat(input.move).Magnitude > 1e-6 then
-			rot = CFrame.lookAt(Vector3.zero, flat(input.move).Unit)
+			local turned = CFrame.lookAt(Vector3.zero, flat(input.move).Unit)
+			if not (st.cf and world.overlap and world.overlap(turned + st.pos, Vector3.new(math.max(0.1, box.X - WALL_SHRINK), box.Y, math.max(0.1, box.Z - WALL_SHRINK)))) then
+				rot = turned
+			end
 		end
 		local minUp = math.cos(math.rad(st.maxSlope or 89))
 		local move = input.move and flat(input.move) or Vector3.zero
@@ -11304,7 +11314,7 @@ __mods["world/trajectory/sim"] = function(import)
 				vy = vy - g * h
 			end
 			local wallPart, wallN
-			pos, hv, wallPart, wallN = moveFlat(world, pos, hv * h, hv, rot, box, minUp, clear, t)
+			pos, hv, wallPart, wallN = moveFlat(world, pos, hv * h, hv, rot, box, math.max(minUp, WALL_UP), clear, t, top)
 			local wallE = wallPart and effect(wallPart)
 			if wallE and wallE.kind == "bounce" then bounce(wallE) end
 			local trussN = wallE and wallE.kind == "truss" and wallN and flat(wallN)
@@ -11328,6 +11338,11 @@ __mods["world/trajectory/sim"] = function(import)
 				end
 			else
 				climbContact = 0
+			end
+			if not onFloor and not climb and wallN and wallN.Y > 1e-3 then
+				local v = hv + UP * vy
+				local into = v:Dot(wallN)
+				if into < 0 then v = v - wallN * into; hv, vy = flat(v), v.Y end
 			end
 			local dy = vy * h
 			if dy > 0 then
@@ -11748,6 +11763,12 @@ __mods["world/trajectory"] = function(import)
 				if e == nil then e = effectOf(part) or false; effects[part] = e end
 				return e or nil
 			end,
+			overlap = function(cf, size)
+				for _, hit in ipairs(workspace:GetPartBoundsInBox(cf, size, o)) do
+					if hit.CanCollide then return true end
+				end
+				return false
+			end,
 			launcher = function(pos, box, rot)
 				for _, hit in ipairs(workspace:GetPartBoundsInBox(rot + pos, box, o)) do
 					if hit.Name == "JumpLauncherHitbox" then
@@ -11766,12 +11787,15 @@ __mods["world/trajectory"] = function(import)
 		local p = RaycastParams.new()
 		p.FilterType = Enum.RaycastFilterType.Exclude
 		p.FilterDescendantsInstances = { self.E.char.model, workspace.CurrentCamera }
-		local r
+		local r, plain
 		for _, dy in ipairs({ 0, -1.5, -2.9 }) do
-			r = workspace:Raycast(cf.Position + Vector3.new(0, dy, 0), look.Unit * 3, p)
-			if r and r.Instance and (anyPart or r.Instance:IsA("TrussPart")) then break end
-			r = nil
+			local hit = workspace:Raycast(cf.Position + Vector3.new(0, dy, 0) - look.Unit, look.Unit * 4, p)
+			if hit and hit.Instance then
+				if hit.Instance:IsA("TrussPart") then r = hit break end
+				plain = plain or hit
+			end
 		end
+		if not r and anyPart then r = plain end
 		if not r then return nil end
 		local n = Vector3.new(r.Normal.X, 0, r.Normal.Z)
 		if n.Magnitude < 1e-6 then return nil end
