@@ -641,6 +641,32 @@ do
 	check(pts[#pts].X < face, "it stays at the wall (" .. tostring(pts[#pts]) .. ")")
 end
 
+section("PR 2: a body already overlapping a wall by 0.3 (a corner) doesn't walk through it")
+do
+	-- (Roblox's casts skip a part they start in: the wall check must start far enough back to see the wall)
+	local face = 10.5
+	local w = {
+		ray = function(o, d)
+			if math.abs(d.Y) < 1e-9 then return nil end
+			local tt = -o.Y / d.Y
+			if tt < 0 or tt > 1 then return nil end
+			return { pos = o + d * tt, normal = Vector3.yAxis, part = FLOOR }
+		end,
+		cast = function(cf, size, d)
+			local o = cf.Position
+			if d.X <= 0 then return nil end
+			local front = o.X + size.Z / 2
+			if front > face then return nil end -- (starts inside: not hit)
+			if front + d.X < face then return nil end
+			local tt = (face - front) / d.X
+			return { pos = o + d * tt, normal = Vector3.new(-1, 0, 0), dist = d.Magnitude * tt, part = FLOOR }
+		end,
+	}
+	local pts = Sim.run(base({ pos = Vector3.new(face - 0.5 + 0.3, 3, 0), vel = Vector3.new(16, 0, 0) }), { move = Vector3.new(1, 0, 0) }, w,
+		{ time = 0.5, every = 1 / 30 })
+	check(pts[#pts].X < face, "it stays at the wall (" .. tostring(pts[#pts]) .. ")")
+end
+
 section("friend's report: slipping onto an edge lands")
 do
 	-- (a still floor x <= 40, top 0: falling with the root 0.3 past its edge, the body's width is still over it)
@@ -772,6 +798,17 @@ local function boxWorld(boxes, effects2)
 				math.abs(r.Y) * size.X + math.abs(u.Y) * size.Y + math.abs(l.Y) * size.Z,
 				math.abs(r.Z) * size.X + math.abs(u.Z) * size.Y + math.abs(l.Z) * size.Z) / 2
 			return first(cf.Position, d, h)
+		end,
+		overlap = function(cf, size)
+			local r, u, l = cf.RightVector, cf.UpVector, cf.LookVector
+			local h = Vector3.new(math.abs(r.X) * size.X + math.abs(u.X) * size.Y + math.abs(l.X) * size.Z,
+				math.abs(r.Y) * size.X + math.abs(u.Y) * size.Y + math.abs(l.Y) * size.Z,
+				math.abs(r.Z) * size.X + math.abs(u.Z) * size.Y + math.abs(l.Z) * size.Z) / 2
+			local o = cf.Position
+			for _, b in ipairs(boxes) do
+				if o.X + h.X > b.lo.X and o.X - h.X < b.hi.X and o.Y + h.Y > b.lo.Y and o.Y - h.Y < b.hi.Y and o.Z + h.Z > b.lo.Z and o.Z - h.Z < b.hi.Z then return true end
+			end
+			return false
 		end,
 		effect = function(part) return effects2[part] end,
 	}
@@ -960,6 +997,158 @@ do
 		check(A(S.Jumping, 0) == true, "Jumping, not risen yet: the push comes")
 		check(A(S.Jumping, 51.36) == false, "Jumping at 51 (pushed already, gravity since): no push again")
 		check(A(S.Freefall, 0) == false, "Freefall: no push")
+	end
+end
+
+
+-- a wedge rising along +Z from z = 0 to z = L (height H), the floor at y 0 around it; no walls (the slope and its back
+-- face are never walked into in these runs)
+local function wedgeWorld(deg, H)
+	local k = math.tan(math.rad(deg))
+	local L = H / k
+	local n = Vector3.new(0, math.cos(math.rad(deg)), -math.sin(math.rad(deg)))
+	local function surface(x, z)
+		if z >= 0 and z <= L and math.abs(x) <= 6 then return k * z, n end
+		return 0, Vector3.yAxis
+	end
+	local function ray(o, d)
+		if math.abs(d.Y) < 1e-9 then return nil end
+		-- (straight down only, as the predictor asks)
+		local y, nn = surface(o.X, o.Z)
+		local tt = (y - o.Y) / d.Y
+		if tt < 0 or tt > 1 then return nil end
+		return { pos = Vector3.new(o.X, y, o.Z), normal = nn, part = FLOOR, dist = d.Magnitude * tt }
+	end
+	return { ray = ray, cast = function(cf, size, d)
+		if d.Y >= 0 then return nil end
+		-- (the footprint going down meets the highest point of the wedge under it: across the top edge, the edge, which
+		-- Roblox's Blockcast reports with a flat normal, live)
+		local o = cf.Position
+		local z0, z1 = o.Z - size.Z / 2, o.Z + size.Z / 2
+		local y, nn = 0, Vector3.yAxis
+		if z1 >= 0 and z0 <= L and math.abs(o.X) <= 6 + size.X / 2 then y, nn = k * math.min(L, z1), (z1 > L and Vector3.yAxis or n) end
+		local tt = (y - o.Y) / d.Y
+		if tt < 0 or tt > 1 then return nil end
+		return { pos = Vector3.new(o.X, y, math.min(o.Z, L)), normal = nn, part = FLOOR, dist = d.Magnitude * tt }
+	end }, L
+end
+
+section("PR 3: walking up a 30 degree wedge and off its top keeps the speed along the slope (live)")
+do
+	-- (live: a wedge 6 high, the root started 3.54 up the slope at 13.86 out / 7.95 up; the real root's path after the
+	-- top edge, every 0.1 s; before PR 3 the line fell from the edge with no upward speed, 5.75 studs off. Heights from the
+	-- start: the real root rests 0.3 lower on the slope than this wedge's straight-down 3 studs, all the way up)
+	local w = wedgeWorld(30, 6)
+	local z0 = 3.54
+	local pts = Sim.run(base({ pos = Vector3.new(0, 3 + math.tan(math.rad(30)) * z0, z0), vel = Vector3.new(0, 7.95, 13.86) }), { move = Vector3.new(0, 0, 1) }, w,
+		{ time = 1.0, every = 1 / 240 })
+	local real = { [0.6] = { 6.71, 9.40 - 4.74 }, [0.7] = { 8.15, 9.81 - 4.74 }, [0.8] = { 9.75, 8.44 - 4.74 }, [0.9] = { 11.42, 4.93 - 4.74 } }
+	for tt, r in pairs(real) do
+		local p = pts[math.floor(tt * 240 + 0.5) + 1]
+		-- (the live run measured from the wedge's middle: along = z - L / 2)
+		local along = p.Z - 6 / math.tan(math.rad(30)) / 2
+		local up = p.Y - pts[1].Y
+		check(math.abs(along - r[1]) < 0.15 and math.abs(up - r[2]) < 0.3, string.format("%.1f s: (%.2f, +%.2f), live (%.2f, +%.2f)", tt, along, up, r[1], r[2]))
+	end
+end
+
+section("PR 3: a paused frame on a slope starts on the floor, not falling")
+do
+	local F = __T3("world/trajectory").pausedOnFloor
+	check(F ~= nil, "Trajectory.pausedOnFloor exists")
+	if F then
+		local RUN, FALL = Enum.HumanoidStateType.Running.Value, Enum.HumanoidStateType.Freefall.Value
+		check(F(nil, RUN, 7.95) == true, "running up a slope (vy 7.95): on the floor")
+		check(F(nil, RUN, 0) == true, "running on flat ground: on the floor")
+		check(F(nil, FALL, 0) == false, "falling: not")
+		check(F({ 0.05, 0 }, RUN, 0) == false, "a coyote timer running: not")
+		check(F(nil, RUN, -22.89, 16) == false, "still Running but falling faster than the walk speed (off a ledge): not")
+	end
+end
+
+
+section("PR 2: a bar at head height stops the line (the head collides, live)")
+do
+	-- (a bar from y 4.1 to 5.1 at x 10.5 .. 12.5: the torso box (root +- 1 = 2 .. 4) passes under it, the head (4 .. 5) doesn't)
+	local BAR = {}
+	local w = boxWorld({
+		{ lo = Vector3.new(-40, -1, -40), hi = Vector3.new(40, 0, 40), part = FLOOR },
+		{ lo = Vector3.new(10.5, 4.1, -10), hi = Vector3.new(12.5, 5.1, 10), part = BAR },
+	}, {})
+	local pts = Sim.run(base({ pos = Vector3.new(6, 3, 0), vel = Vector3.new(16, 0, 0) }), { move = Vector3.new(1, 0, 0) }, w, { time = 1, every = 1 / 30 })
+	check(pts[#pts].X < 10.5, "it stops at the bar (" .. tostring(pts[#pts]) .. ")")
+end
+
+section("PR 2: a wall leaning back 5 degrees is a wall, not a floor to walk up (live: the real one stopped)")
+do
+	-- (a face through x = 10.5 at y 0, leaning back 5 degrees: x grows by tan 5 per stud of height)
+	local LEAN = {}
+	local k = math.tan(math.rad(5))
+	local n = Vector3.new(-math.cos(math.rad(5)), math.sin(math.rad(5)), 0)
+	local w = {
+		ray = function(o, d)
+			if math.abs(d.Y) < 1e-9 then return nil end
+			local tt = -o.Y / d.Y
+			if tt < 0 or tt > 1 then return nil end
+			return { pos = o + d * tt, normal = Vector3.yAxis, part = FLOOR }
+		end,
+		cast = function(cf, size, d)
+			if d.X <= 0 then return nil end
+			local o = cf.Position
+			-- (the box's front-bottom corner meets the face first)
+			local bottom = o.Y - size.Y / 2
+			local front = o.X + size.Z / 2
+			local faceX = 10.5 + k * math.max(0, bottom)
+			if front > faceX then return nil end
+			if front + d.X < faceX then return nil end
+			local tt = (faceX - front) / d.X
+			return { pos = Vector3.new(faceX, bottom, o.Z), normal = n, dist = d.Magnitude * tt, part = LEAN }
+		end,
+	}
+	local pts = Sim.run(base({ pos = Vector3.new(6, 3, 0), vel = Vector3.new(16, 0, 0) }), { move = Vector3.new(1, 0, 0), jump = true }, w, { time = 1, every = 1 / 30 })
+	local beyond = false
+	for _, p in ipairs(pts) do if p.X > 10.5 + k * math.max(0, p.Y - 1) then beyond = true end end
+	check(not beyond, "it never gets past the face (end " .. tostring(pts[#pts]) .. ")")
+end
+
+section("PR 2: a start already inside a wall is pushed out first (a corner, live: the real one was pushed out)")
+do
+	local SIDE = {}
+	local w = boxWorld({
+		{ lo = Vector3.new(-40, -1, -40), hi = Vector3.new(40, 0, 40), part = FLOOR },
+		{ lo = Vector3.new(-5, 0, -20), hi = Vector3.new(-3, 14, 20), part = SIDE },
+	}, {})
+	-- (the root at x -5.2, the 2 wide body from -6.2 to -4.2: 0.8 inside the wall; walking +X into it)
+	local pts = Sim.run(base({ pos = Vector3.new(-5.2, 3, 0), vel = Vector3.zero, cf = CFrame.lookAt(Vector3.zero, Vector3.new(1, 0, 0)) }), { move = Vector3.new(1, 0, 0) }, w,
+		{ time = 1, every = 1 / 30 })
+	check(pts[#pts].X < -5, "it ends on its own side of the wall (" .. tostring(pts[#pts]) .. ")")
+end
+
+
+section("PR 2: sliding along a wall into a corner at 60 degrees, jumping: the line stays in the corner (live)")
+do
+	-- (the walls battery's corner: a wall across z = -1 .. 1 and one across x = -5 .. -3; the character pressed against the
+	-- second one, walking (0.866, 0, 0.5); live it stays in the corner, the line went through the second wall. Live the
+	-- root was at x -5.50 still facing +X (it can't turn into the wall): the line's body, turned to the walk at once, is
+	-- 0.33 inside the wall there)
+	local W1, W2 = {}, {}
+	local w = boxWorld({
+		{ lo = Vector3.new(-40, -1, -40), hi = Vector3.new(40, 0, 40), part = FLOOR },
+		{ lo = Vector3.new(-10, 0, -1), hi = Vector3.new(10, 14, 1), part = W1 },
+		{ lo = Vector3.new(-5, 0, -19), hi = Vector3.new(-3, 14, 1), part = W2 },
+	}, {})
+	local dir = Vector3.new(math.sin(math.rad(60)), 0, math.cos(math.rad(60)))
+	for _, jmp in ipairs({ false, true }) do
+		-- (-5.5: the live start, the body still facing +X; the others already facing the walk, as far from the wall as that
+		-- body rests)
+		for _, s in ipairs({ { -5.5, Vector3.xAxis }, { -5.85, dir }, { -5.9, dir } }) do
+			local x = s[1]
+			local pts = Sim.run(base({ pos = Vector3.new(x, 3, -6.5), vel = Vector3.new(0, 0, 4), cf = CFrame.lookAt(Vector3.zero, s[2]) }), { move = dir, jump = jmp }, w,
+				{ time = 1.2, every = 1 / 30 })
+			local worst = -math.huge
+			for _, p in ipairs(pts) do worst = math.max(worst, p.X) end
+			check(worst < -5, string.format("%s from x %.2f: never past the wall (largest x %.2f)", jmp and "jump" or "walk", x, worst))
+		end
 	end
 end
 
@@ -1517,6 +1706,35 @@ do
 		local got = TR:trussAhead(CFrame.lookAt(root, root + Vector3.new(0, 0, -1)), true)
 		check(got ~= nil and math.abs(got.top - 10) < 1e-6 and got.n.Z > 0.99, "climbing it: its face and top (" .. tostring(got and got.top) .. ")")
 		wall:Destroy()
+	end
+
+	section("PR 2: climbing a truss with a plain part on its top: the truss, not the part (dzr's file)")
+	do
+		local t = Instance.new("TrussPart")
+		t.Anchored, t.Size, t.Position = true, Vector3.new(2, 2, 2), Vector3.new(-700, 18, -2)
+		t.Parent = workspace
+		local pillar = Instance.new("Part")
+		pillar.Anchored, pillar.Size, pillar.Position = true, Vector3.new(2, 18, 2), Vector3.new(-700, 28, -2)
+		pillar.Parent = workspace
+		local root = Vector3.new(-700, 21.3, -0.5) -- (dzr's frame: 2.3 above the truss top, the pillar in front)
+		local got = TR:trussAhead(CFrame.lookAt(root, root + Vector3.new(0, 0, -1)), true)
+		check(got ~= nil and math.abs(got.top - 19) < 1e-6, "the truss (top 19), not the pillar (top 37) (" .. tostring(got and got.top) .. ")")
+		local inside = Vector3.new(-700, 18, -1.6) -- (the root a little inside the truss)
+		local got2 = TR:trussAhead(CFrame.lookAt(inside, inside + Vector3.new(0, 0, -1)), true)
+		check(got2 ~= nil and math.abs(got2.top - 19) < 1e-6, "a root already inside the truss still finds it (" .. tostring(got2 and got2.top) .. ")")
+		t:Destroy(); pillar:Destroy()
+	end
+
+	section("PR 2: the start's turn check counts solid parts only")
+	do
+		local zone = Instance.new("Part")
+		zone.Anchored, zone.CanCollide, zone.Size, zone.Position = true, false, Vector3.new(4, 4, 4), Vector3.new(-800, 3, 0)
+		zone.Parent = workspace
+		local w = TR:world({})
+		check(w.overlap(CFrame.new(-800, 3, 0), Vector3.new(1.85, 2, 0.85)) == false, "a part you can walk through: no")
+		zone.CanCollide = true
+		check(w.overlap(CFrame.new(-800, 3, 0), Vector3.new(1.85, 2, 0.85)) == true, "a solid part: yes")
+		zone:Destroy()
 	end
 
 	section("phase 3 bugs: Space isn't a held jump while typing")

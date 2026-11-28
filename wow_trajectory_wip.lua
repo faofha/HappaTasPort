@@ -11123,11 +11123,14 @@ __mods["world/trajectory/sim"] = function(import)
 	local GAIN, CAP_FLOOR, CAP_AIR = 0.625, 741.6, 143
 	local SKIN = 0.01
 	local FOOT = 0.1
-	local BACK = 0.05
+	local BACK = 0.5
 	local EDGE_STEP = 0.5
 	local CLIMB_AWAY = 0.2
 	local WALL_SHRINK = 0.15
+	local SKIN_TOP = 0.05
+	local WALL_UP = 0.7
 	local LAND_KP, LAND_KD, LANDED = 3011, 110.27, 0.05
+	local SLOPE_HOLD = 26 / 240
 	local HEAD_FRICTION = 0.73
 	Sim.CLEAR = nil
 	local UP = Vector3.yAxis
@@ -11137,8 +11140,14 @@ __mods["world/trajectory/sim"] = function(import)
 		return st.onFloor == true or (st.offTime or math.huge) <= Sim.COYOTE
 	end
 	local function flat(v) return Vector3.new(v.X, 0, v.Z) end
-	local function moveFlat(world, pos, d, hv, rot, box, minUp, clear, t)
-		local wallBox = Vector3.new(math.max(0.1, box.X - WALL_SHRINK), box.Y, math.max(0.1, box.Z - WALL_SHRINK))
+	local function wallHit(h, minUp)
+		if h and h.normal.Y < minUp then return h end
+		return nil
+	end
+	local function moveFlat(world, pos, d, hv, rot, box, minUp, clear, t, top)
+		local hi = math.max(box.Y / 2, (top or box.Y / 2) - SKIN_TOP)
+		local wallBox = Vector3.new(math.max(0.1, box.X - WALL_SHRINK), box.Y / 2 + hi, math.max(0.1, box.Z - WALL_SHRINK))
+		local mid = UP * ((hi - box.Y / 2) / 2)
 		local met, metN = nil, nil
 		for pass = 1, 2 do
 			local len = d.Magnitude
@@ -11150,8 +11159,7 @@ __mods["world/trajectory/sim"] = function(import)
 				break
 			end
 			local look = math.max(len, Sim.CLEAR or 1)
-			local hit = world.cast(rot + (pos - dir * BACK), wallBox, dir * (look + BACK), t)
-			if hit and hit.normal.Y >= minUp then hit = nil end
+			local hit = wallHit(world.cast(rot + (pos + mid - dir * BACK), wallBox, dir * (look + BACK), t), minUp)
 			local dist = hit and math.max(0, (hit.dist or look) - BACK) or look
 			if not hit or dist > len then
 				if pass == 1 then clear.dir, clear.left, clear.y = dir, dist - SKIN - len, pos.Y else clear.dir = nil end
@@ -11181,7 +11189,10 @@ __mods["world/trajectory/sim"] = function(import)
 		local top = st.top or (box.Y / 2 + 1)
 		local rot = st.cf and (st.cf - st.cf.Position) or CFrame.new()
 		if st.autoRotate ~= false and input.move and flat(input.move).Magnitude > 1e-6 then
-			rot = CFrame.lookAt(Vector3.zero, flat(input.move).Unit)
+			local turned = CFrame.lookAt(Vector3.zero, flat(input.move).Unit)
+			if not (st.cf and world.overlap and world.overlap(turned + st.pos, Vector3.new(math.max(0.1, box.X - WALL_SHRINK), box.Y, math.max(0.1, box.Z - WALL_SHRINK)))) then
+				rot = turned
+			end
 		end
 		local minUp = math.cos(math.rad(st.maxSlope or 89))
 		local move = input.move and flat(input.move) or Vector3.zero
@@ -11195,6 +11206,7 @@ __mods["world/trajectory/sim"] = function(import)
 		local clear = {}
 		local hv = flat(vel)
 		local floorRest, landedLeft = nil, st.landedLeft or 0
+		local slopeHold = 0
 		if onFloor then
 			local fr = world.ray(pos + UP, -UP * (ground + 2), 0)
 			floorRest = fr and fr.pos.Y + ground or nil
@@ -11289,7 +11301,7 @@ __mods["world/trajectory/sim"] = function(import)
 			end
 			local err = want - hv
 			local m = err.Magnitude
-			if m > 1e-9 then hv = hv + err * (math.min(m * GAIN, (onFloor and CAP_FLOOR or CAP_AIR) * h) / m) end
+			if m > 1e-9 and not (slopeHold > 0 and not onFloor and not jumping) then hv = hv + err * (math.min(m * GAIN, (onFloor and CAP_FLOOR or CAP_AIR) * h) / m) end
 			local wasFloor = onFloor
 			local settling = onFloor and floorRest and pos.Y < floorRest - 1e-6
 			if launchLeft > 1e-9 then
@@ -11297,14 +11309,17 @@ __mods["world/trajectory/sim"] = function(import)
 				vy = launchV.Y
 				if launchAll then hv = flat(launchV) end
 			elseif jumping then
+				slopeHold = 0
 				if jv - vy > 1e-3 then vy = jv else jumping = false; vy = vy - g * h end
 			elseif onFloor then
 				if settling then vy = vy + (LAND_KP * (floorRest - pos.Y) - LAND_KD * vy) * h else vy = 0 end
+			elseif slopeHold > 0 then
+				slopeHold = slopeHold - h
 			else
 				vy = vy - g * h
 			end
 			local wallPart, wallN
-			pos, hv, wallPart, wallN = moveFlat(world, pos, hv * h, hv, rot, box, minUp, clear, t)
+			pos, hv, wallPart, wallN = moveFlat(world, pos, hv * h, hv, rot, box, math.max(minUp, WALL_UP), clear, t, top)
 			local wallE = wallPart and effect(wallPart)
 			if wallE and wallE.kind == "bounce" then bounce(wallE) end
 			local trussN = wallE and wallE.kind == "truss" and wallN and flat(wallN)
@@ -11328,6 +11343,11 @@ __mods["world/trajectory/sim"] = function(import)
 				end
 			else
 				climbContact = 0
+			end
+			if not onFloor and not climb and wallN and wallN.Y > 1e-3 then
+				local v = hv + UP * vy
+				local into = v:Dot(wallN)
+				if into < 0 then v = v - wallN * into; hv, vy = flat(v), v.Y end
 			end
 			local dy = vy * h
 			if dy > 0 then
@@ -11355,11 +11375,11 @@ __mods["world/trajectory/sim"] = function(import)
 			local landing = false
 			if vy <= 0 or settling then
 				local reach = ground + math.max(0, -dy) + (wasFloor and 0.5 or 0.05)
-				local hit = world.ray(pos + UP, -UP * (reach + 1), t)
+				local hit, edge = world.ray(pos + UP, -UP * (reach + 1), t), false
 				local low = newY - (wasFloor and 0.5 or 0) - 1e-6
 				if not (hit and hit.pos.Y + ground >= low) then
 					local fp = world.cast(rot + (pos + UP), Vector3.new(math.max(0.1, box.X - FOOT), 0.1, math.max(0.1, box.Z - FOOT)), -UP * (reach + 1), t)
-					if fp and fp.pos.Y + ground >= low and fp.pos.Y + ground <= newY + EDGE_STEP and fp.normal.Y >= minUp then hit = fp end
+					if fp and fp.pos.Y + ground >= low and fp.pos.Y + ground <= newY + EDGE_STEP and fp.normal.Y >= minUp then hit, edge = fp, true end
 				end
 				if hit and hit.pos.Y + ground >= low then
 					local e = hit.part and effect(hit.part)
@@ -11370,9 +11390,9 @@ __mods["world/trajectory/sim"] = function(import)
 						local rest = hit.pos.Y + ground
 						if (not wasFloor and newY < rest) or settling then
 							if settling and newY >= rest then newY, vy = rest, 0 end
-							onFloor, airJumped, floorN = true, false, hit.normal
+							onFloor, airJumped, floorN = true, false, edge and wasFloor and floorN or hit.normal
 						else
-							newY, vy, onFloor, airJumped, floorN = rest, 0, true, false, hit.normal
+							newY, vy, onFloor, airJumped, floorN = rest, 0, true, false, edge and wasFloor and floorN or hit.normal
 						end
 						if not wasFloor then landedLeft, landing = LANDED, true end
 						floorRest = rest
@@ -11386,8 +11406,14 @@ __mods["world/trajectory/sim"] = function(import)
 					end
 				end
 			end
+			if wasFloor and not onFloor and not jumping and launchLeft <= 0 and not climb and floorN.Y < 0.9999 then
+				vy = -(hv.X * floorN.X + hv.Z * floorN.Z) / floorN.Y
+				newY = newY + vy * h
+				slopeHold = SLOPE_HOLD
+			end
 			pos = Vector3.new(pos.X, newY, pos.Z)
 			offTime = onFloor and 0 or offTime + h
+			if onFloor then slopeHold = 0 end
 			if i % every == 0 or landing or settling or (onFloor and floorRest and pos.Y < floorRest - 1e-6) then points[#points + 1] = pos end
 			end
 		end
@@ -11469,6 +11495,7 @@ __mods["world/trajectory"] = function(import)
 	local EVERY = 1
 	local Air = Enum.Material.Air
 	local JUMPING, FREEFALL, CLIMBING = Enum.HumanoidStateType.Jumping, Enum.HumanoidStateType.Freefall, Enum.HumanoidStateType.Climbing
+	local RUNNING, RUNNING_NP, LANDED = Enum.HumanoidStateType.Running, Enum.HumanoidStateType.RunningNoPhysics, Enum.HumanoidStateType.Landed
 	local MAX_SEGMENTS = 60
 	local MAX_MOVERS, STILL = 24, 1e-3
 	local SPIN = 0.01
@@ -11485,6 +11512,11 @@ __mods["world/trajectory"] = function(import)
 	function Trajectory.airborne(state, floorMaterial, vy)
 		if floorMaterial == Air then return true end
 		return state == JUMPING or state == FREEFALL
+	end
+	function Trajectory.pausedOnFloor(cy, state, vy, walkSpeed)
+		if cy ~= nil or state == JUMPING.Value or state == FREEFALL.Value then return false end
+		if math.abs(vy) <= 1e-3 then return true end
+		return (state == RUNNING.Value or state == RUNNING_NP.Value or state == LANDED.Value) and math.abs(vy) <= (walkSpeed or 16)
 	end
 	function Trajectory.jumpPending(state, vy)
 		return state == JUMPING and vy < 1
@@ -11748,6 +11780,12 @@ __mods["world/trajectory"] = function(import)
 				if e == nil then e = effectOf(part) or false; effects[part] = e end
 				return e or nil
 			end,
+			overlap = function(cf, size)
+				for _, hit in ipairs(workspace:GetPartBoundsInBox(cf, size, o)) do
+					if hit.CanCollide then return true end
+				end
+				return false
+			end,
 			launcher = function(pos, box, rot)
 				for _, hit in ipairs(workspace:GetPartBoundsInBox(rot + pos, box, o)) do
 					if hit.Name == "JumpLauncherHitbox" then
@@ -11766,12 +11804,15 @@ __mods["world/trajectory"] = function(import)
 		local p = RaycastParams.new()
 		p.FilterType = Enum.RaycastFilterType.Exclude
 		p.FilterDescendantsInstances = { self.E.char.model, workspace.CurrentCamera }
-		local r
+		local r, plain
 		for _, dy in ipairs({ 0, -1.5, -2.9 }) do
-			r = workspace:Raycast(cf.Position + Vector3.new(0, dy, 0), look.Unit * 3, p)
-			if r and r.Instance and (anyPart or r.Instance:IsA("TrussPart")) then break end
-			r = nil
+			local hit = workspace:Raycast(cf.Position + Vector3.new(0, dy, 0) - look.Unit, look.Unit * 4, p)
+			if hit and hit.Instance then
+				if hit.Instance:IsA("TrussPart") then r = hit break end
+				plain = plain or hit
+			end
 		end
+		if not r and anyPart then r = plain end
 		if not r then return nil end
 		local n = Vector3.new(r.Normal.X, 0, r.Normal.Z)
 		if n.Magnitude < 1e-6 then return nil end
@@ -11809,8 +11850,7 @@ __mods["world/trajectory"] = function(import)
 			cf, vel = ch:cframeAt(E.tl, E.frame), ch:linAt(E.tl, E.frame)
 			local cy = E.tl:getList("CY", E.frame)
 			local state = E.tl:get("State", E.frame, 1)
-			local air = state == JUMPING.Value or state == FREEFALL.Value
-			st.onFloor = cy == nil and math.abs(vel.Y) <= 1e-3 and not air
+			st.onFloor = Trajectory.pausedOnFloor(cy, state, vel.Y, hum.WalkSpeed)
 			st.offTime = (type(cy) == "table" and tonumber(cy[1])) or (st.onFloor and 0 or 1)
 			st.airJumped = (type(cy) == "table" and cy[2] == 1) or state == JUMPING.Value
 		else
