@@ -2471,6 +2471,37 @@ do
 	plat:Destroy()
 end
 
+section("V3.13 start: the humanoid's state, its timer and the frame's steps")
+do
+	place(Vector3.new(0, 3, 0))
+	M.steps(4)
+	TR.frameLog, TR.stepCarry, TR.lastState, TR.stateSince = nil, nil, nil, nil
+	for _ = 1, 8 do TR:noteFrame(1 / 165, 1) end
+	local st = TR:start(false)
+	local sum, ones, twos = 0, 0, 0
+	for _, k in ipairs(st.frameSteps or {}) do
+		sum = sum + k
+		if k == 1 then ones = ones + 1 elseif k == 2 then twos = twos + 1 end
+	end
+	eq(#(st.frameSteps or {}), 8, "the last 8 frames' steps")
+	check(ones > 0 and twos > 0 and ones + twos == 8, "165 FPS: 1 and 2 steps in turn (" .. ones .. " / " .. twos .. ")")
+	eq(sum, 11, "whole steps, the rest carried (8 x 240 / 165 = 11.6)")
+	eq(st.state, "Running", "Running")
+	hum:ChangeState(Enum.HumanoidStateType.Landed)
+	TR:noteFrame(1 / 60, 1)
+	st = TR:start(false)
+	eq(st.state, "Landed", "Landed")
+	near(st.timer or -1, 0.05 - 1 / 60, 1e-6, "its timer: 0.05 less the frame since the landing")
+	TR:noteFrame(1 / 60, 0.5)
+	st = TR:start(false)
+	near(st.timer or -1, 0.05 - 1 / 60 - 0.5 / 60, 1e-6, "counted in game time (the speed hack)")
+	hum:ChangeState(Enum.HumanoidStateType.Running)
+	TR:noteFrame(1 / 60, 1)
+	st = TR:start(false)
+	eq(st.state, "Running", "Running again")
+	eq(st.timer, nil, "no timer to carry for Running")
+end
+
 section("help and the update log")
 do
 	local body
