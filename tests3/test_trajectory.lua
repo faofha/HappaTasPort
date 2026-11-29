@@ -2205,8 +2205,12 @@ do
 		if t.body:find("Show Trajectory", 1, true) then body = t.body end
 	end
 	check(body ~= nil and body:find("red", 1, true) ~= nil and body:find("green", 1, true) ~= nil, "a Help topic explains Show Trajectory")
-	local v31 = table.concat(__T3("ui/updatelog").ENTRIES[1].bullets, " ")
+	local v31 = table.concat(__T3("ui/updatelog").ENTRIES[2].bullets, " ")
 	check(v31:lower():find("trajectory", 1, true) ~= nil, "V3.1 has it in the log")
+	local v311 = table.concat(__T3("ui/updatelog").ENTRIES[1].bullets, " ")
+	for _, want in ipairs({ "wedge", "truss", "thumbstick", "Thickness", "Dashed" }) do
+		check(v311:find(want, 1, true) ~= nil, "V3.11's log mentions " .. want)
+	end
 end
 
 finish()

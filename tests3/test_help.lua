@@ -136,14 +136,14 @@ do
 		return nil
 	end
 	-- (V3.1: the log is ui/updatelog, test_updatelog; the version 3.1)
-	eq(__T3("config").VERSION, "3.1", "version 3.1")
+	eq(__T3("config").VERSION, "3.11", "version 3.11")
 	eq(HelpText.WHATS_NEW, nil, "no What's new list in Help any more")
 	-- (review, phase 7: spec 13 measured the engine a little slower than V2 live; only saving is faster)
 	local v3 = __T3("ui/updatelog").ENTRIES
-	for _, e in ipairs({ v3[1], v3[2] }) do
+	for _, e in ipairs({ v3[1], v3[2], v3[3] }) do
 		for _, item in ipairs(e.bullets) do check(not item:lower():find("faster frames", 1, true), "no faster-frames claim: " .. item) end
 	end
-	check(table.concat(v3[2].bullets, "\n"):find("faster saving", 1, true) ~= nil, "says what is faster: saving")
+	check(table.concat(v3[3].bullets, "\n"):find("faster saving", 1, true) ~= nil, "says what is faster: saving")
 	local start = topicById("start")
 	local u = start and start.body:find("unload HappaTAS first", 1, true)
 	local d = start and start.body:find("delete HappaTasPort/Settings3.json", 1, true)

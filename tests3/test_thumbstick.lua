@@ -15,7 +15,7 @@ local uis = M.services.UserInputService
 -- Roblox's touch controls as V2 found them: PlayerGui.TouchGui.TouchControlFrame
 local pg = M.player:FindFirstChildOfClass("PlayerGui")
 local tg = Instance.new("ScreenGui"); tg.Name = "TouchGui"; tg.Parent = pg
-local tcf = Instance.new("Frame"); tcf.Name = "TouchControlFrame"; tcf.Parent = tg
+local tcf = Instance.new("Frame"); tcf.Name = "TouchControlFrame"; tcf.Size = UDim2.new(0, 800, 0, 400); tcf.Parent = tg
 local jb = Instance.new("ImageButton"); jb.Name = "JumpButton"; jb.ImageRectOffset = Vector2.new(1, 146); jb.Parent = tcf
 local tf = Instance.new("Frame"); tf.Name = "ThumbstickFrame"; tf.Visible = true; tf.Parent = tcf
 local stick = Instance.new("ImageLabel"); stick.Name = "StickImage"; stick.Parent = tf
@@ -89,6 +89,7 @@ eq(mob.JoystickX, stick.Position.X.Offset, "the stick's x")
 eq(mob.JoystickY, stick.Position.Y.Offset, "the stick's y")
 eq(mob.Dynamic.Start[3], 0.25, "the start image's transparency")
 eq(mob.Dynamic.End[1], eImg.Position.X.Offset, "the end image's x")
+check(type(mob.Screen) == "table" and mob.Screen[1] == 800 and mob.Screen[2] == 400, "the touch controls' size with it (800 x 400)")
 
 section("save / load keep it")
 local data
@@ -103,6 +104,7 @@ local same = true
 for i = 1, n do
 	local a, b = tl:getList("Mobile", i), fresh:getList("Mobile", i)
 	if (a == nil) ~= (b == nil) or (a and (a.JoystickX ~= b.JoystickX or a.Jumping ~= b.Jumping)) then same = false end
+	if a and a.Screen and not (type(b.Screen) == "table" and b.Screen[1] == a.Screen[1] and b.Screen[2] == a.Screen[2]) then same = false end
 end
 check(same, "the loaded run has the same thumbstick")
 
@@ -120,6 +122,67 @@ check(seen >= 15, "the stick and the dynamic images follow the recording (" .. s
 E.modes:request("idle")
 M.steps(2)
 
+section("after Test the touch controls are as they were")
+-- (Test writes Roblox's own TouchGui: the stick, the dynamic thumbstick's images, the jump button; back to Idle or
+-- Create they get back what they had before Test)
+move(7)
+for _, m in ipairs(mids) do m.Size = UDim2.new(0, 10, 0, 10) end
+sImg.Visible, mids[3].Visible = false, false
+local before = { stick = stick.Position, s = sImg.Position, e = eImg.Position, st = sImg.ImageTransparency, sv = sImg.Visible,
+	m3v = mids[3].Visible, m1 = mids[1].Position, m1s = mids[1].Size, jb = jb.ImageRectOffset }
+E.modes:request("test")
+M.steps(10, 1 / 60)
+check(stick.Position ~= before.stick or eImg.Position ~= before.e, "(Test moved them)")
+E.modes:request("idle")
+M.steps(2)
+eq(stick.Position, before.stick, "the stick back")
+eq(sImg.Position, before.s, "the start image back")
+eq(eImg.Position, before.e, "the end image back")
+eq(sImg.ImageTransparency, before.st, "its transparency back")
+eq(sImg.Visible, before.sv, "hidden again")
+eq(mids[3].Visible, before.m3v, "a middle hidden again")
+eq(mids[1].Position, before.m1, "a middle's place back")
+eq(mids[1].Size, before.m1s, "a middle's size back")
+eq(jb.ImageRectOffset, before.jb, "the jump button back")
+E.modes:request("test")
+M.steps(5, 1 / 60)
+E.modes:request("create")
+M.steps(2)
+eq(stick.Position, before.stick, "Test -> Create: back too")
+E.modes:request("idle")
+M.steps(2)
+
+section("a run made on another screen size plays scaled")
+-- (Roblox sizes its touch controls by the screen: a run made at 800 x 400 played at 1600 x 800 puts the images
+-- twice as far, and the middles twice as big)
+tcf.Size = UDim2.new(0, 1600, 0, 800)
+E.modes:request("test")
+local scaled, checked = 0, 0
+for _ = 1, 20 do
+	M.step(1 / 60)
+	local want = tl:getList("Mobile", E.frame)
+	if want and want.Dynamic then
+		checked = checked + 1
+		local okS = math.abs(stick.Position.X.Offset - 2 * want.JoystickX) < 1e-6 and math.abs(stick.Position.Y.Offset - 2 * want.JoystickY) < 1e-6
+		local okE = math.abs(eImg.Position.X.Offset - 2 * want.Dynamic.End[1]) < 1e-6 and math.abs(eImg.Position.Y.Offset - 2 * want.Dynamic.End[2]) < 1e-6
+		local m1 = want.Dynamic.Middles[1]
+		local okM = math.abs(mids[1].Size.X.Offset - 2 * m1[4]) < 1e-6 and math.abs(mids[1].Position.Y.Offset - 2 * m1[2]) < 1e-6
+		if okS and okE and okM then scaled = scaled + 1 end
+	end
+end
+check(checked >= 15 and scaled == checked, "positions and sizes x2 (" .. scaled .. " of " .. checked .. ")")
+E.modes:request("idle")
+M.steps(2)
+tcf.Size = UDim2.new(0, 1000, 0, 400)
+E.modes:request("test")
+M.steps(5, 1 / 60)
+local want = tl:getList("Mobile", E.frame)
+check(math.abs(eImg.Position.X.Offset - 1.25 * want.Dynamic.End[1]) < 1, "wider: x by the width (x1.25, whole pixels: " .. eImg.Position.X.Offset .. " for " .. want.Dynamic.End[1] .. ")")
+check(math.abs(eImg.Position.Y.Offset - want.Dynamic.End[2]) < 1e-6, "y by the height (x1)")
+check(math.abs(stick.Position.X.Offset - want.JoystickX) < 1e-6, "the stick by the smaller side (x1)")
+E.modes:request("idle")
+M.steps(2)
+
 section("a V2 run's Mobile data plays")
 local v2 = tl:toV2All()
 for i, fr in ipairs(v2) do fr.Mobile = { Jumping = 0, JoystickX = 500 + i, JoystickY = 7 } end
@@ -128,7 +191,7 @@ M.steps(2)
 eq(tl:getList("Mobile", 3).JoystickX, 503, "in the Mobile column")
 E.modes:request("test")
 M.steps(3, 1 / 60)
-eq(stick.Position.X.Offset, 500 + E.frame, "played")
+eq(stick.Position.X.Offset, 500 + E.frame, "played, not scaled (no screen size in it: old files as they were)")
 E.modes:request("idle")
 M.steps(2)
 uis.TouchEnabled = false

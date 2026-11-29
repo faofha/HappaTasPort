@@ -15,13 +15,18 @@ local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 
 section("the version")
-eq(CONFIG.VERSION, "3.1", "3.1")
-eq(CONFIG.LABEL, "V3.1", "shown as V3.1")
-eq(getgenv().__HappaTAS3.Version, "3.1", "the handle's version")
+eq(CONFIG.VERSION, "3.11", "3.11")
+eq(CONFIG.LABEL, "V3.11", "shown as V3.11")
+eq(getgenv().__HappaTAS3.Version, "3.11", "the handle's version")
 
 section("the list")
 local entries = UpdateLog.ENTRIES
-eq(entries[1].heading, " 11/22/26 - V3.1", "V3.1 first")
+eq(entries[1].heading, " 11/29/26 - V3.11", "V3.11 first")
+for _, b in ipairs(entries[1].bullets) do
+	check(b:sub(1, 7) == "   -   " and #b <= 67, "V3.11 line in V2's form, at most 60 characters: " .. b)
+end
+entries = { table.unpack(UpdateLog.ENTRIES, 2) } -- (from here on the list below V3.11, as before)
+eq(entries[1].heading, " 11/22/26 - V3.1", "then V3.1")
 eq(entries[2].heading, " 11/02/26 - V3.0", "then V3.0")
 local V30 = { "A new interface: Dock, windows, timeline bar, Inspector", "Classic interface: Settings > Interface",
 	"Library: folders, search, sort, numbered attempts", "File format v6: smaller files, safe saving",
@@ -61,12 +66,13 @@ section("the About window")
 ui.wm:open("about")
 M.steps(2)
 local aw = ui.aboutWin
-eq(aw.title.Text, "HappaTAS V3.1", "its title")
+eq(aw.title.Text, "HappaTAS V3.11", "its title")
 local text = aw.logAll()
 local nLines = 0
-for _, e in ipairs(entries) do nLines = nLines + 1 + #e.bullets end
+for _, e in ipairs(UpdateLog.ENTRIES) do nLines = nLines + 1 + #e.bullets end
 eq(#aw.logLabels, nLines, "one label per line (a label taller than the page stops growing in Roblox, live)")
 for _, l in ipairs(aw.logLabels) do check(l:IsDescendantOf(aw.log), "inside the log panel") end
+check(text:find("11/29/26 - V3.11", 1, true) ~= nil, "V3.11 in the log")
 check(text:find("11/22/26 - V3.1", 1, true) ~= nil, "V3.1 in the log")
 check(text:find("7/14/22 - 2.01", 1, true) ~= nil, "back to 2.01")
 check(text:find("Fixed issue with the \"Delete\" keybind", 1, true) ~= nil, "a V2 line with quotes")
@@ -76,13 +82,13 @@ section("Classic")
 E.settings:set("interface", "Classic")
 M.steps(2)
 local c = ui.classic
-check(c.byPath["MainMenu.Title"].Text == "HappaTAS V3.1", "the menu title")
+check(c.byPath["MainMenu.Title"].Text == "HappaTAS V3.11", "the menu title")
 local log = c.byPath["MainMenu.MoreFrame.List.3UpdateLog"]
 local rows = {}
 for _, ch in ipairs(log:GetChildren()) do if ch:IsA("TextLabel") then rows[#rows + 1] = ch end end
 table.sort(rows, function(a, b) return a.Name < b.Name end) -- (the frame lists its rows by name)
 local want = {}
-for _, e in ipairs(entries) do
+for _, e in ipairs(UpdateLog.ENTRIES) do
 	want[#want + 1] = e.heading
 	for _, b in ipairs(e.bullets) do want[#want + 1] = b end
 end
@@ -92,12 +98,12 @@ for i, r in ipairs(rows) do if r.Text ~= want[i] then wrong = wrong + 1 end end
 eq(wrong, 0, "every row in the list's order")
 local join
 for _, d in ipairs(c.gui:GetDescendants()) do if d:IsA("TextLabel") and d.Name == "Title" and d.Text:find("Loaded", 1, true) then join = d end end
-check(join == nil or join.Text == "HappaTAS V3.1 Loaded", "the join message")
+check(join == nil or join.Text == "HappaTAS V3.11 Loaded", "the join message")
 
 section("Tasability")
 E.settings:set("interface", "Tasability")
 M.steps(2)
-eq(ui.compact.version.label.Text, "V3.1", "the version chip")
+eq(ui.compact.version.label.Text, "V3.11", "the version chip")
 ui.compact:showTab("about")
 M.steps(1)
 check(ui.compact.hosted.about.obj.logAll():find("7/14/22 - 2.01", 1, true) ~= nil, "ABOUT shows the whole log")

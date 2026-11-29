@@ -1,6 +1,6 @@
 -- ================================================================================================
 --  UPDATE LOG  (HappaTAS 3 ui, V3.1): every version, newest first, as { heading, bullets } (V2's update log
---  form: " date - version", "   -   line"). V3.1 and V3.0 on top; below them V2.38.17's log word for word,
+--  form: " date - version", "   -   line"). V3.11, V3.1 and V3.0 on top; below them V2.38.17's log word for word,
 --  generated from src/parts/p04_ui.lua on branch v2.38.17-humanoid-clock (its 3UpdateLog rows in name order:
 --  39 versions, 167 lines; never edited by hand). The About window, Classic's More page and Tasability's ABOUT
 --  tab all show this list.
@@ -8,6 +8,18 @@
 local UpdateLog = {}
 
 UpdateLog.ENTRIES = {
+	{ heading = " 11/29/26 - V3.11", bullets = {
+		"   -   Trajectory: jumps and falls land where you really land",
+		"   -   Trajectory: walls, ceilings and your head stop the line",
+		"   -   Trajectory: up and off a wedge, and paused on a slope",
+		"   -   Trajectory: truss hops (jump off, grab again, let go)",
+		"   -   Speed hack: slow motion walks exactly like 1x",
+		"   -   Trajectory: follows how far the thumbstick is pushed",
+		"   -   Trajectory: the jump button counts as holding jump",
+		"   -   Trajectory Thickness and Dashed Jump Line settings",
+		"   -   Phones: bigger Classic settings rows, a lighter line",
+		"   -   Thumbstick replay scaled to your screen, put back after",
+	} },
 	{ heading = " 11/22/26 - V3.1", bullets = {
 		"   -   Tasability: a third interface in Tasability's style",
 		"   -   About window: version, credits and the update log",
