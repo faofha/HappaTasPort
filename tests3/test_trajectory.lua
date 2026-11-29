@@ -476,6 +476,43 @@ do
 		"the measured values: 38.03 / 38.03, 32.43 / 43.63, 43.63 / 32.43")
 end
 
+section("truss: jumping off close to it grabs it again at high FPS (live, 240 / 60 FPS)")
+-- (live 2026-11-29, the practice game's long truss, still on it at y 10 then a jump held: a start 0.30 - 0.40 from the
+-- face is grabbed again 2 steps after the jump (no key: up 36.4 -> 13.7, the climb speed with no key is 0) and the
+-- held jump jumps off again (49.7 out / 24.8 up): far and flat. From 0.50 it is grabbed and let go out of reach the
+-- next step (up 13.4: apex +0.94 instead of +3.61). From 0.60 it is never back in reach. At 60 FPS the humanoid is
+-- worked out once every 4 steps: the grab could come 8 steps after the jump, ~1.5 out, never)
+do
+	Sim.JUMP_SCALE, Sim.CLIMB_JUMP_SCALE = LIVE_JUMP_SCALE, LIVE_CLIMB_JUMP_SCALE
+	local function hop(o, move, k)
+		local st = base({ pos = Vector3.new(11 - o, 10, 0), onFloor = false, offTime = 1, climb = { n = Vector3.new(-1, 0, 0), top = 20 },
+			stepsPerFrame = k })
+		local pts = Sim.run(st, { move = move or Vector3.zero, jump = true }, trussWorld(), { time = 0.4, every = 1 / 240 })
+		local apex, fast = -1e9, 0
+		for i = 2, #pts do
+			apex = math.max(apex, pts[i].Y - 10)
+			fast = math.max(fast, (pts[i - 1].X - pts[i].X) * 240)
+		end
+		return pts, apex, fast
+	end
+	local _, normal = hop(0.90)
+	local _, a3, f3 = hop(0.30)
+	check(f3 > 47 and f3 < 52, "0.30, no key: jumped off again, ~49.7 out (" .. f3 .. ")")
+	check(a3 > 1.5 and a3 < 2.8, "and low: apex ~+2.1 (" .. a3 .. ")")
+	local _, a5, f5 = hop(0.50)
+	check(f5 < 39, "0.50: no second jump (" .. f5 .. ")")
+	check(a5 > 0.6 and a5 < 1.4, "grabbed and let go: apex ~+0.94 (" .. a5 .. ")")
+	local _, a6 = hop(0.60)
+	check(math.abs(a6 - normal) < 0.05, "0.60: a normal jump (" .. a6 .. " vs " .. normal .. ")")
+	local _, aW, fW = hop(0.30, Vector3.new(1, 0, 0))
+	check(fW > 43 and fW < 49, "0.30, forward held: jumped off again, ~46.2 out (" .. fW .. ")")
+	local _, aW5 = hop(0.50, Vector3.new(1, 0, 0))
+	check(aW5 > 1.2 and aW5 < 1.9, "0.50, forward held: grabbed with the climb speed and let go, apex ~+1.55 (" .. aW5 .. ")")
+	local _, a60 = hop(0.30, nil, 4)
+	check(math.abs(a60 - normal) < 0.05, "60 FPS (4 steps a frame): no grab, a normal jump (" .. a60 .. ")")
+	Sim.JUMP_SCALE, Sim.CLIMB_JUMP_SCALE = 1, 1
+end
+
 -- (a 6 x 1 x 6 platform, top at y = 0, centre moving along `vel` from the origin; a still floor far below at y = -50)
 local MOVER = {}
 local function moverWorld(vel)
@@ -1039,6 +1076,45 @@ local function wedgeWorld(deg, H)
 	end }, L
 end
 
+section("wedge: the landing stays put through the top edge (live, frame by frame)")
+-- (live 2026-11-29, a 30 degree wedge 6 high, walking up and off its top: up the slope the line said z 12.16 every
+-- frame, the real landing 12.09; the last two frames on the wedge said 9.59 / 9.62 (only the footprint on it: the
+-- line started from a flat floor and left it with no upward speed) and the frames in Roblox's hold after the edge
+-- crept 10.32 -> 11.97 (the line didn't know it was in the hold and fell at once). Here the line from the slope is the
+-- reference; a start on the edge with the floor's slope, and a start inside the hold with the time left of it, land
+-- where it does)
+do
+	local w, L = wedgeWorld(30, 6)
+	local k = math.tan(math.rad(30))
+	local n = Vector3.new(0, math.cos(math.rad(30)), -math.sin(math.rad(30)))
+	local vel = Vector3.new(0, 7.95, 13.86)
+	local function landing(st)
+		local pts = Sim.run(st, { move = Vector3.new(0, 0, 1) }, w, { time = 1.5, every = 1 / 240 })
+		for i = 2, #pts do
+			if pts[i].Z > L and pts[i].Y <= 3.001 then return pts[i].Z end
+		end
+		return nil
+	end
+	local ref = landing(base({ pos = Vector3.new(0, 3 + k * 3.54, 3.54), vel = vel }))
+	check(ref ~= nil, "(the line from the slope lands: " .. tostring(ref) .. ")")
+	local onEdge = { pos = Vector3.new(0, 3 + k * L, L + 0.2), vel = vel }
+	local withN = landing(base({ pos = onEdge.pos, vel = vel, floorNormal = n }))
+	check(withN and math.abs(withN - ref) < 0.3, "on the edge, with the slope it walked on: the same landing (" .. tostring(withN) .. " vs " .. tostring(ref) .. ")")
+	-- (6 steps into the reference's own hold: where it left the top, rising at the slope's speed)
+	local rp = Sim.run(base({ pos = Vector3.new(0, 3 + k * 3.54, 3.54), vel = vel }), { move = Vector3.new(0, 0, 1) }, w, { time = 1.5, every = 1 / 240 })
+	local j
+	for i = 2, #rp do
+		if rp[i].Z > L and (rp[i].Y - rp[i - 1].Y) * 240 > 7 then j = i break end
+	end
+	local tIn = 6 / 240
+	local i = j + 6
+	local inHold = base({ pos = rp[i], vel = (rp[i] - rp[i - 1]) * 240, onFloor = false, offTime = tIn, slopeHold = 26 / 240 - (tIn + 1 / 240) })
+	local withHold = landing(inHold)
+	check(withHold and math.abs(withHold - ref) < 0.3, "inside the hold, with the time left of it: the same landing (" .. tostring(withHold) .. " vs " .. tostring(ref) .. ")")
+	local noHold = landing(base({ pos = inHold.pos, vel = vel, onFloor = false, offTime = tIn }))
+	check(noHold and ref - noHold > 0.5, "(without it the line lands short, as live: " .. tostring(noHold) .. ")")
+end
+
 section("PR 3: walking up a 30 degree wedge and off its top keeps the speed along the slope (live)")
 do
 	-- (live: a wedge 6 high, the root started 3.54 up the slope at 13.86 out / 7.95 up; the real root's path after the
@@ -1540,6 +1616,63 @@ do
 		check(all and w < 0.06, sp .. "x: walking off the edge, on the real fall (" .. w .. ")")
 	end
 	check(E.time:stepping() == false, "Frame Step off again")
+end
+
+section("truss: the line knows the frame rate (physics steps a frame)")
+do
+	s:set("showTrajectory", 1)
+	place(Vector3.new(-60, 3, 0))
+	for _ = 1, 60 do M.step(1 / 60) end
+	local k60 = TR:start(false).stepsPerFrame
+	check(k60 and math.abs(k60 - 4) < 0.2, "60 FPS: 4 steps a frame (" .. tostring(k60) .. ")")
+	for _ = 1, 120 do M.step(1 / 240) end
+	local k240 = TR:start(false).stepsPerFrame
+	check(k240 and math.abs(k240 - 1) < 0.2, "240 FPS: 1 (" .. tostring(k240) .. ")")
+	for _ = 1, 4 do M.step(1) end -- (a hitch: one very long frame doesn't make it a 240-step frame rate)
+	local kHitch = TR:start(false).stepsPerFrame
+	check(kHitch and kHitch <= 8, "at most 8 after a hitch (" .. tostring(kHitch) .. ")")
+	for _ = 1, 120 do M.step(1 / 240) end
+end
+
+section("wedge: the line's start remembers the slope (top edge, then Roblox's hold)")
+do
+	local n = Vector3.new(0, math.cos(math.rad(30)), -math.sin(math.rad(30)))
+	local under = n
+	TR.floorUnder = function() return under end
+	place(Vector3.new(-60, 3, 0))
+	M.steps(2)
+	hum:ChangeState(Enum.HumanoidStateType.Running)
+	local st = TR:start(false)
+	check(st.onFloor and st.floorNormal == n, "on a slope: its normal")
+	under = nil -- (on the top edge: the ray under the root misses, only the footprint is on it)
+	st = TR:start(false)
+	check(st.onFloor and st.floorNormal == n, "on the edge: the slope it walked on")
+	eq(st.slopeHold, nil, "no hold on the floor")
+	hum.FloorMaterial = Enum.Material.Air
+	TR.air = 0.03
+	st = TR:start(false)
+	check(not st.onFloor and st.slopeHold and math.abs(st.slopeHold - (26 / 240 - 0.03)) < 1e-9, "Running over air off a slope: inside the hold (" .. tostring(st.slopeHold) .. ")")
+	TR.air = 0.2
+	st = TR:start(false)
+	eq(st.slopeHold, nil, "past the hold: none")
+	TR.air = 0.03
+	hum:ChangeState(Enum.HumanoidStateType.Freefall)
+	st = TR:start(false)
+	eq(st.slopeHold, nil, "Freefall: none")
+	hum:ChangeState(Enum.HumanoidStateType.Running)
+	st = TR:start(false)
+	eq(st.slopeHold, nil, "the slope is forgotten after Freefall")
+	under = Vector3.yAxis
+	hum.FloorMaterial = Enum.Material.Plastic
+	st = TR:start(false)
+	hum.FloorMaterial = Enum.Material.Air
+	st = TR:start(false)
+	eq(st.slopeHold, nil, "off a flat floor: no hold (gravity from the first step, live)")
+	TR.floorUnder = nil -- (back to the class's own)
+	TR.air = 0
+	hum.FloorMaterial = Enum.Material.Plastic
+	place(Vector3.new(0, 3, 0))
+	M.steps(4)
 end
 
 section("review: coyote time counts game time (speed hack)")

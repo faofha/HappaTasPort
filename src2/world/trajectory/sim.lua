@@ -69,12 +69,16 @@ local LAND_KP, LAND_KD, LANDED = 3011, 110.27, 0.05
 -- its velocity exactly: live off a 30 degree wedge's top, 13.86 out / 8.00 up for 26 steps, no gravity, no air push;
 -- then it falls as usual. Off a flat ledge the same window falls with gravity from its first step)
 local SLOPE_HOLD = 26 / 240
+Sim.SLOPE_HOLD = SLOPE_HOLD
 -- (a truss is grabbed and held while its face is within this of the root, in front of it: Roblox's ladder probe for R6,
 -- 1.5 x 0.7 studs (Eternal Obbying's _Ladder RAY_REACH and PROBE_BASE_R6); live a grab 1.00 out, none at 1.52, and a
 -- grab whose step carried the root to 1.13 out was let go the next step)
 local LADDER_REACH = 1.05
 -- (Jumping grabs nothing: live the 2 steps after a truss jump's step start in Jumping (the second one 0.87 out, no grab);
 -- the step after them grabbed at 1.00 out)
+-- At a lower frame rate it is longer: Roblox works the humanoid out once a frame, the jump's update, the next one
+-- turns it Freefall, the one after can grab (live 2026-11-29 at 60 FPS, 4 steps a frame: no grab, also from 0.30 out
+-- where 240 FPS grabs). st.stepsPerFrame (1 at 240 FPS) adds the two frames' extra steps
 local JUMP_GRAB_WAIT = 3 / 240
 -- (the probe's rays toward the truss, by height from the root: live a truss starting 0.81 over the root was grabbed, one
 -- 1.02 over it wasn't; the lower ones are the legs)
@@ -150,6 +154,7 @@ function Sim.run(st, input, world, opts)
 	local g = math.min(st.gravity or 196.2, 1000)
 	local jv = (st.jumpSpeed or 50) * Sim.JUMP_SCALE
 	local cjv = (st.jumpSpeed or 50) * Sim.CLIMB_JUMP_SCALE
+	local grabAfterJump = JUMP_GRAB_WAIT + 2 * (math.max(1, math.floor((st.stepsPerFrame or 1) + 0.5)) - 1) * h
 	local ground, box = st.ground or 3, st.box or Vector3.new(2, 2, 1)
 	local top = st.top or (box.Y / 2 + 1)
 	local rot = st.cf and (st.cf - st.cf.Position) or CFrame.new()
@@ -170,13 +175,16 @@ function Sim.run(st, input, world, opts)
 	local pos, vel = st.pos, st.vel or Vector3.zero
 	local onFloor, offTime, jumping = st.onFloor == true, st.offTime or 0, st.jumping == true
 	local airJumped = jumping or st.airJumped == true
-	local floorN = UP -- (the floor's normal: walking follows its surface)
+	-- (the floor's normal: walking follows its surface. st.floorNormal = the slope the character walks on, from the
+	-- start: on a wedge's top edge only the footprint is on it and the floor found there is flat, live)
+	local floorN = (st.floorNormal and st.onFloor) and st.floorNormal or UP
 	local floorVel = Vector3.zero -- (a conveyor's speed under the feet: walking aims at it + the move, live)
 	local effect = world.effect or function() return nil end
 	local clear = {}
 	local hv = flat(vel)
 	local floorRest, landedLeft = nil, st.landedLeft or 0
-	local slopeHold = 0 -- (game time left of the hold after leaving a slope, see SLOPE_HOLD)
+	local slopeHold = st.slopeHold or 0 -- (game time left of the hold after leaving a slope, see SLOPE_HOLD; st.slopeHold:
+	-- the start is inside it)
 	if onFloor then
 		local fr = world.ray(pos + UP, -UP * (ground + 2), 0)
 		floorRest = fr and fr.pos.Y + ground or nil
@@ -252,7 +260,7 @@ function Sim.run(st, input, world, opts)
 					-- (its face, to grab again on the way: the probe's rays)
 					local fr = climb.p and { pos = climb.p } or trussProbe(pos, climb.n, LADDER_REACH + 1, t)
 					trussFace = fr and { n = climb.n, top = climb.top, p = fr.pos } or nil
-					grabWait = JUMP_GRAB_WAIT
+					grabWait = grabAfterJump
 					climb, airJumped, onFloor, info.jumped = nil, true, false, true
 					pos = pos + hv * h + UP * math.min(vy * h, room or math.huge)
 				end
@@ -300,7 +308,7 @@ function Sim.run(st, input, world, opts)
 			end
 		elseif wants and launchLeft <= 0 and not jumping and landedLeft <= 0 and (onFloor or (offTime <= Sim.COYOTE and not airJumped)) then
 			jumping, airJumped, info.jumped = true, true, true
-			grabWait = JUMP_GRAB_WAIT
+			grabWait = grabAfterJump
 		end
 		if landedLeft > 0 then landedLeft = landedLeft - h end
 		-- walking
@@ -385,14 +393,16 @@ function Sim.run(st, input, world, opts)
 		end
 		-- the truss just jumped off is grabbed again when its face is back within reach at the step's start (Jumping over,
 		-- the move not pointing away from it), live 0.05 s after jumping off it, still flying away
-		if not climb and not onFloor and trussFace and grabWait <= 1e-9 and target.Magnitude > 1e-6 and target.Unit:Dot(-trussFace.n) >= -CLIMB_AWAY then
+		-- (no key needed, live: a jump off from 0.30 with nothing held was grabbed again; with no key the grab aims at the
+		-- climb speed of no key, 0: up 36.4 -> 13.7)
+		if not climb and not onFloor and trussFace and grabWait <= 1e-9 and (target.Magnitude < 1e-6 or target.Unit:Dot(-trussFace.n) >= -CLIMB_AWAY) then
 			local out = (posStart - trussFace.p):Dot(trussFace.n)
 			if out <= LADDER_REACH and out > 0 then
 				local r, e = trussProbe(posStart, trussFace.n, out + 0.1, t)
 				if r then
 					climb, climbContact, jumping, launchLeft, launchNext = { n = trussFace.n, top = e.top, p = trussFace.p }, 0, false, 0, nil
 					rot = CFrame.lookAt(Vector3.zero, -climb.n)
-					vy = vyStart + (Sim.CLIMB_K * ws - vyStart) * GAIN
+					vy = vyStart + ((target.Magnitude > 1e-6 and Sim.CLIMB_K * ws or 0) - vyStart) * GAIN
 				end
 			end
 		end
