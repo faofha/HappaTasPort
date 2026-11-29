@@ -1034,7 +1034,9 @@ do
 		if contact and not rise and i > contact + 2 and pts[i].Y - pts[i - 1].Y > 0.1 then rise = i end
 	end
 	local wait = contact and rise and (rise - contact) / 240
-	check(wait and wait > 0.045 and wait < 0.065, "the next jump about 0.05 s after the contact (" .. tostring(wait) .. ")")
+	-- (V3.13, live 2026-11-30: contact -> the held jump's rise 10 - 11 steps at 240 FPS, 12 - 16 at 60; the line matched
+	-- the real one within a step at 240: Landed (0.05 s) starts at the floor sensor's touch, a little before the contact)
+	check(wait and wait > 0.025 and wait < 0.07, "the next jump 0.03 - 0.07 s after the contact (" .. tostring(wait) .. ")")
 end
 
 section("PR 1: one landing point, whatever frame the line starts on")
@@ -1153,8 +1155,12 @@ do
 	end
 	local ref = landing(base({ pos = Vector3.new(0, 3 + k * 3.54, 3.54), vel = vel }))
 	check(ref ~= nil, "(the line from the slope lands: " .. tostring(ref) .. ")")
-	local onEdge = { pos = Vector3.new(0, 3 + k * L, L + 0.2), vel = vel }
-	local withN = landing(base({ pos = onEdge.pos, vel = vel, floorNormal = n }))
+	-- (V3.13, live 2026-11-30: lines taken on the slope, at the top and past it in one real run landed within 0.13 of each
+	-- other and of the real landing: a start on the edge is taken from the reference's own path, as the game gives it)
+	local rp0 = Sim.run(base({ pos = Vector3.new(0, 3 + k * 3.54, 3.54), vel = vel }), { move = Vector3.new(0, 0, 1) }, w, { time = 1.5, every = 1 / 240 })
+	local ie = 2
+	while rp0[ie + 1] and rp0[ie].Z < L - 0.1 do ie = ie + 1 end
+	local withN = landing(base({ pos = rp0[ie], vel = (rp0[ie] - rp0[ie - 1]) * 240, floorNormal = n }))
 	check(withN and math.abs(withN - ref) < 0.3, "on the edge, with the slope it walked on: the same landing (" .. tostring(withN) .. " vs " .. tostring(ref) .. ")")
 	-- (6 steps past the top in the reference's own path: still Running (6 / 240 s off the floor), Roblox's floor sensor
 	-- and state table decide the rest (V3.13: no separate hold rule)
@@ -1201,7 +1207,9 @@ section("wedge: the landing doesn't depend on where on the slope the line starts
 -- started on the edge left 0.72 lower: 3 frames' landings 0.5 short, then back. Real landing 9.84 - 9.94 against the
 -- mid-slope line's 10.01)
 do
-	for _, c in ipairs({ { 45, 0.72 }, { 30, 0.31 } }) do
+	-- (V3.13, live 2026-11-30 at 240 FPS: the root sits 0.41 under the straight-down rest on a 45 degree wedge and 0.29 - 0.30
+	-- on a 30 degree one, the same near the top; the 0.72 measured before was the old line's own start)
+	for _, c in ipairs({ { 45, 0.41 }, { 30, 0.29 } }) do
 		local deg, off = c[1], c[2]
 		local w, L = wedgeWorld(deg, 6)
 		local k = math.tan(math.rad(deg))
@@ -1217,9 +1225,17 @@ do
 		end
 		local ref, rp = landing(L / 3)
 		check(ref ~= nil and (rp[1] - Vector3.new(0, 3 + k * L / 3 - off, L / 3)).Magnitude < 1e-6, deg .. ": the line starts at the character")
+		-- (V3.13: the starts near the edge are taken from the reference's own path, the state the game gives there: live
+		-- such lines landed within 0.13 of each other and of the real landing)
 		local worst = 0
 		for _, dz in ipairs({ -0.3, -0.1, 0, 0.1, 0.2, 0.3 }) do
-			local got = landing(L + dz)
+			local ie = 2
+			while rp[ie + 1] and rp[ie].Z < L + dz do ie = ie + 1 end
+			local onF = rp[ie].Z <= L
+			local pts = Sim.run(base({ pos = rp[ie], vel = (rp[ie] - rp[ie - 1]) * 240, onFloor = onF, offTime = 0, floorNormal = n }),
+				{ move = Vector3.new(0, 0, 1) }, w, { time = 1.5, every = 1 / 240 })
+			local got
+			for i = 2, #pts do if not got and pts[i].Z > L and pts[i].Y <= 3.001 then got = pts[i].Z end end
 			worst = math.max(worst, got and math.abs(got - ref) or 99)
 		end
 		check(worst < 0.15, deg .. " degrees: from the edge, the landing within 0.15 of the mid-slope line's (" .. string.format("%.3f", worst) .. ")")

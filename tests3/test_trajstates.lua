@@ -17,7 +17,7 @@ do
 	local hs = States.new("Running")
 	eq(States.frame(hs, F, { floor = true, jump = true }), "Jumped", "the event")
 	eq(hs.state, "Jumping", "Jumping")
-	near(hs.timer, 0.5 - F, 1e-9, "its timer seeded, then one frame off it")
+	near(hs.timer, 0.5, 1e-9, "its timer seeded whole (live: the new state's timer isn't counted in the frame of the change)")
 end
 
 section("coyote: 0.13 s off the floor still jumps, more doesn't")
@@ -60,14 +60,15 @@ do
 	eq(States.frame(hs, F, { floor = true, movingUp = true }), nil, "moving up: no landing")
 	eq(States.frame(hs, F, { floor = true }), "TouchedFloor", "not moving up: TouchedFloor")
 	eq(hs.state, "Landed", "Landed")
-	near(hs.timer, 0.05 - F, 1e-9, "its timer seeded, then one frame off it")
+	near(hs.timer, 0.05, 1e-9, "its timer seeded whole")
 end
 
 section("Landed: no jump, then Running after 0.05 s")
 do
-	local hs = States.new("Landed", 0.05 - F)
+	local hs = States.new("Landed")
 	eq(States.frame(hs, F, { floor = true, jump = true }), nil, "no jump from Landed")
-	eq(States.frame(hs, F, { floor = true, jump = true }), "TimerDone", "the third frame: TimerDone")
+	eq(States.frame(hs, F, { floor = true, jump = true }), nil, "the second frame neither")
+	eq(States.frame(hs, F, { floor = true, jump = true }), "TimerDone", "the third frame (0.05 s): TimerDone")
 	eq(hs.state, "Running", "Running")
 end
 

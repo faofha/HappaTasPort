@@ -3,8 +3,8 @@
 --  states a line follows (Running, Jumping, Freefall, Landed, Climbing). Roblox works the humanoid out once a
 --  rendered frame: if its floor sensor found a floor, timeOffFloor = 0; the state's timer goes down by the frame's
 --  dt and timeOffFloor up by it; then the events in Roblox's order, and the first true one that leads somewhere
---  changes the state: at most one change a frame. A change seeds the new state's timer (Jumping 0.5, Landed 0.05)
---  and moves the timers on once more with the same dt (Roblox runs its sensors again after a change).
+--  changes the state: at most one change a frame. A change seeds the new state's timer (Jumping 0.5, Landed 0.05),
+--  whole (live), and moves timeOffFloor on once more with the same dt (Roblox runs its sensors again after a change).
 --  The rules, read in Eternal Obbying's Mid2026 era (a replica of Roblox's humanoid) and matching HappaTAS's own live
 --  measurements: a jump from Running only while timeOffFloor <= 0.13 and not on a floor steeper than MaxSlopeAngle;
 --  Running falls (Freefall) once timeOffFloor > 0.125; no jump from Landed; Freefall lands only when not moving up.
@@ -75,8 +75,12 @@ function States.frame(hs, dt, ev)
 	for _, e in ipairs(row) do
 		if happens(hs, e[1], ev) then
 			hs.state = e[2]
+			-- (the new state's timer starts whole: live 2026-11-30, a held jump after a landing rose 12 - 16 steps after the
+			-- contact at 60 FPS, a frame later than with the timer counted down in the frame of the change; the time off
+			-- the floor does move on again, as Roblox runs its sensors once more)
 			hs.timer = seed(e[2])
-			States.tick(hs, dt, ev.floor == true)
+			if ev.floor then hs.timeOffFloor = 0 end
+			hs.timeOffFloor = hs.timeOffFloor + dt
 			return e[1]
 		end
 	end
