@@ -11196,6 +11196,7 @@ __mods["world/trajectory/sim"] = function(import)
 	local SKIN_TOP = 0.05
 	local WALL_UP = 0.7
 	local LAND_KP, LAND_KD, LANDED = 3011, 110.27, 0.05
+	Sim.TAP_HOLD = 0.1
 	local SLOPE_HOLD = 26 / 240
 	Sim.SLOPE_HOLD = SLOPE_HOLD
 	local LADDER_REACH = 1.05
@@ -11284,6 +11285,15 @@ __mods["world/trajectory/sim"] = function(import)
 			floorRest = fr and fr.pos.Y + ground or nil
 			if floorRest and pos.Y > floorRest + 0.01 and vel.Y < -1 then onFloor, floorRest = false, nil end
 		end
+		local pos0 = pos
+		if onFloor and not jumping and floorN.Y < 0.9999 then
+			local rest = floorRest
+			if not rest then
+				local fp = world.cast(rot + (pos + UP), Vector3.new(math.max(0.1, box.X - FOOT), 0.1, math.max(0.1, box.Z - FOOT)), -UP * (ground + 2), 0)
+				rest = fp and fp.pos.Y + ground or nil
+			end
+			if rest and pos.Y < rest and rest - pos.Y < 1.5 then pos, floorRest = Vector3.new(pos.X, rest, pos.Z), rest end
+		end
 		local settling0 = onFloor and floorRest and pos.Y < floorRest - 1e-6
 		local vy = (onFloor and not jumping and not settling0) and 0 or vel.Y
 		local launchLeft, launchV, launchAll = 0, Vector3.zero, false
@@ -11317,12 +11327,13 @@ __mods["world/trajectory/sim"] = function(import)
 		end
 		local steps = math.max(0, math.floor((opts.time or 1) / h + 0.5))
 		local every = math.max(1, math.floor((opts.every or 1 / 30) / h + 0.5))
-		local points, info = { pos }, { jumped = jumping, cut = false }
+		local points, info = { pos0 }, { jumped = jumping, cut = false }
 		for i = 1, steps do
 			if opts.deadline and i % 24 == 0 and os.clock() > opts.deadline then info.cut = true break end
 			local skip = false
 			local t = (i - 1) * h
-			local wants = input.jump or (input.tap and i == 1)
+			local wants = input.jump or (input.tap and (i - 1) * h < Sim.TAP_HOLD - 1e-9)
+			local pressed = input.jump or (input.tap and i == 1)
 			if grabWait > 0 then grabWait = grabWait - h end
 			if climb and climb.p and (pos - climb.p):Dot(climb.n) > LADDER_REACH + 1e-6 then climb = nil end
 			if climb then
@@ -11362,7 +11373,7 @@ __mods["world/trajectory/sim"] = function(import)
 			end
 			if not skip then
 			local L = nil
-			if wants and launchLeft <= 0 and not launchNext and world.launcher then
+			if pressed and launchLeft <= 0 and not launchNext and world.launcher then
 				if not lqPos or (pos - lqPos).Magnitude >= 0.25 then
 					lqPos, lqL = pos, world.launcher(pos + UP * ((top - ground) / 2), Vector3.new(box.X, ground + top, box.Z), rot)
 				end
@@ -16065,6 +16076,9 @@ __mods["ui/kit/field"] = function(import)
 		local size = opts.search and 13.5 or 12
 		K.style(self, function(th)
 			W.set(self.cornerObj, "CornerRadius", UDim.new(0, th.corner("control")))
+			local cornerParent = gui
+			if th.compact and th.shades then cornerParent = nil end
+			if self.cornerObj.Parent ~= cornerParent then self.cornerObj.Parent = cornerParent end
 			K.edge(gui, th, ring)
 			self:paintRing()
 			W.set(gui, "BackgroundColor3", (th.compact and th.shades) and th.shades.element or Color3.new(0, 0, 0))
@@ -24139,7 +24153,7 @@ __mods["ui/compact/compact"] = function(import)
 		self.status.label.TextXAlignment = Enum.TextXAlignment.Left
 		self.status.label.Position = UDim2.new(0, 6, 0, 0)
 		self.minimise = chip("_", -30, 22, { button = true, onClick = function() self:setFolded(not self.folded) end })
-		local search = Field.new(ctx, bar, { w = 160, placeholder = "search settings..." })
+		local search = Field.new(ctx, bar, { search = true, w = 160, placeholder = "search settings..." })
 		search.gui.Position = UDim2.new(1, -322, 0, 5)
 		search.gui.Size = UDim2.new(0, 160, 0, 18)
 		search.gui.ZIndex = 3

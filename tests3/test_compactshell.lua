@@ -33,6 +33,28 @@ eq(cp.tab, "controls", "CONTROLS first")
 eq(cp.pages.controls.Visible, true, "its page shown")
 eq(E.modal, true, "the window frees the mouse")
 
+section("the search boxes have Tasability's frame (live: flat, no outline)")
+-- (Roblox draws no border on a GUI object with a UICorner, even at radius 0: the fields' 2 px inner edge never showed,
+-- live. In Tasability a field has no UICorner, like the chips; in New it keeps its rounded corner)
+do
+	local function corner(f) return f.gui:FindFirstChildOfClass("UICorner") end
+	check(corner(cp.search) == nil, "the title-bar search: no UICorner")
+	eq(cp.search.gui.BorderSizePixel, 2, "its 2 px inner edge")
+	check(cp.search.icon ~= nil and cp.search.icon.Parent == cp.search.gui, "its magnifier")
+	UIH.click(cp.tabs.help.gui)
+	M.steps(2)
+	local hw = cp.hosted.help and cp.hosted.help.obj
+	check(hw and hw.search and corner(hw.search) == nil and hw.search.gui.BorderSizePixel == 2, "Help's search: the same frame")
+	E.settings:set("interface", "New")
+	M.steps(2)
+	check(corner(cp.search) ~= nil, "New: the rounded corner back")
+	E.settings:set("interface", "Tasability")
+	M.steps(2)
+	check(corner(cp.search) == nil, "Tasability again: none")
+	UIH.click(cp.tabs.controls.gui)
+	M.steps(1)
+end
+
 section("tabs")
 UIH.click(cp.tabs.settings.gui)
 eq(cp.tab, "settings", "SETTINGS")

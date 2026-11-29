@@ -56,6 +56,11 @@ function Field.new(ctx, parent, opts)
 	local size = opts.search and 13.5 or 12
 	K.style(self, function(th)
 		W.set(self.cornerObj, "CornerRadius", UDim.new(0, th.corner("control")))
+		-- (Tasability: no UICorner. Roblox draws no border on a GUI object with one, even at radius 0, and the field's
+		-- 2 px inner edge, the frame Tasability's chips have, never showed: a flat box, live)
+		local cornerParent = gui
+		if th.compact and th.shades then cornerParent = nil end
+		if self.cornerObj.Parent ~= cornerParent then self.cornerObj.Parent = cornerParent end
 		K.edge(gui, th, ring)
 		self:paintRing()
 		W.set(gui, "BackgroundColor3", (th.compact and th.shades) and th.shades.element or Color3.new(0, 0, 0))
