@@ -139,7 +139,7 @@ function Compact:buildTitleBar()
 	self.status.label.TextXAlignment = Enum.TextXAlignment.Left
 	self.status.label.Position = UDim2.new(0, 6, 0, 0)
 	self.minimise = chip("_", -30, 22, { button = true, onClick = function() self:setFolded(not self.folded) end })
-	local search = Field.new(ctx, bar, { w = 160, placeholder = "search settings..." })
+	local search = Field.new(ctx, bar, { search = true, w = 160, placeholder = "search settings..." })
 	search.gui.Position = UDim2.new(1, -322, 0, 5)
 	search.gui.Size = UDim2.new(0, 160, 0, 18)
 	search.gui.ZIndex = 3
