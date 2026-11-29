@@ -11,6 +11,7 @@ local th = ui.theme
 local P = __T3("ui/compact/parts")
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
+UIH.sharedRoot(E) -- (the shared root takes clicks only while Tasability is up, V3.12)
 th:setCompact(true)
 local holder = Instance.new("Frame")
 holder.BackgroundTransparency = 1

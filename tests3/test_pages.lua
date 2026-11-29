@@ -16,7 +16,6 @@ local ui = E.ui
 local HelpText = __T3("ui/win/helptext")
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
-ui.wm:close("inspector")
 
 local CREDITS = {
 	"Happy_Liam/happa - UI design",
@@ -30,16 +29,8 @@ section("the credits list")
 eq(#HelpText.CREDITS, #CREDITS, "five names")
 for i, line in ipairs(CREDITS) do eq(HelpText.CREDITS[i], line, "line " .. i) end
 
-section("the About window")
-local dock = ui.dock
-check(dock.buttons.about ~= nil, "a Dock button")
-eq(dock.buttons.about and dock.buttons.about.label.Text, "About", "named About")
-local iHelp, iAbout = table.find(dock.order, "help"), table.find(dock.order, "about")
-check(iHelp ~= nil and iAbout == iHelp + 1, "right after Help")
-UIH.click(dock.buttons.about.gui)
-M.steps(2)
-eq(ui.wm:isOpen("about"), true, "a click opens it")
-local aw = ui.aboutWin
+section("the About window (Tasability's ABOUT tab)")
+local aw = UIH.hosted(E, "about")
 check(aw ~= nil, "built")
 eq(aw.title.Text, "HappaTAS " .. __T3("config").LABEL, "the version")
 eq(aw.creditsText.Text, table.concat(CREDITS, "\n"), "the credits, word for word")
@@ -52,9 +43,6 @@ for _, p in ipairs({ aw.credits, aw.log }) do
 	eq(aw.creditsText.TextWrapped, true, p.Name .. ": the text wraps")
 end
 check(aw.page:IsA("ScrollingFrame") and aw.page.AutomaticCanvasSize == Enum.AutomaticSize.Y, "the page scrolls as far as its content")
-UIH.click(dock.buttons.about.gui)
-M.steps(1)
-eq(ui.wm:isOpen("about"), false, "a second click closes it")
 
 section("credits and what's new leave Help")
 local topics = HelpText.topics(E)
@@ -76,8 +64,8 @@ local start
 for _, t in ipairs(topics) do if t.id == "start" then start = t end end
 check(start ~= nil and start.body:find("1. Press [2] for Create", 1, true) ~= nil, "Getting started: numbered steps, the keys bound now")
 
-section("Classic: credits from the same list, a rounded update log, Help without credits")
-E.settings:set("interface", "Classic")
+section("HappaTAS: credits from the same list, a rounded update log, Help without credits")
+E.settings:set("interface", "HappaTAS")
 M.steps(2)
 local c = ui.classic
 local box = c.byPath["MainMenu.MoreFrame.List.5Credits"]
@@ -91,8 +79,8 @@ check(box:FindFirstChildOfClass("UICorner") ~= nil, "like the credits box")
 eq(c.byPath["MainMenu.MoreFrame.List.0ModelN"].Text, HelpText.PORT, "the More page's title line")
 local helpTitles = {}
 for _, r in ipairs(c.helpRows) do helpTitles[#helpTitles + 1] = r.button.N.Text end
-eq(#c.helpRows, #topics, "Classic's Help: a row per Help topic")
-for _, title in ipairs(helpTitles) do check(title ~= "Credits" and title ~= "What's new", "Classic Help row: " .. title) end
-E.settings:set("interface", "New")
+eq(#c.helpRows, #topics, "HappaTAS's Help: a row per Help topic")
+for _, title in ipairs(helpTitles) do check(title ~= "Credits" and title ~= "What's new", "HappaTAS Help row: " .. title) end
+E.settings:set("interface", "Tasability")
 M.steps(2)
 finish()

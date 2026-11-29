@@ -1,4 +1,4 @@
--- HappaTAS V3.11 - records and replays TAS runs on the client (executor script).
+-- HappaTAS V3.12 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/HappaTasPort/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.11",
-		LABEL = "V3.11",
+		VERSION = "3.12",
+		LABEL = "V3.12",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -1493,8 +1493,9 @@ __mods["engine/settings"] = function(import)
 		row("syncLighting", "Sync Lighting", "World sync", 1, { follows = "syncClientObjects", desc = "Records and replays lighting changes" }),
 		row("kitScriptsOnTasClock", "Kit Scripts On TAS Clock", "World sync", 1, { follows = "syncClientObjects", desc = "The EToH kit's scripts run on the TAS clock" }),
 		row("syncKitObjects", "Sync Kit Objects", "World sync", 1, { follows = "syncClientObjects", desc = "Beat blocks, turrets and other kit objects follow TAS time" }),
-		row("interface", nil, "Interface", "New", { kind = "choice", options = { "New", "Classic", "Tasability" },
-			desc = "New: HappaTAS 3's. Classic: V2's. Tasability: one window with tabs, in Tasability's style" }),
+		row("interface", nil, "Interface", "HappaTAS", { kind = "choice", options = { "HappaTAS", "Tasability" },
+			aliases = { new = "HappaTAS", classic = "HappaTAS" },
+			desc = "HappaTAS: a menu, stats and save slots. Tasability: one window with tabs" }),
 		row("showStatsIdle", "Show Stats (Idle)", "Interface", 1, { desc = "Shows the stats in Idle" }),
 		row("showStatsCreate", "Show Stats (Create)", "Interface", 1, { desc = "Shows the stats in Create" }),
 		row("showStatsTest", "Show Stats (Test)", "Interface", 1, { desc = "Shows the stats while testing" }),
@@ -1505,33 +1506,33 @@ __mods["engine/settings"] = function(import)
 		row("microProfilerScale", "MicroProfiler Scale", "Interface", 1, { kind = NUM, min = 0.5, max = 4, desc = "The size of the MicroProfiler" }),
 		row("microProfilerTextOffset", "MicroProfiler Text Offset", "Interface", 0, { kind = NUM, min = -6, max = 6, integer = true, hidden = true, desc = "Moves the MicroProfiler's text up or down" }),
 		row("allowPlayerGuiInterface", "Allow PlayerGui Interface", "Interface", 0, { hidden = true, desc = "Lets the interface sit where game scripts can see it" }),
-		row("classicMainColor", nil, "Classic look", "#003481", { kind = "color", classicOnly = true, desc = "The colour every Auto colour follows (darker parts stay darker)" }),
-		row("classicWindow", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "The main menu, stats panels, merge dialog and join message" }),
-		row("classicPanel", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Lists, the slot list and a slot's expansion" }),
-		row("classicButton", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Buttons, key buttons, text boxes and a save slot that is on" }),
-		row("classicShade", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Tab buttons, list rows, credits and update log backs" }),
-		row("classicScrollBar", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Scroll bars" }),
-		row("classicLight", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Switch tracks and other light fills" }),
-		row("classicText", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "All ordinary text" }),
-		row("classicDarkText", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Merge stats text and other dark labels" }),
-		row("classicLabelText", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Black text: expand arrows" }),
-		row("classicPlaceholder", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "The hint in an empty text box" }),
-		row("classicSectionTitle", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Settings section titles" }),
-		row("classicOutline", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Window outlines" }),
-		row("classicFieldOutline", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Text box and list outlines" }),
-		row("classicDivider", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Row dividers and highlight outlines" }),
-		row("classicLine", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "The title line and default outlines" }),
-		row("classicLightOutline", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "White outlines and borders" }),
-		row("classicCancel", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "The Cancel button" }),
-		row("classicWarning", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Merge stats when a merge can't be done" }),
-		row("classicMergeOk", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Merge stats when a merge can be done" }),
-		row("classicToggleOff", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "A merge option that can't be picked" }),
-		row("classicIconButton", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Close and expand icon buttons" }),
-		row("classicSwitchOn", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "A switch's knob when on" }),
-		row("classicSwitchOff", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "A switch's knob when off" }),
-		row("classicBackground", nil, "Classic look", "", { kind = "text", maxLength = 500, classicOnly = true, desc = "A picture link, a Roblox image id, or video:<Roblox video id>; empty = none" }),
-		row("classicBackgroundTransparency", nil, "Classic look", 40, { kind = NUM, min = 0, max = 100, integer = true, classicOnly = true, desc = "How much the window colour shows over the background (%)" }),
-		row("classicBackgroundFit", nil, "Classic look", "Crop", { kind = "choice", options = { "Crop", "Fit", "Stretch" }, classicOnly = true, desc = "How the background fills the menu" }),
+		row("classicMainColor", nil, "HappaTAS look", "#003481", { kind = "color", classicOnly = true, desc = "The colour every Auto colour follows (darker parts stay darker)" }),
+		row("classicWindow", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "The main menu, stats panels, merge dialog and join message" }),
+		row("classicPanel", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Lists, the slot list and a slot's expansion" }),
+		row("classicButton", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Buttons, key buttons, text boxes and a save slot that is on" }),
+		row("classicShade", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Tab buttons, list rows, credits and update log backs" }),
+		row("classicScrollBar", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Scroll bars" }),
+		row("classicLight", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Switch tracks and other light fills" }),
+		row("classicText", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "All ordinary text" }),
+		row("classicDarkText", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Merge stats text and other dark labels" }),
+		row("classicLabelText", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Black text: expand arrows" }),
+		row("classicPlaceholder", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "The hint in an empty text box" }),
+		row("classicSectionTitle", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Settings section titles" }),
+		row("classicOutline", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Window outlines" }),
+		row("classicFieldOutline", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Text box and list outlines" }),
+		row("classicDivider", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Row dividers and highlight outlines" }),
+		row("classicLine", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "The title line and default outlines" }),
+		row("classicLightOutline", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "White outlines and borders" }),
+		row("classicCancel", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "The Cancel button" }),
+		row("classicWarning", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Merge stats when a merge can't be done" }),
+		row("classicMergeOk", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Merge stats when a merge can be done" }),
+		row("classicToggleOff", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "A merge option that can't be picked" }),
+		row("classicIconButton", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Close and expand icon buttons" }),
+		row("classicSwitchOn", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "A switch's knob when on" }),
+		row("classicSwitchOff", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "A switch's knob when off" }),
+		row("classicBackground", nil, "HappaTAS look", "", { kind = "text", maxLength = 500, classicOnly = true, desc = "A picture link, a Roblox image id, or video:<Roblox video id>; empty = none" }),
+		row("classicBackgroundTransparency", nil, "HappaTAS look", 40, { kind = NUM, min = 0, max = 100, integer = true, classicOnly = true, desc = "How much the window colour shows over the background (%)" }),
+		row("classicBackgroundFit", nil, "HappaTAS look", "Crop", { kind = "choice", options = { "Crop", "Fit", "Stretch" }, classicOnly = true, desc = "How the background fills the menu" }),
 	}
 	local NAMES = {
 		theme = "Theme", glass = "Glass", glassColor = "Glass colour", glassTransparency = "Glass transparency",
@@ -1579,6 +1580,7 @@ __mods["engine/settings"] = function(import)
 			for _, o in ipairs(def.options) do
 				if o:lower() == low then return o end
 			end
+			if def.aliases and def.aliases[low] then return def.aliases[low] end
 			return nil
 		elseif def.kind == "color" then
 			return hexColor(v)
@@ -7438,6 +7440,13 @@ __mods["world/co/recorder"] = function(import)
 		for c = 1, 4 do DCLK[c] = CLK[c] - lastCLK[c] end
 		local full = self.forceFull or frameNo - self.lastFullF >= self.FULL_EVERY or tNow - self.lastFullT >= self.FULL_SECS
 			or tNow < self.lastFullT
+		if R.nRegistered == 0 and next(R.dropQ) == nil then
+			self.forceFull = self.forceFull or full
+			lastCLK[1], lastCLK[2], lastCLK[3], lastCLK[4] = CLK[1], CLK[2], CLK[3], CLK[4]
+			base.rawS = simNow
+			self.lastRec, self.lastRecVer = stamp, self.co.dataVersion
+			return nil
+		end
 		self.forceFull = false
 		if full then
 			self.chainNo = self.chainNo + 1
@@ -14813,15 +14822,6 @@ __mods["ui/root"] = function(import)
 		local scale = Instance.new("UIScale")
 		scale.Parent = layer
 		self.layer, self.scale = layer, scale
-		local padLayer = Instance.new("Frame")
-		padLayer.Name = "PadLayer"
-		padLayer.BackgroundTransparency = 1
-		padLayer.BorderSizePixel = 0
-		padLayer.Size = UDim2.new(1, 0, 1, 0)
-		padLayer.Parent = gui
-		local padScale = Instance.new("UIScale")
-		padScale.Parent = padLayer
-		self.padLayer, self.padScale = padLayer, padScale
 		self:applyScale()
 		self.offs[#self.offs + 1] = E.settings:changed("interfaceScale", function() self:applyScale() end)
 		if tryParent(gui, hui()) then
@@ -14843,7 +14843,6 @@ __mods["ui/root"] = function(import)
 	end
 	function Root:applyScale()
 		self.scale.Scale = self.E.settings:get("interfaceScale") / 100
-		self.padScale.Scale = self.scale.Scale
 		W.bump()
 	end
 	function Root:setShown(on)
@@ -14931,7 +14930,7 @@ __mods["ui/sounds"] = function(import)
 		local snd = self.sounds[name]
 		if not snd then return end
 		local s = self.E.settings
-		if not s:on("uiSounds") or (self.ui.live ~= "New" and self.ui.live ~= "Tasability") then return end
+		if not s:on("uiSounds") or self.ui.live ~= "Tasability" then return end
 		self.last = name
 		pcall(function()
 			snd.Volume = math.clamp((tonumber(s:get("uiSoundVolume")) or 50) / 100, 0, 1)
@@ -15958,74 +15957,6 @@ __mods["ui/kit/slider"] = function(import)
 	Slider.destroy = K.destroy
 	return Slider
 end
-__mods["ui/kit/segmented"] = function(import)
-	local W = import("ui/write")
-	local K = import("ui/kit/base")
-	local Layout = import("ui/layout")
-	local Segmented = {}
-	Segmented.__index = Segmented
-	local PAD, SEG_PAD = 2, 11
-	function Segmented.new(ctx, parent, opts)
-		local self = K.new(ctx, Segmented)
-		self.options = opts.options
-		self.value = opts.options[1]
-		local gui = K.frame("Segmented", parent, Color3.new(1, 1, 1))
-		gui.BackgroundTransparency = 0.88
-		self.gui = gui
-		self.cornerObj = K.corner(gui)
-		local bubble = K.frame("Bubble", gui, Color3.new(1, 1, 1))
-		bubble.BackgroundTransparency = 0.72
-		bubble.ZIndex = 1
-		self.bubbleCorner = K.corner(bubble)
-		K.stroke(bubble, Color3.new(1, 1, 1), 0.82, 1)
-		self.bubble = bubble
-		self.segments = {}
-		for i, o in ipairs(opts.options) do
-			local l = K.label(self, gui, o, "text", 11.5)
-			l.ZIndex = 2
-			self.segments[i] = l
-			K.rect(self, { gui = l, onRelease = function(_, clicked)
-				if not clicked or self.value == o then return end
-				K.sound(self, "click")
-				self.value = o
-				self:show(true)
-				if self.onChange then self.onChange(o) end
-			end }, opts.z)
-		end
-		K.style(self, function(th)
-			local r = th.corner("control")
-			W.set(self.cornerObj, "CornerRadius", UDim.new(0, r))
-			W.set(self.bubbleCorner, "CornerRadius", UDim.new(0, r))
-			local items, h = {}, 24
-			for _, l in ipairs(self.segments) do
-				local w = Layout.textWidth(l.Text, th.font("text"), th.size(11.5), gui) + SEG_PAD * 2
-				W.set(l, "Size", UDim2.new(0, w, 0, h - PAD * 2))
-				items[#items + 1] = { gui = l, w = w }
-			end
-			local total = Layout.hstack(items, { pad = PAD, y = PAD })
-			W.set(gui, "Size", UDim2.new(0, total, 0, h))
-			self:show(false)
-		end)
-		return self
-	end
-	function Segmented:show(animate)
-		local i = table.find(self.options, self.value) or 1
-		local seg = self.segments[i]
-		local goal = { Position = seg.Position, Size = seg.Size }
-		for j, l in ipairs(self.segments) do W.set(l, "TextTransparency", (j == i) and 0 or 0.22) end
-		if animate then self.ctx.tween:play(self.bubble, goal) else
-			W.set(self.bubble, "Position", goal.Position)
-			W.set(self.bubble, "Size", goal.Size)
-		end
-	end
-	function Segmented:set(v)
-		if v == self.value or not table.find(self.options, v) then return end
-		self.value = v
-		self:show(false)
-	end
-	Segmented.destroy = K.destroy
-	return Segmented
-end
 __mods["ui/kit/field"] = function(import)
 	local W = import("ui/write")
 	local K = import("ui/kit/base")
@@ -16135,65 +16066,6 @@ __mods["ui/kit/field"] = function(import)
 	end
 	Field.destroy = K.destroy
 	return Field
-end
-__mods["ui/kit/row"] = function(import)
-	local W = import("ui/write")
-	local K = import("ui/kit/base")
-	local Button = import("ui/kit/button")
-	local Row = {}
-	Row.__index = Row
-	local PAD, GAP = 18, 7
-	function Row.new(ctx, parent, opts)
-		local self = K.new(ctx, Row)
-		local h = opts.desc and 44 or 32
-		self.h = h
-		local gui = K.frame("Row", parent)
-		gui.Size = UDim2.new(1, 0, 0, h)
-		self.gui = gui
-		local name = K.label(self, gui, opts.name, "text", 13)
-		name.Position = UDim2.new(0, PAD, 0, opts.desc and 6 or 0)
-		name.Size = UDim2.new(0.62, -PAD, 0, opts.desc and 18 or h)
-		name.TextXAlignment = Enum.TextXAlignment.Left
-		name.TextTruncate = Enum.TextTruncate.AtEnd
-		self.name = name
-		if opts.desc then
-			local d = K.label(self, gui, opts.desc, "text", 10.5, true)
-			d.Position = UDim2.new(0, PAD, 0, 24)
-			d.Size = UDim2.new(0.62, -PAD, 0, 14)
-			d.TextXAlignment = Enum.TextXAlignment.Left
-			d.TextTruncate = Enum.TextTruncate.AtEnd
-			self.desc = d
-		end
-		self.control = opts.control
-		if opts.control then
-			local cg = opts.control.gui
-			cg.AnchorPoint = Vector2.new(1, 0.5)
-			cg.Position = UDim2.new(1, -PAD, 0.5, 0)
-			cg.Parent = gui
-		end
-		local reset = Button.new(ctx, gui, { kind = "reset", z = opts.z })
-		reset.gui.AnchorPoint = Vector2.new(1, 0.5)
-		reset.gui.Visible = false
-		reset.onClick = function() if self.onReset then self.onReset() end end
-		self.reset = reset
-		self:place()
-		return self
-	end
-	function Row:place()
-		local cw = self.control and self.control.gui.AbsoluteSize.X / K.scale(self) or 0
-		if cw == 0 and self.control then cw = self.control.gui.Size.X.Offset end
-		W.set(self.reset.gui, "Position", UDim2.new(1, -PAD - cw - GAP, 0.5, 0))
-	end
-	function Row:setReset(on)
-		self:place()
-		W.set(self.reset.gui, "Visible", on == true)
-	end
-	function Row:destroy()
-		self.reset:destroy()
-		if self.control and self.control.destroy then self.control:destroy() end
-		K.destroy(self)
-	end
-	return Row
 end
 __mods["ui/kit/popover"] = function(import)
 	local Env = import("platform/env")
@@ -16589,124 +16461,6 @@ __mods["ui/kit/colorpicker"] = function(import)
 	function ColorPicker:cancel() self.pop:close() end
 	return ColorPicker
 end
-__mods["ui/kit/bezier"] = function(import)
-	local W = import("ui/write")
-	local K = import("ui/kit/base")
-	local Field = import("ui/kit/field")
-	local Button = import("ui/kit/button")
-	local Tween = import("ui/tween")
-	local Settings = import("engine/settings")
-	local Bezier = {}
-	Bezier.__index = Bezier
-	local BOX, DOTS, HANDLE, TRACK_W, DOT = 120, 24, 12, 160, 12
-	local KEYS = { "bezierX1", "bezierY1", "bezierX2", "bezierY2" }
-	local PRESETS = {
-		{ "Ease", { 0.25, 0.1, 0.25, 1 } }, { "Ease in", { 0.42, 0, 1, 1 } },
-		{ "Ease out", { 0, 0, 0.58, 1 } }, { "Overshoot", { 0.34, 1.56, 0.64, 1 } },
-	}
-	local function fmt(v) return (string.format("%.2f", v):gsub("0+$", ""):gsub("%.$", "")) end
-	function Bezier.new(ctx, parent)
-		local self = K.new(ctx, Bezier)
-		local s = ctx.E.settings
-		self.s = s
-		local gui = K.frame("Bezier", parent)
-		gui.Size = UDim2.new(0, BOX + 12 + TRACK_W, 0, BOX + 72)
-		self.gui = gui
-		local box = K.frame("Curve", gui, Color3.new(0, 0, 0))
-		box.BackgroundTransparency = 0.75
-		box.Size = UDim2.new(0, BOX, 0, BOX)
-		K.corner(box, 8)
-		self.box = box
-		self.dots = {}
-		for i = 1, DOTS do
-			local d = K.frame("Dot", box, Color3.new(1, 1, 1))
-			d.Size, d.AnchorPoint = UDim2.new(0, 3, 0, 3), Vector2.new(0.5, 0.5)
-			K.corner(d, 2)
-			self.dots[i] = d
-		end
-		self.handles = {}
-		for i = 1, 2 do
-			local hnd = K.frame("Handle" .. i, box, Color3.new(1, 1, 1))
-			hnd.Size, hnd.AnchorPoint, hnd.ZIndex = UDim2.new(0, HANDLE, 0, HANDLE), Vector2.new(0.5, 0.5), 3
-			K.corner(hnd, HANDLE / 2)
-			K.stroke(hnd, Color3.new(1, 1, 1), 0, 1)
-			self.handles[i] = hnd
-			K.rect(self, { gui = hnd, onDrag = function(p)
-				local a, size = box.AbsolutePosition, box.AbsoluteSize
-				local x = math.clamp((p.X - a.X) / size.X, 0, 1)
-				local y = math.clamp(1 - (p.Y - a.Y) / size.Y, -1, 2)
-				s:set(KEYS[i * 2 - 1], math.floor(x * 100 + 0.5) / 100)
-				s:set(KEYS[i * 2], math.floor(y * 100 + 0.5) / 100)
-			end }, 3)
-		end
-		K.style(self, function(th)
-			for _, d in ipairs(self.dots) do W.set(d, "BackgroundColor3", th.c.accent) end
-			for _, hnd in ipairs(self.handles) do W.set(hnd, "BackgroundColor3", th.c.text) end
-		end)
-		self.fields = {}
-		for i, key in ipairs(KEYS) do
-			local fd = Field.new(ctx, gui, { w = 52, number = true, onCommit = function(t)
-				local v = Settings.sanitize(Settings.byKey[key], t)
-				if v == nil then return false end
-				s:set(key, v)
-				self:show()
-				return true
-			end })
-			fd.gui.Position = UDim2.new(0, (i - 1) * 58, 0, BOX + 8)
-			local cap = K.label(self, gui, ({ "x1", "y1", "x2", "y2" })[i], "text", 10, true)
-			cap.Position, cap.Size = UDim2.new(0, (i - 1) * 58, 0, BOX + 34), UDim2.new(0, 52, 0, 12)
-			self.fields[i] = fd
-		end
-		self.buttons = {}
-		for i, p in ipairs(PRESETS) do
-			local b = Button.new(ctx, gui, { text = p[1], kind = "plain" })
-			b.gui.Position = UDim2.new(0, BOX + 12, 0, (i - 1) * 28)
-			b.onClick = function() for j, key in ipairs(KEYS) do s:set(key, p[2][j]) end end
-			self.buttons[i] = b
-		end
-		local preview = Button.new(ctx, gui, { text = "Preview", kind = "primary" })
-		preview.gui.Position = UDim2.new(0, BOX + 12, 0, 4 * 28 + 4)
-		preview.onClick = function() self:preview() end
-		self.buttons[#self.buttons + 1] = preview
-		local track = K.frame("Track", gui, Color3.new(1, 1, 1))
-		track.BackgroundTransparency = 0.82
-		track.Position, track.Size = UDim2.new(0, BOX + 12, 0, BOX + 8), UDim2.new(0, TRACK_W, 0, DOT)
-		K.corner(track, DOT / 2)
-		local dot = K.frame("PreviewDot", track, Color3.new(1, 1, 1))
-		dot.Size = UDim2.new(0, DOT, 0, DOT)
-		K.corner(dot, DOT / 2)
-		self.track, self.dot = track, dot
-		for _, key in ipairs(KEYS) do self.offs[#self.offs + 1] = s:changed(key, function() self:show() end) end
-		self:show()
-		return self
-	end
-	function Bezier:show()
-		local s = self.s
-		local x1, y1, x2, y2 = s:get("bezierX1"), s:get("bezierY1"), s:get("bezierX2"), s:get("bezierY2")
-		for i = 1, DOTS do
-			local t = (i - 1) / (DOTS - 1)
-			local u = 1 - t
-			local x = 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t
-			local y = 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t
-			W.set(self.dots[i], "Position", UDim2.new(0, x * BOX, 0, (1 - y) * BOX))
-		end
-		W.set(self.handles[1], "Position", UDim2.new(0, x1 * BOX, 0, (1 - y1) * BOX))
-		W.set(self.handles[2], "Position", UDim2.new(0, x2 * BOX, 0, (1 - y2) * BOX))
-		for i, key in ipairs(KEYS) do self.fields[i]:set(fmt(s:get(key))) end
-	end
-	function Bezier:preview()
-		local s = self.s
-		W.set(self.dot, "Position", UDim2.new(0, 0, 0, 0))
-		local far = (self.track.AbsoluteSize.X - self.dot.AbsoluteSize.X) / K.scale(self)
-		self.ctx.tween:play(self.dot, { Position = UDim2.new(0, far, 0, 0) }, { curve = Tween.curve(s), length = Tween.length(s) })
-	end
-	function Bezier:destroy()
-		for _, f in ipairs(self.fields) do f:destroy() end
-		for _, b in ipairs(self.buttons) do b:destroy() end
-		K.destroy(self)
-	end
-	return Bezier
-end
 __mods["ui/kit/icon"] = function(import)
 	local W = import("ui/write")
 	local K = import("ui/kit/base")
@@ -16786,6 +16540,55 @@ __mods["ui/kit/icon"] = function(import)
 	end
 	function Icon:destroy() K.destroy(self) end
 	return Icon
+end
+__mods["ui/looks"] = function(import)
+	local Settings = import("engine/settings")
+	local Looks = {}
+	function Looks.num(v)
+		if v == math.floor(v) then return tostring(v) end
+		return (string.format("%.2f", v):gsub("0+$", ""):gsub("%.$", ""))
+	end
+	local function appearanceKeys()
+		local keys = {}
+		for _, def in ipairs(Settings.SCHEMA) do
+			if def.section == "Appearance" and def.key ~= "theme" then keys[#keys + 1] = def end
+		end
+		return keys
+	end
+	function Looks.applyLook(E, name)
+		local s = E.settings
+		if tostring(name):lower() == "default" then
+			for _, def in ipairs(appearanceKeys()) do s:set(def.key, def.default) end
+			s:set("theme", "Default")
+			return true
+		end
+		local look = E.settingsFile and E.settingsFile:getUi().themes[name]
+		if not look then return false end
+		for k, v in pairs(look) do s:set(k, v) end
+		s:set("theme", name)
+		return true
+	end
+	function Looks.lookNames(E)
+		local names = {}
+		for name in pairs(E.settingsFile:getUi().themes) do names[#names + 1] = name end
+		table.sort(names)
+		table.insert(names, 1, "Default")
+		return names
+	end
+	function Looks.saveLook(E, name)
+		name = tostring(name or ""):gsub("^%s+", ""):gsub("%s+$", "")
+		if name == "" then return false, "Type a name" end
+		if name:lower() == "default" then return false, "\"Default\" can't be overwritten: pick another name" end
+		local sf = E.settingsFile
+		local data = sf:getUi()
+		local look = {}
+		for _, def in ipairs(appearanceKeys()) do look[def.key] = E.settings:get(def.key) end
+		data.themes[name] = look
+		sf:setUi(data)
+		E.settings:set("theme", name)
+		return true
+	end
+	return Looks
 end
 __mods["ui/windows"] = function(import)
 	local Env = import("platform/env")
@@ -17142,115 +16945,6 @@ __mods["ui/windows"] = function(import)
 	end
 	return Windows
 end
-__mods["ui/dock"] = function(import)
-	local W = import("ui/write")
-	local K = import("ui/kit/base")
-	local Glass = import("ui/kit/glass")
-	local Button = import("ui/kit/button")
-	local Layout = import("ui/layout")
-	local Dock = {}
-	Dock.__index = Dock
-	local Z, ZINDEX, H, PAD, GAP, TOP = 50000000, 500000, 36, 14, 8, 8
-	local ORDER = { "inspector", "library", "settings", "controls", "help", "about" }
-	function Dock.new(ui)
-		local self = setmetatable({ ui = ui, buttons = {}, order = {}, rects = {}, offs = {} }, Dock)
-		local E = ui.E
-		self.ctx = { E = E, ui = ui, theme = ui.theme, tween = ui.tween, typing = E.typing,
-			pointer = {
-				add = function(r, z)
-					r.z = Z + (z or 0)
-					r.group = r.group or self.gui
-					self.rects[#self.rects + 1] = r
-					ui.pointer:add(r)
-					return r
-				end,
-				remove = function(r) ui.pointer:remove(r) end,
-			} }
-		local gui = K.frame("Dock", ui.root.layer)
-		gui.AnchorPoint = Vector2.new(0.5, 0)
-		gui.ZIndex = ZINDEX
-		self.gui = gui
-		self.glass = Glass.panel(ui.theme, gui, { cornerKind = "control" })
-		self.ctx.pointer.add({ gui = self.glass.panel }, 0)
-		local title = K.text("TextLabel", "Title", self.glass.panel)
-		title.Text = "HappaTAS"
-		title.ZIndex = 2
-		self.title = title
-		self.offs[#self.offs + 1] = ui.theme:changed(function() self:layout() end)
-		self.offs[#self.offs + 1] = ui.wm:changed(function(id)
-			local b = self.buttons[id]
-			if b then b:setKind(ui.wm:isOpen(id) and "primary" or "plain") end
-		end)
-		self.offs[#self.offs + 1] = E.bus:on("uiShown", function()
-			for id, b in pairs(self.buttons) do b:setKind(ui.wm:isOpen(id) and "primary" or "plain") end
-		end)
-		ui.life:own(function() self:destroy() end)
-		self:layout()
-		return self
-	end
-	function Dock:add(id)
-		if self.buttons[id] then return self.buttons[id] end
-		local def = self.ui.wm.defs[id]
-		local b = Button.new(self.ctx, self.glass.panel, { text = def and def.title or id, kind = self.ui.wm:isOpen(id) and "primary" or "plain", z = 1 })
-		b.gui.ZIndex = 2
-		b.onClick = function() self.ui.wm:toggle(id) end
-		self.buttons[id] = b
-		self.order[#self.order + 1] = id
-		local function rank(x) return table.find(ORDER, x) or (#ORDER + 1) end
-		table.sort(self.order, function(a, c)
-			local ra, rc = rank(a), rank(c)
-			if ra ~= rc then return ra < rc end
-			return a < c
-		end)
-		self:layout()
-		return b
-	end
-	function Dock:layout()
-		local th = self.ui.theme
-		W.set(self.title, "FontFace", th.font("bold"))
-		W.set(self.title, "TextSize", th.size(12.5))
-		W.set(self.title, "TextColor3", th.c.text)
-		local tw = Layout.textWidth("HappaTAS", th.font("bold"), th.size(12.5), self.gui)
-		W.set(self.title, "Size", UDim2.new(0, tw, 0, H))
-		local items = { { gui = self.title, w = tw } }
-		for _, id in ipairs(self.order) do
-			local b = self.buttons[id]
-			items[#items + 1] = { gui = b.gui, w = b.gui.Size.X.Offset }
-			W.set(b.gui, "Position", UDim2.new(0, 0, 0, (H - 24) / 2))
-		end
-		local x = PAD
-		for i, it in ipairs(items) do
-			if i > 1 then x = x + GAP end
-			local y = (it.gui == self.title) and 0 or (H - 24) / 2
-			W.set(it.gui, "Position", UDim2.new(0, x, 0, y))
-			x = x + it.w
-		end
-		local sw, _, top = self.ui.wm:screen()
-		W.set(self.gui, "Position", UDim2.new(0.5, 0, 0, top + TOP))
-		W.set(self.gui, "Size", UDim2.new(0, x + PAD, 0, H))
-		self.rect = { (sw - (x + PAD)) / 2, top + TOP, x + PAD, H }
-		if not self.surface then
-			self.surface = true
-			self.ui.wm:addSurface(self.glass, function()
-				local r = self.rect
-				if self.dead or not r then return nil end
-				return r[1], r[2], r[3], r[4]
-			end)
-		else
-			self.ui.wm:updateCover()
-		end
-	end
-	function Dock:destroy()
-		if self.dead then return end
-		self.dead = true
-		for _, off in ipairs(self.offs) do off() end
-		for _, b in pairs(self.buttons) do b:destroy() end
-		for _, r in ipairs(self.rects) do self.ui.pointer:remove(r) end
-		self.glass:destroy()
-		pcall(function() self.gui:Destroy() end)
-	end
-	return Dock
-end
 __mods["ui/toast"] = function(import)
 	local W = import("ui/write")
 	local K = import("ui/kit/base")
@@ -17315,1154 +17009,6 @@ __mods["ui/toast"] = function(import)
 	end
 	return Toast
 end
-__mods["ui/frost"] = function(import)
-	local Env = import("platform/env")
-	local W = import("ui/write")
-	local Frost = {}
-	Frost.__index = Frost
-	local DIST = 1
-	local NAME = "HappaTASFrost"
-	function Frost.new(ui)
-		local E = ui.E
-		local self = setmetatable({ ui = ui, E = E, parts = {}, partList = {}, qualityFns = {}, folder = nil, dof = nil, off = nil, offs = {},
-			gui = Env.svc("GuiService") }, Frost)
-		local s = E.settings
-		self.offs[#self.offs + 1] = s:changed("glass", function() self:update() end)
-		self.offs[#self.offs + 1] = s:changed("blurStrength", function() self:update() end)
-		self.offs[#self.offs + 1] = ui.wm:changed(function() self:update() end)
-		self.offs[#self.offs + 1] = E.bus:on("uiShown", function() self:update() end)
-		pcall(function()
-			local ugs = UserSettings():GetService("UserGameSettings")
-			local c = ugs:GetPropertyChangedSignal("SavedQualityLevel"):Connect(function()
-				self:update()
-				for _, f in ipairs(self.qualityFns) do f() end
-			end)
-			self.offs[#self.offs + 1] = function() c:Disconnect() end
-		end)
-		ui.life:own(function() self:destroy() end)
-		self:update()
-		return self
-	end
-	function Frost:available()
-		local saved = 0
-		pcall(function() saved = UserSettings():GetService("UserGameSettings").SavedQualityLevel.Value end)
-		if saved and saved > 0 then return saved >= 8 end
-		local auto = 0
-		pcall(function() auto = settings().Rendering.QualityLevel.Value end)
-		return (auto or 0) >= 16
-	end
-	function Frost:qualityChanged(f)
-		table.insert(self.qualityFns, f)
-		return function()
-			local i = table.find(self.qualityFns, f)
-			if i then table.remove(self.qualityFns, i) end
-		end
-	end
-	function Frost:wanted()
-		return self.E.settings:get("glass") == "Frost" and self.ui:newActive() and not (self.ui.isCompact and self.ui:isCompact())
-			and self.ui.wm:anyOpen() and self:available()
-	end
-	function Frost:update()
-		if not self:wanted() then return self:clear() end
-		local cam = workspace.CurrentCamera
-		if not cam then return self:clear() end
-		if not (self.folder and self.folder.Parent) then
-			local f = Instance.new("Folder")
-			f.Name = NAME
-			f.Parent = cam
-			self.folder = f
-		end
-		local blur = self.E.settings:get("blurStrength") / 100
-		if not (self.dof and self.dof.Parent) then
-			local d = Instance.new("DepthOfFieldEffect")
-			d.Name = NAME
-			d.FarIntensity, d.FocusDistance, d.InFocusRadius = 0, 51.6, 50
-			d.Parent = Env.svc("Lighting")
-			self.dof = d
-		end
-		self.dof.NearIntensity = blur
-		local wm = self.ui.wm
-		for id, win in pairs(wm.windows) do
-			local p = self.parts[id]
-			if win.open and not p then
-				p = Instance.new("Part")
-				p.Name = id
-				p.Material = Enum.Material.Glass
-				p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow = true, false, false, false, false
-				p:SetAttribute("HappaTASIgnore", true)
-				p.Parent = self.folder
-				self.parts[id] = p
-			elseif not win.open and p then
-				p:Destroy()
-				self.parts[id] = nil
-			end
-			if p then
-				p.Transparency = 1 - 0.5 * blur
-				p.Color = self.ui.theme.c.glass
-			end
-		end
-		local list = {}
-		for id, p in pairs(self.parts) do list[#list + 1] = { id = id, part = p } end
-		self.partList, self.key = list, nil
-		if not self.off then self.off = self.E.pipe:add("PreRender", 210, "ui.frost", function() self:place() end, "ui") end
-		self:place()
-	end
-	function Frost:place()
-		local cam = workspace.CurrentCamera
-		if not cam then return end
-		local cf = cam.CFrame
-		local key = W.version .. ":" .. tostring(cam.ViewportSize) .. ":" .. cam.FieldOfView .. ":" .. #self.partList
-		if key ~= self.key then
-			self.key, self.lastCf = key, nil
-			local inset = 0
-			if self.gui then pcall(function() inset = self.gui:GetGuiInset().Y end) end
-			local look = cf.LookVector
-			local function at(x, y)
-				local r = cam:ViewportPointToRay(x, y)
-				return r.Origin + r.Direction * (DIST / r.Direction:Dot(look))
-			end
-			for _, e in ipairs(self.partList) do
-				local win = self.ui.wm.windows[e.id]
-				if win then
-					local a, s = win.holder.AbsolutePosition, win.holder.AbsoluteSize
-					local x0, y0 = a.X, a.Y + inset
-					local cx, cy = x0 + s.X / 2, y0 + s.Y / 2
-					local w = (at(x0 + s.X, cy) - at(x0, cy)).Magnitude
-					local h = (at(cx, y0 + s.Y) - at(cx, y0)).Magnitude
-					e.part.Size = Vector3.new(w, h, 0.01)
-					e.offset = CFrame.new(cf:PointToObjectSpace(at(cx, cy)))
-				end
-			end
-		end
-		if cf == self.lastCf then return end
-		self.lastCf = cf
-		for _, e in ipairs(self.partList) do
-			if e.offset then e.part.CFrame = cf * e.offset end
-		end
-	end
-	function Frost:clear()
-		if self.off then self.off(); self.off = nil end
-		for id, p in pairs(self.parts) do
-			pcall(function() p:Destroy() end)
-			self.parts[id] = nil
-		end
-		self.partList, self.key = {}, nil
-		if self.folder then pcall(function() self.folder:Destroy() end); self.folder = nil end
-		if self.dof then pcall(function() self.dof:Destroy() end); self.dof = nil end
-	end
-	function Frost:destroy()
-		for _, off in ipairs(self.offs) do off() end
-		self.offs = {}
-		self:clear()
-	end
-	return Frost
-end
-__mods["ui/bar/model"] = function(import)
-	local BarModel = {}
-	BarModel.__index = BarModel
-	local LISTS = { death = "Died", tool = "Tools", input = "Input", kit = "v2KE", button = "v2BT", marker = "Marker" }
-	local EMPTY = {}
-	local function present(kind, v)
-		if v == nil then return false end
-		if kind == "input" then return type(v) == "table" and #v > 0 end
-		return true
-	end
-	function BarModel.new(E)
-		local self = setmetatable({ E = E, tl = nil, tlVersion = -1, indexed = 0, ev = {}, version = 0 }, BarModel)
-		return self
-	end
-	local function lastFilled(tl)
-		local n = tl:count()
-		while n > 0 and not tl:isFilled(n) do n = n - 1 end
-		return n
-	end
-	function BarModel:rebuild(tl, upTo)
-		local ev = {}
-		for kind, colName in pairs(LISTS) do
-			local col = tl.cols[colName]
-			local out = {}
-			if col and col.list then
-				for i, v in pairs(col.list) do
-					if i <= upTo and present(kind, v) then out[#out + 1] = i end
-				end
-				table.sort(out)
-			end
-			ev[kind] = out
-		end
-		local st = {}
-		local col = tl.cols.State
-		if col and col.buf then
-			local buf, prev = col.buf, nil
-			for i = 1, upTo do
-				local s = buffer.readu8(buf, i - 1)
-				if prev ~= nil and s ~= prev then st[#st + 1] = i end
-				prev = s
-			end
-		end
-		ev.state = st
-		self.ev = ev
-		self.tl, self.tlVersion, self.indexed = tl, tl.version, upTo
-		self.version = self.version + 1
-	end
-	function BarModel:grow(tl, upTo)
-		local ev = self.ev
-		for kind, colName in pairs(LISTS) do
-			if tl.cols[colName] then
-				local out = ev[kind]
-				for i = self.indexed + 1, upTo do
-					if present(kind, tl:getList(colName, i)) then out[#out + 1] = i end
-				end
-			end
-		end
-		if tl.cols.State then
-			local st = ev.state
-			local prev = (self.indexed > 0) and tl:get("State", self.indexed, 1) or nil
-			for i = self.indexed + 1, upTo do
-				local s = tl:get("State", i, 1)
-				if prev ~= nil and s ~= prev then st[#st + 1] = i end
-				prev = s
-			end
-		end
-		self.indexed = upTo
-		self.version = self.version + 1
-	end
-	function BarModel:sync()
-		local tl = self.E.tl
-		local upTo = lastFilled(tl)
-		if tl ~= self.tl or tl.version ~= self.tlVersion or upTo < self.indexed then
-			self:rebuild(tl, upTo)
-		elseif upTo > self.indexed then
-			self:grow(tl, upTo)
-		end
-	end
-	function BarModel:events(kind) return self.ev[kind] or EMPTY end
-	function BarModel:range(kind, f0, f1)
-		local list = self:events(kind)
-		local lo, hi = 1, #list + 1
-		while lo < hi do
-			local mid = math.floor((lo + hi) / 2)
-			if list[mid] < f0 then lo = mid + 1 else hi = mid end
-		end
-		local i0 = lo
-		lo, hi = i0, #list + 1
-		while lo < hi do
-			local mid = math.floor((lo + hi) / 2)
-			if list[mid] <= f1 then lo = mid + 1 else hi = mid end
-		end
-		return i0, lo - 1
-	end
-	function BarModel:markerAt(f)
-		local tl = self.E.tl
-		if not tl.cols.Marker or f < 1 or f > tl:count() then return nil end
-		return tl:getList("Marker", f)
-	end
-	function BarModel:toggleMarker(f, label)
-		local tl = self.E.tl
-		if not tl.cols.Marker or f < 1 or f > tl:count() then return false end
-		self:sync()
-		local list = self.ev.marker or {}
-		self.ev.marker = list
-		local i0, i1 = self:range("marker", f, f)
-		if tl:getList("Marker", f) ~= nil then
-			tl:setList("Marker", f, nil)
-			tl.edits = (tl.edits or 0) + 1
-			if i0 <= i1 then table.remove(list, i0) end
-			self.version = self.version + 1
-			return false
-		end
-		tl:setList("Marker", f, label or true)
-		tl.edits = (tl.edits or 0) + 1
-		if f <= self.indexed then table.insert(list, i0, f) end
-		self.version = self.version + 1
-		return true
-	end
-	return BarModel
-end
-__mods["ui/bar/lanes"] = function(import)
-	local W = import("ui/write")
-	local K = import("ui/kit/base")
-	local Glass = import("ui/kit/glass")
-	local Lanes = {}
-	Lanes.__index = Lanes
-	local ROW, PAD, GAP, MARKS = 16, 4, 6, 300
-	local LANES = {
-		{ "Character", { "death", "state", "tool" } },
-		{ "Inputs", { "input" } },
-		{ "Kit & objects", { "kit" } },
-		{ "Buttons", { "button" } },
-	}
-	function Lanes.new(bar)
-		local ui = bar.ui
-		local self = setmetatable({ bar = bar, ui = ui, rows = {}, open = false, built = false }, Lanes)
-		local gui = K.frame("Lanes", bar.gui)
-		gui.AnchorPoint = Vector2.new(0, 1)
-		gui.Position = UDim2.new(0, 0, 0, -GAP)
-		gui.Size = UDim2.new(1, 0, 0, PAD * 2 + ROW * #LANES)
-		gui.Visible = false
-		gui.ZIndex = bar.gui.ZIndex
-		self.gui = gui
-		local saved = ui.E.settingsFile and ui.E.settingsFile:getUi().bar
-		if saved and saved.lanes == true then self:setOpen(true, true) end
-		return self
-	end
-	function Lanes:build()
-		if self.built then return end
-		self.built = true
-		self.glass = Glass.panel(self.ui.theme, self.gui, { cornerKind = "window", passThrough = true })
-		local th = self.ui.theme
-		for i, lane in ipairs(LANES) do
-			local y = PAD + (i - 1) * ROW
-			local label = K.text("TextLabel", "Label", self.glass.panel)
-			label.Text = lane[1]
-			label.TextXAlignment = Enum.TextXAlignment.Left
-			label.Position = UDim2.new(0, 14, 0, y)
-			label.Size = UDim2.new(0, 110, 0, ROW)
-			label.ZIndex = 2
-			local area = K.frame("Area", self.glass.panel)
-			area.ZIndex = 2
-			local marks = {}
-			for k = 1, MARKS do
-				local m = K.frame("Mark", area, Color3.new(1, 1, 1))
-				m.AnchorPoint = Vector2.new(0.5, 0.5)
-				m.Size = UDim2.new(0, 2, 0, 10)
-				m.Position = UDim2.new(0, 0, 0.5, 0)
-				m.Visible = false
-				m.ZIndex = 3
-				marks[k] = m
-			end
-			self.rows[lane[1]] = { label = label, area = area, marks = marks, y = y, kinds = lane[2] }
-		end
-		self.offTheme = th:changed(function() self:restyle(); self:redraw() end)
-		self:restyle()
-	end
-	function Lanes:restyle()
-		local th = self.ui.theme
-		for _, row in pairs(self.rows) do
-			W.set(row.label, "FontFace", th.font("text"))
-			W.set(row.label, "TextSize", th.size(10))
-			W.set(row.label, "TextColor3", th.c.text2)
-		end
-	end
-	function Lanes:setOpen(on, quiet)
-		on = on == true
-		if on then self:build() end
-		self.open = on
-		W.set(self.gui, "Visible", on and not self.bar.strip)
-		local chev = self.bar.buttons.lanes
-		if chev then W.paint(chev.icon.gui, "Rotation", on and 180 or 0) end
-		if not quiet then
-			local sf = self.ui.E.settingsFile
-			if sf then
-				local t = sf:getUi()
-				t.bar = t.bar or {}
-				t.bar.lanes = on
-				sf:setUi(t)
-			end
-		end
-		if on then self:redraw() end
-	end
-	function Lanes:toggle() self:setOpen(not self.open) end
-	function Lanes:fit()
-		W.set(self.gui, "Visible", self.open and not self.bar.strip)
-	end
-	function Lanes:redraw()
-		if not self.open or not self.built then return end
-		local bar = self.bar
-		local model = bar.model
-		local v = bar.view
-		local span = math.max(1, v.last - v.first)
-		local trackX = bar.track.Position.X.Offset
-		local tw = bar.trackW
-		local th = self.ui.theme
-		for _, row in pairs(self.rows) do
-			W.paint(row.area, "Position", UDim2.new(0, trackX, 0, row.y))
-			W.paint(row.area, "Size", UDim2.new(0, tw, 0, ROW))
-			local used, mi = {}, 0
-			for _, kind in ipairs(row.kinds) do
-				local list = model:events(kind)
-				local color = (kind == "death") and th.c.rec or ((kind == "tool") and th.c.accent or th.c.text2)
-				local i, i1 = model:range(kind, v.first, v.last)
-				while i <= i1 and mi < MARKS do
-					local x = bar:xOf(list[i])
-					local bucket = math.floor(x / 2)
-					if not used[bucket] then
-						used[bucket] = true
-						mi = mi + 1
-						local m = row.marks[mi]
-						W.paint(m, "Visible", true)
-						W.paint(m, "Position", UDim2.new(0, x, 0.5, 0))
-						W.paint(m, "BackgroundColor3", color)
-					end
-					local nextF = v.first + (bucket + 1) * 2 / tw * span
-					local j = model:range(kind, nextF, v.last)
-					i = math.max(i + 1, j)
-				end
-			end
-			for k = mi + 1, row.shown or MARKS do W.paint(row.marks[k], "Visible", false) end
-			row.shown = mi
-		end
-	end
-	function Lanes:destroy()
-		if self.offTheme then self.offTheme() end
-		if self.glass then self.glass:destroy() end
-		pcall(function() self.gui:Destroy() end)
-	end
-	return Lanes
-end
-__mods["ui/bar/bar"] = function(import)
-	local W = import("ui/write")
-	local K = import("ui/kit/base")
-	local Glass = import("ui/kit/glass")
-	local Icon = import("ui/kit/icon")
-	local Util = import("engine/util")
-	local BarModel = import("ui/bar/model")
-	local Lanes = import("ui/bar/lanes")
-	local Bar = {}
-	Bar.__index = Bar
-	local Z, ZINDEX = 40000000, 450000
-	local H, STRIP, BOTTOM, MAXW = 40, 10, 76, 900
-	local TICKS, LABELS, MARKS = 41, 11, 120
-	local BTN, EVERY, REDRAW_SECONDS, MIN_FRAMES = 24, 2, 1, 10
-	local READOUT_EVERY = 6
-	local STEPS = { 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000 }
-	local TRANSPORT = { { "start", "start" }, { "back1", "back1" }, { "rec", "record" }, { "forward1", "forward1" },
-		{ "test", "play" }, { "marker", "marker" } }
-	local function shortTime(t)
-		t = t or 0
-		return string.format("%d:%04.1f", math.floor(t / 60), t % 60)
-	end
-	function Bar.new(ui)
-		local E = ui.E
-		local self = setmetatable({ ui = ui, E = E, rects = {}, offs = {}, buttons = {}, view = { first = 1, last = 1 },
-			whole = true, tick = 0, ticks = {}, labels = {}, marks = {}, drawn = {}, trackW = 1 }, Bar)
-		self.model = BarModel.new(E)
-		self.ctx = { E = E, ui = ui, theme = ui.theme, tween = ui.tween, typing = E.typing,
-			pointer = {
-				add = function(r, z)
-					r.z = Z + (z or 0)
-					r.group = r.group or self.gui
-					self.rects[#self.rects + 1] = r
-					ui.pointer:add(r)
-					return r
-				end,
-				remove = function(r) ui.pointer:remove(r) end,
-			} }
-		local gui = K.frame("TimelineBar", ui.root.layer)
-		gui.AnchorPoint = Vector2.new(0.5, 1)
-		gui.ZIndex = ZINDEX
-		self.gui = gui
-		self.glass = Glass.panel(ui.theme, gui, { cornerKind = "control" })
-		self.ctx.pointer.add({ gui = self.glass.panel }, 0)
-		local body = K.frame("Body", self.glass.panel)
-		body.Size = UDim2.new(1, 0, 1, 0)
-		body.ZIndex = 2
-		self.body = body
-		self:build()
-		self.offs[#self.offs + 1] = ui.theme:changed(function() self:place(); self:restyle(); self:refresh(true) end)
-		self.offs[#self.offs + 1] = ui.wm:screenChanged(function() self:place(); self:refresh(true) end)
-		self.offs[#self.offs + 1] = E.state:watch("mode", function() self:follow(); self:refresh(true) end)
-		self.offs[#self.offs + 1] = E.bus:on("uiShown", function(active)
-			self:follow()
-			if active then self:refresh(true) end
-		end)
-		self.offs[#self.offs + 1] = E.state:watch("frame", function() if E.mode == 1 then self:refresh(true) end end)
-		self.offs[#self.offs + 1] = E.bus:on("persist", function() self:refresh(true) end)
-		for _, key in ipairs({ "speedHack", "speedHackSpeed", "playbackSpeed" }) do
-			self.offs[#self.offs + 1] = E.settings:changed(key, function() self:refresh(true) end)
-		end
-		local function changed() self.whole = true; self.model:sync(); self:refresh(true) end
-		E.plugins:add({ name = "ui.bar", order = 990, onDataChanged = changed, onLoaded = changed })
-		self.offs[#self.offs + 1] = function() E.plugins:remove("ui.bar") end
-		ui.life:own(function() self:destroy() end)
-		self.lanes = Lanes.new(self)
-		self:place()
-		self:restyle()
-		self:follow()
-		self.model:sync()
-		self:refresh(true)
-		return self
-	end
-	function Bar:iconButton(name, kind)
-		local b = { name = name, enabled = true }
-		local gui = K.frame("Button_" .. name, self.body, Color3.new(1, 1, 1))
-		gui.Size = UDim2.new(0, BTN, 0, BTN)
-		gui.AnchorPoint = Vector2.new(0, 0.5)
-		gui.BackgroundTransparency = 0.88
-		gui.ZIndex = 3
-		K.corner(gui, 999)
-		b.gui = gui
-		b.icon = Icon.new(self.ctx, gui, kind, 11)
-		b.icon.gui.AnchorPoint = Vector2.new(0.5, 0.5)
-		b.icon.gui.Position = UDim2.new(0.5, 0, 0.5, 0)
-		b.icon.gui.ZIndex = 4
-		self.ctx.pointer.add({ gui = gui, onRelease = function(_, clicked) if clicked then self:press(name) end end }, 3)
-		self.buttons[name] = b
-		return b
-	end
-	function Bar:setEnabled(b, on)
-		b.enabled = on
-		W.set(b.gui, "BackgroundTransparency", on and 0.88 or 0.95)
-		for _, p in ipairs(b.icon.parts) do
-			if p:IsA("TextLabel") then W.set(p, "TextTransparency", on and 0 or 0.6)
-			else W.set(p, "BackgroundTransparency", on and 0 or 0.6) end
-		end
-	end
-	function Bar:build()
-		local body = self.body
-		self.modeIcon = Icon.new(self.ctx, body, "pause", 10)
-		self.modeIcon.gui.AnchorPoint = Vector2.new(0, 0.5)
-		self.modeLabel = K.text("TextLabel", "Mode", body)
-		self.modeLabel.TextXAlignment = Enum.TextXAlignment.Left
-		self.speedLabel = K.text("TextLabel", "Speed", body)
-		self.speedLabel.TextXAlignment = Enum.TextXAlignment.Left
-		self.speedLabel.Text = ""
-		for _, t in ipairs(TRANSPORT) do self:iconButton(t[1], t[2]) end
-		self:iconButton("lanes", "chevron")
-		self.readout = K.text("TextLabel", "Readout", body)
-		self.readout.TextXAlignment = Enum.TextXAlignment.Right
-		self.unsaved = K.frame("Unsaved", body, Color3.new(1, 1, 1))
-		self.unsaved.AnchorPoint = Vector2.new(0, 0.5)
-		self.unsaved.Size = UDim2.new(0, 6, 0, 6)
-		K.corner(self.unsaved, 999):SetAttribute("HappaRound", true)
-		self.unsaved.Visible = false
-		local track = K.frame("Track", body)
-		track.ZIndex = 3
-		self.track = track
-		local line = K.frame("Line", track, Color3.new(1, 1, 1))
-		line.Position = UDim2.new(0, 0, 0, 25)
-		line.Size = UDim2.new(1, 0, 0, 3)
-		K.corner(line, 2)
-		self.line = line
-		for i = 1, TICKS do
-			local t = K.frame("Tick", track, Color3.new(1, 1, 1))
-			t.Size = UDim2.new(0, 1, 0, 4)
-			t.Visible = false
-			self.ticks[i] = t
-		end
-		for i = 1, LABELS do
-			local l = K.text("TextLabel", "Label", track)
-			l.AnchorPoint = Vector2.new(0.5, 0)
-			l.Size = UDim2.new(0, 48, 0, 10)
-			l.Position = UDim2.new(0, 0, 0, 2)
-			l.Visible = false
-			self.labels[i] = l
-		end
-		for i = 1, MARKS do
-			local m = K.frame("Mark", track, Color3.new(1, 1, 1))
-			m.AnchorPoint = Vector2.new(0.5, 0.5)
-			m.Size = UDim2.new(0, 6, 0, 6)
-			m.Position = UDim2.new(0, 0, 0, 26)
-			m.Rotation = 45
-			m.Visible = false
-			self.marks[i] = m
-		end
-		local ph = K.frame("Playhead", track, Color3.new(1, 1, 1))
-		ph.AnchorPoint = Vector2.new(0.5, 0)
-		ph.Position = UDim2.new(0, 0, 0, 4)
-		ph.Size = UDim2.new(0, 2, 0, 32)
-		ph.ZIndex = 4
-		self.playhead = ph
-		local ui = self.ui
-		self.ctx.pointer.add({ gui = track,
-			onPress = function(pos) self:seekAt(pos.X) end,
-			onDrag = function(pos) self:seekAt(pos.X) end,
-			onWheel = function(dz) self:zoom(dz, ui.pointer.pos.X) end }, 2)
-	end
-	function Bar:place()
-		local sw, sh = self.ui.wm:screen()
-		local w = math.min(MAXW, math.floor(sw * 0.7))
-		local strip = self.E.mode == 1 and self.E.tl:count() == 0
-		self.strip = strip
-		if self.lanes then self.lanes:fit() end
-		W.set(self.gui, "Position", UDim2.new(0, sw / 2, 0, sh - BOTTOM))
-		W.set(self.gui, "Size", UDim2.new(0, w, 0, strip and STRIP or H))
-		W.set(self.body, "Visible", not strip)
-		W.set(self.modeIcon.gui, "Position", UDim2.new(0, 14, 0.5, 0))
-		W.set(self.modeLabel, "Position", UDim2.new(0, 30, 0, 0))
-		W.set(self.modeLabel, "Size", UDim2.new(0, 64, 1, 0))
-		W.set(self.speedLabel, "Position", UDim2.new(0, 96, 0, 0))
-		W.set(self.speedLabel, "Size", UDim2.new(0, 36, 1, 0))
-		local x = 136
-		for _, t in ipairs(TRANSPORT) do
-			W.set(self.buttons[t[1]].gui, "Position", UDim2.new(0, x, 0.5, 0))
-			x = x + BTN + 2
-		end
-		local lanesX = w - 12 - BTN
-		W.set(self.buttons.lanes.gui, "Position", UDim2.new(0, lanesX, 0.5, 0))
-		local readoutX = lanesX - 8 - 150
-		W.set(self.readout, "Position", UDim2.new(0, readoutX, 0, 0))
-		W.set(self.readout, "Size", UDim2.new(0, 150, 1, 0))
-		local dotX = readoutX - 10
-		W.set(self.unsaved, "Position", UDim2.new(0, dotX, 0.5, 0))
-		local tx = x + 10
-		local tw = math.max(40, dotX - 12 - tx)
-		W.set(self.track, "Position", UDim2.new(0, tx, 0, 0))
-		W.set(self.track, "Size", UDim2.new(0, tw, 1, 0))
-		self.trackW = tw
-	end
-	function Bar:restyle()
-		local th = self.ui.theme
-		W.set(self.modeLabel, "FontFace", th.font("bold"))
-		W.set(self.modeLabel, "TextSize", th.size(11.5))
-		W.set(self.modeLabel, "TextColor3", th.c.text)
-		W.set(self.speedLabel, "FontFace", th.font("number"))
-		W.set(self.speedLabel, "TextSize", th.size(11))
-		W.set(self.speedLabel, "TextColor3", th.c.text2)
-		W.set(self.readout, "FontFace", th.font("number"))
-		W.set(self.readout, "TextSize", th.size(11.5))
-		W.set(self.readout, "TextColor3", th.c.text)
-		W.set(self.unsaved, "BackgroundColor3", th.c.reset1)
-		W.set(self.line, "BackgroundColor3", th.c.text2)
-		W.set(self.line, "BackgroundTransparency", 0.6)
-		W.set(self.playhead, "BackgroundColor3", th.c.accent)
-		for _, t in ipairs(self.ticks) do
-			W.set(t, "BackgroundColor3", th.c.text2)
-			W.set(t, "BackgroundTransparency", 0.3)
-		end
-		for _, l in ipairs(self.labels) do
-			W.set(l, "FontFace", th.font("number"))
-			W.set(l, "TextSize", th.size(9))
-			W.set(l, "TextColor3", th.c.text2)
-		end
-		for _, m in ipairs(self.marks) do W.set(m, "BackgroundColor3", th.c.reset1) end
-	end
-	function Bar:xOf(f)
-		local v = self.view
-		local span = math.max(1, v.last - v.first)
-		return (f - v.first) / span * self.trackW
-	end
-	function Bar:frameAt(px)
-		local n = self.E.tl:count()
-		local a = self.track.AbsolutePosition.X
-		local scale = self.ui.root.scale.Scale
-		local v = self.view
-		local span = math.max(1, v.last - v.first)
-		local f = v.first + (px - a) / scale / self.trackW * span
-		return math.clamp(math.floor(f + 0.5), 1, math.max(1, n))
-	end
-	function Bar:seekAt(px)
-		local E = self.E
-		if not E.modes:allowed("seek") then return end
-		local f = self:frameAt(px)
-		if E.mode == 3 then f = math.min(f, math.max(1, E.tl:count() - 1)) end
-		if f ~= E.frame then E.modes:request("seek", { frame = f }) end
-		self:refresh(true)
-	end
-	function Bar:zoom(dz, px)
-		local n = self.E.tl:count()
-		if n < 2 or dz == 0 then return end
-		local v = self.view
-		local span = math.max(1, v.last - v.first)
-		local scale = self.ui.root.scale.Scale
-		local fp = v.first + (px - self.track.AbsolutePosition.X) / scale / self.trackW * span
-		local newSpan = (dz > 0) and span * 0.8 or span * 1.25
-		newSpan = math.clamp(newSpan, math.min(MIN_FRAMES - 1, n - 1), n - 1)
-		local rel = (fp - v.first) / span
-		local first = fp - rel * newSpan
-		first = math.clamp(first, 1, n - newSpan)
-		if first <= 1 and first + newSpan >= n then
-			self.whole, v.first, v.last = true, 1, n
-		else
-			self.whole, v.first, v.last = false, first, first + newSpan
-		end
-		self:refresh(true)
-	end
-	function Bar:press(name)
-		local E = self.E
-		local m = E.modes
-		local b = self.buttons[name]
-		if b and not b.enabled then return end
-		if name == "start" then m:request("seek", { frame = 1 })
-		elseif name == "back1" or name == "forward1" then m:request(name)
-		elseif name == "rec" then
-			if E.mode ~= 2 then m:request("create") elseif E.paused then m:request("unpause") else m:request("pause") end
-		elseif name == "test" then
-			if E.mode == 3 then m:request("create") else m:request("test") end
-		elseif name == "marker" then
-			if E.busy then return end
-			self.model:toggleMarker(math.clamp(E.frame, 1, math.max(1, E.tl:count())))
-		elseif name == "lanes" then
-			if self.lanes then self.lanes:toggle() end
-		end
-		self:refresh(true)
-	end
-	local function allowedNow(self, name)
-		local E = self.E
-		local m = E.modes
-		local n = E.tl:count()
-		if name == "start" then return n > 0 and m:allowed("seek") end
-		if name == "back1" or name == "forward1" then return m:allowed(name) end
-		if name == "rec" then
-			if E.mode ~= 2 then return m:allowed("create") end
-			return m:allowed(E.paused and "unpause" or "pause")
-		end
-		if name == "test" then return m:allowed(E.mode == 3 and "create" or "test") end
-		if name == "marker" then return n > 0 and E.mode ~= 1 and not E.busy end
-		return true
-	end
-	function Bar:follow()
-		local E = self.E
-		if E.mode ~= 1 and self.ui:newActive() then
-			if not self.off then self.off = E.pipe:add("PreRender", 220, "ui.bar", function() self:step() end, "ui") end
-		elseif self.off then
-			self.off()
-			self.off = nil
-		end
-	end
-	function Bar:step()
-		self:refresh(false)
-	end
-	local MODE_ICON = { Recording = "record", Paused = "pause", Test = "play" }
-	function Bar:refresh(force)
-		local E = self.E
-		local tl = E.tl
-		local n = tl:count()
-		local running = E.mode == 3 or (E.mode == 2 and not E.paused)
-		if not force and running then
-			self.tick = self.tick + 1
-			if self.tick % EVERY ~= 0 then return end
-		end
-		local recording = E.mode == 2 and not E.paused
-		local due = recording and os.clock() - (self.redrawAt or 0) >= REDRAW_SECONDS
-		if force or not recording or due then self.model:sync() end
-		if (E.mode == 1 and n == 0) ~= self.strip then
-			self:place()
-			force = true
-		end
-		local v = self.view
-		if self.whole or v.last > n then
-			self.whole, v.first, v.last = true, 1, math.max(1, n)
-		end
-		local f = math.clamp(E.frame or 1, 1, math.max(1, n))
-		if n == 0 then
-			W.paint(self.readout, "Text", "0 / 0")
-			self.lastF, self.lastN = f, n
-		elseif (f ~= self.lastF or n ~= self.lastN or force) and (force or not running or self.tick % READOUT_EVERY == 0) then
-			W.paint(self.readout, "Text", string.format("%d / %d   %s", f, n, Util.toTime(tl:get("TotalTime", f, 1))))
-			self.lastF, self.lastN = f, n
-		end
-		local x = self:xOf(f)
-		if force or x ~= self.headX or (n > 0) ~= self.headShown then
-			self.headX, self.headShown = x, n > 0
-			W.paint(self.playhead, "Visible", n > 0)
-			W.paint(self.playhead, "Position", UDim2.new(0, x, 0, 4))
-		end
-		local mode = (E.mode == 1 and "Idle") or (E.mode == 3 and "Test") or (E.paused and "Paused" or "Recording")
-		if mode ~= self.modeName then
-			self.modeName = mode
-			W.paint(self.modeLabel, "Text", mode)
-			W.paint(self.modeIcon.gui, "Visible", MODE_ICON[mode] ~= nil)
-			if MODE_ICON[mode] then self.modeIcon:setKind(MODE_ICON[mode]) end
-		end
-		if force or not running or self.tick % READOUT_EVERY == 0 then
-			local s = E.settings
-			local sp = ""
-			if E.mode == 2 and s:on("speedHack") then sp = string.format("%gx", s:get("speedHackSpeed"))
-			elseif E.mode == 3 and s:get("playbackSpeed") ~= 1 then sp = string.format("%gx", s:get("playbackSpeed")) end
-			W.paint(self.speedLabel, "Text", sp)
-			W.paint(self.unsaved, "Visible", E.persist ~= nil and E.persist:dirty())
-			for name, b in pairs(self.buttons) do
-				local on = allowedNow(self, name)
-				if on ~= b.enabled or force then self:setEnabled(b, on) end
-			end
-		end
-		local d = self.drawn
-		if force or d.v ~= self.model.version or d.first ~= v.first or d.last ~= v.last or d.w ~= self.trackW then
-			if not force and recording and not due then return end
-			d.v, d.first, d.last, d.w = self.model.version, v.first, v.last, self.trackW
-			self.redrawAt = os.clock()
-			self:redraw()
-		end
-	end
-	function Bar:redraw()
-		local tl = self.E.tl
-		local n = tl:count()
-		local v = self.view
-		local span = math.max(1, v.last - v.first)
-		local step = STEPS[#STEPS]
-		for _, s in ipairs(STEPS) do
-			if span / s <= 10 then step = s break end
-		end
-		local minor = step / 4
-		local ti, li = 0, 0
-		if n > 0 then
-			local f = math.ceil(v.first / minor) * minor
-			while f <= v.last + 1e-9 and ti < TICKS do
-				ti = ti + 1
-				local major = math.abs(f / step - math.floor(f / step + 0.5)) < 1e-6
-				local t = self.ticks[ti]
-				W.paint(t, "Visible", true)
-				W.paint(t, "Position", UDim2.new(0, self:xOf(f), 0, major and 13 or 17))
-				W.paint(t, "Size", UDim2.new(0, 1, 0, major and 8 or 4))
-				if major and li < LABELS then
-					li = li + 1
-					local l = self.labels[li]
-					local fi = math.clamp(math.floor(f + 0.5), 1, n)
-					W.paint(l, "Visible", true)
-					W.paint(l, "Position", UDim2.new(0, self:xOf(f), 0, 1))
-					W.paint(l, "Text", shortTime(tl:get("TotalTime", fi, 1)))
-				end
-				f = f + minor
-			end
-		end
-		for i = ti + 1, self.shownTicks or TICKS do W.paint(self.ticks[i], "Visible", false) end
-		for i = li + 1, self.shownLabels or LABELS do W.paint(self.labels[i], "Visible", false) end
-		self.shownTicks, self.shownLabels = ti, li
-		local mi = 0
-		local i0, i1 = self.model:range("marker", v.first, v.last)
-		local list = self.model:events("marker")
-		local lastBucket = nil
-		for k = i0, i1 do
-			if mi >= MARKS then break end
-			local x = self:xOf(list[k])
-			local bucket = math.floor(x / 2)
-			if bucket ~= lastBucket then
-				lastBucket = bucket
-				mi = mi + 1
-				local m = self.marks[mi]
-				W.paint(m, "Visible", true)
-				W.paint(m, "Position", UDim2.new(0, x, 0, 26))
-			end
-		end
-		for k = mi + 1, self.shownMarks or MARKS do W.paint(self.marks[k], "Visible", false) end
-		self.shownMarks = mi
-		if self.lanes then self.lanes:redraw() end
-	end
-	function Bar:destroy()
-		if self.dead then return end
-		self.dead = true
-		if self.off then self.off(); self.off = nil end
-		for _, off in ipairs(self.offs) do off() end
-		for _, r in ipairs(self.rects) do self.ui.pointer:remove(r) end
-		if self.lanes then self.lanes:destroy() end
-		self.glass:destroy()
-		pcall(function() self.gui:Destroy() end)
-	end
-	return Bar
-end
-__mods["ui/win/settings"] = function(import)
-	local W = import("ui/write")
-	local K = import("ui/kit/base")
-	local Settings = import("engine/settings")
-	local Toggle = import("ui/kit/toggle")
-	local Slider = import("ui/kit/slider")
-	local Segmented = import("ui/kit/segmented")
-	local Dropdown = import("ui/kit/dropdown")
-	local Field = import("ui/kit/field")
-	local Button = import("ui/kit/button")
-	local Row = import("ui/kit/row")
-	local ColorPicker = import("ui/kit/colorpicker")
-	local Bezier = import("ui/kit/bezier")
-	local SettingsWin = {}
-	local SECTIONS = { "Appearance", "Playback", "Create", "Speed hack", "Glide", "Trajectory", "Inputs", "World sync", "Interface" }
-	local BEZIER = { bezierX1 = true, bezierY1 = true, bezierX2 = true, bezierY2 = true }
-	local PERCENT = { glassTransparency = true, blurStrength = true, edgeLight = true, interfaceScale = true }
-	local HEADER_H, PAD = 30, 18
-	local function num(v)
-		if v == math.floor(v) then return tostring(v) end
-		return (string.format("%.2f", v):gsub("0+$", ""):gsub("%.$", ""))
-	end
-	SettingsWin.num = num
-	local function fmtFor(key)
-		if PERCENT[key] then return function(v) return num(v) .. "%" end end
-		if key == "windowCorners" then return function(v) return num(v) .. "px" end end
-		if key == "animationLength" then return function(v) return num(v) .. "s" end end
-		return num
-	end
-	local function isDefault(def, v)
-		if type(v) == "number" and type(def.default) == "number" then return math.abs(v - def.default) < 1e-9 end
-		return v == def.default
-	end
-	SettingsWin.isDefault = isDefault
-	local Swatch = {}
-	Swatch.__index = Swatch
-	Swatch.destroy = K.destroy
-	local function swatch(ctx, s, key)
-		local self = K.new(ctx, Swatch)
-		local gui = K.frame("Swatch", nil, Color3.new(1, 1, 1))
-		gui.Size = UDim2.new(0, 20, 0, 20)
-		K.corner(gui, 10)
-		K.stroke(gui, Color3.new(1, 1, 1), 0.65, 1.5)
-		self.gui, self.swatch = gui, gui
-		self.set = function(_, v) W.set(gui, "BackgroundColor3", Color3.fromHex(tostring(v):sub(2))) end
-		K.rect(self, { onRelease = function(_, clicked)
-			if clicked then
-				ColorPicker.open(ctx, gui, { value = s:get(key), default = Settings.byKey[key].default,
-					onPreview = function(hex) s:set(key, hex) end, onApply = function(hex) s:set(key, hex) end })
-			end
-		end })
-		self:set(s:get(key))
-		return self
-	end
-	local function appearanceKeys()
-		local keys = {}
-		for _, def in ipairs(Settings.SCHEMA) do
-			if def.section == "Appearance" and def.key ~= "theme" then keys[#keys + 1] = def end
-		end
-		return keys
-	end
-	function SettingsWin.applyLook(E, name)
-		local s = E.settings
-		if tostring(name):lower() == "default" then
-			for _, def in ipairs(appearanceKeys()) do s:set(def.key, def.default) end
-			s:set("theme", "Default")
-			return true
-		end
-		local look = E.settingsFile and E.settingsFile:getUi().themes[name]
-		if not look then return false end
-		for k, v in pairs(look) do s:set(k, v) end
-		s:set("theme", name)
-		return true
-	end
-	function SettingsWin.lookNames(E)
-		local names = {}
-		for name in pairs(E.settingsFile:getUi().themes) do names[#names + 1] = name end
-		table.sort(names)
-		table.insert(names, 1, "Default")
-		return names
-	end
-	function SettingsWin.saveLook(E, name)
-		name = tostring(name or ""):gsub("^%s+", ""):gsub("%s+$", "")
-		if name == "" then return false, "Type a name" end
-		if name:lower() == "default" then return false, "\"Default\" can't be overwritten: pick another name" end
-		local sf = E.settingsFile
-		local data = sf:getUi()
-		local look = {}
-		for _, def in ipairs(appearanceKeys()) do look[def.key] = E.settings:get(def.key) end
-		data.themes[name] = look
-		sf:setUi(data)
-		E.settings:set("theme", name)
-		return true
-	end
-	local function themeControl(ctx, s, sw)
-		local self = K.new(ctx, {})
-		local gui = K.frame("Theme", nil)
-		gui.Size = UDim2.new(0, 238, 0, 24)
-		self.gui = gui
-		local sf = ctx.E.settingsFile
-		local function options() return SettingsWin.lookNames(ctx.E) end
-		local dd = Dropdown.new(ctx, gui, { options = options(), w = 150 })
-		local saveAs = Button.new(ctx, gui, { text = "Save as…", kind = "plain", w = 80 })
-		saveAs.gui.Position = UDim2.new(0, 158, 0, 0)
-		local nameField = Field.new(ctx, gui, { w = 150, placeholder = "Name" })
-		W.set(nameField.gui, "Visible", false)
-		self.dropdown, self.saveAs, self.nameField = dd, saveAs, nameField
-		local function apply(name) SettingsWin.applyLook(ctx.E, name) end
-		self.apply = apply
-		dd.onChange = apply
-		saveAs.onClick = function()
-			nameField:set("")
-			W.set(dd.gui, "Visible", false)
-			W.set(nameField.gui, "Visible", true)
-			nameField.box:CaptureFocus()
-		end
-		nameField.onCommit = function(t)
-			W.set(nameField.gui, "Visible", false)
-			W.set(dd.gui, "Visible", true)
-			local name = tostring(t):gsub("^%s+", ""):gsub("%s+$", "")
-			if name == "" then return true end
-			local ok, why = SettingsWin.saveLook(ctx.E, name)
-			if not ok then ctx.E.bus:emit("status", why, true) return true end
-			dd.options = options()
-			return true
-		end
-		self.set = function(_, v)
-			if not table.find(dd.options, v) then dd.options = options() end
-			dd:set(v)
-		end
-		self.destroy = function()
-			dd:destroy(); saveAs:destroy(); nameField:destroy()
-			K.destroy(self)
-		end
-		self:set(s:get("theme"))
-		return self
-	end
-	local function controlFor(ctx, s, def, sw)
-		local key, v = def.key, s:get(def.key)
-		local ctl, kind
-		if key == "theme" then
-			ctl, kind = themeControl(ctx, s, sw), "theme"
-		elseif def.kind == "toggle" then
-			ctl, kind = Toggle.new(ctx, nil), "toggle"
-			ctl.onChange = function(on) s:set(key, on and 1 or 0) end
-			ctl:set(v == 1)
-			local set = ctl.set
-			ctl.set = function(c, x) set(c, x == 1 or x == true) end
-		elseif def.kind == "color" then
-			ctl, kind = swatch(ctx, s, key), "swatch"
-		elseif def.kind == "choice" then
-			if #def.options <= 4 then
-				ctl, kind = Segmented.new(ctx, nil, { options = def.options }), "segmented"
-			else
-				ctl, kind = Dropdown.new(ctx, nil, { options = def.options, fontPreview = key == "font" or key == "numberFont", w = 150 }), "dropdown"
-			end
-			ctl.onChange = function(o) s:set(key, o) end
-			ctl:set(v)
-		elseif def.kind == "multi" then
-			ctl, kind = Dropdown.new(ctx, nil, { options = def.options, multi = true, w = 150 }), "multi"
-			ctl.onChange = function(o) s:set(key, o) end
-			ctl:set(v)
-		elseif def.min and def.max then
-			ctl, kind = Slider.new(ctx, nil, { min = def.min, max = def.max, step = def.integer and 1 or nil, fmt = fmtFor(key),
-				sanitize = function(t) return Settings.sanitize(def, t) end }), "slider"
-			ctl.onChange = function(x) s:set(key, x) end
-			ctl:set(v)
-		else
-			ctl, kind = Field.new(ctx, nil, { w = 70, number = true, text = num(v), onCommit = function(t) return s:set(key, t) end }), "field"
-			local set = ctl.set
-			ctl.set = function(c, x) set(c, num(x)) end
-		end
-		return ctl, kind
-	end
-	function SettingsWin.define(ui)
-		ui.wm:define("settings", { title = "Settings", w = 420, h = 640, minW = 340, minH = 320,
-			build = function(body, win) ui.settingsWin = SettingsWin.build(ui, body, win) end })
-		ui:addDockButton("settings")
-	end
-	function SettingsWin.build(ui, body, win)
-		local E, s, ctx = ui.E, ui.E.settings, win.ctx
-		local sw = { rows = {}, sections = {}, chips = {}, offs = {}, items = {} }
-		local search = Field.new(ctx, body, { search = true, placeholder = "Search settings", w = 300 })
-		search.gui.Position = UDim2.new(0, PAD, 0, 10)
-		search.gui.Size = UDim2.new(1, -PAD * 2, 0, 32)
-		sw.search = search
-		local x, y = PAD, 50
-		local width = 420 - PAD * 2
-		for _, name in ipairs(SECTIONS) do
-			local chip = Button.new(ctx, body, { text = name, kind = "plain", h = 22 })
-			local w = chip.gui.Size.X.Offset
-			if x + w > PAD + width then x, y = PAD, y + 28 end
-			chip.gui.Position = UDim2.new(0, x, 0, y)
-			x = x + w + 6
-			sw.chips[name] = chip
-		end
-		local top = y + 30
-		local list = Instance.new("ScrollingFrame")
-		list.Name = "List"
-		list.BackgroundTransparency = 1
-		list.BorderSizePixel = 0
-		list.Position = UDim2.new(0, 0, 0, top)
-		list.Size = UDim2.new(1, 0, 1, -top)
-		list.ScrollBarThickness = 4
-		list.CanvasSize = UDim2.new(0, 0, 0, 0)
-		list.Parent = body
-		sw.list = list
-		local lctx = {}
-		for k, v in pairs(ctx) do lctx[k] = v end
-		lctx.pointer = { add = function(r, z) r.clip = list; return ctx.pointer.add(r, z) end, remove = ctx.pointer.remove }
-		local scrollConn = list:GetPropertyChangedSignal("CanvasPosition"):Connect(function() W.bump() end)
-		sw.offs[#sw.offs + 1] = function() scrollConn:Disconnect() end
-		local function refreshSection(sec)
-			local any = false
-			for _, r in ipairs(sec.rows) do if not isDefault(r.def, s:get(r.def.key)) then any = true end end
-			W.set(sec.reset.gui, "Visible", any)
-		end
-		for _, secName in ipairs(SECTIONS) do
-			local header = K.frame("Section", list)
-			header.Size = UDim2.new(1, 0, 0, HEADER_H)
-			local holder = { ctx = lctx, offs = {}, rects = {} }
-			local label = K.label(holder, header, secName:upper(), "bold", 10.5)
-			label.Position, label.Size = UDim2.new(0, PAD, 0, 10), UDim2.new(0.6, 0, 0, 14)
-			label.TextXAlignment = Enum.TextXAlignment.Left
-			local reset = Button.new(lctx, header, { text = "Reset section", kind = "plain", h = 20 })
-			reset.gui.AnchorPoint, reset.gui.Position = Vector2.new(1, 0), UDim2.new(1, -PAD, 0, 6)
-			local sec = { header = header, reset = reset, rows = {}, y = 0, labelHolder = holder }
-			sw.sections[secName] = sec
-			sw.items[#sw.items + 1] = { gui = header, h = HEADER_H, section = sec }
-			reset.onClick = function()
-				for _, r in ipairs(sec.rows) do
-					if r.def.key == "theme" then r.ctl.apply("Default") else s:set(r.def.key, r.def.default) end
-				end
-			end
-			for _, def in ipairs(Settings.SCHEMA) do
-				if def.section == secName and not BEZIER[def.key] and not def.hidden and not (win.compact and def.newOnly) then
-					local ctl, kind = controlFor(lctx, s, def, sw)
-					local row = Row.new(lctx, list, { name = def.name, desc = def.desc, control = ctl })
-					local r = { row = row, ctl = ctl, kind = kind, def = def }
-					sw.rows[def.key] = r
-					sec.rows[#sec.rows + 1] = r
-					sw.items[#sw.items + 1] = { gui = row.gui, h = row.h }
-					row:setReset(not isDefault(def, s:get(def.key)))
-					row.onReset = function()
-						if def.key == "theme" then ctl.apply("Default") else s:set(def.key, def.default) end
-					end
-					sw.offs[#sw.offs + 1] = s:changed(def.key, function(v)
-						ctl:set(v)
-						row:setReset(not isDefault(def, v))
-						refreshSection(sec)
-					end)
-					if def.key == "easingDirection" then
-						local holderF = K.frame("CurveBlock", list)
-						holderF.Size = UDim2.new(1, 0, 0, 200)
-						local bz = Bezier.new(lctx, holderF)
-						bz.gui.Position = UDim2.new(0, PAD, 0, 4)
-						sw.bezier = { gui = holderF, editor = bz }
-						sw.items[#sw.items + 1] = { gui = holderF, h = 200, curve = true }
-					end
-				end
-			end
-			refreshSection(sec)
-		end
-		local function relayout()
-			local yy = 0
-			for _, it in ipairs(sw.items) do
-				if it.gui.Visible then
-					W.set(it.gui, "Position", UDim2.new(0, 0, 0, yy))
-					if it.section then it.section.y = yy end
-					yy = yy + it.h
-				end
-			end
-			W.set(list, "CanvasSize", UDim2.new(0, 0, 0, yy + 12))
-		end
-		sw.relayout = relayout
-		local query = ""
-		local function filter()
-			local q = query:lower()
-			for _, secName in ipairs(SECTIONS) do
-				local sec = sw.sections[secName]
-				local any = false
-				for _, r in ipairs(sec.rows) do
-					local d = r.def
-					local hit = q == "" or (d.name or ""):lower():find(q, 1, true) ~= nil or (d.desc or ""):lower():find(q, 1, true) ~= nil
-					W.set(r.row.gui, "Visible", hit)
-					if hit then any = true end
-				end
-				W.set(sec.header, "Visible", any)
-			end
-			if sw.bezier and sw.rows.easing then
-				local curve = s:get("easing") == "Custom" and sw.rows.easing.row.gui.Visible
-				W.set(sw.bezier.gui, "Visible", curve)
-			end
-			relayout()
-		end
-		search.onInput = function(t) query = t; filter() end
-		function sw.setQuery(t)
-			query = t or ""
-			search:set(query)
-			filter()
-		end
-		local function frostNote()
-			local r = sw.rows.glass
-			if not (r and r.row.desc) then return end
-			local why = s:get("glass") == "Frost" and ui.frost ~= nil and not ui.frost:available()
-			W.set(r.row.desc, "Text", why and "Frost needs high graphics: Tint is used" or r.def.desc)
-		end
-		sw.offs[#sw.offs + 1] = s:changed("glass", frostNote)
-		if ui.frost then sw.offs[#sw.offs + 1] = ui.frost:qualityChanged(frostNote) end
-		frostNote()
-		sw.offs[#sw.offs + 1] = s:changed("easing", function() filter() end)
-		for _, secName in ipairs(SECTIONS) do
-			sw.chips[secName].onClick = function()
-				W.set(list, "CanvasPosition", Vector2.new(0, sw.sections[secName].y))
-				W.bump()
-			end
-		end
-		filter()
-		ui.life:own(function() for _, off in ipairs(sw.offs) do off() end end)
-		return sw
-	end
-	return SettingsWin
-end
 __mods["ui/rebind"] = function(import)
 	local Env = import("platform/env")
 	local Keys = import("engine/keys")
@@ -18516,121 +17062,6 @@ __mods["ui/rebind"] = function(import)
 		self.conns = {}
 	end
 	return Rebind
-end
-__mods["ui/win/controls"] = function(import)
-	local W = import("ui/write")
-	local K = import("ui/kit/base")
-	local Env = import("platform/env")
-	local Controls = import("engine/controls")
-	local Keys = import("engine/keys")
-	local Button = import("ui/kit/button")
-	local Row = import("ui/kit/row")
-	local Rebind = import("ui/rebind")
-	local ControlsWin = {}
-	local PAD = 18
-	local SHARED_OK = { pause = "unpause", unpause = "pause" }
-	local WAITING = "Press a key…"
-	function ControlsWin.define(ui)
-		ui.wm:define("controls", { title = "Controls", w = 380, h = 560, minW = 320, minH = 260,
-			build = function(body, win) ui.controlsWin = ControlsWin.build(ui, body, win) end })
-		ui:addDockButton("controls")
-	end
-	local KeyCtl = {}
-	KeyCtl.__index = KeyCtl
-	KeyCtl.destroy = function(self) self.key:destroy(); self.clear:destroy(); K.destroy(self) end
-	function ControlsWin.build(ui, body, win)
-		local E, c, ctx = ui.E, ui.E.controls, win.ctx
-		local cw = { rows = {}, offs = {}, waiting = nil }
-		local resetAll = Button.new(ctx, body, { text = "Reset all", kind = "plain", h = 22 })
-		resetAll.gui.AnchorPoint, resetAll.gui.Position = Vector2.new(1, 0), UDim2.new(1, -PAD, 0, 10)
-		cw.resetAll = resetAll
-		local top = 40
-		local list = Instance.new("ScrollingFrame")
-		list.Name = "List"
-		list.BackgroundTransparency = 1
-		list.BorderSizePixel = 0
-		list.Position = UDim2.new(0, 0, 0, top)
-		list.Size = UDim2.new(1, 0, 1, -top)
-		list.ScrollBarThickness = 4
-		list.Parent = body
-		cw.list = list
-		local lctx = {}
-		for k, v in pairs(ctx) do lctx[k] = v end
-		lctx.pointer = { add = function(r, z) r.clip = list; return ctx.pointer.add(r, z) end, remove = ctx.pointer.remove }
-		local scrollConn = list:GetPropertyChangedSignal("CanvasPosition"):Connect(function() W.bump() end)
-		cw.offs[#cw.offs + 1] = function() scrollConn:Disconnect() end
-		local rb = Rebind.new(E, ui.life)
-		cw.rebind = rb
-		local function stopWaiting() rb:stop() end
-		local function refresh()
-			local byKey = {}
-			for _, ctl in ipairs(Controls.LIST) do
-				local k = c:get(ctl.key)
-				if k ~= "None" then
-					byKey[k] = byKey[k] or {}
-					table.insert(byKey[k], ctl)
-				end
-			end
-			for _, ctl in ipairs(Controls.LIST) do
-				local r = cw.rows[ctl.key]
-				local k = c:get(ctl.key)
-				if cw.waiting ~= r then r.key:setText(k) end
-				local others = {}
-				for _, o in ipairs(byKey[k] or {}) do
-					if o.key ~= ctl.key and SHARED_OK[ctl.key] ~= o.key then others[#others + 1] = o.v2 end
-				end
-				r.conflict = #others > 0
-				if r.row.desc then W.set(r.row.desc, "Text", r.conflict and ("Also: " .. table.concat(others, ", ")) or "") end
-				W.set(r.key.gui, "BackgroundColor3", r.conflict and ui.theme.c.reset2 or Color3.new(1, 1, 1))
-				W.set(r.key.gui, "BackgroundTransparency", r.conflict and 0.2 or 0.88)
-				r.row:setReset(k ~= ctl.default)
-			end
-		end
-		cw.refresh = refresh
-		cw.stopWaiting = function() stopWaiting() end
-		local y = 0
-		for _, ctl in ipairs(Controls.LIST) do
-			local kc = K.new(lctx, KeyCtl)
-			local gui = K.frame("Key", nil)
-			gui.Size = UDim2.new(0, 142, 0, 24)
-			kc.gui = gui
-			local key = Button.new(lctx, gui, { text = c:get(ctl.key), kind = "plain", w = 110 })
-			local clear = Button.new(lctx, gui, { text = "×", kind = "plain", w = 26 })
-			clear.gui.Position = UDim2.new(0, 116, 0, 0)
-			kc.key, kc.clear = key, clear
-			local row = Row.new(lctx, list, { name = ctl.v2, desc = " ", control = kc })
-			W.set(row.desc, "Text", "")
-			W.set(row.gui, "Position", UDim2.new(0, 0, 0, y))
-			y = y + row.h
-			local r = { row = row, key = key, clear = clear, ctl = ctl, conflict = false }
-			cw.rows[ctl.key] = r
-			key.onClick = function()
-				if rb.swallow then return end
-				stopWaiting()
-				cw.waiting = r
-				rb:start(ctl.key, function()
-					if cw.waiting == r then cw.waiting = nil end
-					key:setText(c:get(ctl.key))
-					refresh()
-				end)
-				key:setText(WAITING)
-			end
-			clear.onClick = function() stopWaiting(); c:set(ctl.key, "None") end
-			row.onReset = function() stopWaiting(); c:set(ctl.key, ctl.default) end
-		end
-		W.set(list, "CanvasSize", UDim2.new(0, 0, 0, y + 12))
-		resetAll.onClick = function()
-			stopWaiting()
-			for _, ctl in ipairs(Controls.LIST) do c:set(ctl.key, ctl.default) end
-		end
-		cw.offs[#cw.offs + 1] = function() rb:destroy() end
-		cw.offs[#cw.offs + 1] = c:changed(function() refresh() end)
-		cw.offs[#cw.offs + 1] = function() stopWaiting() end
-		ui.life:own(function() for _, off in ipairs(cw.offs) do off() end end)
-		refresh()
-		return cw
-	end
-	return ControlsWin
 end
 __mods["ui/win/inspectorvalues"] = function(import)
 	local Util = import("engine/util")
@@ -18846,11 +17277,6 @@ __mods["ui/win/inspector"] = function(import)
 	local PERF_EVERY = 1
 	local PAUSED_EVERY = 1
 	local SLOW_EVERY = 0.2
-	function Insp.define(ui)
-		ui.wm:define("inspector", { title = "Inspector", w = 320, h = 460, minW = 260, minH = 180, modal = false, corner = "topRight",
-			openByDefault = true, build = function(body, win) ui.inspector = Insp.build(ui, body, win) end })
-		ui:addDockButton("inspector")
-	end
 	local function saved(ui) return ui.E.settingsFile:getUi().inspector end
 	local function save(ui)
 		local sf = ui.E.settingsFile
@@ -19069,7 +17495,7 @@ __mods["ui/win/inspector"] = function(import)
 		if not self:here() then return end
 		local data = saved(self.ui)
 		local all = self:statsShown()
-		local perf = all and self.win.open and self.ui:newActive() and self:here() and not self.win.min and not data.collapsed.Performance
+		local perf = all and self.win.open and self.ui:tasabilityActive() and self:here() and not self.win.min and not data.collapsed.Performance
 			and not (data.hidden.fps and data.hidden.happaMs)
 		self.E.pipe.timing = perf == true
 		if not perf then self.E.pipe.timeSum, self.E.pipe.timeFrames = 0, 0 end
@@ -19140,7 +17566,7 @@ __mods["ui/win/inspector"] = function(import)
 	end
 	function Insp:here() return (self.win.hosted == true) == (self.ui.isCompact ~= nil and self.ui:isCompact()) end
 	function Insp:follow()
-		local open = self.win.open and self.ui:newActive() and self:here()
+		local open = self.win.open and self.ui:tasabilityActive() and self:here()
 		if open and not self.off then
 			self.pausedKey = nil
 			self.off = self.E.pipe:add("PreRender", 230, "ui.inspector", function(dt) self:step(dt) end, "ui")
@@ -19249,11 +17675,6 @@ __mods["ui/win/library"] = function(import)
 	}
 	local MOVE_LABEL, TOP_LEVEL = "Move to…", "Top level"
 	local BUSY_DIMS = { load = true, save = true, attempt = true, merge = true }
-	function LibraryWin.define(ui)
-		ui.wm:define("library", { title = "Library", w = 660, h = 470, minW = 640, minH = 340,
-			build = function(body, win) ui.libraryWin = LibraryWin.build(ui, body, win) end })
-		ui:addDockButton("library")
-	end
 	local function lower(s) return string.lower(s) end
 	local function sizeText(n)
 		n = n or 0
@@ -19939,6 +18360,14 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = " 11/29/26 - V3.12", bullets = {
+			"   -   Classic is now called HappaTAS, the default interface",
+			"   -   The New interface is gone: HappaTAS and Tasability left",
+			"   -   Help and this log speak of the two interfaces only",
+			"   -   Settings saved with New or Classic load as HappaTAS",
+			"   -   Tasability: its buttons, switches and tabs click",
+			"   -   Tasability: no per-frame work while M hides it",
+		} },
 		{ heading = " 11/29/26 - V3.11", bullets = {
 			"   -   Trajectory: jumps and falls land where you really land",
 			"   -   Trajectory: walls, ceilings and your head stop the line",
@@ -19948,11 +18377,11 @@ __mods["ui/updatelog"] = function(import)
 			"   -   Trajectory: follows how far the thumbstick is pushed",
 			"   -   Trajectory: the jump button counts as holding jump",
 			"   -   Trajectory Thickness and Dashed Jump Line settings",
-			"   -   Phones: bigger Classic settings rows, a lighter line",
+			"   -   Phones: bigger settings rows, a lighter line",
 			"   -   Thumbstick replay scaled to your screen, put back after",
 		} },
 		{ heading = " 11/22/26 - V3.1", bullets = {
-			"   -   Tasability: a third interface in Tasability's style",
+			"   -   Tasability: an interface in Tasability's style",
 			"   -   About window: version, credits and the update log",
 			"   -   Help rewritten in V2's friendly style; credits moved out",
 			"   -   Chat replay: Test types your recorded chat again",
@@ -19960,14 +18389,12 @@ __mods["ui/updatelog"] = function(import)
 			"   -   Trajectory: bounce pads, launchers, conveyors, trusses",
 			"   -   Trajectory: moving parts, the three jumps off a truss",
 			"   -   A new colour picker: one box, quick and recent colours",
-			"   -   Green default colours for the New interface",
 			"   -   One Sync Client Objects switch; fewer settings",
 			"   -   NohBoard Mouse Speed (was Invisible Mouse Speed)",
 			"   -   Face fades with the character when zoomed all the way in",
 			"   -   Zooming keeps its smooth move through a pause",
-			"   -   Dragging the timeline never locks the mouse",
 			"   -   Speed slider: one message, knob inside the track",
-			"   -   Long text on Classic's More page wraps, never cut off",
+			"   -   Long text on the More page wraps, never cut off",
 			"   -   Speed hack: exact slow motion, no lag after jumps",
 			"   -   Smooth Slow Motion: the frames between physics steps",
 			"   -   Speed Hack In: pick Idle and / or Create",
@@ -19975,21 +18402,21 @@ __mods["ui/updatelog"] = function(import)
 			"   -   Shift lock works in slow motion",
 			"   -   Glide Manipulation: decide side-edge glides",
 			"   -   Right click held while paused keeps the camera",
-			"   -   Classic Look: colours, picker and background",
-			"   -   Glide settings and choice boxes in Classic",
-			"   -   Smaller TAS files; Classic on phones",
+			"   -   HappaTAS Look: colours, picker and background",
+			"   -   Glide settings and choice boxes in HappaTAS",
+			"   -   Smaller TAS files; HappaTAS on phones",
 			"   -   The Inspector updates every frame",
 			"   -   Keep Mouse Position (Paused); interface sounds",
 			"   -   The full update log, back to 2.01",
 		} },
 		{ heading = " 11/02/26 - V3.0", bullets = {
-			"   -   A new interface: Dock, windows, timeline bar, Inspector",
-			"   -   Classic interface: Settings > Interface",
+			"   -   The Inspector: the frame's numbers, pinned or folded",
+			"   -   HappaTAS interface: V2's menu on the new engine",
 			"   -   Library: folders, search, sort, numbered attempts",
 			"   -   File format v6: smaller files, safe saving",
 			"   -   Old .tas files (v1-v5) and Settings.json carry over",
 			"   -   Smaller files and faster saving, a clean Unload",
-			"   -   Touch buttons and thumbstick replay on phones",
+			"   -   Mobile buttons and thumbstick replay on phones",
 			"   -   The MicroProfiler on the new engine",
 		} },
 		{ heading = " 10/25/26 - 2.38.17", bullets = {
@@ -20269,12 +18696,12 @@ __mods["ui/win/helptext"] = function(import)
 			.. "3. Messed up a jump? Go back to before it, then unpause and record over it.\n"
 			.. "4. Press {key:test} to watch your TAS play.\n"
 			.. "5. Save it in the Library so you can load it later.\n\n"
-			.. "{key:menu} hides or shows the interface. In the New interface the Dock at the top opens the windows; "
-			.. "Tasability has one window with tabs.\n\n"
+			.. "{key:menu} hides or shows the interface. HappaTAS has a menu with tabs and stats panels; Tasability has "
+			.. "one window with tabs.\n\n"
 			.. "If you used V2, its settings and keys were brought over on the first start. Want to bring them over "
 			.. "again? You need to unload HappaTAS first (Unload HappaTAS below the topics, or rejoin), then delete "
-			.. "HappaTasPort/Settings3.json, then run the script. That also resets the look, the windows and which "
-			.. "interface you use." },
+			.. "HappaTasPort/Settings3.json, then run the script. That also resets the look and which interface you "
+			.. "use." },
 		{ "modes", "Idle, Create and Test",
 			"Idle {key:idle}: the default mode. Switching to Idle leaves everything TAS related, so you can play the "
 			.. "obby like normal. Your TAS stays, so you can still save it, test it or go back to Create.\n\n"
@@ -20301,7 +18728,7 @@ __mods["ui/win/helptext"] = function(import)
 			.. "you first.\n\n"
 			.. "Unpause 1 Frame {key:unpause1}: records exactly one frame and pauses again. Right after a landing or a "
 			.. "ladder jump it records two.\n\n"
-			.. "You can also drag the playhead on the timeline bar while paused.\n\n"
+			.. "The MicroProfiler's Custom > TAS Timeline shows your TAS too: click a frame to jump there.\n\n"
 			.. "Optimize TAS {key:optimize}: want your TAS to be quicker? Use it in Idle and the still frames are "
 			.. "removed (frames where nothing moved, the camera stayed put and no new animation started).\n\n"
 			.. "Delete TAS {key:deleteTas}: RIP all your hard work :( Save it first if you want to keep it." },
@@ -20325,16 +18752,9 @@ __mods["ui/win/helptext"] = function(import)
 			.. "In shift lock or first person the mouse stays locked, even with a window open. Hold Ctrl to use the "
 			.. "windows.\n\n"
 			.. "Your zoom and shift lock are saved with every frame." },
-		{ "bar", "Timeline bar",
-			"The bar at the bottom (New interface) shows your TAS while you are in Create and Test.\n\n"
-			.. "On the left you see the mode and the speed. In the middle are buttons for: go to the start, back one "
-			.. "frame, record / pause, forward one frame, Test and marker. On the right, a dot shows your TAS has unsaved "
-			.. "changes, then the frame and the time.\n\n"
-			.. "Drag on the bar while paused to jump to a frame, or while testing to scrub through. The mouse wheel "
-			.. "zooms in and out. The marker button marks the frame you are on (it's saved with your TAS). ▼ opens the "
-			.. "lanes: deaths, states and tools, inputs, the kit's events and buttons." },
-		{ "inspector", "Inspector",
-			"The Inspector shows the numbers of the frame you are on, split into sections: Frame, Character, Camera & "
+		{ "inspector", "Inspector and stats",
+			"HappaTAS shows the stats panels; in Tasability, INSPECTOR opens the Inspector on the right.\n\n"
+			.. "The Inspector shows the numbers of the frame you are on, split into sections: Frame, Character, Camera & "
 			.. "input, World and Performance.\n\n"
 			.. "While paused it shows the recorded frame, while recording the newest one, in Test the playback and in "
 			.. "Idle your character right now.\n\n"
@@ -20343,17 +18763,18 @@ __mods["ui/win/helptext"] = function(import)
 			.. "how big they are.\n\n"
 			.. "It never takes the mouse away from the game." },
 		{ "library", "Library: Saving and Loading",
-			"Saving and Loading happen in the Library.\n\n"
+			"In HappaTAS, saving and loading happen in the Saves tab (V2's save slots); in Tasability, LIBRARY opens the "
+			.. "Library on the left.\n\n"
 			.. "Each TAS is a .tas file in HappaTasPort/<PlaceId>/ in your executor's workspace, and you only see the "
 			.. "ones for the place you are in. There is no size or count limit.\n\n"
-			.. "To save, type a name and press Save. If that name is taken, it asks before saving over it. New attempt "
+			.. "In the Library, type a name and press Save. If that name is taken, it asks before saving over it. New attempt "
 			.. "saves \"Name (2)\", \"Name (3)\" and so on, folded under the first one in the list.\n\n"
 			.. "You can make folders (three levels deep), search, sort, Rename, Move to and Delete (it asks twice, just "
 			.. "in case).\n\n"
 			.. "You can't save while recording, or load while testing. Old .tas files still load." },
 		{ "merge", "Merging a TAS",
 			"Merging joins your TAS to one you saved before.\n\n"
-			.. "1. Pick a saved TAS in the Library and press Merge.\n"
+			.. "1. Pick a saved TAS and press Merge (HappaTAS: open a slot with its arrow; Tasability: the Library).\n"
 			.. "2. Choose Before or After. Before only works if its last frame is on the ground (Running); After only if "
 			.. "its first frame is.\n"
 			.. "3. Record the part in between: from the red box (where the TAS before ends) to the green box (where the "
@@ -20434,9 +18855,10 @@ __mods["ui/win/helptext"] = function(import)
 			.. "Sinking into the wall again (falling fast again, or leaving the wall and coming back) can glide again.\n\n"
 			.. "HappaTAS only moves you by a few tenths of a stud at most. It works in Idle and while recording, with R6 "
 			.. "characters." },
-		{ "classiclook", "Classic interface",
-			"Settings > Interface switches between the New, the Classic and the Tasability interface.\n\n"
-			.. "Classic Look (in Classic's Settings tab) sets Classic's colours and background.\n\n"
+		{ "classiclook", "HappaTAS interface",
+			"Settings > Interface switches between the HappaTAS and the Tasability interface. HappaTAS is the menu with "
+			.. "Controls, Settings, Saves, Help and More tabs, the stats panels, and V2's mobile buttons on phones.\n\n"
+			.. "HappaTAS Look (in its Settings tab) sets its colours and background.\n\n"
 			.. "Main Colour: every colour set to Auto follows it.\n\n"
 			.. "Each of the 23 colours has its own row: type #RRGGBB or r, g, b, clear the box for Auto, or click the "
 			.. "swatch to open the picker.\n\n"
@@ -20456,15 +18878,14 @@ __mods["ui/win/helptext"] = function(import)
 			.. "what it does.\n\n"
 			.. "In KEYS (on CONTROLS), click a key box and press the new key (Esc cancels), × clears it, and Reset all "
 			.. "puts every key back. Two actions on one key are marked; hover one to see the other.\n\n"
-			.. "It uses your accent colour, text colours and text size. The New interface's glass, fonts, corners and "
-			.. "animations don't apply here. There is no timeline bar here: move through your TAS with the keys (Back / Forward, Return). Messages and the "
-			.. "Merge window are the same as in New." },
+			.. "It uses your accent colour, text colours and text size. Move through your TAS with the keys (Back / "
+			.. "Forward, Return)." },
 		{ "settings", "Executor Port Settings",
 			"Ignore Game Processed: HappaTAS's keys work even when Roblox says the game already used the key. The Menu "
 			.. "key always works.\n\n"
 			.. "No HappaTAS key does anything while you are typing.\n\n"
-			.. "In the New interface, Settings and Controls are their own windows; Tasability has them as tabs. A "
-			.. "setting that isn't at its default has a reset arrow (←).\n\n"
+			.. "HappaTAS has Settings and Controls tabs in its menu; Tasability has SETTINGS and CONTROLS tabs, with "
+			.. "RESET for each section.\n\n"
 			.. "A colour swatch opens the colour picker: drag the square and the hue bar, type #RRGGBB or r, g, b, or "
 			.. "pick a quick or recent colour. You see the colour while you pick. Cancel puts the old one back, and "
 			.. "Reset to default sets the default." },
@@ -20519,11 +18940,6 @@ __mods["ui/win/help"] = function(import)
 	local HelpText = import("ui/win/helptext")
 	local HelpWin = {}
 	local SIDE, PAD, ROW_H = 200, 14, 24
-	function HelpWin.define(ui)
-		ui.wm:define("help", { title = "Help", w = 640, h = 470, minW = 480, minH = 300,
-			build = function(body, win) ui.helpWin = HelpWin.build(ui, body, win) end })
-		ui:addDockButton("help")
-	end
 	function HelpWin.build(ui, body, win)
 		local E, ctx, th = ui.E, win.ctx, ui.theme
 		local hw = { ui = ui, E = E, offs = {}, topicRows = {}, listed = {}, shown = nil, query = "" }
@@ -20677,11 +19093,6 @@ __mods["ui/win/about"] = function(import)
 	local CONFIG = import("config")
 	local AboutWin = {}
 	local PAD = 16
-	function AboutWin.define(ui)
-		ui.wm:define("about", { title = "About", w = 420, h = 440, minW = 320, minH = 240,
-			build = function(body, win) ui.aboutWin = AboutWin.build(ui, body, win) end })
-		ui:addDockButton("about")
-	end
 	function AboutWin.logText() return UpdateLog.text() end
 	function AboutWin.build(ui, body, win)
 		local th = ui.theme
@@ -20781,143 +19192,22 @@ __mods["ui/win/about"] = function(import)
 	return AboutWin
 end
 __mods["ui/touch"] = function(import)
-	local W = import("ui/write")
-	local K = import("ui/kit/base")
 	local Env = import("platform/env")
-	local Icon = import("ui/kit/icon")
 	local Touch = {}
 	Touch.__index = Touch
-	local Z = 30000000
-	local BTN_W, BTN_H, GAP = 56, 40, 6
 	local QUIT_WINDOW = 1
-	local BUTTONS = {
-		{ "idle", "Idle", "idle" }, { "create", "Create", "create" }, { "test", "Test", "test" },
-		{ "ret", "Return", "return", true }, { "unpause1", "+1", "unpause1", true }, { "look", "Look", "lookAround", true },
-		{ "back", "@rewind", "back", true, true }, { "pause", "@play", "pause", true }, { "forward", "@fastforward", "forward", true, true },
-		{ "back1", "@back1", "back1", true }, { "forward1", "@forward1", "forward1", true }, { "menu", "Menu", nil },
-		{ "delete", "Delete", "deleteTas", true }, { "optimize", "Optimize", "optimize", true },
-	}
 	function Touch.wanted(uis)
 		return uis ~= nil and uis.TouchEnabled == true and uis.KeyboardEnabled ~= true
 	end
 	function Touch.new(ui)
-		local E = ui.E
-		local uis = Env.svc("UserInputService")
-		local self = setmetatable({ ui = ui, E = E, buttons = {}, offs = {}, rects = {}, lastTap = nil }, Touch)
-		self.ctx = { E = E, ui = ui, theme = ui.theme, tween = ui.tween, typing = E.typing,
-			pointer = {
-				add = function(r, z)
-					r.z = Z + (z or 0)
-					r.group = r.group or self.gui
-					self.rects[#self.rects + 1] = r
-					ui.pointer:add(r)
-					return r
-				end,
-				remove = function(r) ui.pointer:remove(r) end,
-			} }
-		local gui = K.frame("TouchPad", ui.root.padLayer)
-		gui.Position = UDim2.new(0, 8, 0.16, 0)
-		gui.Size = UDim2.new(0, BTN_W * 3 + GAP * 2, 0, (BTN_H + GAP) * 5)
-		gui.ZIndex = 300000
-		self.gui = gui
-		for i, def in ipairs(BUTTONS) do self:button(i, def) end
-		self.offs[#self.offs + 1] = E.state:watch("mode", function() self:refresh() end)
-		self.offs[#self.offs + 1] = E.bus:on("uiShown", function() self:refresh() end)
-		self.offs[#self.offs + 1] = ui.theme:changed(function() self:restyle() end)
-		ui.life:connect(uis.TouchTap, function() self:tap() end)
-		ui.life:own(function() self:destroy() end)
-		self:restyle()
-		self:refresh()
+		local self = setmetatable({ ui = ui, E = ui.E, lastTap = nil }, Touch)
+		ui.life:connect(Env.svc("UserInputService").TouchTap, function() self:tap() end)
+		ui.life:own(function() self.dead = true end)
 		return self
-	end
-	function Touch:button(i, def)
-		local name, face, action, createOnly, held = def[1], def[2], def[3], def[4], def[5]
-		local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
-		local f = K.frame("Button_" .. name, self.gui, Color3.new(1, 1, 1))
-		f.Position = UDim2.new(0, col * (BTN_W + GAP), 0, row * (BTN_H + GAP))
-		f.Size = UDim2.new(0, BTN_W, 0, BTN_H)
-		f.ZIndex = 300001
-		K.corner(f, 10)
-		local b = { name = name, gui = f, action = action, createOnly = createOnly, held = held, enabled = true }
-		if face:sub(1, 1) == "@" then
-			local icon = Icon.new(self.ctx, f, face:sub(2), 16)
-			icon.gui.AnchorPoint = Vector2.new(0.5, 0.5)
-			icon.gui.Position = UDim2.new(0.5, 0, 0.5, 0)
-			b.icon = icon
-		else
-			local l = K.text("TextLabel", "Label", f)
-			l.Text = face
-			l.Size = UDim2.new(1, 0, 1, 0)
-			l.ZIndex = 300002
-			b.label = l
-		end
-		self.buttons[name] = b
-		self.ctx.pointer.add({ gui = f,
-			onPress = function()
-				if not b.enabled then return end
-				if held then
-					self.E.modes:request(action)
-					b.holding = true
-				end
-			end,
-			onRelease = function(_, clicked)
-				if held then
-					if b.holding then
-						b.holding = false
-						self.E.modes:release(action)
-					end
-				elseif clicked and b.enabled then
-					self:press(b)
-				end
-				self:refresh()
-			end }, 1)
-	end
-	function Touch:press(b)
-		local E = self.E
-		if b.name == "menu" then
-			self.ui:toggle()
-		elseif b.name == "pause" then
-			E.modes:request(E.paused and "unpause" or "pause")
-		elseif b.action == "deleteTas" or b.action == "optimize" then
-			E.modes:request(b.action, { mobile = true })
-		else
-			E.modes:request(b.action)
-		end
-		task.defer(function() if not self.dead then self:refresh() end end)
-	end
-	function Touch:restyle()
-		local th = self.ui.theme
-		for _, b in pairs(self.buttons) do
-			W.set(b.gui, "BackgroundColor3", th.c.glass)
-			if b.label then
-				W.set(b.label, "FontFace", th.font("bold"))
-				W.set(b.label, "TextSize", th.size(12))
-				W.set(b.label, "TextColor3", th.c.text)
-			end
-		end
-		self:refresh()
-	end
-	function Touch:refresh()
-		local E, ui = self.E, self.ui
-		local active = ui.live == "New"
-		W.set(self.gui, "Visible", active)
-		if not active then return end
-		local inCreate = E.mode == 2
-		for _, b in pairs(self.buttons) do
-			local show = (not b.createOnly or inCreate) and (E.mode ~= 3 or b.name == "menu")
-			W.set(b.gui, "Visible", show)
-			local on
-			if b.name == "menu" then on = true
-			elseif b.name == "pause" then on = E.modes:allowed(E.paused and "unpause" or "pause")
-			else on = E.modes:allowed(b.action) end
-			b.enabled = on
-			W.set(b.gui, "BackgroundTransparency", on and 0.35 or 0.7)
-		end
-		local p = self.buttons.pause
-		if p and p.icon then p.icon:setKind(E.paused and "play" or "pause") end
 	end
 	function Touch:tap()
 		local E = self.E
+		if self.dead then return end
 		if E.mode ~= 3 then
 			self.lastTap = nil
 			return
@@ -20934,13 +19224,7 @@ __mods["ui/touch"] = function(import)
 		self.lastTap = now
 		E.bus:emit("status", "Tap again to quit Test")
 	end
-	function Touch:destroy()
-		if self.dead then return end
-		self.dead = true
-		for _, off in ipairs(self.offs) do off() end
-		for _, r in ipairs(self.rects) do self.ui.pointer:remove(r) end
-		pcall(function() self.gui:Destroy() end)
-	end
+	function Touch:destroy() self.dead = true end
 	return Touch
 end
 __mods["ui/classic/tree"] = function(import)
@@ -21919,7 +20203,7 @@ __mods["ui/classic/settingsrows"] = function(import)
 	local Settings = import("engine/settings")
 	local ClassicTree = import("ui/classic/tree")
 	local ClassicBuild = import("ui/classic/build")
-	local SettingsWin = import("ui/win/settings")
+	local SettingsWin = import("ui/looks")
 	local ClassicPicker = import("ui/classic/colorpicker")
 	local SettingsRows = {}
 	local u, v2 = UDim2.new, Vector2.new
@@ -21934,7 +20218,7 @@ __mods["ui/classic/settingsrows"] = function(import)
 		invisibleMouseSpeed = "NohBoard Mouse Speed", syncKitObjects = "Sync Kit Objects (Beat Blocks, Turrets)",
 		microProfilerScale = "MicroProfiler Size (1 = Roblox)", microProfilerTextOffset = "MicroProfiler Text Offset (px, - = up)",
 		allowPlayerGuiInterface = "Allow Visible Interface (PlayerGui)" }
-	local SECTIONS = { ["Speed hack"] = "Speed Hack", ["World sync"] = "World Sync", ["Classic look"] = "Classic Look" }
+	local SECTIONS = { ["Speed hack"] = "Speed Hack", ["World sync"] = "World Sync", ["HappaTAS look"] = "HappaTAS Look" }
 	local function shownHere(def)
 		if def.hidden then return false end
 		return def.v2 ~= nil or def.key == "interface" or (def.kind == "multi" and def.classic ~= nil) or def.classicOnly == true
@@ -22384,9 +20668,9 @@ __mods["ui/classic/saves"] = function(import)
 			if E.merge then stats.BackgroundColor3 = look:color(E.mergeCanComplete == true and "classicMergeOk" or "classicWarning") end
 		end)
 		local function follow()
-			if E.merge and ui.live == "Classic" and not sv.off then
+			if E.merge and ui.live == "HappaTAS" and not sv.off then
 				sv.off = E.pipe:add("PreRender", 250, "ui.classic.merge", function() sv.step() end, "ui")
-			elseif (not E.merge or ui.live ~= "Classic") and sv.off then
+			elseif (not E.merge or ui.live ~= "HappaTAS") and sv.off then
 				sv.off()
 				sv.off = nil
 			end
@@ -22456,7 +20740,7 @@ __mods["ui/classic/saves"] = function(import)
 				sv.refresh()
 			elseif ev.op == "save" or ev.op == "load" then
 				sv.saving = nil
-				if ui.live == "Classic" then sv.refresh() end
+				if ui.live == "HappaTAS" then sv.refresh() end
 			end
 		end)
 		classic.offs[#classic.offs + 1] = E.bus:on("uiShown", function() follow() end)
@@ -22530,7 +20814,7 @@ __mods["ui/classic/stats"] = function(import)
 		end
 	end
 	function ClassicStats:follow()
-		local live = self.classic.ui.live == "Classic"
+		local live = self.classic.ui.live == "HappaTAS"
 		if live and not self.off then
 			self.off = self.E.pipe:add("PreRender", 235, "ui.classic.stats", function(dt) self:step(dt) end, "ui")
 			self:update(true)
@@ -22565,7 +20849,7 @@ __mods["ui/classic/stats"] = function(import)
 	end
 	function ClassicStats:update(force)
 		local E, b = self.E, self.b
-		if self.classic.ui.live ~= "Classic" then return end
+		if self.classic.ui.live ~= "HappaTAS" then return end
 		local mode = E.mode or 1
 		local s = E.settings
 		local shown = s:on(SHOW[mode] or "showStatsIdle") or (mode == 3 and s:get("playbackSpeed") ~= 1)
@@ -22738,7 +21022,7 @@ __mods["ui/classic/classic"] = function(import)
 	end
 	function Classic:show(on)
 		self.shown = on == true
-		self.gui.Enabled = self.shown and self.ui.live == "Classic"
+		self.gui.Enabled = self.shown and self.ui.live == "HappaTAS"
 		if not self.gui.Enabled and self.picker then self.picker:close() end
 		self.ui:updateModal()
 	end
@@ -22778,7 +21062,7 @@ __mods["ui/classic/classic"] = function(import)
 		local title = b["MainMenu.Title"]
 		local from, start = nil, nil
 		life:connect(self.uis.InputBegan, function(inp)
-			if ui.live ~= "Classic" or not self:modal() then return end
+			if ui.live ~= "HappaTAS" or not self:modal() then return end
 			local t = inp.UserInputType
 			if t ~= Enum.UserInputType.MouseButton1 and t ~= Enum.UserInputType.Touch then return end
 			local p, s, pos = title.AbsolutePosition, title.AbsoluteSize, inp.Position
@@ -23026,7 +21310,11 @@ __mods["ui/compact/kit"] = function(import)
 			end
 			K.rect(self, { gui = gui,
 				onHover = function(on) self.hover = on; repaint() end,
-				onRelease = function(_, clicked) if clicked and opts.onClick then opts.onClick() end end })
+				onRelease = function(_, clicked)
+					if not clicked then return end
+					K.sound(self, "click")
+					if opts.onClick then opts.onClick() end
+				end })
 		end
 		return self
 	end
@@ -23068,7 +21356,11 @@ __mods["ui/compact/kit"] = function(import)
 		end
 		K.rect(self, { gui = gui,
 			onHover = function(on) self.hover = on; paint(ctx.theme) end,
-			onRelease = function(_, clicked) if clicked and onClick then onClick() end end })
+			onRelease = function(_, clicked)
+				if not clicked then return end
+				K.sound(self, "click")
+				if onClick then onClick() end
+			end })
 		return self
 	end
 	return CK
@@ -23183,6 +21475,7 @@ __mods["ui/compact/parts"] = function(import)
 			onHover = function(on) self.hover = on; paint(ctx.theme); if opts.onHover then opts.onHover(on) end end,
 			onRelease = function(_, clicked)
 				if not clicked then return end
+				K.sound(self, "click")
 				self:set(not self.value)
 				if opts.onChange then opts.onChange(self.value) end
 			end })
@@ -23284,6 +21577,7 @@ __mods["ui/compact/parts"] = function(import)
 					end,
 					onRelease = function(_, clicked)
 						if not clicked then return end
+						K.sound(self, "click")
 						self:set(opt)
 						pop:close()
 						if opts.onChange then opts.onChange(opt) end
@@ -23354,7 +21648,11 @@ __mods["ui/compact/parts"] = function(import)
 		function self.set(_, t) W.set(l, "Text", tostring(t or "")) end
 		K.rect(self, { gui = gui,
 			onHover = function(on) hover = on; paint(ctx.theme) end,
-			onRelease = function(_, clicked) if clicked and self.onClick then self.onClick() end end })
+			onRelease = function(_, clicked)
+				if not clicked then return end
+				K.sound(self, "click")
+				if self.onClick then self.onClick() end
+			end })
 		return self
 	end
 	function P.keyBox(ctx, parent, label, opts)
@@ -23480,7 +21778,7 @@ __mods["ui/compact/settings"] = function(import)
 	local CK = import("ui/compact/kit")
 	local P = import("ui/compact/parts")
 	local Settings = import("engine/settings")
-	local SettingsWin = import("ui/win/settings")
+	local SettingsWin = import("ui/looks")
 	local TSettings = {}
 	TSettings.__index = TSettings
 	local SECTIONS = { "Appearance", "Playback", "Create", "Speed hack", "Glide", "Trajectory", "Inputs", "World sync", "Interface" }
@@ -24082,6 +22380,7 @@ __mods["ui/compact/compact"] = function(import)
 		self:buildPanel("library", "LIBRARY", Compact.LIB_W, -1)
 		self:buildPanel("inspector", "INSPECTOR", Compact.INS_W, 1)
 		self.offs[#self.offs + 1] = th:changed(function() self:paint() end)
+		self.offs[#self.offs + 1] = ui.E.bus:on("uiShown", function() self:followControls() end)
 		self.offs[#self.offs + 1] = ui.wm:screenChanged(function() self:place(self.x, self.y, self.w, self.h) end)
 		self.offs[#self.offs + 1] = ui.wm:changed(function(id, open)
 			if id == "merge" and open and self.panels.library.open then self:setPanel("library", false) end
@@ -24326,7 +22625,10 @@ __mods["ui/compact/compact"] = function(import)
 		self.live = on == true
 		self:applyVisible()
 		self:syncHosted()
-		if self.controls then self.controls:follow(self.live) end
+		self:followControls()
+	end
+	function Compact:followControls()
+		if self.controls then self.controls:follow(self.live and self.ui.shown ~= false) end
 	end
 	function Compact:hostSpec(id)
 		local p = self.pages
@@ -24434,18 +22736,9 @@ __mods["ui/app"] = function(import)
 	local Tween = import("ui/tween")
 	local Windows = import("ui/windows")
 	local Layout = import("ui/layout")
-	local Dock = import("ui/dock")
 	local Toast = import("ui/toast")
 	local Sounds = import("ui/sounds")
-	local SettingsWin = import("ui/win/settings")
-	local ControlsWin = import("ui/win/controls")
-	local Frost = import("ui/frost")
-	local Bar = import("ui/bar/bar")
-	local InspectorWin = import("ui/win/inspector")
-	local LibraryWin = import("ui/win/library")
 	local MergeWin = import("ui/win/merge")
-	local HelpWin = import("ui/win/help")
-	local AboutWin = import("ui/win/about")
 	local Classic = import("ui/classic/classic")
 	local Compact = import("ui/compact/compact")
 	local Square = import("ui/compact/square")
@@ -24454,7 +22747,7 @@ __mods["ui/app"] = function(import)
 	UI.__index = UI
 	function UI.start(E)
 		local life = E.life:scope("ui")
-		local self = setmetatable({ E = E, life = life, shown = true, wm = nil, modal = false, live = "New", classic = nil }, UI)
+		local self = setmetatable({ E = E, life = life, shown = true, wm = nil, modal = false, live = nil, classic = nil }, UI)
 		E.ui = self
 		self.root = Root.new(E)
 		life:own(function() self.root:destroy() end)
@@ -24468,28 +22761,18 @@ __mods["ui/app"] = function(import)
 		self.theme = Theme.new(E, life)
 		self.tween = Tween.new(E, life)
 		self.wm = Windows.new(E, self)
-		self.dock = Dock.new(self)
 		self.toast = Toast.new(self)
-		self.frost = Frost.new(self)
-		self.bar = Bar.new(self)
 		self.classicOnly = Touch.wanted(Env.svc("UserInputService"))
 		if self.classicOnly then self.touch = Touch.new(self) end
-		SettingsWin.define(self)
-		ControlsWin.define(self)
-		InspectorWin.define(self)
-		LibraryWin.define(self)
 		MergeWin.define(self)
-		HelpWin.define(self)
-		AboutWin.define(self)
 		E.inputs.mouseOverOwn = function(m)
 			local prof = E.profiler
 			if prof and prof.active and prof.IsMouseOver(m) then return true end
-			if self.live == "Classic" then return self.classic ~= nil and self.classic:pointerOver(m) end
+			if self.live == "HappaTAS" then return self.classic ~= nil and self.classic:pointerOver(m) end
 			return self:pointerOver()
 		end
 		E.modalOpen = function() return self.modal end
 		life:own(self.wm:changed(function() self:updateModal() end))
-		self.wm:restoreOpen()
 		self:updateModal()
 		life:own(function()
 			E.inputs.mouseOverOwn = nil
@@ -24501,17 +22784,17 @@ __mods["ui/app"] = function(import)
 		life:connect(uis.InputBegan, function(inp)
 			if E.typing:active(inp) then return end
 			if E.controls:matches(inp, "menu") then
-				if self.live == "Classic" and self.classic then self.classic:toggle() else self:toggle() end
+				if self.live == "HappaTAS" and self.classic then self.classic:toggle() else self:toggle() end
 			end
 		end)
 		life:own(E.settings:changed("interface", function(v) self:setInterface(v) end))
 		self:setInterface(E.settings:get("interface"))
 		return self
 	end
-	function UI:newActive() return (self.live == "New" or self.live == "Tasability") and self.shown end
+	function UI:tasabilityActive() return self.live == "Tasability" and self.shown end
 	function UI:isCompact() return self.live == "Tasability" end
 	function UI:liveShown()
-		if self.live == "Classic" then return self.classic ~= nil and self.classic.shown end
+		if self.live == "HappaTAS" then return self.classic ~= nil and self.classic.shown end
 		return self.shown
 	end
 	function UI:endTyping()
@@ -24519,62 +22802,54 @@ __mods["ui/app"] = function(import)
 		local own = E.typing.own
 		if own then pcall(function() own:ReleaseFocus() end) end
 		E.typing.own = nil
-		if self.controlsWin and self.controlsWin.stopWaiting then self.controlsWin.stopWaiting() end
 		if self.classic and self.classic.stopWaiting then self.classic.stopWaiting() end
 		if self.compact then self.compact:endTyping() end
 		E.typing.rebinding = false
 	end
 	function UI:setInterface(name)
-		if name ~= "Classic" and name ~= "Tasability" then name = "New" end
-		if self.classicOnly then name = "Classic" end
-		if name == self.live and (name ~= "Classic" or self.classic) then return end
+		if name ~= "Tasability" then name = "HappaTAS" end
+		if self.classicOnly then name = "HappaTAS" end
+		if name == self.live then return end
 		self:endTyping()
 		if name == "Tasability" and not self.compact then
 			self.compact = Compact.new(self)
 			local cp = self.compact
 			self.life:own(function() cp:destroy() end)
 		end
-		if name == "Classic" and not self.classic then
+		if name == "HappaTAS" and not self.classic then
 			self.classic = Classic.new(self)
 			local c = self.classic
 			self.life:own(function() c:destroy() end)
 			self.E.typing:watch(c.gui)
 		end
 		self.live = name
-		if self.wm then self.wm:setHideAll(name == "Tasability") end
-		if self.dock then W.set(self.dock.gui, "Visible", name ~= "Tasability") end
-		if self.bar then W.set(self.bar.gui, "Visible", name ~= "Tasability") end
 		if self.root and self.root.layer then
 			self.square = self.square or Square.new(self.root.layer)
-			if name ~= "Tasability" then self.square:set(false) end
-			if name == "Tasability" then self.square:set(true) end
+			self.square:set(name == "Tasability")
 		end
 		if self.theme then self.theme:setCompact(name == "Tasability") end
 		if self.compact then self.compact:setLive(name == "Tasability") end
 		self:applyShown()
-		if self.classic then self.classic.gui.Enabled = name == "Classic" and self.classic.shown end
-		if self.classic and name ~= "Classic" and self.classic.picker then self.classic.picker:close() end
+		if self.classic then self.classic.gui.Enabled = name == "HappaTAS" and self.classic.shown end
+		if self.classic and name ~= "HappaTAS" and self.classic.picker then self.classic.picker:close() end
 		if self.E.merge then
-			if name == "Classic" then self.classic.saves.showMerge() elseif self.startMerge then self.startMerge(nil) end
+			if name == "HappaTAS" then self.classic.saves.showMerge() elseif self.startMerge then self.startMerge(nil) end
 		end
 		self:updateModal()
-		self.E.bus:emit("uiShown", self:newActive())
+		self.E.bus:emit("uiShown", self:tasabilityActive())
 	end
 	function UI:applyShown()
-		local active = self:newActive()
-		local pad = self.touch ~= nil and self.live == "New"
-		self.root.shown = active or pad
-		self.root.gui.Enabled = active or pad
+		local active = self:tasabilityActive()
+		self.root.shown = active
+		self.root.gui.Enabled = active
 		W.set(self.root.layer, "Visible", active)
 		W.bump()
 	end
 	function UI:updateModal()
-		if self.live == "Classic" then
+		if self.live == "HappaTAS" then
 			self.modal = self.classic ~= nil and self.classic:modal()
-		elseif self.live == "Tasability" then
-			self.modal = self.shown and self.compact ~= nil and self.compact:modal()
 		else
-			self.modal = self.shown and self.wm ~= nil and self.wm:anyModalOpen()
+			self.modal = self.shown and self.compact ~= nil and self.compact:modal()
 		end
 		self.E.modal = self.modal
 	end
@@ -24582,15 +22857,14 @@ __mods["ui/app"] = function(import)
 		self.shown = on == true
 		self:applyShown()
 		self:updateModal()
-		self.E.bus:emit("uiShown", self:newActive())
+		self.E.bus:emit("uiShown", self:tasabilityActive())
 	end
 	function UI:toggle() self:setShown(not self.shown) end
-	function UI:addDockButton(id) return self.dock and self.dock:add(id) end
 	function UI:pointerOver()
-		return (self:newActive() or (self.touch ~= nil and self.live == "New")) and self.pointer ~= nil and self.pointer:busy()
+		return self:tasabilityActive() and self.pointer ~= nil and self.pointer:busy()
 	end
 	function UI:anyWindowOpen()
-		return self:newActive() and self.wm ~= nil and self.wm:anyOpen()
+		return self:tasabilityActive() and self.wm ~= nil and self.wm:anyOpen()
 	end
 	return UI
 end
@@ -27328,7 +25602,7 @@ __mods["profiler/app"] = function(import)
 	local SCOPE = { cursor = "Cursor", clientobjects = "Client Objects", clientObjects = "Client Objects", buttons = "Buttons" }
 	local TIMED = { clientobjects = { fill = true, onPlayTo = true }, buttons = { fill = true, onPlayTo = true }, cursor = true }
 	local ENTRY_SCOPE = { ["engine.preRender"] = "both", ["engine.preSimulation"] = "rec", ["engine.heartbeat"] = "play",
-		["ui.bar"] = "ui", ["ui.inspector"] = "ui", ["ui.classic.stats"] = "ui" }
+		["ui.inspector"] = "ui", ["ui.classic.stats"] = "ui" }
 	local function keyOf(name)
 		local r = Settings.byV2[name]
 		return r and r.key

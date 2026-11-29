@@ -68,7 +68,7 @@ measure("test playback", 250)
 local g = 0
 while A.mode() == 3 and g < 2000 do M.step(1 / 60); g = g + 1 end
 
--- (phase 5a) with a menu open: V2's main menu, HappaTAS 3's Settings window (it builds the first time)
+-- (phase 5a) with a menu open: V2's main menu, HappaTAS 3's own (the HappaTAS interface, V3.12)
 A.request("idle")
 M.steps(5)
 A.openMenu()
@@ -94,7 +94,7 @@ A.request("idle")
 M.steps(5)
 
 -- (phase 5b) recording with the Inspector open and the mouse moving, then Test
--- with the timeline bar's lanes open (V2 has neither: its stats panels)
+-- with Tasability's window open (V2 has neither: its stats panels)
 A.request("create")
 M.steps(5)
 A.request("unpause")
@@ -114,15 +114,15 @@ hrp.AssemblyLinearVelocity = Vector3.zero
 A.openLanes()
 A.request("test")
 M.steps(2)
-measure("Test, lanes open", 250)
+measure("Test, lanes open", 250) -- (the name kept: info line; Tasability's window open since V3.12)
 g = 0
 while A.mode() == 3 and g < 2000 do M.step(1 / 60); g = g + 1 end
 A.closeLanes()
 A.request("idle")
 M.steps(5)
 
--- (phase 5c) HappaTAS 3 with the Classic interface live: V2's own interface on both sides (gated)
-A.setInterface("Classic")
+-- (phase 5c) HappaTAS 3 with the HappaTAS interface live: V2's own interface on both sides (gated)
+A.setInterface("HappaTAS")
 M.steps(5)
 measure("idle, classic", 600)
 A.request("create")
@@ -144,7 +144,7 @@ measure("Test, classic", 250)
 g = 0
 while A.mode() == 3 and g < 2000 do M.step(1 / 60); g = g + 1 end
 A.request("idle")
-A.setInterface("New")
+A.setInterface("HappaTAS")
 M.steps(5)
 
 -- (phase 6) the MicroProfiler open on both sides, V2's default mode (gated)

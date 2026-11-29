@@ -1,7 +1,7 @@
 -- needs: ui
 -- ================================================================================================
 -- HappaTAS 3, V3.1 Compact (Task 2): the theme's compact mode (Gotham, square, solid shades tinted from the
--- accent, no shadows) and the New look back exactly when it ends (headless mock)
+-- accent, no shadows) and the plain kit look back exactly when it ends (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
 local T = getgenv().__HappaTAS3_T
@@ -77,19 +77,19 @@ th:setCompact(false)
 eq(fired >= 2, true, "a change when it turns off")
 eq(th.compact, false, "not compact")
 eq(th.shades, nil, "no shades outside compact mode")
-eq(g.corner.CornerRadius, before.corner, "the New corner back")
-eq(g.panel.BackgroundTransparency, before.t, "the New transparency back")
-eq(th.font("text").Family, before.font, "the New font back")
+eq(g.corner.CornerRadius, before.corner, "the plain corner back")
+eq(g.panel.BackgroundTransparency, before.t, "the plain transparency back")
+eq(th.font("text").Family, before.font, "the plain font back")
 eq(g.shadow.Visible, before.shadow, "the shadow back")
 eq(g.rim.Color, Color3.new(1, 1, 1), "the white rim back")
 
 section("the interface switch drives it")
 E.settings:set("interface", "Tasability")
 M.steps(2)
-eq(th.compact, true, "Compact: compact mode")
-E.settings:set("interface", "New")
+eq(th.compact, true, "Tasability: compact mode")
+E.settings:set("interface", "HappaTAS")
 M.steps(2)
-eq(th.compact, false, "New: not")
+eq(th.compact, false, "HappaTAS: not (its own look; nothing drawn in the shared one)")
 off()
 g:destroy()
 holder:Destroy()

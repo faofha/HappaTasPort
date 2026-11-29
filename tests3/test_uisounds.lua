@@ -1,9 +1,10 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3: interface sounds (New interface only): HappaTAS writes its built-in click / open / close / status
--- sounds as .wav files into HappaTasPort/Sounds once (a file already there is kept: yours), loads them with
--- getcustomasset and plays them on a click of a button / switch / choice / dropdown pick, a window opening or
--- closing and a status message; Interface sounds off, Sound volume, the Classic interface: silent (headless mock)
+-- HappaTAS 3: interface sounds (the Tasability interface only): HappaTAS writes its built-in click / open / close /
+-- status sounds as .wav files into HappaTasPort/Sounds once (a file already there is kept: yours), loads them with
+-- getcustomasset and plays them on a click of a button / switch / tab / dropdown pick (V3.12: Tasability's own
+-- parts too), a window opening or closing and a status message; Interface sounds off, Sound volume, the HappaTAS
+-- interface: silent (headless mock)
 -- ================================================================================================
 local mine = "my own sound"
 if not isfolder("HappaTasPort") then makefolder("HappaTasPort") end
@@ -45,38 +46,52 @@ local function plays(f)
 end
 
 section("what plays")
-local n, which = plays(function() ui.wm:open("settings") end)
+s:set("interface", "Tasability")
+M.steps(2)
+local cp = ui.compact
+local n, which = plays(function() ui.wm:open("merge") end)
 eq(n, 1, "a window opening: one sound")
 eq(which, "open", "the open sound")
 M.steps(2)
-local row = ui.settingsWin.rows.shadows
-ui.settingsWin.list.CanvasPosition = Vector2.new(0, math.max(0, row.row.gui.Position.Y.Offset - 40))
-M.steps(1)
-n, which = plays(function() UIH.click(row.ctl.gui) end)
-eq(which, "click", "a switch: the click sound")
-n, which = plays(function() ui.wm:close("settings") end)
+n, which = plays(function() ui.wm:close("merge") end)
 eq(which, "close", "a window closing: the close sound")
+cp:showTab("settings")
+M.steps(1)
+local row = cp.settingsPage.rows.showTrajectory
+local was = s:get("showTrajectory")
+UIH.scrollInto(row.part.gui)
+n, which = plays(function() UIH.click(row.part.gui) end)
+eq(which, "click", "a Tasability switch: the click sound")
+s:set("showTrajectory", was)
+n, which = plays(function() UIH.click(cp.tabs.help.gui) end)
+eq(which, "click", "a Tasability tab: the click sound")
+cp:showTab("controls")
+M.steps(1)
+UIH.scrollInto(cp.controls.buttons.profiler.gui)
+n, which = plays(function() UIH.click(cp.controls.buttons.profiler.gui) end)
+eq(which, "click", "a Tasability button: the click sound")
+s:set("showMicroProfiler", 0)
+M.steps(1)
 n, which = plays(function() E.bus:emit("status", "Saved", false) end)
 eq(which, "status", "a status message: the status sound")
 near(snd.sounds.status.Volume, 0.5, 1e-9, "at the volume (50 -> 0.5)")
 s:set("uiSoundVolume", 20)
 plays(function() E.bus:emit("status", "Again", false) end)
 near(snd.sounds.status.Volume, 0.2, 1e-9, "Sound volume 20 -> 0.2")
-s:set("shadows", 1)
 
 section("silent")
 s:set("uiSounds", 0)
-n = plays(function() ui.wm:open("settings"); ui.wm:close("settings"); E.bus:emit("status", "x", false) end)
+n = plays(function() ui.wm:open("merge"); ui.wm:close("merge"); E.bus:emit("status", "x", false) end)
 eq(n, 0, "Interface sounds off: nothing")
 s:set("uiSounds", 1)
-s:set("interface", "Classic")
+s:set("interface", "HappaTAS")
 M.steps(2)
 n = plays(function() E.bus:emit("status", "x", false) end)
-eq(n, 0, "the Classic interface: nothing")
-s:set("interface", "New")
+eq(n, 0, "the HappaTAS interface: nothing")
+s:set("interface", "Tasability")
 M.steps(2)
 n = plays(function() E.bus:emit("status", "y", false) end)
-eq(n, 1, "the New interface again: it plays")
+eq(n, 1, "Tasability again: it plays")
 
 section("Unload")
 local gui = snd.sounds.click

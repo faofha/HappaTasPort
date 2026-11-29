@@ -10,7 +10,7 @@ local Env = import("platform/env")
 local Settings = import("engine/settings")
 local ClassicTree = import("ui/classic/tree")
 local ClassicBuild = import("ui/classic/build")
-local SettingsWin = import("ui/win/settings")
+local SettingsWin = import("ui/looks")
 local ClassicPicker = import("ui/classic/colorpicker")
 
 local SettingsRows = {}
@@ -32,7 +32,7 @@ local LABELS = { speedHack = "Speed Hack (slow motion)", speedHackSpeed = "Speed
 	invisibleMouseSpeed = "NohBoard Mouse Speed", syncKitObjects = "Sync Kit Objects (Beat Blocks, Turrets)",
 	microProfilerScale = "MicroProfiler Size (1 = Roblox)", microProfilerTextOffset = "MicroProfiler Text Offset (px, - = up)",
 	allowPlayerGuiInterface = "Allow Visible Interface (PlayerGui)" }
-local SECTIONS = { ["Speed hack"] = "Speed Hack", ["World sync"] = "World Sync", ["Classic look"] = "Classic Look" }
+local SECTIONS = { ["Speed hack"] = "Speed Hack", ["World sync"] = "World Sync", ["HappaTAS look"] = "HappaTAS Look" }
 -- (and a multi row with Classic labels: a switch per option, keyed "<key>:<option>")
 -- (and Classic Look: the rows only Classic has)
 -- (and the rows marked classicToo: the Glide settings, Replay Chat)

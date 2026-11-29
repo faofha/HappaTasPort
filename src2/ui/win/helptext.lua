@@ -3,13 +3,13 @@
 --  topic has a home here: its title, or named in a body). topics(E) -> { { id, title, body } }; a body's
 --  {key:<control>} becomes the control's key as bound now, in brackets. "missing" lists Env.notes. Text uses
 --  only characters every listed font has (ASCII and × ▼ ← … •). The credits and what's new aren't Help
---  topics: the About window and Classic's More page show them (the credits here, the log in ui/updatelog).
+--  topics: Tasability's ABOUT tab and HappaTAS's More page show them (the credits here, the log in ui/updatelog).
 -- ================================================================================================
 local Env = import("platform/env")
 
 local HelpText = {}
 
--- the credits, in order (the About window and Classic's More page)
+-- the credits, in order (Tasability's ABOUT tab and HappaTAS's More page)
 HelpText.CREDITS = {
 	"Happy_Liam/happa - UI design",
 	"plusgiant5 - Tasability creator",
@@ -29,12 +29,12 @@ local TOPICS = {
 		.. "3. Messed up a jump? Go back to before it, then unpause and record over it.\n"
 		.. "4. Press {key:test} to watch your TAS play.\n"
 		.. "5. Save it in the Library so you can load it later.\n\n"
-		.. "{key:menu} hides or shows the interface. In the New interface the Dock at the top opens the windows; "
-		.. "Tasability has one window with tabs.\n\n"
+		.. "{key:menu} hides or shows the interface. HappaTAS has a menu with tabs and stats panels; Tasability has "
+		.. "one window with tabs.\n\n"
 		.. "If you used V2, its settings and keys were brought over on the first start. Want to bring them over "
 		.. "again? You need to unload HappaTAS first (Unload HappaTAS below the topics, or rejoin), then delete "
-		.. "HappaTasPort/Settings3.json, then run the script. That also resets the look, the windows and which "
-		.. "interface you use." },
+		.. "HappaTasPort/Settings3.json, then run the script. That also resets the look and which interface you "
+		.. "use." },
 	{ "modes", "Idle, Create and Test",
 		"Idle {key:idle}: the default mode. Switching to Idle leaves everything TAS related, so you can play the "
 		.. "obby like normal. Your TAS stays, so you can still save it, test it or go back to Create.\n\n"
@@ -61,7 +61,7 @@ local TOPICS = {
 		.. "you first.\n\n"
 		.. "Unpause 1 Frame {key:unpause1}: records exactly one frame and pauses again. Right after a landing or a "
 		.. "ladder jump it records two.\n\n"
-		.. "You can also drag the playhead on the timeline bar while paused.\n\n"
+		.. "The MicroProfiler's Custom > TAS Timeline shows your TAS too: click a frame to jump there.\n\n"
 		.. "Optimize TAS {key:optimize}: want your TAS to be quicker? Use it in Idle and the still frames are "
 		.. "removed (frames where nothing moved, the camera stayed put and no new animation started).\n\n"
 		.. "Delete TAS {key:deleteTas}: RIP all your hard work :( Save it first if you want to keep it." },
@@ -85,16 +85,9 @@ local TOPICS = {
 		.. "In shift lock or first person the mouse stays locked, even with a window open. Hold Ctrl to use the "
 		.. "windows.\n\n"
 		.. "Your zoom and shift lock are saved with every frame." },
-	{ "bar", "Timeline bar",
-		"The bar at the bottom (New interface) shows your TAS while you are in Create and Test.\n\n"
-		.. "On the left you see the mode and the speed. In the middle are buttons for: go to the start, back one "
-		.. "frame, record / pause, forward one frame, Test and marker. On the right, a dot shows your TAS has unsaved "
-		.. "changes, then the frame and the time.\n\n"
-		.. "Drag on the bar while paused to jump to a frame, or while testing to scrub through. The mouse wheel "
-		.. "zooms in and out. The marker button marks the frame you are on (it's saved with your TAS). ▼ opens the "
-		.. "lanes: deaths, states and tools, inputs, the kit's events and buttons." },
-	{ "inspector", "Inspector",
-		"The Inspector shows the numbers of the frame you are on, split into sections: Frame, Character, Camera & "
+	{ "inspector", "Inspector and stats",
+		"HappaTAS shows the stats panels; in Tasability, INSPECTOR opens the Inspector on the right.\n\n"
+		.. "The Inspector shows the numbers of the frame you are on, split into sections: Frame, Character, Camera & "
 		.. "input, World and Performance.\n\n"
 		.. "While paused it shows the recorded frame, while recording the newest one, in Test the playback and in "
 		.. "Idle your character right now.\n\n"
@@ -103,17 +96,18 @@ local TOPICS = {
 		.. "how big they are.\n\n"
 		.. "It never takes the mouse away from the game." },
 	{ "library", "Library: Saving and Loading",
-		"Saving and Loading happen in the Library.\n\n"
+		"In HappaTAS, saving and loading happen in the Saves tab (V2's save slots); in Tasability, LIBRARY opens the "
+		.. "Library on the left.\n\n"
 		.. "Each TAS is a .tas file in HappaTasPort/<PlaceId>/ in your executor's workspace, and you only see the "
 		.. "ones for the place you are in. There is no size or count limit.\n\n"
-		.. "To save, type a name and press Save. If that name is taken, it asks before saving over it. New attempt "
+		.. "In the Library, type a name and press Save. If that name is taken, it asks before saving over it. New attempt "
 		.. "saves \"Name (2)\", \"Name (3)\" and so on, folded under the first one in the list.\n\n"
 		.. "You can make folders (three levels deep), search, sort, Rename, Move to and Delete (it asks twice, just "
 		.. "in case).\n\n"
 		.. "You can't save while recording, or load while testing. Old .tas files still load." },
 	{ "merge", "Merging a TAS",
 		"Merging joins your TAS to one you saved before.\n\n"
-		.. "1. Pick a saved TAS in the Library and press Merge.\n"
+		.. "1. Pick a saved TAS and press Merge (HappaTAS: open a slot with its arrow; Tasability: the Library).\n"
 		.. "2. Choose Before or After. Before only works if its last frame is on the ground (Running); After only if "
 		.. "its first frame is.\n"
 		.. "3. Record the part in between: from the red box (where the TAS before ends) to the green box (where the "
@@ -194,9 +188,10 @@ local TOPICS = {
 		.. "Sinking into the wall again (falling fast again, or leaving the wall and coming back) can glide again.\n\n"
 		.. "HappaTAS only moves you by a few tenths of a stud at most. It works in Idle and while recording, with R6 "
 		.. "characters." },
-	{ "classiclook", "Classic interface",
-		"Settings > Interface switches between the New, the Classic and the Tasability interface.\n\n"
-		.. "Classic Look (in Classic's Settings tab) sets Classic's colours and background.\n\n"
+	{ "classiclook", "HappaTAS interface",
+		"Settings > Interface switches between the HappaTAS and the Tasability interface. HappaTAS is the menu with "
+		.. "Controls, Settings, Saves, Help and More tabs, the stats panels, and V2's mobile buttons on phones.\n\n"
+		.. "HappaTAS Look (in its Settings tab) sets its colours and background.\n\n"
 		.. "Main Colour: every colour set to Auto follows it.\n\n"
 		.. "Each of the 23 colours has its own row: type #RRGGBB or r, g, b, clear the box for Auto, or click the "
 		.. "swatch to open the picker.\n\n"
@@ -216,15 +211,14 @@ local TOPICS = {
 		.. "what it does.\n\n"
 		.. "In KEYS (on CONTROLS), click a key box and press the new key (Esc cancels), × clears it, and Reset all "
 		.. "puts every key back. Two actions on one key are marked; hover one to see the other.\n\n"
-		.. "It uses your accent colour, text colours and text size. The New interface's glass, fonts, corners and "
-		.. "animations don't apply here. There is no timeline bar here: move through your TAS with the keys (Back / Forward, Return). Messages and the "
-		.. "Merge window are the same as in New." },
+		.. "It uses your accent colour, text colours and text size. Move through your TAS with the keys (Back / "
+		.. "Forward, Return)." },
 	{ "settings", "Executor Port Settings",
 		"Ignore Game Processed: HappaTAS's keys work even when Roblox says the game already used the key. The Menu "
 		.. "key always works.\n\n"
 		.. "No HappaTAS key does anything while you are typing.\n\n"
-		.. "In the New interface, Settings and Controls are their own windows; Tasability has them as tabs. A "
-		.. "setting that isn't at its default has a reset arrow (←).\n\n"
+		.. "HappaTAS has Settings and Controls tabs in its menu; Tasability has SETTINGS and CONTROLS tabs, with "
+		.. "RESET for each section.\n\n"
 		.. "A colour swatch opens the colour picker: drag the square and the hue bar, type #RRGGBB or r, g, b, or "
 		.. "pick a quick or recent colour. You see the colour while you pick. Cancel puts the old one back, and "
 		.. "Reset to default sets the default." },

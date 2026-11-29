@@ -35,7 +35,7 @@ eq(E.modal, true, "the window frees the mouse")
 
 section("the search boxes have Tasability's frame (live: flat, no outline)")
 -- (Roblox draws no border on a GUI object with a UICorner, even at radius 0: the fields' 2 px inner edge never showed,
--- live. In Tasability a field has no UICorner, like the chips; in New it keeps its rounded corner)
+-- live. In Tasability a field has no UICorner, like the chips)
 do
 	local function corner(f) return f.gui:FindFirstChildOfClass("UICorner") end
 	check(corner(cp.search) == nil, "the title-bar search: no UICorner")
@@ -45,9 +45,8 @@ do
 	M.steps(2)
 	local hw = cp.hosted.help and cp.hosted.help.obj
 	check(hw and hw.search and corner(hw.search) == nil and hw.search.gui.BorderSizePixel == 2, "Help's search: the same frame")
-	E.settings:set("interface", "New")
+	E.settings:set("interface", "HappaTAS")
 	M.steps(2)
-	check(corner(cp.search) ~= nil, "New: the rounded corner back")
 	E.settings:set("interface", "Tasability")
 	M.steps(2)
 	check(corner(cp.search) == nil, "Tasability again: none")
@@ -133,7 +132,7 @@ eq(ui.root.gui.Enabled, false, "hidden")
 eq(E.modal, false, "the mouse back to the game")
 UIH.key(Enum.KeyCode.M)
 eq(ui.root.gui.Enabled, true, "shown")
-E.settings:set("interface", "New")
+E.settings:set("interface", "HappaTAS")
 M.steps(2)
-eq(cp.gui.Visible, false, "New: the Compact window hidden")
+eq(cp.gui.Visible, false, "HappaTAS: the Tasability window hidden")
 finish()

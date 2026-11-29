@@ -21,13 +21,9 @@ local function noted(text)
 end
 check(noted("getconnections unavailable; the kit's frame listeners keep real time"), "the Kit Clock note is in Env.notes")
 local ui = E.ui
-ui.wm:close("inspector")
-ui.wm:open("help")
-M.steps(2)
-local hw = ui.helpWin
-check(hw ~= nil, "the Help window")
+local hw = UIH.hosted(E, "help")
+check(hw ~= nil, "the Help window (Tasability's HELP tab)")
 eq(E.modalOpen(), true, "it frees the mouse")
-check(ui.dock.buttons.help ~= nil, "a Dock button")
 hw:show("missing")
 M.steps(1)
 check(hw.body.Text:find("getconnections unavailable", 1, true) ~= nil, "the topic lists it")
@@ -45,10 +41,7 @@ HelpText = __T3("ui/win/helptext")
 ui = E.ui
 guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
-ui.wm:close("inspector")
-ui.wm:open("help")
-M.steps(2)
-hw = ui.helpWin
+hw = UIH.hosted(E, "help")
 hw:show("missing")
 M.steps(1)
 eq(hw.body.Text, "None: every feature is available", "nothing missing")
@@ -73,13 +66,24 @@ for _, title in ipairs(V2_TITLES) do
 	if not found then homeless[#homeless + 1] = title end
 end
 eq(#homeless, 0, "every title found (" .. table.concat(homeless, ", ") .. ")")
-local new = { "Timeline bar", "Library", "Inspector", "Common problems", "Missing executor functions" }
+local new = { "HappaTAS interface", "Tasability interface", "Library", "Inspector", "Common problems", "Missing executor functions" }
 for _, title in ipairs(new) do
 	local found = false
 	for _, t in ipairs(topics) do if t.title:find(title, 1, true) then found = true end end
 	check(found, "a topic for " .. title)
 end
 check(#hw.topicRows == #topics, "one row per topic in the list")
+do
+	-- (V3.12: the New interface is gone: no topic speaks of it, its Dock, its timeline bar or Classic)
+	local traces = {}
+	for _, t in ipairs(topics) do
+		local all = (t.title .. " " .. t.body)
+		for _, w in ipairs({ "New interface", "Dock", "timeline bar", "Classic", "the New, " }) do
+			if all:find(w, 1, true) then traces[#traces + 1] = t.id .. ":" .. w end
+		end
+	end
+	eq(#traces, 0, "no trace of the New interface (" .. table.concat(traces, " ") .. ")")
+end
 do
 	local limits = false
 	for _, t in ipairs(topics) do if t.id == "problems" and t.body:find("Known limits", 1, true) then limits = true end end
@@ -136,14 +140,14 @@ do
 		return nil
 	end
 	-- (V3.1: the log is ui/updatelog, test_updatelog; the version 3.1)
-	eq(__T3("config").VERSION, "3.11", "version 3.11")
+	eq(__T3("config").VERSION, "3.12", "version 3.12")
 	eq(HelpText.WHATS_NEW, nil, "no What's new list in Help any more")
 	-- (review, phase 7: spec 13 measured the engine a little slower than V2 live; only saving is faster)
 	local v3 = __T3("ui/updatelog").ENTRIES
-	for _, e in ipairs({ v3[1], v3[2], v3[3] }) do
+	for _, e in ipairs({ v3[1], v3[2], v3[3], v3[4] }) do
 		for _, item in ipairs(e.bullets) do check(not item:lower():find("faster frames", 1, true), "no faster-frames claim: " .. item) end
 	end
-	check(table.concat(v3[3].bullets, "\n"):find("faster saving", 1, true) ~= nil, "says what is faster: saving")
+	check(table.concat(v3[4].bullets, "\n"):find("faster saving", 1, true) ~= nil, "says what is faster: saving")
 	local start = topicById("start")
 	local u = start and start.body:find("unload HappaTAS first", 1, true)
 	local d = start and start.body:find("delete HappaTasPort/Settings3.json", 1, true)
@@ -167,7 +171,7 @@ end
 eq(#bad, 0, "ASCII and × ▼ ← … • only (" .. table.concat(bad, " ") .. ")")
 section("Unload HappaTAS from the Help window (review, phase 7: the new interface had no Unload)")
 do
-	local hw = ui.helpWin
+	local hw = UIH.hosted(E, "help")
 	check(hw ~= nil and hw.unload ~= nil, "the Help window has an Unload button")
 	eq(hw and hw.unload and hw.unload.label.Text, "Unload HappaTAS", "its label")
 	if hw and hw.unload then

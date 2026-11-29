@@ -8,7 +8,7 @@ local W = import("ui/write")
 
 local K = {}
 
--- the New interface's sound for a control (ui/sounds; nothing without it)
+-- the interface sound for a control (ui/sounds: Tasability only; nothing without it)
 function K.sound(self, name)
 	local ui = self.ctx and self.ctx.ui
 	local snd = ui and ui.sounds

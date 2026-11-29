@@ -14,11 +14,6 @@ local AboutWin = {}
 
 local PAD = 16
 
-function AboutWin.define(ui)
-	ui.wm:define("about", { title = "About", w = 420, h = 440, minW = 320, minH = 240,
-		build = function(body, win) ui.aboutWin = AboutWin.build(ui, body, win) end })
-	ui:addDockButton("about")
-end
 
 -- the log as lines: "HappaTAS <version>", then a bullet per item
 function AboutWin.logText() return UpdateLog.text() end

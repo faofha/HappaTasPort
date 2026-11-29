@@ -112,9 +112,9 @@ local function handlers()
 	return k
 end
 eq(handlers(), 1, "one Compact handler while live")
-s:set("interface", "New")
+s:set("interface", "HappaTAS")
 M.steps(2)
-eq(handlers(), 0, "none in New")
+eq(handlers(), 0, "none in HappaTAS")
 s:set("interface", "Tasability")
 M.steps(2)
 cp:showTab("controls")

@@ -208,9 +208,9 @@ function Saves.build(classic)
 		if E.merge then stats.BackgroundColor3 = look:color(E.mergeCanComplete == true and "classicMergeOk" or "classicWarning") end
 	end)
 	local function follow()
-		if E.merge and ui.live == "Classic" and not sv.off then
+		if E.merge and ui.live == "HappaTAS" and not sv.off then
 			sv.off = E.pipe:add("PreRender", 250, "ui.classic.merge", function() sv.step() end, "ui")
-		elseif (not E.merge or ui.live ~= "Classic") and sv.off then
+		elseif (not E.merge or ui.live ~= "HappaTAS") and sv.off then
 			sv.off()
 			sv.off = nil
 		end
@@ -281,7 +281,7 @@ function Saves.build(classic)
 			sv.refresh()
 		elseif ev.op == "save" or ev.op == "load" then
 			sv.saving = nil
-			if ui.live == "Classic" then sv.refresh() end
+			if ui.live == "HappaTAS" then sv.refresh() end
 		end
 	end)
 	classic.offs[#classic.offs + 1] = E.bus:on("uiShown", function() follow() end)

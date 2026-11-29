@@ -14,7 +14,7 @@ local function handlers()
 	for _, list in pairs(T.pipe.stages) do n = n + #list end
 	return n
 end
-E.settings:set("interface", "Classic")
+E.settings:set("interface", "HappaTAS")
 M.steps(2)
 local c = ui.classic
 check(c ~= nil and c.byPath ~= nil, "built, with its instances by path")
@@ -121,10 +121,10 @@ end
 section("no auto-translation, nothing per frame")
 eq(c.gui.AutoLocalize, false, "AutoLocalize off")
 eq(c.gui.ResetOnSpawn, false, "kept over a respawn")
-E.settings:set("interface", "New")
+E.settings:set("interface", "Tasability")
 M.steps(2)
 local hNew = handlers()
-E.settings:set("interface", "Classic")
+E.settings:set("interface", "HappaTAS")
 M.steps(2)
 check(handlers() <= hNew, "Classic adds no pipeline handler (" .. handlers() .. " vs " .. hNew .. ")")
 finish()

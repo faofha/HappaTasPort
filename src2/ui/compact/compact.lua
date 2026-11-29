@@ -59,6 +59,8 @@ function Compact.new(ui)
 	self:buildPanel("library", "LIBRARY", Compact.LIB_W, -1)
 	self:buildPanel("inspector", "INSPECTOR", Compact.INS_W, 1)
 	self.offs[#self.offs + 1] = th:changed(function() self:paint() end)
+	-- (the CONTROLS values stop while the Menu key hides Tasability: nothing to show them on)
+	self.offs[#self.offs + 1] = ui.E.bus:on("uiShown", function() self:followControls() end)
 	self.offs[#self.offs + 1] = ui.wm:screenChanged(function() self:place(self.x, self.y, self.w, self.h) end)
 	-- (a merge started from the Library panel: the panel closes, as the Library window does)
 	self.offs[#self.offs + 1] = ui.wm:changed(function(id, open)
@@ -330,7 +332,12 @@ function Compact:setLive(on)
 	self.live = on == true
 	self:applyVisible()
 	self:syncHosted()
-	if self.controls then self.controls:follow(self.live) end
+	self:followControls()
+end
+
+-- the CONTROLS page's handler runs while Tasability is live and shown
+function Compact:followControls()
+	if self.controls then self.controls:follow(self.live and self.ui.shown ~= false) end
 end
 
 -- ------------------------------------------------------------------------------------------------ hosting

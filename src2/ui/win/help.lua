@@ -15,11 +15,6 @@ local HelpWin = {}
 
 local SIDE, PAD, ROW_H = 200, 14, 24
 
-function HelpWin.define(ui)
-	ui.wm:define("help", { title = "Help", w = 640, h = 470, minW = 480, minH = 300,
-		build = function(body, win) ui.helpWin = HelpWin.build(ui, body, win) end })
-	ui:addDockButton("help")
-end
 
 function HelpWin.build(ui, body, win)
 	local E, ctx, th = ui.E, win.ctx, ui.theme

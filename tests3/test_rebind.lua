@@ -1,14 +1,14 @@
 -- needs: ui
 -- ================================================================================================
 -- HappaTAS 3, V3.1 (Task 3): ui/rebind (waiting for a key to bind, shared by the Controls window and the
--- Tasability KEYS list) and the settings helpers ui/win/settings exports (headless mock)
+-- Tasability KEYS list) and the settings helpers ui/looks exports (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
 local T = getgenv().__HappaTAS3_T
 local E = T.engine
 local ui = E.ui
 local Rebind = __T3("ui/rebind")
-local SettingsWin = __T3("ui/win/settings")
+local SettingsWin = __T3("ui/looks")
 local Settings = __T3("engine/settings")
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
@@ -45,7 +45,6 @@ eq(c:get("back"), "R", "back to R")
 section("settings helpers")
 eq(SettingsWin.num(0.5), "0.5", "0.5")
 eq(SettingsWin.num(13), "13", "13")
-eq(SettingsWin.isDefault(Settings.byKey.textSize, 13), true, "isDefault")
 eq(SettingsWin.lookNames(E)[1], "Default", "Default first")
 local ok = SettingsWin.saveLook(E, "Mine")
 eq(ok, true, "saved a look")

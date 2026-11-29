@@ -13,10 +13,7 @@ local Settings = __T3("engine/settings")
 local HelpText = __T3("ui/win/helptext")
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
-wm:open("settings")
-M.steps(2)
-local sw = ui.settingsWin
-E.settings:set("interface", "Classic")
+E.settings:set("interface", "HappaTAS")
 M.steps(2)
 local c = ui.classic
 local rows = c.settingsRows
@@ -44,16 +41,8 @@ local function classicShows(def, v)
 	if def.kind == "toggle" then return r.on == (v ~= 0) end
 	return r.input.Text == tostring(v)
 end
--- the new Settings window shows v
-local function newShows(def, v)
-	local r = sw.rows[def.key]
-	if not r then return true end -- (the curve's four numbers are drawn in the curve, not as rows)
-	local ctl = r.ctl
-	if r.kind == "toggle" then return ctl.value == (v ~= 0) end
-	if r.kind == "swatch" then return ctl.gui.BackgroundColor3 == Color3.fromHex(v:sub(2)) end
-	if r.kind == "field" then return tonumber(ctl.text) == v end
-	return ctl.value == v
-end
+-- (V3.12: the New interface's Settings window is gone: only HappaTAS's rows are checked)
+local function newShows() return true end
 local SKIP = { theme = true, interface = true } -- (theme loads saved looks; interface switches)
 -- (the New interface's own settings aren't shown in Classic, Part E2: only V2.38.17's are compared)
 for _, def in ipairs(Settings.SCHEMA) do if not def.v2 or def.hidden then SKIP[def.key] = true end end
@@ -105,9 +94,9 @@ local was = {}
 for _, k in ipairs(KEEP) do was[k] = E.settings:get(k) end
 local written = {}
 local offAny = E.settings:onAny(function(key) written[#written + 1] = key end)
-E.settings:set("interface", "New")
+E.settings:set("interface", "Tasability")
 M.steps(1)
-E.settings:set("interface", "Classic")
+E.settings:set("interface", "HappaTAS")
 M.steps(1)
 for _, t in ipairs({ "Controls", "Settings", "Saves", "Help", "More" }) do c:tab(t) M.steps(1) end
 offAny()
@@ -151,9 +140,9 @@ UIH.drag(title, UIH.center(title) + Vector2.new(100, 40))
 M.steps(2)
 local moved = c.menu.AbsolutePosition - p0
 eq(moved, Vector2.new(100, 40), "dragged by its title")
-E.settings:set("interface", "New")
+E.settings:set("interface", "Tasability")
 M.steps(2)
-E.settings:set("interface", "Classic")
+E.settings:set("interface", "HappaTAS")
 M.steps(2)
 eq(c.menu.AbsolutePosition, p0 + Vector2.new(100, 40), "kept over a switch")
 eq(game:GetService("HttpService"):JSONEncode(E.settingsFile:getUi().layout), layoutBefore, "the new interface's saved layout untouched")
@@ -163,33 +152,21 @@ T = getgenv().__HappaTAS3_T
 E = T.engine
 ui = E.ui
 M.steps(2)
-eq(ui.live, "Classic", "Classic again after a re-run")
+eq(ui.live, "HappaTAS", "HappaTAS again after a re-run")
 eq(ui.classic.menu.AbsolutePosition, p0 + Vector2.new(100, 40), "the menu's place kept")
 
-section("the interface setting: a box to click in Classic, a pill in the New interface, saved as New / Classic")
+section("the interface setting: a box to click in HappaTAS (HappaTAS / Tasability, V3.12)")
 local ir = ui.classic.settingsRows.interface
 check(ir and ir.cycle ~= nil and ir.input == nil and ir.switch == nil, "a box to click, not a text box or a switch")
 eq(ir and ir.label.Text, "Interface", "named Interface")
-eq(ir and ir.cycle.Text, "Classic", "showing Classic")
+eq(ir and ir.cycle.Text, "HappaTAS", "showing HappaTAS")
 ir.cycle.MouseButton1Click:Fire()
 M.steps(2)
-eq(E.settings:get("interface"), "Tasability", "clicked: the next choice, Compact (V3.1)")
-E.settings:set("interface", "Classic")
+eq(E.settings:get("interface"), "Tasability", "clicked: the next choice, Tasability")
+E.settings:set("interface", "HappaTAS")
 M.steps(2)
-ir.cycle.MouseButton1Click:Fire()
-M.steps(2)
-ir.cycle.MouseButton1Click:Fire()
-M.steps(2)
-eq(E.settings:get("interface"), "New", "clicked twice: the New interface (saved as New)")
-eq(ui.live, "New", "the New interface is up")
-local nr = ui.settingsWin and ui.settingsWin.rows.interface
-if not nr then ui.wm:open("settings"); M.steps(2); nr = ui.settingsWin.rows.interface end
-eq(nr.kind, "segmented", "a pill in the New interface's Settings")
-eq(nr.ctl.value, "New", "on New there")
-nr.ctl.onChange("Classic")
-M.steps(2)
-eq(E.settings:get("interface"), "Classic", "Classic picked: saved as Classic")
-eq(ui.live, "Classic", "Classic is up again")
+eq(ui.live, "HappaTAS", "HappaTAS is up again")
+eq(ir.cycle.Text, "HappaTAS", "showing HappaTAS again")
 
 section("Speed Hack In: a switch per mode in Classic")
 do

@@ -2,8 +2,8 @@
 -- ================================================================================================
 -- HappaTAS 3: settings rows both interfaces share.
 --   * Glide Manipulation and Glide Chance are in Classic's Settings tab too (a Glide section)
---   * the interface setting is a choice of two: a pill (New | Classic) in the New interface's Settings window, and
---     in Classic a box that shows the choice and goes to the next one when it is clicked (New -> Classic -> New)
+--   * the interface setting is a choice of two (HappaTAS / Tasability): in HappaTAS a box that shows the choice and
+--     goes to the next one when it is clicked (HappaTAS -> Tasability -> HappaTAS)
 --   * Classic Look's Background Fit is the same kind of box (Crop -> Fit -> Stretch -> Crop)
 -- (headless mock)
 -- ================================================================================================
@@ -15,20 +15,19 @@ local Settings = __T3("engine/settings")
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 
-section("the New interface: the interface setting is a pill")
+section("the interface setting: a choice of two (V3.12)")
 do
 	local def = Settings.byKey.interface
 	eq(def.name, "Interface", "its name")
 	eq(def.kind, "choice", "a choice")
-	eq(def.switch, nil, "not a switch any more")
-	UIH.click(ui.dock.buttons.settings.gui)
-	local r = ui.settingsWin.rows.interface
-	check(r ~= nil, "a row in the Settings window")
-	eq(r and r.kind, "segmented", "a segmented control (New | Classic)")
-	eq(r and r.ctl.value, "New", "showing New")
+	eq(def.switch, nil, "not a switch")
+	eq(table.concat(def.options, ","), "HappaTAS,Tasability", "HappaTAS or Tasability")
+	eq(def.default, "HappaTAS", "HappaTAS by default")
+	eq(Settings.sanitize(def, "New"), "HappaTAS", "an old New loads as HappaTAS")
+	eq(Settings.sanitize(def, "Classic"), "HappaTAS", "an old Classic loads as HappaTAS")
 end
 
-s:set("interface", "Classic")
+s:set("interface", "HappaTAS")
 M.steps(1)
 local c = ui.classic
 local rows = c.settingsRows
@@ -105,24 +104,17 @@ do
 	eq(r and r.switch, nil, "not a switch")
 	if r and r.cycle then
 		eq(r.label.Text, "Interface", "its name")
-		eq(r.cycle.Text, "Classic", "showing Classic")
+		eq(r.cycle.Text, "HappaTAS", "showing HappaTAS")
 		r.cycle.MouseButton1Click:Fire()
 		M.steps(1)
-		eq(s:get("interface"), "Tasability", "a click: the next choice, Compact (V3.1)")
-		eq(ui.live, "Tasability", "the Compact interface is up")
+		eq(s:get("interface"), "Tasability", "a click: the next choice, Tasability")
+		eq(ui.live, "Tasability", "the Tasability interface is up")
 		eq(r.cycle.Text, "Tasability", "(the box shows it)")
-		s:set("interface", "Classic")
-		M.steps(1)
 		r.cycle.MouseButton1Click:Fire()
 		M.steps(1)
-		r.cycle.MouseButton1Click:Fire()
-		M.steps(1)
-		eq(s:get("interface"), "New", "a second click: New (it wraps round)")
-		eq(ui.live, "New", "the New interface is up")
-		eq(ui.settingsWin.rows.interface.ctl.value, "New", "the New window's pill too")
-		s:set("interface", "Classic")
-		M.steps(1)
-		eq(r.cycle.Text, "Classic", "back in Classic: showing Classic")
+		eq(s:get("interface"), "HappaTAS", "a second click: HappaTAS (it wraps round)")
+		eq(ui.live, "HappaTAS", "HappaTAS is up again")
+		eq(r.cycle.Text, "HappaTAS", "showing HappaTAS")
 	end
 end
 

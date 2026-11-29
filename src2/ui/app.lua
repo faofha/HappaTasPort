@@ -5,12 +5,12 @@
 --  its text boxes count as typing (E.typing:watch). Everything is undone on Unload (its own scope).
 --  The Menu key shows / hides the whole interface; it works even when the game took the key, never while
 --  the player types (V2.37.1).
---  Interface: New / Classic (spec 8.5) / Compact (V3.1): only one interface is live; the others are hidden and
---  do no per-frame work (bus "uiShown" with newActive()), and the engine's hooks answer for the live one.
---  Compact is the New interface's machinery (root, pointer, bar, toasts, Merge window) in its own window
---  (ui/compact): newActive() is true for both.
---  A touch screen without a keyboard always gets Classic (the new interface was too buggy on phones; Classic
---  goes with V2's mobile buttons): the setting is kept as saved but has no effect there.
+--  Interface: HappaTAS (the menu, stats and save slots; V2's look, called Classic before V3.12) or Tasability
+--  (ui/compact: one window with tabs). Only one is live; the other is hidden and does no per-frame work (bus
+--  "uiShown" with tasabilityActive()), and the engine's hooks answer for the live one. Tasability runs on this
+--  module's machinery (root, pointer, theme, toasts, the Merge window); HappaTAS has its own ScreenGui.
+--  A touch screen without a keyboard always gets HappaTAS (it goes with V2's mobile buttons): the setting is kept
+--  as saved but has no effect there. (V3.12: the New interface is gone.)
 -- ================================================================================================
 local Env = import("platform/env")
 local W = import("ui/write")
@@ -20,18 +20,9 @@ local Theme = import("ui/theme")
 local Tween = import("ui/tween")
 local Windows = import("ui/windows")
 local Layout = import("ui/layout")
-local Dock = import("ui/dock")
 local Toast = import("ui/toast")
 local Sounds = import("ui/sounds")
-local SettingsWin = import("ui/win/settings")
-local ControlsWin = import("ui/win/controls")
-local Frost = import("ui/frost")
-local Bar = import("ui/bar/bar")
-local InspectorWin = import("ui/win/inspector")
-local LibraryWin = import("ui/win/library")
 local MergeWin = import("ui/win/merge")
-local HelpWin = import("ui/win/help")
-local AboutWin = import("ui/win/about")
 local Classic = import("ui/classic/classic")
 local Compact = import("ui/compact/compact")
 local Square = import("ui/compact/square")
@@ -42,7 +33,7 @@ UI.__index = UI
 
 function UI.start(E)
 	local life = E.life:scope("ui")
-	local self = setmetatable({ E = E, life = life, shown = true, wm = nil, modal = false, live = "New", classic = nil }, UI)
+	local self = setmetatable({ E = E, life = life, shown = true, wm = nil, modal = false, live = nil, classic = nil }, UI)
 	E.ui = self
 	self.root = Root.new(E)
 	life:own(function() self.root:destroy() end)
@@ -56,31 +47,21 @@ function UI.start(E)
 	self.theme = Theme.new(E, life)
 	self.tween = Tween.new(E, life)
 	self.wm = Windows.new(E, self)
-	self.dock = Dock.new(self)
 	self.toast = Toast.new(self)
-	self.frost = Frost.new(self)
-	self.bar = Bar.new(self)
-	-- (a phone: Classic only. ui/touch still runs there for Test's double-tap quit; its pad belongs to New)
+	-- (a phone: HappaTAS only, and Test's double-tap quit)
 	self.classicOnly = Touch.wanted(Env.svc("UserInputService"))
 	if self.classicOnly then self.touch = Touch.new(self) end
-	SettingsWin.define(self)
-	ControlsWin.define(self)
-	InspectorWin.define(self)
-	LibraryWin.define(self)
 	MergeWin.define(self)
-	HelpWin.define(self)
-	AboutWin.define(self)
 	E.inputs.mouseOverOwn = function(m)
 		-- (the MicroProfiler, open over either interface: a click on it is its own, V2's ClickOnOwnUI)
 		local prof = E.profiler
 		if prof and prof.active and prof.IsMouseOver(m) then return true end
-		if self.live == "Classic" then return self.classic ~= nil and self.classic:pointerOver(m) end
+		if self.live == "HappaTAS" then return self.classic ~= nil and self.classic:pointerOver(m) end
 		return self:pointerOver()
 	end
 	-- (asked several times a frame by the camera and the cursor: a stored answer, kept up to date below)
 	E.modalOpen = function() return self.modal end -- (E.modal: the same answer as a field, for per-frame readers)
 	life:own(self.wm:changed(function() self:updateModal() end))
-	self.wm:restoreOpen() -- (the windows open when the script last ran, or open by default)
 	self:updateModal()
 	life:own(function()
 		E.inputs.mouseOverOwn = nil
@@ -92,7 +73,7 @@ function UI.start(E)
 	life:connect(uis.InputBegan, function(inp)
 		if E.typing:active(inp) then return end
 		if E.controls:matches(inp, "menu") then
-			if self.live == "Classic" and self.classic then self.classic:toggle() else self:toggle() end -- (New and Compact)
+			if self.live == "HappaTAS" and self.classic then self.classic:toggle() else self:toggle() end
 		end
 	end)
 	-- (the interface chosen, now and whenever the setting changes)
@@ -101,15 +82,15 @@ function UI.start(E)
 	return self
 end
 
--- the new interface (or Compact, which shares its machinery) is live and shown: its per-frame work runs only then
-function UI:newActive() return (self.live == "New" or self.live == "Tasability") and self.shown end
+-- the Tasability interface is live and shown: its per-frame work runs only then
+function UI:tasabilityActive() return self.live == "Tasability" and self.shown end
 
--- the Compact interface is live
+-- the Tasability interface is live
 function UI:isCompact() return self.live == "Tasability" end
 
 -- the live interface is shown
 function UI:liveShown()
-	if self.live == "Classic" then return self.classic ~= nil and self.classic.shown end
+	if self.live == "HappaTAS" then return self.classic ~= nil and self.classic.shown end
 	return self.shown
 end
 
@@ -119,97 +100,83 @@ function UI:endTyping()
 	local own = E.typing.own
 	if own then pcall(function() own:ReleaseFocus() end) end
 	E.typing.own = nil
-	if self.controlsWin and self.controlsWin.stopWaiting then self.controlsWin.stopWaiting() end
 	if self.classic and self.classic.stopWaiting then self.classic.stopWaiting() end
 	if self.compact then self.compact:endTyping() end
 	E.typing.rebinding = false
 end
 
--- "New", "Classic" or "Tasability" (anything else is New): the others hidden, in the same frame
+-- "HappaTAS" or "Tasability" (anything else is HappaTAS): the other hidden, in the same frame
 function UI:setInterface(name)
-	if name ~= "Classic" and name ~= "Tasability" then name = "New" end
-	if self.classicOnly then name = "Classic" end
-	if name == self.live and (name ~= "Classic" or self.classic) then return end
+	if name ~= "Tasability" then name = "HappaTAS" end
+	if self.classicOnly then name = "HappaTAS" end
+	if name == self.live then return end
 	self:endTyping()
 	if name == "Tasability" and not self.compact then
 		self.compact = Compact.new(self)
 		local cp = self.compact
 		self.life:own(function() cp:destroy() end)
 	end
-	if name == "Classic" and not self.classic then
+	if name == "HappaTAS" and not self.classic then
 		self.classic = Classic.new(self)
 		local c = self.classic
 		self.life:own(function() c:destroy() end)
 		self.E.typing:watch(c.gui)
 	end
 	self.live = name
-	if self.wm then self.wm:setHideAll(name == "Tasability") end
-	if self.dock then W.set(self.dock.gui, "Visible", name ~= "Tasability") end
-	-- (V3.1: Tasability has no timeline bar: it belongs to the New interface's look)
-	if self.bar then W.set(self.bar.gui, "Visible", name ~= "Tasability") end
-	-- (Tasability: every corner square; the corners' own radii are kept first and put back first, so the theme's
-	-- restyle on the switch back finds them as they were)
+	-- (Tasability: every corner square; the corners' own radii are kept first and put back first)
 	if self.root and self.root.layer then
 		self.square = self.square or Square.new(self.root.layer)
-		if name ~= "Tasability" then self.square:set(false) end
-		if name == "Tasability" then self.square:set(true) end
+		self.square:set(name == "Tasability")
 	end
 	if self.theme then self.theme:setCompact(name == "Tasability") end
 	if self.compact then self.compact:setLive(name == "Tasability") end
 	self:applyShown()
-	if self.classic then self.classic.gui.Enabled = name == "Classic" and self.classic.shown end
-	if self.classic and name ~= "Classic" and self.classic.picker then self.classic.picker:close() end
+	if self.classic then self.classic.gui.Enabled = name == "HappaTAS" and self.classic.shown end
+	if self.classic and name ~= "HappaTAS" and self.classic.picker then self.classic.picker:close() end
 	-- (a merge goes on across the switch: the live interface shows its own way to finish it)
 	if self.E.merge then
-		if name == "Classic" then self.classic.saves.showMerge() elseif self.startMerge then self.startMerge(nil) end
+		if name == "HappaTAS" then self.classic.saves.showMerge() elseif self.startMerge then self.startMerge(nil) end
 	end
 	self:updateModal()
-	self.E.bus:emit("uiShown", self:newActive())
+	self.E.bus:emit("uiShown", self:tasabilityActive())
 end
 
--- the root while the new interface is live: shown with it, and on a touch screen also while it is hidden, with
--- only the touch pad left (its Menu button brings the rest back)
+-- the root (Tasability's layer, the toasts, the Merge window) shown while Tasability is live and shown
 function UI:applyShown()
-	local active = self:newActive()
-	local pad = self.touch ~= nil and self.live == "New"
-	self.root.shown = active or pad -- (the pointer ignores a hidden interface: Pointer:over)
-	self.root.gui.Enabled = active or pad
+	local active = self:tasabilityActive()
+	self.root.shown = active -- (the pointer ignores a hidden interface: Pointer:over)
+	self.root.gui.Enabled = active
 	W.set(self.root.layer, "Visible", active)
 	W.bump()
 end
 
 function UI:updateModal()
-	if self.live == "Classic" then
+	if self.live == "HappaTAS" then
 		self.modal = self.classic ~= nil and self.classic:modal()
-	elseif self.live == "Tasability" then
-		self.modal = self.shown and self.compact ~= nil and self.compact:modal()
 	else
-		self.modal = self.shown and self.wm ~= nil and self.wm:anyModalOpen()
+		self.modal = self.shown and self.compact ~= nil and self.compact:modal()
 	end
 	self.E.modal = self.modal
 end
 
--- the new interface (or Compact) shown / hidden (the Menu key while it is live)
+-- Tasability shown / hidden (the Menu key while it is live)
 function UI:setShown(on)
 	self.shown = on == true
 	self:applyShown()
 	self:updateModal()
-	self.E.bus:emit("uiShown", self:newActive())
+	self.E.bus:emit("uiShown", self:tasabilityActive())
 end
 
 function UI:toggle() self:setShown(not self.shown) end
 
--- a Dock button for window id (defined with ui.wm:define first)
-function UI:addDockButton(id) return self.dock and self.dock:add(id) end
-
 -- the pointer is on the interface (or a press that started on it isn't released yet)
 function UI:pointerOver()
-	return (self:newActive() or (self.touch ~= nil and self.live == "New")) and self.pointer ~= nil and self.pointer:busy()
+	return self:tasabilityActive() and self.pointer ~= nil and self.pointer:busy()
 end
 
--- a window is open (the window manager comes in with the windows)
+-- a window is open
 function UI:anyWindowOpen()
-	return self:newActive() and self.wm ~= nil and self.wm:anyOpen()
+	return self:tasabilityActive() and self.wm ~= nil and self.wm:anyOpen()
 end
 
 return UI

@@ -23,19 +23,15 @@ local function nudged(panel, scroller)
 	return n
 end
 
-section("New: About's panels")
-E.settings:set("interface", "New")
-M.steps(2)
-ui.wm:open("about")
-M.steps(2)
-local aw = ui.aboutWin
+section("Tasability: ABOUT's panels")
+local aw = UIH.hosted(E, "about")
 local before = aw.page.CanvasPosition
 check(nudged(aw.log, aw.page) >= 2, "the update log growing moves the page's canvas and back")
 eq(aw.page.CanvasPosition, before, "the page stays where it was")
 check(nudged(aw.credits, aw.page) >= 2, "the credits panel too")
 
-section("Classic: credits and update log")
-E.settings:set("interface", "Classic")
+section("HappaTAS: credits and update log")
+E.settings:set("interface", "HappaTAS")
 M.steps(3)
 local root = ui.classic and ui.classic.gui or nil
 local logF, credF
@@ -43,14 +39,14 @@ for _, d in ipairs((root or game):GetDescendants()) do
 	if d.Name == "3UpdateLog" then logF = d end
 	if d.Name == "5Credits" then credF = d end
 end
-check(logF ~= nil and credF ~= nil, "Classic has its update log and credits")
+check(logF ~= nil and credF ~= nil, "HappaTAS has its update log and credits")
 local sc = logF and logF.Parent
 while sc and not sc:IsA("ScrollingFrame") do sc = sc.Parent end
 check(sc ~= nil, "inside a scrolling frame")
 if logF and sc then
-	check(nudged(logF, sc) >= 2, "Classic's update log growing moves the canvas and back")
+	check(nudged(logF, sc) >= 2, "HappaTAS's update log growing moves the canvas and back")
 	check(nudged(credF, sc) >= 2, "and its credits")
 end
-E.settings:set("interface", "New")
+E.settings:set("interface", "Tasability")
 M.steps(2)
 finish()

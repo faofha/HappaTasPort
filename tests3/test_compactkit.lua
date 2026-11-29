@@ -11,6 +11,7 @@ local th = ui.theme
 local CK = __T3("ui/compact/kit")
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
+UIH.sharedRoot(E) -- (the shared root only takes clicks while Tasability is up, V3.12)
 th:setCompact(true)
 local holder = Instance.new("Frame")
 holder.Size = UDim2.new(0, 400, 0, 300)

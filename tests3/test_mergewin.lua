@@ -8,9 +8,10 @@ check(boot(30), "boots")
 local T = getgenv().__HappaTAS3_T
 local E = T.engine
 local ui = E.ui
-local wm = ui.wm
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
+UIH.sharedRoot(E) -- (the Merge window is a shared window: Tasability is up, V3.12)
+local wm = UIH.panelWm(E) -- (the Library is Tasability's side panel)
 wm:close("inspector")
 M.steps(2)
 local tl = E.tl
@@ -206,7 +207,7 @@ E.modes:setRun(before)
 M.steps(2)
 wm:open("library")
 M.steps(2)
-local lw = ui.libraryWin
+local lw = UIH.win(E, "library")
 lw.select("Fifty.tas")
 M.steps(1)
 eq(lw.buttons.merge.enabled, true, "the Library's Merge works")

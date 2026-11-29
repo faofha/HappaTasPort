@@ -14,7 +14,7 @@ local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 
 section("only V2.38.17's settings, with its names and sections")
-E.settings:set("interface", "Classic")
+E.settings:set("interface", "HappaTAS")
 M.steps(1)
 local c = ui.classic
 local b = c.byPath
@@ -84,11 +84,11 @@ E.modes:request("idle")
 M.steps(2)
 
 section("nothing of the New interface is left while Classic is up")
-E.settings:set("interface", "New")
+E.settings:set("interface", "Tasability")
 E.settings:set("glass", "Frost")
 ui.wm:open("settings")
 M.steps(3)
-E.settings:set("interface", "Classic")
+E.settings:set("interface", "HappaTAS")
 M.steps(3)
 eq(M.services.Lighting:FindFirstChild("HappaTASFrost"), nil, "no Frost blur")
 eq(workspace.CurrentCamera:FindFirstChild("HappaTASFrost"), nil, "no Frost glass")
@@ -98,9 +98,9 @@ M.steps(60, 1 / 60) -- (the settings file saved)
 local path = "HappaTasPort/Settings3.json"
 local before = readfile(path)
 for _ = 1, 10 do
-	E.settings:set("interface", "New")
+	E.settings:set("interface", "Tasability")
 	M.steps(2)
-	E.settings:set("interface", "Classic")
+	E.settings:set("interface", "HappaTAS")
 	M.steps(2)
 end
 M.steps(60, 1 / 60)
@@ -108,7 +108,7 @@ eq(readfile(path), before, "the settings file is the same after 10 switches")
 eq(E.settings:get("font"), "Roboto", "the New interface's font kept")
 eq(E.settings:get("accentColor"), "#00C080", "its accent kept")
 eq(E.settings:get("interfaceScale"), 150, "its scale kept")
-E.settings:set("interface", "New")
+E.settings:set("interface", "Tasability")
 M.steps(2)
 check(ui.theme ~= nil, "the New interface is back")
 finish()

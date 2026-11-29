@@ -41,18 +41,21 @@ for _, k in ipairs(FOLLOW) do eq(fresh:get(k), 1, k .. " on again") end
 for k, v in pairs(FIXED) do eq(fresh:get(k), v, k .. " fixed at " .. v) end
 
 section("not shown anywhere")
-UIH.click(ui.dock.buttons.settings.gui)
-local sw = ui.settingsWin
-for k in pairs(HIDDEN) do eq(sw.rows[k], nil, k .. ": no row in the Settings window") end
+s:set("interface", "Tasability")
+M.steps(2)
+ui.compact:showTab("settings")
+M.steps(1)
+local sw = ui.compact.settingsPage -- (Tasability's SETTINGS page; the New Settings window is gone, V3.12)
+for k in pairs(HIDDEN) do eq(sw.rows[k], nil, k .. ": no row in Tasability's SETTINGS page") end
 check(sw.rows.syncClientObjects ~= nil, "Sync Client Objects has its row")
 eq(sw.diag, nil, "no Diagnostics button")
-s:set("interface", "Classic")
+s:set("interface", "HappaTAS")
 M.steps(2)
 local c = ui.classic
 local clist = c.byPath["MainMenu.SettingsFrame.List"]
-for k in pairs(HIDDEN) do eq(clist:FindFirstChild(k, true), nil, k .. ": no row in Classic") end
-check(clist:FindFirstChild("syncClientObjects", true) ~= nil, "Classic's Sync Client Objects row")
-s:set("interface", "New")
+for k in pairs(HIDDEN) do eq(clist:FindFirstChild(k, true), nil, k .. ": no row in HappaTAS") end
+check(clist:FindFirstChild("syncClientObjects", true) ~= nil, "HappaTAS's Sync Client Objects row")
+s:set("interface", "Tasability")
 M.steps(2)
 
 section("NohBoard Mouse Speed")
@@ -63,7 +66,7 @@ eq(ims.max, 1, "at most 1")
 s:set("invisibleMouseSpeed", 5)
 eq(s:get("invisibleMouseSpeed"), 1, "5 becomes 1")
 s:set("invisibleMouseSpeed", 0.1)
-check(sw.rows.invisibleMouseSpeed ~= nil and UIH.find(sw.rows.invisibleMouseSpeed.row.gui, "NohBoard Mouse Speed") ~= nil, "the Settings window shows it")
+check(sw.rows.invisibleMouseSpeed ~= nil and UIH.find(sw.rows.invisibleMouseSpeed.gui, "NohBoard Mouse Speed") ~= nil, "Tasability's SETTINGS page shows it")
 
 section("no Diagnostics")
 local h = getgenv().__HappaTAS3

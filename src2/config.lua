@@ -1,10 +1,10 @@
 -- ================================================================================================
 --  CONFIG  (HappaTAS 3)
 -- ================================================================================================
--- (VERSION is the number saved in .tas headers and the handle; LABEL is how it is shown: "V3.11")
+-- (VERSION is the number saved in .tas headers and the handle; LABEL is how it is shown: "V3.12")
 return {
-	VERSION = "3.11",
-	LABEL = "V3.11",
+	VERSION = "3.12",
+	LABEL = "V3.12",
 	Debug = false, -- (tests turn this on)
 	MaxFileBytes = 512 * 1024 * 1024, -- (V2's limit: anything bigger is refused, damaged or not)
 	MaxFrames = 16777216,

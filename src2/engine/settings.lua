@@ -28,7 +28,7 @@ Settings.FONTS = { "BuilderSans", "GothamSSm", "SourceSansPro", "Roboto", "Monts
 local EASINGS = { "Preset", "Linear", "Sine", "Quad", "Cubic", "Quart", "Quint", "Exponential", "Circular", "Back", "Elastic",
 	"Bounce", "Custom" }
 local function look(key, default, extra, desc) return row(key, nil, "Appearance", default, with(extra, desc)) end
--- (an Appearance row only the New interface uses: not shown in Compact, V3.1)
+-- (an Appearance row the old New interface used: shown nowhere since V3.12, kept so old settings files load)
 local function lookNew(key, default, extra, desc)
 	local r = look(key, default, extra, desc)
 	r.newOnly = true
@@ -112,14 +112,15 @@ Settings.SCHEMA = {
 	row("kitScriptsOnTasClock", "Kit Scripts On TAS Clock", "World sync", 1, { follows = "syncClientObjects", desc = "The EToH kit's scripts run on the TAS clock" }),
 	row("syncKitObjects", "Sync Kit Objects", "World sync", 1, { follows = "syncClientObjects", desc = "Beat blocks, turrets and other kit objects follow TAS time" }),
 
-	-- (a choice of two: a pill in the New interface's Settings window, in Classic a box that goes to the next
-	-- choice when it is clicked)
-	row("interface", nil, "Interface", "New", { kind = "choice", options = { "New", "Classic", "Tasability" },
-		desc = "New: HappaTAS 3's. Classic: V2's. Tasability: one window with tabs, in Tasability's style" }),
+	-- (in HappaTAS's Settings tab a box that goes to the next choice when it is clicked. V3.12: the New interface is
+	-- gone and Classic is called HappaTAS; a saved "New" or "Classic" loads as HappaTAS)
+	row("interface", nil, "Interface", "HappaTAS", { kind = "choice", options = { "HappaTAS", "Tasability" },
+		aliases = { new = "HappaTAS", classic = "HappaTAS" },
+		desc = "HappaTAS: a menu, stats and save slots. Tasability: one window with tabs" }),
 	row("showStatsIdle", "Show Stats (Idle)", "Interface", 1, { desc = "Shows the stats in Idle" }),
 	row("showStatsCreate", "Show Stats (Create)", "Interface", 1, { desc = "Shows the stats in Create" }),
 	row("showStatsTest", "Show Stats (Test)", "Interface", 1, { desc = "Shows the stats while testing" }),
-	-- (the New interface's sounds: no V2 name, not in Classic)
+	-- (the Tasability interface's sounds: no V2 name, not in HappaTAS)
 	row("uiSounds", nil, "Interface", 1, { desc = "Clicks, windows opening / closing and status messages make a sound" }),
 	row("uiSoundVolume", nil, "Interface", 50, { kind = NUM, min = 0, max = 100, integer = true, desc = "How loud the interface sounds are" }),
 	row("statsTextSize", "Stats Text Size", "Interface", 11, { kind = NUM, min = 6, max = 30, integer = true, desc = "The size of the stats text" }),
@@ -127,35 +128,35 @@ Settings.SCHEMA = {
 	row("microProfilerScale", "MicroProfiler Scale", "Interface", 1, { kind = NUM, min = 0.5, max = 4, desc = "The size of the MicroProfiler" }),
 	row("microProfilerTextOffset", "MicroProfiler Text Offset", "Interface", 0, { kind = NUM, min = -6, max = 6, integer = true, hidden = true, desc = "Moves the MicroProfiler's text up or down" }),
 	row("allowPlayerGuiInterface", "Allow PlayerGui Interface", "Interface", 0, { hidden = true, desc = "Lets the interface sit where game scripts can see it" }),
-	-- (Classic Look: the Classic interface's own colours and background; only Classic's Settings tab shows them.
+	-- (HappaTAS Look: the HappaTAS interface's own colours and background; only its Settings tab shows them.
 	-- A colour row is "Auto" (follows the Main Colour, ui/classic/palette) or a colour typed / picked)
-	row("classicMainColor", nil, "Classic look", "#003481", { kind = "color", classicOnly = true, desc = "The colour every Auto colour follows (darker parts stay darker)" }),
-	row("classicWindow", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "The main menu, stats panels, merge dialog and join message" }),
-	row("classicPanel", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Lists, the slot list and a slot's expansion" }),
-	row("classicButton", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Buttons, key buttons, text boxes and a save slot that is on" }),
-	row("classicShade", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Tab buttons, list rows, credits and update log backs" }),
-	row("classicScrollBar", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Scroll bars" }),
-	row("classicLight", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Switch tracks and other light fills" }),
-	row("classicText", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "All ordinary text" }),
-	row("classicDarkText", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Merge stats text and other dark labels" }),
-	row("classicLabelText", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Black text: expand arrows" }),
-	row("classicPlaceholder", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "The hint in an empty text box" }),
-	row("classicSectionTitle", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Settings section titles" }),
-	row("classicOutline", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Window outlines" }),
-	row("classicFieldOutline", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Text box and list outlines" }),
-	row("classicDivider", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Row dividers and highlight outlines" }),
-	row("classicLine", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "The title line and default outlines" }),
-	row("classicLightOutline", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "White outlines and borders" }),
-	row("classicCancel", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "The Cancel button" }),
-	row("classicWarning", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Merge stats when a merge can't be done" }),
-	row("classicMergeOk", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Merge stats when a merge can be done" }),
-	row("classicToggleOff", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "A merge option that can't be picked" }),
-	row("classicIconButton", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Close and expand icon buttons" }),
-	row("classicSwitchOn", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "A switch's knob when on" }),
-	row("classicSwitchOff", nil, "Classic look", "Auto", { kind = "autocolor", classicOnly = true, desc = "A switch's knob when off" }),
-	row("classicBackground", nil, "Classic look", "", { kind = "text", maxLength = 500, classicOnly = true, desc = "A picture link, a Roblox image id, or video:<Roblox video id>; empty = none" }),
-	row("classicBackgroundTransparency", nil, "Classic look", 40, { kind = NUM, min = 0, max = 100, integer = true, classicOnly = true, desc = "How much the window colour shows over the background (%)" }),
-	row("classicBackgroundFit", nil, "Classic look", "Crop", { kind = "choice", options = { "Crop", "Fit", "Stretch" }, classicOnly = true, desc = "How the background fills the menu" }),
+	row("classicMainColor", nil, "HappaTAS look", "#003481", { kind = "color", classicOnly = true, desc = "The colour every Auto colour follows (darker parts stay darker)" }),
+	row("classicWindow", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "The main menu, stats panels, merge dialog and join message" }),
+	row("classicPanel", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Lists, the slot list and a slot's expansion" }),
+	row("classicButton", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Buttons, key buttons, text boxes and a save slot that is on" }),
+	row("classicShade", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Tab buttons, list rows, credits and update log backs" }),
+	row("classicScrollBar", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Scroll bars" }),
+	row("classicLight", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Switch tracks and other light fills" }),
+	row("classicText", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "All ordinary text" }),
+	row("classicDarkText", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Merge stats text and other dark labels" }),
+	row("classicLabelText", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Black text: expand arrows" }),
+	row("classicPlaceholder", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "The hint in an empty text box" }),
+	row("classicSectionTitle", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Settings section titles" }),
+	row("classicOutline", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Window outlines" }),
+	row("classicFieldOutline", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Text box and list outlines" }),
+	row("classicDivider", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Row dividers and highlight outlines" }),
+	row("classicLine", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "The title line and default outlines" }),
+	row("classicLightOutline", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "White outlines and borders" }),
+	row("classicCancel", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "The Cancel button" }),
+	row("classicWarning", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Merge stats when a merge can't be done" }),
+	row("classicMergeOk", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Merge stats when a merge can be done" }),
+	row("classicToggleOff", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "A merge option that can't be picked" }),
+	row("classicIconButton", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "Close and expand icon buttons" }),
+	row("classicSwitchOn", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "A switch's knob when on" }),
+	row("classicSwitchOff", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "A switch's knob when off" }),
+	row("classicBackground", nil, "HappaTAS look", "", { kind = "text", maxLength = 500, classicOnly = true, desc = "A picture link, a Roblox image id, or video:<Roblox video id>; empty = none" }),
+	row("classicBackgroundTransparency", nil, "HappaTAS look", 40, { kind = NUM, min = 0, max = 100, integer = true, classicOnly = true, desc = "How much the window colour shows over the background (%)" }),
+	row("classicBackgroundFit", nil, "HappaTAS look", "Crop", { kind = "choice", options = { "Crop", "Fit", "Stretch" }, classicOnly = true, desc = "How the background fills the menu" }),
 	-- (V2.38.16's 5 sound settings went with V2.38.17: a V2 Settings.json that has them converts without them)
 }
 -- the names the Settings window shows (a V2 row shows its V2 name)
@@ -212,6 +213,7 @@ function Settings.sanitize(def, v)
 		for _, o in ipairs(def.options) do
 			if o:lower() == low then return o end
 		end
+		if def.aliases and def.aliases[low] then return def.aliases[low] end
 		return nil
 	elseif def.kind == "color" then
 		return hexColor(v)

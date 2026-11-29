@@ -20,17 +20,18 @@ do
 	check(tt ~= nil and tt.default == 1 and tt.min == 0.1 and tt.max == 5, "Trajectory Time: 1 s, 0.1 - 5")
 	check(si ~= nil and si.kind == "multi" and si.default == "Idle,Create", "Show Trajectory In: Idle and Create")
 	eq(st and st.section, "Trajectory", "in a Trajectory section")
-	ui.wm:open("settings")
+	s:set("interface", "Tasability")
 	M.steps(2)
-	local rows = ui.settingsWin.rows
-	check(rows.showTrajectory ~= nil and rows.trajectoryTime ~= nil and rows.showTrajectoryIn ~= nil, "New's Settings window has the three rows")
-	ui.wm:close("settings")
-	s:set("interface", "Classic")
+	ui.compact:showTab("settings")
+	M.steps(1)
+	local rows = ui.compact.settingsPage.rows
+	check(rows.showTrajectory ~= nil and rows.trajectoryTime ~= nil and rows.showTrajectoryIn ~= nil, "Tasability's SETTINGS page has the three rows")
+	s:set("interface", "HappaTAS")
 	M.steps(2)
 	local cr = ui.classic.settingsRows
-	check(cr.showTrajectory ~= nil and cr.trajectoryTime ~= nil, "Classic has Show Trajectory and Trajectory Time")
+	check(cr.showTrajectory ~= nil and cr.trajectoryTime ~= nil, "HappaTAS has Show Trajectory and Trajectory Time")
 	check(cr["showTrajectoryIn:Idle"] ~= nil and cr["showTrajectoryIn:Create"] ~= nil, "and a switch per mode")
-	s:set("interface", "New")
+	s:set("interface", "Tasability")
 	M.steps(2)
 end
 
@@ -1632,14 +1633,14 @@ s:set("trajectoryTime", 1)
 key(Enum.KeyCode.One)
 M.steps(2)
 
-section("review: the lines draw in Classic too")
-s:set("interface", "Classic")
+section("review: the lines draw in HappaTAS too")
+s:set("interface", "HappaTAS")
 M.steps(2)
 place(Vector3.new(0, 3, 0))
 hum:Move(Vector3.new(1, 0, 0))
 M.steps(8)
-check(drawnSegments() > 0, "drawn while the interface is Classic (" .. drawnSegments() .. ")")
-s:set("interface", "New")
+check(drawnSegments() > 0, "drawn while the interface is HappaTAS (" .. drawnSegments() .. ")")
+s:set("interface", "Tasability")
 M.steps(2)
 hum:Move(Vector3.zero)
 
@@ -1854,12 +1855,12 @@ end
 section("look: Trajectory Thickness and Dashed Jump Line")
 do
 	local defT = __T3("engine/settings").byKey.trajectoryThickness
-	check(defT ~= nil and defT.classicToo == true, "Trajectory Thickness, in Classic too")
+	check(defT ~= nil and defT.classicToo == true, "Trajectory Thickness, in HappaTAS too")
 	eq(s:get("trajectoryThickness"), 6, "6 px by default (the old width)")
 	eq(defT.min, 2, "2 px at least")
 	eq(defT.max, 16, "16 px at most")
 	local defD = __T3("engine/settings").byKey.trajectoryDashed
-	check(defD ~= nil and defD.classicToo == true, "Dashed Jump Line, in Classic too")
+	check(defD ~= nil and defD.classicToo == true, "Dashed Jump Line, in HappaTAS too")
 	eq(s:get("trajectoryDashed"), 0, "off by default")
 	s:set("showTrajectory", 1)
 	place(Vector3.new(-60, 3, 0))
@@ -2475,9 +2476,9 @@ do
 		if t.body:find("Show Trajectory", 1, true) then body = t.body end
 	end
 	check(body ~= nil and body:find("red", 1, true) ~= nil and body:find("green", 1, true) ~= nil, "a Help topic explains Show Trajectory")
-	local v31 = table.concat(__T3("ui/updatelog").ENTRIES[2].bullets, " ")
+	local v31 = table.concat(__T3("ui/updatelog").ENTRIES[3].bullets, " ")
 	check(v31:lower():find("trajectory", 1, true) ~= nil, "V3.1 has it in the log")
-	local v311 = table.concat(__T3("ui/updatelog").ENTRIES[1].bullets, " ")
+	local v311 = table.concat(__T3("ui/updatelog").ENTRIES[2].bullets, " ")
 	for _, want in ipairs({ "wedge", "truss", "thumbstick", "Thickness", "Dashed" }) do
 		check(v311:find(want, 1, true) ~= nil, "V3.11's log mentions " .. want)
 	end

@@ -122,7 +122,11 @@ function CK.chip(ctx, parent, text, opts)
 		end
 		K.rect(self, { gui = gui,
 			onHover = function(on) self.hover = on; repaint() end,
-			onRelease = function(_, clicked) if clicked and opts.onClick then opts.onClick() end end })
+			onRelease = function(_, clicked)
+				if not clicked then return end
+				K.sound(self, "click")
+				if opts.onClick then opts.onClick() end
+			end })
 	end
 	return self
 end
@@ -166,7 +170,11 @@ function CK.tab(ctx, parent, text, onClick)
 	end
 	K.rect(self, { gui = gui,
 		onHover = function(on) self.hover = on; paint(ctx.theme) end,
-		onRelease = function(_, clicked) if clicked and onClick then onClick() end end })
+		onRelease = function(_, clicked)
+			if not clicked then return end
+			K.sound(self, "click")
+			if onClick then onClick() end
+		end })
 	return self
 end
 
