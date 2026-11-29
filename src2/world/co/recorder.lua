@@ -486,6 +486,15 @@ function Recorder:record(playerPos, tNow, simNow, wallNow, tl, n, stamp)
 	-- looks 3000 frames back for one when it seeks)
 	local full = self.forceFull or frameNo - self.lastFullF >= self.FULL_EVERY or tNow - self.lastFullT >= self.FULL_SECS
 		or tNow < self.lastFullT
+	if R.nRegistered == 0 and next(R.dropQ) == nil then
+		-- (no client object in the world: nothing to write, as in V2; the full snapshot (and a new chain) it owes
+		-- waits for the first frame with a part, so playback has one to start from)
+		self.forceFull = self.forceFull or full
+		lastCLK[1], lastCLK[2], lastCLK[3], lastCLK[4] = CLK[1], CLK[2], CLK[3], CLK[4]
+		base.rawS = simNow
+		self.lastRec, self.lastRecVer = stamp, self.co.dataVersion
+		return nil
+	end
 	self.forceFull = false
 	if full then
 		self.chainNo = self.chainNo + 1
