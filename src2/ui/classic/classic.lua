@@ -137,6 +137,7 @@ function Classic:wire()
 		local h = Env.genv.__HappaTAS3
 		if h and h.Unload then task.spawn(h.Unload) end
 	end)
+	life:connect(b["MainMenu.MoreFrame.List.6CopyDiscord"].MouseButton1Click, function() HelpText.copyDiscord(E) end)
 	life:connect(b["MainMenu.MoreFrame.List.ToggleMicroProfiler"].MouseButton1Click, function()
 		E.settings:set("showMicroProfiler", E.settings:on("showMicroProfiler") and 0 or 1)
 	end)

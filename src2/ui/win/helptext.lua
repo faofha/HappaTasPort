@@ -11,12 +11,17 @@ local HelpText = {}
 
 -- the credits, in order (Tasability's ABOUT tab and HappaTAS's More page)
 HelpText.CREDITS = {
-	"Happy_Liam/happa - UI design",
-	"plusgiant5 - Tasability creator",
-	"9kwr - Tasability UI design",
-	"TestMicrowaveDinner - Scripting Help",
-	"Skittlesuna - Playtester",
+	"Happy_Liam/happa - HappaTAS",
+	"9kwr - Tasability",
 }
+-- the Discord invite: the Copy Discord Invite button under the credits (both interfaces)
+HelpText.DISCORD = "https://discord.gg/uqRJNJBwA"
+
+-- copies the invite (the executor's setclipboard / toclipboard); without one the message shows it to type in
+function HelpText.copyDiscord(E)
+	local ok = Env.setclipboard ~= nil and pcall(Env.setclipboard, HelpText.DISCORD)
+	E.bus:emit("status", ok and "Discord invite copied" or ("Discord: " .. HelpText.DISCORD), false)
+end
 HelpText.PORT = "Executor port - client side script"
 
 local TOPICS = {

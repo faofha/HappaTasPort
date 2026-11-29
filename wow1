@@ -18367,6 +18367,8 @@ __mods["ui/updatelog"] = function(import)
 			"   -   Settings saved with New or Classic load as HappaTAS",
 			"   -   Tasability: its buttons, switches and tabs click",
 			"   -   Tasability: no per-frame work while M hides it",
+			"   -   Credits: Happa (HappaTAS) and 9kwr (Tasability)",
+			"   -   A Copy Discord Invite button under the credits",
 		} },
 		{ heading = " 11/29/26 - V3.11", bullets = {
 			"   -   Trajectory: jumps and falls land where you really land",
@@ -18679,12 +18681,14 @@ __mods["ui/win/helptext"] = function(import)
 	local Env = import("platform/env")
 	local HelpText = {}
 	HelpText.CREDITS = {
-		"Happy_Liam/happa - UI design",
-		"plusgiant5 - Tasability creator",
-		"9kwr - Tasability UI design",
-		"TestMicrowaveDinner - Scripting Help",
-		"Skittlesuna - Playtester",
+		"Happy_Liam/happa - HappaTAS",
+		"9kwr - Tasability",
 	}
+	HelpText.DISCORD = "https://discord.gg/uqRJNJBwA"
+	function HelpText.copyDiscord(E)
+		local ok = Env.setclipboard ~= nil and pcall(Env.setclipboard, HelpText.DISCORD)
+		E.bus:emit("status", ok and "Discord invite copied" or ("Discord: " .. HelpText.DISCORD), false)
+	end
 	HelpText.PORT = "Executor port - client side script"
 	local TOPICS = {
 		{ "start", "Getting started",
@@ -19088,6 +19092,7 @@ end
 __mods["ui/win/about"] = function(import)
 	local W = import("ui/write")
 	local K = import("ui/kit/base")
+	local Button = import("ui/kit/button")
 	local HelpText = import("ui/win/helptext")
 	local UpdateLog = import("ui/updatelog")
 	local CONFIG = import("config")
@@ -19148,6 +19153,10 @@ __mods["ui/win/about"] = function(import)
 		aw.port = label("Port", page, HelpText.PORT, "small")
 		label("CreditsTitle", page, "Credits", "heading")
 		aw.credits, aw.creditsText = panel("Credits", table.concat(HelpText.CREDITS, "\n"))
+		order = order + 1
+		aw.discord = Button.new(win.ctx, page, { text = "Copy Discord Invite", kind = "plain", w = 200 })
+		aw.discord.gui.LayoutOrder = order
+		aw.discord.onClick = function() HelpText.copyDiscord(ui.E) end
 		label("LogTitle", page, "Update log", "heading")
 		local lines = {}
 		for _, e in ipairs(UpdateLog.ENTRIES) do
@@ -19485,6 +19494,7 @@ __mods["ui/classic/tree"] = function(import)
 							return {"Frame","5Credits",45,{Position=u(0,0,0,0),Size=u(1,0,0,108),AutomaticSize=Enum.AutomaticSize.Y},kids}
 						end)(),
 						HD("4CreditsN", "Credits", 14),
+						{"TextButton","6CopyDiscord",20,{Position=u(0.25,0,0.5,0),Size=u(1,0,0,30),AnchorPoint=v2(0.5,0.5),Text="Copy Discord Invite",TextSize=16},{ K(21), ST(48) }},
 						(function()
 							local kids = {}
 							for i, e in ipairs(UpdateLog.ENTRIES) do
@@ -21054,6 +21064,7 @@ __mods["ui/classic/classic"] = function(import)
 			local h = Env.genv.__HappaTAS3
 			if h and h.Unload then task.spawn(h.Unload) end
 		end)
+		life:connect(b["MainMenu.MoreFrame.List.6CopyDiscord"].MouseButton1Click, function() HelpText.copyDiscord(E) end)
 		life:connect(b["MainMenu.MoreFrame.List.ToggleMicroProfiler"].MouseButton1Click, function()
 			E.settings:set("showMicroProfiler", E.settings:on("showMicroProfiler") and 0 or 1)
 		end)

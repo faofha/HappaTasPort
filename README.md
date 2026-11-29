@@ -271,5 +271,6 @@ The whole log, every version since 2.01, is on HappaTAS's More page and on Tasab
 - **V2.37 - V2.37.2**: faster and smaller, no keys while typing, bugs found in a real client fixed.
 - **V2.36**: MicroProfiler like Roblox's. **V2.35**: rebuilt into modules.
 
-Credits (HappaTAS: More; Tasability: ABOUT): Happy_Liam/happa (UI design), plusgiant5 (Tasability creator), 9kwr
-(Tasability UI design), TestMicrowaveDinner (scripting help), Skittlesuna (playtester).
+Credits (HappaTAS: More; Tasability: ABOUT): Happy_Liam/happa (HappaTAS), 9kwr (Tasability).
+
+Discord: https://discord.gg/uqRJNJBwA (the Copy Discord Invite button under the credits copies it).

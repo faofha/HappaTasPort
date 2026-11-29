@@ -2,10 +2,12 @@
 --  ABOUT WINDOW  (HappaTAS 3 ui, V3.1): the version, the credits and the update log, in the Dock after Help.
 --  The credits come from ui/win/helptext (CREDITS), the log from ui/updatelog (every version since 2.01), the same
 --  lists Classic's More page shows. One
---  scrolling page: a rounded panel for the credits, one for the log; the texts wrap and grow with the window.
+--  scrolling page: a rounded panel for the credits, a Copy Discord Invite button (V3.12), one panel for the log;
+--  the texts wrap and grow with the window.
 -- ================================================================================================
 local W = import("ui/write")
 local K = import("ui/kit/base")
+local Button = import("ui/kit/button")
 local HelpText = import("ui/win/helptext")
 local UpdateLog = import("ui/updatelog")
 local CONFIG = import("config")
@@ -77,6 +79,10 @@ function AboutWin.build(ui, body, win)
 	aw.port = label("Port", page, HelpText.PORT, "small")
 	label("CreditsTitle", page, "Credits", "heading")
 	aw.credits, aw.creditsText = panel("Credits", table.concat(HelpText.CREDITS, "\n"))
+	order = order + 1
+	aw.discord = Button.new(win.ctx, page, { text = "Copy Discord Invite", kind = "plain", w = 200 })
+	aw.discord.gui.LayoutOrder = order
+	aw.discord.onClick = function() HelpText.copyDiscord(ui.E) end
 	label("LogTitle", page, "Update log", "heading")
 	-- (one label per line, version headings in bold: a self-sizing label stops growing at about the page's
 	-- height in Roblox (live: capped at 356 px), so one label per version still cut the longest one off)

@@ -15,6 +15,8 @@ UpdateLog.ENTRIES = {
 		"   -   Settings saved with New or Classic load as HappaTAS",
 		"   -   Tasability: its buttons, switches and tabs click",
 		"   -   Tasability: no per-frame work while M hides it",
+		"   -   Credits: Happa (HappaTAS) and 9kwr (Tasability)",
+		"   -   A Copy Discord Invite button under the credits",
 	} },
 	{ heading = " 11/29/26 - V3.11", bullets = {
 		"   -   Trajectory: jumps and falls land where you really land",

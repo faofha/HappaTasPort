@@ -275,6 +275,8 @@ do -- (the style / tree helpers are locals of this block, as in V2)
 						return {"Frame","5Credits",45,{Position=u(0,0,0,0),Size=u(1,0,0,108),AutomaticSize=Enum.AutomaticSize.Y},kids}
 					end)(),
 					HD("4CreditsN", "Credits", 14),
+					-- (V3.12: under the credits; the list sorts by name)
+					{"TextButton","6CopyDiscord",20,{Position=u(0.25,0,0.5,0),Size=u(1,0,0,30),AnchorPoint=v2(0.5,0.5),Text="Copy Discord Invite",TextSize=16},{ K(21), ST(48) }},
 					(function() -- (V2's 3UpdateLog: a version line, then its items)
 						-- (every version since 2.01, ui/updatelog; names keep the order: the frame lists by name)
 						local kids = {}
