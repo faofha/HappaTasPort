@@ -537,6 +537,35 @@ do
 	Sim.JUMP_SCALE, Sim.CLIMB_JUMP_SCALE = 1, 1
 end
 
+section("truss: the red line (a tap) close to it at high FPS jumps off again, as a real tap does")
+-- (a press of jump lasts longer than a step: a quick tap is held 0.05 - 0.1 s, 12 - 24 steps at 240 FPS, and the truss
+-- is grabbed again 2 steps after the jump while it is still held, live: the far, flat bounce. The red line held jump
+-- for one step and hung on the truss: short)
+do
+	Sim.JUMP_SCALE, Sim.CLIMB_JUMP_SCALE = LIVE_JUMP_SCALE, LIVE_CLIMB_JUMP_SCALE
+	local function tapHop(o, k)
+		local st = base({ pos = Vector3.new(11 - o, 10, 0), onFloor = false, offTime = 1, climb = { n = Vector3.new(-1, 0, 0), top = 20 },
+			stepsPerFrame = k })
+		local pts = Sim.run(st, { move = Vector3.zero, tap = true }, trussWorld(), { time = 0.4, every = 1 / 240 })
+		local fast = 0
+		for i = 2, #pts do fast = math.max(fast, (pts[i - 1].X - pts[i].X) * 240) end
+		return pts, fast
+	end
+	local p3, f3 = tapHop(0.30)
+	check(f3 > 47, "240 FPS, 0.30 out: the tap jumps off again (" .. f3 .. ")")
+	check(11 - p3[#p3].X > 6, "and goes far (" .. (11 - p3[#p3].X) .. " out after 0.4 s)")
+	local p60, f60 = tapHop(0.30, 4)
+	check(f60 < 39 and 11 - p60[#p60].X > 4, "60 FPS: one jump, no grab (" .. f60 .. ")")
+	local _, f9 = tapHop(0.90)
+	check(f9 < 39, "0.90 out: one jump (" .. f9 .. ")")
+	-- (a tap on the floor is still one jump)
+	local pts = Sim.run(base({ pos = Vector3.new(-60, 3, 0) }), { move = Vector3.new(1, 0, 0), tap = true }, W, { time = 1.2, every = 1 / 240 })
+	local ups = 0
+	for i = 3, #pts do if pts[i].Y > pts[i - 1].Y + 1e-6 and pts[i - 1].Y <= pts[i - 2].Y + 1e-6 then ups = ups + 1 end end
+	eq(ups, 1, "on the floor: one jump")
+	Sim.JUMP_SCALE, Sim.CLIMB_JUMP_SCALE = 1, 1
+end
+
 -- (a 6 x 1 x 6 platform, top at y = 0, centre moving along `vel` from the origin; a still floor far below at y = -50)
 local MOVER = {}
 local function moverWorld(vel)
@@ -1137,6 +1166,61 @@ do
 	check(withHold and math.abs(withHold - ref) < 0.3, "inside the hold, with the time left of it: the same landing (" .. tostring(withHold) .. " vs " .. tostring(ref) .. ")")
 	local noHold = landing(base({ pos = inHold.pos, vel = vel, onFloor = false, offTime = tIn }))
 	check(noHold and ref - noHold > 0.5, "(without it the line lands short, as live: " .. tostring(noHold) .. ")")
+end
+
+section("wedge: a jump from the slope jumps (the red line, live)")
+-- (live 2026-11-29, walking up a 30 degree wedge: the red line peaked at 10.07, the walk's own height, and landed where
+-- the green one did: no jump at all until the top edge. A jump there goes ~7.3 over where it started. On a slope the
+-- real root rests 0.31 under the 3 studs straight above the slope (live): the line took that for a landing's sink and
+-- its floor spring caught the jump on its second step)
+do
+	local w, L = wedgeWorld(30, 6)
+	local k = math.tan(math.rad(30))
+	local n = Vector3.new(0, math.cos(math.rad(30)), -math.sin(math.rad(30)))
+	for _, z0 in ipairs({ 2.0, 3.5, 5.0 }) do
+		local y0 = 3 + k * z0 - 0.31
+		local st = base({ pos = Vector3.new(0, y0, z0), vel = Vector3.new(0, 7.95, 13.86), floorNormal = n })
+		local pts = Sim.run(st, { move = Vector3.new(0, 0, 1), tap = true }, w, { time = 0.6, every = 1 / 240 })
+		local apex = -1e9
+		for _, p in ipairs(pts) do apex = math.max(apex, p.Y - y0) end
+		local walk = Sim.run(st, { move = Vector3.new(0, 0, 1) }, w, { time = 0.6, every = 1 / 240 })
+		-- (at the jump's top, 0.25 s in, the jump is well over the walk, which only climbs the slope; the mock's jump
+		-- speed is 50 here, so its top is 6.4 over the start)
+		local k25 = math.floor(0.25 * 240) + 1
+		local over = pts[k25].Y - walk[k25].Y
+		check(apex > 6 and over > 3.5, "from " .. z0 .. " up the slope: a jump (apex +" .. string.format("%.2f", apex) .. ", " .. string.format("%.2f", over) .. " over the walk at 0.25 s)")
+	end
+end
+
+section("wedge: the landing doesn't depend on where on the slope the line starts (live, 45 degrees)")
+-- (live 2026-11-29: on a 45 degree wedge the real root sits 0.4 - 0.72 under the line's straight-down rest, more near the
+-- top; walking on, the line pulls itself up to its rest, so a line started mid-slope left the top from there and one
+-- started on the edge left 0.72 lower: 3 frames' landings 0.5 short, then back. Real landing 9.84 - 9.94 against the
+-- mid-slope line's 10.01)
+do
+	for _, c in ipairs({ { 45, 0.72 }, { 30, 0.31 } }) do
+		local deg, off = c[1], c[2]
+		local w, L = wedgeWorld(deg, 6)
+		local k = math.tan(math.rad(deg))
+		local n = Vector3.new(0, math.cos(math.rad(deg)), -math.sin(math.rad(deg)))
+		local vel = Vector3.new(0, 16 * math.cos(math.rad(deg)) * k, 16 * math.cos(math.rad(deg)))
+		local function landing(z)
+			local y = 3 + k * math.min(z, L) - off
+			local pts = Sim.run(base({ pos = Vector3.new(0, y, z), vel = vel, floorNormal = n }), { move = Vector3.new(0, 0, 1) }, w, { time = 1.5, every = 1 / 240 })
+			for i = 2, #pts do
+				if pts[i].Z > L and pts[i].Y <= 3.001 then return pts[i].Z, pts end
+			end
+			return nil, pts
+		end
+		local ref, rp = landing(L / 3)
+		check(ref ~= nil and (rp[1] - Vector3.new(0, 3 + k * L / 3 - off, L / 3)).Magnitude < 1e-6, deg .. ": the line starts at the character")
+		local worst = 0
+		for _, dz in ipairs({ -0.3, -0.1, 0, 0.1, 0.2, 0.3 }) do
+			local got = landing(L + dz)
+			worst = math.max(worst, got and math.abs(got - ref) or 99)
+		end
+		check(worst < 0.15, deg .. " degrees: from the edge, the landing within 0.15 of the mid-slope line's (" .. string.format("%.3f", worst) .. ")")
+	end
 end
 
 section("PR 3: walking up a 30 degree wedge and off its top keeps the speed along the slope (live)")
