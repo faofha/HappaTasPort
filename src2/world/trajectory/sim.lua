@@ -69,6 +69,16 @@ local LAND_KP, LAND_KD, LANDED = 3011, 110.27, 0.05
 -- its velocity exactly: live off a 30 degree wedge's top, 13.86 out / 8.00 up for 26 steps, no gravity, no air push;
 -- then it falls as usual. Off a flat ledge the same window falls with gravity from its first step)
 local SLOPE_HOLD = 26 / 240
+-- (a truss is grabbed and held while its face is within this of the root, in front of it: Roblox's ladder probe for R6,
+-- 1.5 x 0.7 studs (Eternal Obbying's _Ladder RAY_REACH and PROBE_BASE_R6); live a grab 1.00 out, none at 1.52, and a
+-- grab whose step carried the root to 1.13 out was let go the next step)
+local LADDER_REACH = 1.05
+-- (Jumping grabs nothing: live the 2 steps after a truss jump's step start in Jumping (the second one 0.87 out, no grab);
+-- the step after them grabbed at 1.00 out)
+local JUMP_GRAB_WAIT = 3 / 240
+-- (the probe's rays toward the truss, by height from the root: live a truss starting 0.81 over the root was grabbed, one
+-- 1.02 over it wasn't; the lower ones are the legs)
+local PROBE_DY = { 0.9, 0, -1.5 }
 local HEAD_FRICTION = 0.73 -- (sideways speed lost per (1 + elasticity) x vertical speed, per unit of friction: live, Plastic)
 Sim.CLEAR = nil -- (how far one wall check looks ahead, studs: 1 when nil; 0 = a check every step, for tests)
 local UP = Vector3.yAxis
@@ -114,6 +124,7 @@ local function moveFlat(world, pos, d, hv, rot, box, minUp, clear, t, top)
 		-- hair inside a wall (stepping over a truss top into the wall above it, live) walked through it)
 		local hit = wallHit(world.cast(rot + (pos + mid - dir * BACK), wallBox, dir * (look + BACK), t), minUp)
 		local dist = hit and math.max(0, (hit.dist or look) - BACK) or look
+		if pass == 1 then clear.ahead = hit end -- (what the look-ahead saw, kept while the clear look-ahead is used up)
 		if not hit or dist > len then
 			if pass == 1 then clear.dir, clear.left, clear.y = dir, dist - SKIN - len, pos.Y else clear.dir = nil end
 			pos = pos + d
@@ -176,11 +187,22 @@ function Sim.run(st, input, world, opts)
 	-- a kit bounce pad touched: the root's velocity as the kit sets it, a jump in progress ends (it goes to Freefall)
 	local launchLeft, launchV, launchAll = 0, Vector3.zero, false
 	local launchWait, launchNext = 0, nil
-	local climb = st.climb and { n = flat(st.climb.n).Unit, top = st.climb.top } or nil
+	local climb = st.climb and { n = flat(st.climb.n).Unit, top = st.climb.top, p = st.climb.p } or nil
 	-- (a climbing body faces its truss and keeps facing it after the climb: turning to the move there would put the box's
 	-- corner into a part above the truss, live (a 2 x 2 part on its top); the real body can't turn into it)
 	if climb then rot = CFrame.lookAt(Vector3.zero, -climb.n) end
 	local climbContact = 0
+	-- (the truss last jumped off: { n, top, p = a point on its face }; it can be grabbed again in the air)
+	local trussFace, grabWait = nil, 0
+	-- the ladder probe: a truss face toward -n within len of the root, at the probe's heights
+	local function trussProbe(p, n, len, t)
+		for _, dy in ipairs(PROBE_DY) do
+			local r = world.ray(p + UP * dy, -n * len, t)
+			local e = r and r.part and effect(r.part)
+			if e and e.kind == "truss" then return r, e end
+		end
+		return nil
+	end
 	local lqPos, lqL = nil, nil
 	local ws, jp = st.walkSpeed or 16, st.jumpSpeed or 50
 	-- the room above the head for a rise of `rise`: a ray from the root, else the body's footprint (live: a block the
@@ -207,11 +229,18 @@ function Sim.run(st, input, world, opts)
 		-- a jump inside a kit launcher's hitbox launches instead (its up x Force for 0.125 s; only Y when upright, all
 		-- axes when tilted; no normal jump with it, live); otherwise a held jump starts one whenever it can
 		local wants = input.jump or (input.tap and i == 1)
+		if grabWait > 0 then grabWait = grabWait - h end
+		-- (out of the ladder probe's reach the climb is let go: the step that grabbed it carried the body too far, live)
+		if climb and climb.p and (pos - climb.p):Dot(climb.n) > LADDER_REACH + 1e-6 then climb = nil end
 		if climb then
 			-- climbing a truss: up / down along its face as the move points at it, a jump leaves it, at the top it steps
 			-- over, at the floor it lets go
 			if wants then
-				local V = (climb.n + UP) * (cjv / math.sqrt(2)) + (UP - climb.n) * (vy / 2)
+				-- (the speed along (out + up) / sqrt 2 becomes CLIMB_JUMP_SCALE x JumpPower, the rest of the speed stays: live
+				-- from climbing 11.2 up: 32.4 out / 43.6 up; right after a grab still going 31.3 out / 22.8 up: 42.3 / 33.8)
+				local d = (climb.n + UP).Unit
+				local v0 = hv + UP * vy
+				local V = v0 + d * (cjv - v0:Dot(d))
 				local room = V.Y > 0 and ceiling(V.Y * h, t)
 				if room and room < 0.05 then
 					-- (the head already against a block over the truss: live the jump starts and the truss is grabbed again
@@ -219,6 +248,10 @@ function Sim.run(st, input, world, opts)
 					vy, hv = 0, Vector3.zero
 				else
 					hv, vy = flat(V), V.Y
+					-- (its face, to grab again on the way: the probe's rays)
+					local fr = climb.p and { pos = climb.p } or trussProbe(pos, climb.n, LADDER_REACH + 1, t)
+					trussFace = fr and { n = climb.n, top = climb.top, p = fr.pos } or nil
+					grabWait = JUMP_GRAB_WAIT
 					climb, airJumped, onFloor, info.jumped = nil, true, false, true
 					pos = pos + hv * h + UP * math.min(vy * h, room or math.huge)
 				end
@@ -266,6 +299,7 @@ function Sim.run(st, input, world, opts)
 			end
 		elseif wants and launchLeft <= 0 and not jumping and landedLeft <= 0 and (onFloor or (offTime <= Sim.COYOTE and not airJumped)) then
 			jumping, airJumped, info.jumped = true, true, true
+			grabWait = JUMP_GRAB_WAIT
 		end
 		if landedLeft > 0 then landedLeft = landedLeft - h end
 		-- walking
@@ -280,6 +314,7 @@ function Sim.run(st, input, world, opts)
 		local m = err.Magnitude
 		if m > 1e-9 and not (slopeHold > 0 and not onFloor and not jumping) then hv = hv + err * (math.min(m * GAIN, (onFloor and CAP_FLOOR or CAP_AIR) * h) / m) end
 		-- vertical (the speed changes at the step's start, then the position moves at it)
+		local vyStart, posStart = vy, pos
 		local wasFloor = onFloor
 		local settling = onFloor and floorRest and pos.Y < floorRest - 1e-6
 		if launchLeft > 1e-9 then
@@ -317,13 +352,48 @@ function Sim.run(st, input, world, opts)
 		end
 		if trussN and trussN.Magnitude > 1e-6 and target:Dot(trussN.Unit) < -0.5 * target.Magnitude then
 			climbContact = climbContact + h
-			if climbContact >= Sim.CLIMB_DELAY - 1e-9 then
-				climb, climbContact, jumping, launchLeft, launchNext = { n = trussN.Unit, top = wallE.top }, 0, false, 0, nil
+			-- (the body touching a truss grabs it only when the ladder probe sees it too: touching it from below with the head,
+			-- live, isn't a grab)
+			local fr, fe = nil, nil
+			if climbContact >= Sim.CLIMB_DELAY - 1e-9 then fr, fe = trussProbe(pos, trussN.Unit, LADDER_REACH, t) end
+			if fr then
+				climb, climbContact, jumping, launchLeft, launchNext = { n = trussN.Unit, top = fe.top, p = fr.pos - UP * (fr.pos.Y - pos.Y) }, 0, false, 0, nil
 				rot = CFrame.lookAt(Vector3.zero, -climb.n)
-				vy, hv = 0, Vector3.zero
+				-- (the grab is one step of the humanoid's controller toward the climbing speed, the speed along the truss
+				-- stays: live 41.2 up -> 22.5, 31.3 out -> 30.7)
+				vy = vyStart + (Sim.CLIMB_K * ws - vyStart) * GAIN
 			end
 		else
 			climbContact = 0
+		end
+		-- flying at a truss: grabbed as soon as the ladder probe sees its face within reach at the step's start, before the
+		-- body touches it, with the speed into it kept (live from a jump off the ground: grabbed 0.51 out still going 15.4
+		-- into it; the jump off it then went 18.4 out instead of 26). Asked only while the look-ahead sees a truss
+		local ahead = clear.ahead
+		local ae = not climb and not onFloor and grabWait <= 1e-9 and ahead and ahead.part and target.Magnitude > 1e-6 and effect(ahead.part)
+		if ae and ae.kind == "truss" and flat(ahead.normal).Magnitude > 1e-6 then
+			local n = flat(ahead.normal).Unit
+			if target.Unit:Dot(-n) >= -CLIMB_AWAY then
+				local r, e = trussProbe(posStart, n, LADDER_REACH, t)
+				if r then
+					climb, climbContact, jumping, launchLeft, launchNext = { n = n, top = e.top, p = r.pos - UP * (r.pos.Y - posStart.Y) }, 0, false, 0, nil
+					rot = CFrame.lookAt(Vector3.zero, -climb.n)
+					vy = vyStart + (Sim.CLIMB_K * ws - vyStart) * GAIN
+				end
+			end
+		end
+		-- the truss just jumped off is grabbed again when its face is back within reach at the step's start (Jumping over,
+		-- the move not pointing away from it), live 0.05 s after jumping off it, still flying away
+		if not climb and not onFloor and trussFace and grabWait <= 1e-9 and target.Magnitude > 1e-6 and target.Unit:Dot(-trussFace.n) >= -CLIMB_AWAY then
+			local out = (posStart - trussFace.p):Dot(trussFace.n)
+			if out <= LADDER_REACH and out > 0 then
+				local r, e = trussProbe(posStart, trussFace.n, out + 0.1, t)
+				if r then
+					climb, climbContact, jumping, launchLeft, launchNext = { n = trussFace.n, top = e.top, p = trussFace.p }, 0, false, 0, nil
+					rot = CFrame.lookAt(Vector3.zero, -climb.n)
+					vy = vyStart + (Sim.CLIMB_K * ws - vyStart) * GAIN
+				end
+			end
 		end
 		-- (in the air against a face leaning back: the contact takes the speed into it, so the fall slides along it, live
 		-- a jump at a wall leaning back 5 - 30 degrees stays at it)
