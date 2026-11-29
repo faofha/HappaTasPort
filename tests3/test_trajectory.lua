@@ -1558,6 +1558,120 @@ do
 	M.steps(4)
 end
 
+section("mobile: the stick's strength (a phone's thumbstick, a gamepad)")
+-- (live 2026-11-29: Humanoid:Move at half length walks at 8 with MoveDirection still length 1; the strength is only in
+-- the control script's move vector, PlayerModule.controls.activeController.moveVector)
+do
+	local saved = TR.controlsFound
+	TR.controlsFound = { activeController = { moveVector = Vector3.new(0, 0, -0.5) } }
+	eq(TR:stickScale(), 0.5, "half pushed: 0.5")
+	TR.controlsFound.activeController.moveVector = Vector3.new(1, 0, -1)
+	eq(TR:stickScale(), 1, "a keyboard diagonal: 1")
+	TR.controlsFound.activeController.moveVector = Vector3.zero
+	eq(TR:stickScale(), 1, "let go: 1 (MoveDirection is zero then)")
+	TR.controlsFound = { activeController = {} }
+	eq(TR:stickScale(), 1, "no move vector: 1")
+	TR.controlsFound = { activeController = { moveVector = Vector3.new(0.3, 0, 0) } }
+	place(Vector3.new(-60, 3, 0))
+	M.steps(2)
+	hum:Move(Vector3.new(0.3, 0, 0))
+	M.steps(10)
+	eq(hum.MoveDirection.Magnitude, 1, "(the mock's MoveDirection is length 1, as Roblox's)")
+	local worst = compare(startNow(), { move = Vector3.new(0.3, 0, 0), jump = false }, 1)
+	check(worst < 0.002, "a 0.3 stick: the line walks with the real one (" .. worst .. ")")
+	s:set("showTrajectory", 1)
+	TR.key = nil
+	M.steps(2)
+	local g = TR.lines.green
+	local run = g and (g[#g] - g[1]) or Vector3.zero
+	local t = s:get("trajectoryTime")
+	check(math.abs(run.X - 0.3 * 16 * t) < 0.3, "the drawn line goes 0.3 x 16 x the time (" .. run.X .. " for " .. t .. " s)")
+	hum:Move(Vector3.zero)
+	TR.controlsFound = saved
+	M.steps(2)
+end
+
+section("mobile: the jump button is a held jump")
+-- (Roblox's touch jump button sets Humanoid.Jump while it is held, like Space)
+do
+	s:set("showTrajectory", 1)
+	place(Vector3.new(-60, 3, 0))
+	M.steps(2)
+	hum:Move(Vector3.new(1, 0, 0))
+	M.steps(4)
+	check(TR.lines.red ~= nil, "nothing held: a red line")
+	hum.Jump = true
+	TR.key = nil
+	E.trajectory:onFrameEnd(1 / 60)
+	check(TR:jumpHeld(), "Humanoid.Jump on: held")
+	eq(TR.lines.red, nil, "held: no red line")
+	hum.Jump = false
+	hum:Move(Vector3.zero)
+	M.steps(4)
+end
+
+section("look: Trajectory Thickness and Dashed Jump Line")
+do
+	local defT = __T3("engine/settings").byKey.trajectoryThickness
+	check(defT ~= nil and defT.classicToo == true, "Trajectory Thickness, in Classic too")
+	eq(s:get("trajectoryThickness"), 6, "6 px by default (the old width)")
+	eq(defT.min, 2, "2 px at least")
+	eq(defT.max, 16, "16 px at most")
+	local defD = __T3("engine/settings").byKey.trajectoryDashed
+	check(defD ~= nil and defD.classicToo == true, "Dashed Jump Line, in Classic too")
+	eq(s:get("trajectoryDashed"), 0, "off by default")
+	s:set("showTrajectory", 1)
+	place(Vector3.new(-60, 3, 0))
+	M.steps(2)
+	hum:Move(Vector3.new(1, 0, 0))
+	local function shown(id)
+		local n, th = 0, nil
+		for _, a in ipairs(TR.draw.pools[id] or {}) do
+			if a.Visible then n = n + 1; th = a.Thickness end
+		end
+		return n, th
+	end
+	s:set("trajectoryThickness", 10)
+	TR.key = nil
+	M.steps(2)
+	local nG, thG = shown("green")
+	local nR, thR = shown("red")
+	eq(thG, 10, "green 10 px")
+	eq(thR, 10, "red 10 px")
+	s:set("trajectoryDashed", 1)
+	TR.key = nil
+	M.steps(1)
+	local nR2 = shown("red")
+	local nG2 = shown("green")
+	check(nR2 > 0 and nR2 <= math.ceil(nR / 2) + 1, "dashed: about every other red segment (" .. nR2 .. " of " .. nR .. ")")
+	check(nG2 >= nG - 2, "green stays whole (" .. nG2 .. ")")
+	s:set("trajectoryDashed", 0)
+	s:set("trajectoryThickness", 6)
+	hum:Move(Vector3.zero)
+	M.steps(2)
+end
+
+section("mobile: a touch screen updates the line at most 20 times a second")
+do
+	s:set("showTrajectory", 1)
+	place(Vector3.new(-60, 3, 0))
+	M.steps(2)
+	hum:Move(Vector3.new(1, 0, 0))
+	M.steps(2)
+	local r0 = TR.runs
+	for _ = 1, 60 do M.step(1 / 60) end
+	local pc = TR.runs - r0
+	TR.touchOnly = true
+	r0 = TR.runs
+	for _ = 1, 60 do M.step(1 / 60) end
+	local tc = TR.runs - r0
+	TR.touchOnly = false
+	check(pc >= 55, "a PC: every frame while moving (" .. pc .. ")")
+	check(tc >= 15 and tc <= 21, "a touch screen: 20 a second (" .. tc .. ")")
+	hum:Move(Vector3.zero)
+	M.steps(2)
+end
+
 section("review: long lines stay at most 60 segments")
 s:set("trajectoryTime", 5)
 TR.key = nil

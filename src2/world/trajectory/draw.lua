@@ -30,18 +30,21 @@ function Draw:segment(id, i)
 	return a
 end
 
--- draws line `id` through points (Vector3 list) in color
-function Draw:line(id, points, color)
+-- draws line `id` through points (Vector3 list) in color, `thickness` px (Trajectory Thickness; 6 without it),
+-- dashed = every other segment left out (Dashed Jump Line)
+function Draw:line(id, points, color, thickness, dashed)
 	local n = 0
+	local th = math.clamp(math.floor(tonumber(thickness) or THICKNESS), 2, 16)
 	for i = 1, #points - 1 do
 		local p0, p1 = points[i], points[i + 1]
 		local len = (p1 - p0).Magnitude
-		if len > 1e-4 then
+		if len > 1e-4 and not (dashed and i % 2 == 0) then
 			n = n + 1
 			local a = self:segment(id, n)
 			W.set(a, "CFrame", CFrame.lookAt(p0, p1))
 			W.set(a, "Length", len)
 			W.set(a, "Color3", color)
+			W.set(a, "Thickness", th)
 			W.set(a, "Visible", true)
 		end
 	end

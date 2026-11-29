@@ -482,7 +482,21 @@ C.Humanoid.Methods.GetStateEnabled = function(self, st)
 	return v
 end
 M.moveCalls = 0
-C.Humanoid.Methods.Move = function(self, dir, rel) M.moveCalls = M.moveCalls + 1; rawget(self, "_d").props.MoveDirection = dir end
+-- (like Roblox, live 2026-11-29: MoveDirection is the direction only, length 1 or 0; a shorter move walks slower,
+-- Move(0.5 x forward) walks at 8 with MoveDirection length 1. M.walkVector(hum) is what the walking uses)
+C.Humanoid.Methods.Move = function(self, dir, rel)
+	M.moveCalls = M.moveCalls + 1
+	local props = rawget(self, "_d").props
+	local flat = dir.Magnitude
+	local walk = flat > 1 and dir.Unit or dir
+	props.MoveDirection = flat > 1e-9 and dir.Unit or Vector3.zero
+	props._walk, props._walkFor = walk, props.MoveDirection
+end
+function M.walkVector(hum)
+	local props = rawget(hum, "_d").props
+	if props._walk and props._walkFor == hum.MoveDirection then return props._walk end
+	return hum.MoveDirection
+end
 C.Humanoid.Methods.MoveTo = function() end
 C.Humanoid.Methods.TakeDamage = function(self, n) self.Health = self.Health - n end
 C.Humanoid.Methods.EquipTool = function(self, tool) tool.Parent = self.Parent end
@@ -662,7 +676,7 @@ local function humanoidStep(hrp, hum, dt)
 	local pos = hrp.Position
 	local y0 = M.floorY + 3
 	local onFloor = pos.Y <= y0 + 1e-6 and v.Y <= 1e-9
-	local md = hum.MoveDirection
+	local md = M.walkVector(hum)
 	local hv = md * hum.WalkSpeed
 	local vy = v.Y
 	if onFloor then
@@ -750,7 +764,8 @@ local function robloxStep(hrp, hum, dt)
 	end
 	-- walking (fractional steps of 1/240 s)
 	local md = hum.MoveDirection
-	local target = Vector3.new(md.X, 0, md.Z) * hum.WalkSpeed
+	local wv = M.walkVector(hum)
+	local target = Vector3.new(wv.X, 0, wv.Z) * hum.WalkSpeed
 	local hv = Vector3.new(v.X, 0, v.Z)
 	local disp = Vector3.zero
 	local cap = onFloor and 741.6 or 143

@@ -165,7 +165,8 @@ function Sim.run(st, input, world, opts)
 	end
 	local minUp = math.cos(math.rad(st.maxSlope or 89))
 	local move = input.move and flat(input.move) or Vector3.zero
-	local target = (move.Magnitude > 1e-6 and move.Unit or Vector3.zero) * (st.walkSpeed or 16)
+	-- (a move shorter than 1 walks slower, as Roblox's humanoid does: a phone's thumbstick or a gamepad pushed part way)
+	local target = (move.Magnitude > 1e-6 and move.Unit or Vector3.zero) * ((st.walkSpeed or 16) * math.min(1, move.Magnitude))
 	local pos, vel = st.pos, st.vel or Vector3.zero
 	local onFloor, offTime, jumping = st.onFloor == true, st.offTime or 0, st.jumping == true
 	local airJumped = jumping or st.airJumped == true
