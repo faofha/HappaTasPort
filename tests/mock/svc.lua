@@ -946,6 +946,25 @@ cloneref = function(x)
 	if M.clonerefDistinct and type(x) == "table" and rawget(x, "_d") then return setmetatable({ _d = rawget(x, "_d") }, getmetatable(x)) end
 	return x
 end
+-- gethiddenproperty / sethiddenproperty (Real docs: read / write a property scripts can't reach). The mock keeps
+-- them in M.hidden[instance][name]; Workspace.PhysicsSteppingMethod starts Default. M.noHidden: both error (no such function),
+-- M.hiddenLog = every write { instance, name, value }
+M.hidden = { [services.Workspace] = { PhysicsSteppingMethod = Enum.PhysicsSteppingMethod.Default } }
+M.hiddenLog = {}
+gethiddenproperty = function(inst, name)
+	if M.noHidden then error("no hidden properties (mock)", 2) end
+	local t = M.hidden[inst]
+	if t == nil or t[name] == nil then error(tostring(name) .. " is not a hidden property (mock)", 2) end
+	return t[name], true
+end
+sethiddenproperty = function(inst, name, value)
+	if M.noHidden then error("no hidden properties (mock)", 2) end
+	local t = M.hidden[inst]
+	if t == nil or t[name] == nil then error(tostring(name) .. " is not a hidden property (mock)", 2) end
+	t[name] = value
+	M.hiddenLog[#M.hiddenLog + 1] = { inst, name, value }
+	return true
+end
 local hui = Instance.new("Folder")
 hui.Name = "HiddenUI"
 hui.Parent = services.CoreGui

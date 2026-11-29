@@ -98,6 +98,7 @@ __mods["platform/env"] = function(import)
 	Env.identifyexecutor = fn(identifyexecutor, getexecutorname)
 	Env.setclipboard = fn(setclipboard, toclipboard)
 	Env.getfpscap = fn(getfpscap)
+	Env.gethiddenproperty, Env.sethiddenproperty = fn(gethiddenproperty), fn(sethiddenproperty)
 	if not Env.gethui then Env.gethui = fn(synT.gethui) end
 	do
 		local name = "get" .. "fenv"
@@ -10700,8 +10701,27 @@ __mods["world/time/control"] = function(import)
 			FS.ranDt = 0
 			return d
 		end
+		local FIXED = Enum.PhysicsSteppingMethod.Fixed
+		local function fixedStepping(on)
+			local get, set = Env.gethiddenproperty, Env.sethiddenproperty
+			if not (get and set) then return end
+			pcall(function()
+				if on then
+					local now = get(workspace, "PhysicsSteppingMethod")
+					if now ~= FIXED then
+						set(workspace, "PhysicsSteppingMethod", FIXED)
+						FS.stepping = now
+					end
+				elseif FS.stepping ~= nil then
+					local was = FS.stepping
+					FS.stepping = nil
+					if get(workspace, "PhysicsSteppingMethod") == FIXED then set(workspace, "PhysicsSteppingMethod", was) end
+				end
+			end)
+		end
 		local function stopStep()
 			if not FS.on then return end
+			fixedStepping(false)
 			if FS.addConn then FS.addConn:Disconnect(); FS.addConn = nil end
 			if FS.freezeConn then FS.freezeConn:Disconnect(); FS.freezeConn = nil end
 			if FS.viewOff then
@@ -10728,6 +10748,7 @@ __mods["world/time/control"] = function(import)
 			if not FS.on then
 				FS.on, FS.pending, FS.ranDt, FS.scanIn = true, 0, 0, 0
 				FS.acc = nil
+				fixedStepping(true)
 				FS.addConn = workspace.DescendantAdded:Connect(function(d)
 					if d:IsA("BasePart") then FS.scanIn = 0 end
 				end)
@@ -20246,6 +20267,7 @@ __mods["ui/win/helptext"] = function(import)
 			.. "Roblox's physics only runs on some frames and everything waits in between (Frame Step), so walking, "
 			.. "jumping, landing and coyote time feel exactly like normal speed. The frames in between are drawn "
 			.. "smoothly, but things the kit's scripts move still move in steps.\n\n"
+			.. "While it is on, Roblox's physics takes every step on its own (Fixed stepping; it is put back after).\n\n"
 			.. "Show Trajectory: lines show where you are about to go, like the Geometry Dash mods. The green line is where "
 			.. "the keys you hold take you; the red one is where a jump right now would take you.\n\n"
 			.. "Hold jump and the jump is what happens, so only green shows. In the air only green shows too, except right "

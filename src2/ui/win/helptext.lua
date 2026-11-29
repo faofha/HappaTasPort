@@ -166,6 +166,7 @@ local TOPICS = {
 		.. "Roblox's physics only runs on some frames and everything waits in between (Frame Step), so walking, "
 		.. "jumping, landing and coyote time feel exactly like normal speed. The frames in between are drawn "
 		.. "smoothly, but things the kit's scripts move still move in steps.\n\n"
+		.. "While it is on, Roblox's physics takes every step on its own (Fixed stepping; it is put back after).\n\n"
 		.. "Show Trajectory: lines show where you are about to go, like the Geometry Dash mods. The green line is where "
 		.. "the keys you hold take you; the red one is where a jump right now would take you.\n\n"
 		.. "Hold jump and the jump is what happens, so only green shows. In the air only green shows too, except right "
