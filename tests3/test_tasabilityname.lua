@@ -45,6 +45,6 @@ for _, t in ipairs(HelpText.topics(E)) do
 	if t.title:find("Compact", 1, true) or t.body:find("Compact", 1, true) then bad[#bad + 1] = t.id end
 end
 eq(#bad, 0, "Help (" .. table.concat(bad, ", ") .. ")")
-for _, b in ipairs(UpdateLog.ENTRIES[1].bullets) do check(not b:find("Compact", 1, true), "V3.1 log: " .. b) end
+for _, b in ipairs(UpdateLog.ENTRIES[2].bullets) do check(not b:find("Compact", 1, true), "V3.1 log: " .. b) end
 check(not Settings.byKey.interface.desc:find("Compact", 1, true), "the setting's description")
 finish()

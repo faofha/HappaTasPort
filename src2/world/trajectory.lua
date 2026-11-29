@@ -449,6 +449,17 @@ function Trajectory:trussAhead(cf, anyPart)
 	return { n = n.Unit, top = topOf(r.Instance) }
 end
 
+-- the floor's normal right under the root (nil when nothing is there within a stud of the feet): on a wedge's top edge
+-- only the footprint is still on it, and Roblox's own floor there is reported flat
+function Trajectory:floorUnder(cf, ground)
+	local p = RaycastParams.new()
+	p.FilterType = Enum.RaycastFilterType.Exclude
+	p.FilterDescendantsInstances = { self.E.char.model, workspace.CurrentCamera }
+	p.RespectCanCollide = true
+	local hit = workspace:Raycast(cf.Position, Vector3.new(0, -(ground + 1), 0), p)
+	return hit and hit.Normal or nil
+end
+
 -- the body's collision box (R6 Torso, R15 UpperTorso + LowerTorso) and how far its head reaches above the root (R6:
 -- 2.2, the head's top; the default 2 hit ceilings 0.2 studs late), worked out once per character
 function Trajectory:body(model, hrp, r6)
@@ -480,6 +491,9 @@ function Trajectory:start(paused)
 	local st = { ground = (r6 and 2 or hum.HipHeight) + hrp.Size.Y / 2, box = box, top = top,
 		walkSpeed = hum.WalkSpeed, jumpSpeed = hum.UseJumpPower and hum.JumpPower or math.sqrt(2 * workspace.Gravity * hum.JumpHeight) / Sim.JUMP_SCALE,
 		maxSlope = hum.MaxSlopeAngle, gravity = workspace.Gravity, jumping = false }
+	-- (physics steps a frame: Roblox works the humanoid out once a frame, which decides when a truss can be grabbed
+	-- again after a jump off it)
+	st.stepsPerFrame = self.spf or 1
 	local cf, vel
 	if paused and E.frame >= 1 and E.frame <= E.tl:count() then
 		cf, vel = ch:cframeAt(E.tl, E.frame), ch:linAt(E.tl, E.frame)
@@ -496,6 +510,20 @@ function Trajectory:start(paused)
 		st.jumping = Trajectory.jumpPending(state, vel.Y)
 		st.offTime = st.onFloor and 0 or self.air
 		st.airJumped = not st.onFloor and (self.jumped or hum:GetState() == JUMPING or (hum:GetState() == FREEFALL and vel.Y > 1))
+		-- (the slope walked on, kept while the ray under the root misses: on a wedge's top edge only the footprint is on
+		-- it, and a line started there left a "flat" floor with no upward speed, landing 2.5 studs short live. Off a
+		-- slope Roblox holds the velocity for Sim.SLOPE_HOLD while still Running: a line started in it fell at once)
+		local under = self:floorUnder(cf, st.ground)
+		if state == JUMPING or state == FREEFALL or state == CLIMBING then
+			self.slope = nil
+		elseif under then
+			self.slope = under
+		end
+		if st.onFloor then
+			st.floorNormal = under or self.slope
+		elseif (state == RUNNING or state == RUNNING_NP) and self.slope and self.slope.Y < 0.9999 and self.air < Sim.SLOPE_HOLD then
+			st.slopeHold = Sim.SLOPE_HOLD - self.air
+		end
 	end
 	local climbing = (paused and E.frame >= 1 and E.frame <= E.tl:count() and E.tl:get("State", E.frame, 1) == CLIMBING.Value) or (not paused and hum:GetState() == CLIMBING)
 	if climbing then st.climb = self:trussAhead(cf, true) end
@@ -514,6 +542,11 @@ function Trajectory:onFrameEnd(dt)
 		return
 	end
 	local hum = E.char.hum
+	-- (the frame rate as physics steps a frame, 1..8, smoothed: 165 FPS alternates 1 and 2)
+	if dt and dt > 0 then
+		local k = math.clamp(dt * 240, 1, 8)
+		self.spf = self.spf and (self.spf * 0.9 + k * 0.1) or k
+	end
 	local rate = E.time and E.time.rate and E.time:rate() or 1
 	self.clock = self.clock + (dt or 0) * rate -- (game time: anchored movers' speeds are measured on it)
 	-- (time off the floor in game time: the speed hack slows it like Roblox's own timer; a jump since the floor)
