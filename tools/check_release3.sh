@@ -12,8 +12,8 @@ VERSION=$(grep -m1 -oE 'VERSION = "[^"]+"' src2/config.lua | cut -d'"' -f2)
 fail() { echo "check_release3: $1"; exit 1; }
 cmp -s "$TMP" wow || fail "wow is not the release build of src2 (bash tools/release3.sh)"
 cmp -s wow wow1 || fail "wow1 is not the same file as wow"
-[ "$(head -1 wow)" = "-- HappaTAS $VERSION - records and replays TAS runs on the client (executor script)." ] \
-  || fail "wow's first line doesn't name HappaTAS $VERSION"
+[ "$(head -1 wow)" = "-- HappaTAS V$VERSION - records and replays TAS runs on the client (executor script)." ] \
+  || fail "wow's first line doesn't name HappaTAS V$VERSION"
 before=$(sha1sum wow | cut -d' ' -f1)
 cp wow "$KEEP"
 bash tools/release.sh >/dev/null

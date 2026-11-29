@@ -1,4 +1,4 @@
--- HappaTAS V3.1 - records and replays TAS runs on the client (executor script).
+-- HappaTAS V3.11 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/HappaTasPort/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,7 +28,7 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.1",
+		VERSION = "3.11",
 		LABEL = "V3.11",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
@@ -98,6 +98,7 @@ __mods["platform/env"] = function(import)
 	Env.identifyexecutor = fn(identifyexecutor, getexecutorname)
 	Env.setclipboard = fn(setclipboard, toclipboard)
 	Env.getfpscap = fn(getfpscap)
+	Env.gethiddenproperty, Env.sethiddenproperty = fn(gethiddenproperty), fn(sethiddenproperty)
 	if not Env.gethui then Env.gethui = fn(synT.gethui) end
 	do
 		local name = "get" .. "fenv"
@@ -1471,9 +1472,8 @@ __mods["engine/settings"] = function(import)
 		row("glideChance", nil, "Glide", 50, { kind = NUM, min = 0, max = 100, integer = true, classicToo = true, desc = "0 = never glides, 100 = always glides" }),
 		row("showTrajectory", nil, "Trajectory", 0, { classicToo = true, desc = "Shows where you will go: green with the keys you hold, red if you jump now" }),
 		row("trajectoryTime", nil, "Trajectory", 1, { kind = NUM, min = 0.1, max = 5, classicToo = true, desc = "How far ahead the lines go, in seconds" }),
-		row("trajectoryThickness", nil, "Trajectory", 6, { kind = NUM, min = 2, max = 16, integer = true, classicToo = true, desc = "Line thickness in pixels" }),
-		row("trajectoryDashed", nil, "Trajectory", 0, { classicToo = true, desc = "Draw the red jump-now line as dashes" }),
-		row("trajectoryLog", nil, "Trajectory", 0, { classicToo = true, desc = "Log movement, jump state, prediction cost and FPS to HappaTasPort/TrajectoryLog.txt" }),
+		row("trajectoryThickness", nil, "Trajectory", 6, { kind = NUM, min = 2, max = 16, integer = true, classicToo = true, desc = "How thick the lines are, in pixels" }),
+		row("trajectoryDashed", nil, "Trajectory", 0, { classicToo = true, desc = "Draws the red jump-now line in dashes" }),
 		row("showTrajectoryIn", nil, "Trajectory", "Idle,Create", { kind = "multi", options = { "Idle", "Create" },
 			classic = { Idle = "Show Trajectory in Idle", Create = "Show Trajectory in Create" },
 			desc = "Where the lines show: Idle (playing) and / or Create (recording and paused)" }),
@@ -1541,8 +1541,7 @@ __mods["engine/settings"] = function(import)
 		shadows = "Shadows", animations = "Animations", animationLength = "Animation length", easing = "Easing",
 		easingDirection = "Easing direction", bezierX1 = "Curve x1", bezierY1 = "Curve y1", bezierX2 = "Curve x2", bezierY2 = "Curve y2",
 		interface = "Interface", speedHackModes = "Speed Hack In", uiSounds = "Interface sounds", uiSoundVolume = "Sound volume",
-		pausedMouse = "Keep Mouse Position (Paused)", replayChat = "Replay Chat", showTrajectory = "Show Trajectory", trajectoryTime = "Trajectory Time",
-		trajectoryThickness = "Trajectory Thickness", trajectoryDashed = "Dashed Jump Line", trajectoryLog = "Trajectory Diagnostics", showTrajectoryIn = "Show Trajectory In", smoothSlowMotion = "Smooth Slow Motion", invisibleMouseSpeed = "NohBoard Mouse Speed",
+		pausedMouse = "Keep Mouse Position (Paused)", replayChat = "Replay Chat", showTrajectory = "Show Trajectory", trajectoryTime = "Trajectory Time", trajectoryThickness = "Trajectory Thickness", trajectoryDashed = "Dashed Jump Line", showTrajectoryIn = "Show Trajectory In", smoothSlowMotion = "Smooth Slow Motion", invisibleMouseSpeed = "NohBoard Mouse Speed",
 		glideManipulation = "Glide Manipulation", glideChance = "Glide Chance (%)",
 		classicMainColor = "Main Colour", classicWindow = "Window", classicPanel = "Panel", classicButton = "Button", classicShade = "Shade", classicScrollBar = "Scroll Bar", classicLight = "Light Fill", classicText = "Text", classicDarkText = "Dark Text", classicLabelText = "Label Text", classicPlaceholder = "Placeholder Text", classicSectionTitle = "Section Title", classicOutline = "Outline", classicFieldOutline = "Field Outline", classicDivider = "Divider", classicLine = "Line", classicLightOutline = "Light Outline", classicCancel = "Cancel", classicWarning = "Warning", classicMergeOk = "Merge OK", classicToggleOff = "Toggle Off", classicIconButton = "Icon Button", classicSwitchOn = "Switch On", classicSwitchOff = "Switch Off", classicBackground = "Background", classicBackgroundTransparency = "Background Transparency", classicBackgroundFit = "Background Fit",
 	}
@@ -6085,6 +6084,7 @@ __mods["world/thumbstick"] = function(import)
 	local Env = import("platform/env")
 	local Util = import("engine/util")
 	local Thumbstick = { name = "thumbstick", order = 55 }
+	local PROPS = { "Position", "Size", "Visible", "ImageTransparency", "ImageRectOffset" }
 	Thumbstick.__index = Thumbstick
 	local FIND_EVERY = 2
 	local r = Util.round
@@ -6111,6 +6111,8 @@ __mods["world/thumbstick"] = function(import)
 			if not tcf then return nil end
 			local jb = tcf:FindFirstChild("JumpButton")
 			local m = { Jumping = (jb and jb.ImageRectOffset.X == 146) and 1 or 0 }
+			local size = tcf.AbsoluteSize
+			if size.X > 0 and size.Y > 0 then m.Screen = { r(size.X, 1), r(size.Y, 1) } end
 			local tf = tcf:FindFirstChild("ThumbstickFrame")
 			local stick = tf and tf.Visible and tf:FindFirstChild("StickImage")
 			if stick then
@@ -6141,16 +6143,54 @@ __mods["world/thumbstick"] = function(import)
 		if ok and res then return res end
 		return nil
 	end
+	function Thumbstick:keep(inst)
+		if not inst then return end
+		local saved = self.saved
+		if not saved then saved = {}; self.saved = saved end
+		if saved[inst] then return end
+		local v = {}
+		for _, k in ipairs(PROPS) do
+			local ok, x = pcall(function() return inst[k] end)
+			if ok then v[k] = x end
+		end
+		saved[inst] = v
+	end
+	function Thumbstick:putBack()
+		local saved = self.saved
+		self.saved = nil
+		if not saved then return end
+		for inst, v in pairs(saved) do
+			for k, x in pairs(v) do pcall(function() inst[k] = x end) end
+		end
+	end
+	function Thumbstick:onEndPlayback() self:putBack() end
+	function Thumbstick:onRelease() self:putBack() end
+	function Thumbstick:onUnload() self:putBack() end
 	function Thumbstick:replay(mob)
 		pcall(function()
 			local tcf = self:frame()
 			if not tcf then return end
+			local fx, fy, fs = 1, 1, 1
+			local rec = mob.Screen
+			if type(rec) == "table" and (tonumber(rec[1]) or 0) > 0 and (tonumber(rec[2]) or 0) > 0 then
+				local now = tcf.AbsoluteSize
+				if now.X > 0 and now.Y > 0 then
+					fx, fy = now.X / rec[1], now.Y / rec[2]
+					fs = math.min(now.X, now.Y) / math.min(rec[1], rec[2])
+				end
+			end
 			local jb = tcf:FindFirstChild("JumpButton")
-			if jb then jb.ImageRectOffset = Vector2.new((mob.Jumping or 0) * 145 + 1, 146) end
+			if jb then
+				self:keep(jb)
+				jb.ImageRectOffset = Vector2.new((mob.Jumping or 0) * 145 + 1, 146)
+			end
 			if mob.JoystickX and mob.JoystickY then
 				local tf = tcf:FindFirstChild("ThumbstickFrame")
 				local stick = tf and tf:FindFirstChild("StickImage")
-				if stick then stick.Position = UDim2.new(0, mob.JoystickX, 0, mob.JoystickY) end
+				if stick then
+					self:keep(stick)
+					stick.Position = UDim2.new(0, mob.JoystickX * fs, 0, mob.JoystickY * fs)
+				end
 			end
 			local dtf = tcf:FindFirstChild("DynamicThumbstickFrame")
 			if not dtf then return end
@@ -6158,22 +6198,24 @@ __mods["world/thumbstick"] = function(import)
 			local sImg, eImg = dtf:FindFirstChild("ThumbstickStart"), dtf:FindFirstChild("ThumbstickEnd")
 			local mids = {}
 			for _, ch in ipairs(dtf:GetChildren()) do
-				if ch.Name == "ThumbstickMiddle" and ch:IsA("ImageLabel") then mids[#mids + 1] = ch end
+				if ch.Name == "ThumbstickMiddle" and ch:IsA("ImageLabel") then mids[#mids + 1] = ch; self:keep(ch) end
 			end
+			self:keep(sImg)
+			self:keep(eImg)
 			if dyn and dyn.Start and sImg and eImg then
-				sImg.Position = UDim2.new(0, dyn.Start[1], 0, dyn.Start[2])
+				sImg.Position = UDim2.new(0, dyn.Start[1] * fx, 0, dyn.Start[2] * fy)
 				sImg.ImageTransparency = dyn.Start[3]
 				sImg.Visible = true
-				eImg.Position = UDim2.new(0, dyn.End[1], 0, dyn.End[2])
+				eImg.Position = UDim2.new(0, dyn.End[1] * fx, 0, dyn.End[2] * fy)
 				eImg.ImageTransparency = dyn.End[3]
 				eImg.Visible = true
 				local list = dyn.Middles or {}
 				for i, m in ipairs(list) do
 					local img = mids[i]
 					if img then
-						img.Position = UDim2.new(0, m[1], 0, m[2])
+						img.Position = UDim2.new(0, m[1] * fx, 0, m[2] * fy)
 						img.ImageTransparency = m[3]
-						if m[4] and m[5] and m[4] > 0 and m[5] > 0 then img.Size = UDim2.new(0, m[4], 0, m[5]) end
+						if m[4] and m[5] and m[4] > 0 and m[5] > 0 then img.Size = UDim2.new(0, m[4] * fs, 0, m[5] * fs) end
 						img.Visible = true
 					end
 				end
@@ -10704,8 +10746,27 @@ __mods["world/time/control"] = function(import)
 			FS.ranDt = 0
 			return d
 		end
+		local FIXED = Enum.PhysicsSteppingMethod.Fixed
+		local function fixedStepping(on)
+			local get, set = Env.gethiddenproperty, Env.sethiddenproperty
+			if not (get and set) then return end
+			pcall(function()
+				if on then
+					local now = get(workspace, "PhysicsSteppingMethod")
+					if now ~= FIXED then
+						set(workspace, "PhysicsSteppingMethod", FIXED)
+						FS.stepping = now
+					end
+				elseif FS.stepping ~= nil then
+					local was = FS.stepping
+					FS.stepping = nil
+					if get(workspace, "PhysicsSteppingMethod") == FIXED then set(workspace, "PhysicsSteppingMethod", was) end
+				end
+			end)
+		end
 		local function stopStep()
 			if not FS.on then return end
+			fixedStepping(false)
 			if FS.addConn then FS.addConn:Disconnect(); FS.addConn = nil end
 			if FS.freezeConn then FS.freezeConn:Disconnect(); FS.freezeConn = nil end
 			if FS.viewOff then
@@ -10732,6 +10793,7 @@ __mods["world/time/control"] = function(import)
 			if not FS.on then
 				FS.on, FS.pending, FS.ranDt, FS.scanIn = true, 0, 0, 0
 				FS.acc = nil
+				fixedStepping(true)
 				FS.addConn = workspace.DescendantAdded:Connect(function(d)
 					if d:IsA("BasePart") then FS.scanIn = 0 end
 				end)
@@ -11118,19 +11180,27 @@ end
 __mods["world/trajectory/sim"] = function(import)
 	local Sim = {}
 	Sim.STEP = 1 / 240
-	Sim.JUMP_SCALE = 1.0757
+	Sim.JUMP_SCALE = 1.06
+	Sim.CLIMB_JUMP_SCALE = 1.0757
 	Sim.COYOTE = 0.13
-	Sim.REJUMP_DELAY = 1 / 30
 	Sim.CLIMB_DELAY, Sim.CLIMB_K, Sim.CLIMB_OVER = 0, 0.7, 2.4
 	Sim.LAUNCH_TIME = 0.125
 	Sim.LAUNCH_DELAY = 0.05
 	local GAIN, CAP_FLOOR, CAP_AIR = 0.625, 741.6, 143
 	local SKIN = 0.01
 	local FOOT = 0.1
-	local BACK = 0.05
+	local BACK = 0.5
 	local EDGE_STEP = 0.5
 	local CLIMB_AWAY = 0.2
 	local WALL_SHRINK = 0.15
+	local SKIN_TOP = 0.05
+	local WALL_UP = 0.7
+	local LAND_KP, LAND_KD, LANDED = 3011, 110.27, 0.05
+	local SLOPE_HOLD = 26 / 240
+	Sim.SLOPE_HOLD = SLOPE_HOLD
+	local LADDER_REACH = 1.05
+	local JUMP_GRAB_WAIT = 3 / 240
+	local PROBE_DY = { 0.9, 0, -1.5 }
 	local HEAD_FRICTION = 0.73
 	Sim.CLEAR = nil
 	local UP = Vector3.yAxis
@@ -11140,11 +11210,14 @@ __mods["world/trajectory/sim"] = function(import)
 		return st.onFloor == true or (st.offTime or math.huge) <= Sim.COYOTE
 	end
 	local function flat(v) return Vector3.new(v.X, 0, v.Z) end
-	local function moveFlat(world, pos, d, hv, rot, box, top, minUp, clear, t)
-		local wallBox = Vector3.new(math.max(0.1, box.X - WALL_SHRINK), box.Y, math.max(0.1, box.Z - WALL_SHRINK))
-		local upperH = math.max(0, top - box.Y / 2)
-		local upperBox = upperH > 0.05 and Vector3.new(wallBox.X, upperH, wallBox.Z) or nil
-		local upperOffset = (top + box.Y / 2) / 2
+	local function wallHit(h, minUp)
+		if h and h.normal.Y < minUp then return h end
+		return nil
+	end
+	local function moveFlat(world, pos, d, hv, rot, box, minUp, clear, t, top)
+		local hi = math.max(box.Y / 2, (top or box.Y / 2) - SKIN_TOP)
+		local wallBox = Vector3.new(math.max(0.1, box.X - WALL_SHRINK), box.Y / 2 + hi, math.max(0.1, box.Z - WALL_SHRINK))
+		local mid = UP * ((hi - box.Y / 2) / 2)
 		local met, metN = nil, nil
 		for pass = 1, 2 do
 			local len = d.Magnitude
@@ -11156,13 +11229,9 @@ __mods["world/trajectory/sim"] = function(import)
 				break
 			end
 			local look = math.max(len, Sim.CLEAR or 1)
-			local hit = world.cast(rot + (pos - dir * BACK), wallBox, dir * (look + BACK), t)
-			if upperBox then
-				local high = world.cast(rot + (pos + UP * upperOffset - dir * BACK), upperBox, dir * (look + BACK), t)
-				if high and (not hit or (high.dist or look) < (hit.dist or look)) then hit = high end
-			end
-			if hit and hit.normal.Y >= minUp then hit = nil end
+			local hit = wallHit(world.cast(rot + (pos + mid - dir * BACK), wallBox, dir * (look + BACK), t), minUp)
 			local dist = hit and math.max(0, (hit.dist or look) - BACK) or look
+			if pass == 1 then clear.ahead = hit end
 			if not hit or dist > len then
 				if pass == 1 then clear.dir, clear.left, clear.y = dir, dist - SKIN - len, pos.Y else clear.dir = nil end
 				pos = pos + d
@@ -11186,31 +11255,53 @@ __mods["world/trajectory/sim"] = function(import)
 		local h = Sim.STEP
 		local g = math.min(st.gravity or 196.2, 1000)
 		local jv = (st.jumpSpeed or 50) * Sim.JUMP_SCALE
+		local cjv = (st.jumpSpeed or 50) * Sim.CLIMB_JUMP_SCALE
+		local grabAfterJump = JUMP_GRAB_WAIT + 2 * (math.max(1, math.floor((st.stepsPerFrame or 1) + 0.5)) - 1) * h
 		local ground, box = st.ground or 3, st.box or Vector3.new(2, 2, 1)
 		local top = st.top or (box.Y / 2 + 1)
 		local rot = st.cf and (st.cf - st.cf.Position) or CFrame.new()
 		if st.autoRotate ~= false and input.move and flat(input.move).Magnitude > 1e-6 then
-			rot = CFrame.lookAt(Vector3.zero, flat(input.move).Unit)
+			local turned = CFrame.lookAt(Vector3.zero, flat(input.move).Unit)
+			if not (st.cf and world.overlap and world.overlap(turned + st.pos, Vector3.new(math.max(0.1, box.X - WALL_SHRINK), box.Y, math.max(0.1, box.Z - WALL_SHRINK)))) then
+				rot = turned
+			end
 		end
 		local minUp = math.cos(math.rad(st.maxSlope or 89))
 		local move = input.move and flat(input.move) or Vector3.zero
-		local moveScale = math.min(1, move.Magnitude)
-		local target = moveScale > 1e-6 and move.Unit * ((st.walkSpeed or 16) * moveScale) or Vector3.zero
+		local target = (move.Magnitude > 1e-6 and move.Unit or Vector3.zero) * ((st.walkSpeed or 16) * math.min(1, move.Magnitude))
 		local pos, vel = st.pos, st.vel or Vector3.zero
 		local onFloor, offTime, jumping = st.onFloor == true, st.offTime or 0, st.jumping == true
 		local airJumped = jumping or st.airJumped == true
-		local floorN = st.floorNormal or UP
+		local floorN = (st.floorNormal and st.onFloor) and st.floorNormal or UP
 		local floorVel = Vector3.zero
 		local effect = world.effect or function() return nil end
 		local clear = {}
 		local hv = flat(vel)
-		local vy = vel.Y
+		local floorRest, landedLeft = nil, st.landedLeft or 0
+		local slopeHold = st.slopeHold or 0
+		if onFloor then
+			local fr = world.ray(pos + UP, -UP * (ground + 2), 0)
+			floorRest = fr and fr.pos.Y + ground or nil
+			if floorRest and pos.Y > floorRest + 0.01 and vel.Y < -1 then onFloor, floorRest = false, nil end
+		end
+		local settling0 = onFloor and floorRest and pos.Y < floorRest - 1e-6
+		local vy = (onFloor and not jumping and not settling0) and 0 or vel.Y
 		local launchLeft, launchV, launchAll = 0, Vector3.zero, false
 		local launchWait, launchNext = 0, nil
-		local landedAt = nil
-		local climb = st.climb and { n = flat(st.climb.n).Unit, top = st.climb.top } or nil
-		if climb then rot = CFrame.lookAt(Vector3.zero, -climb.n) end
+		local face0 = st.climb and st.climb.face and flat(st.climb.face)
+		local climb = st.climb and { n = flat(st.climb.n).Unit, top = st.climb.top, p = st.climb.p,
+			face = (face0 and face0.Magnitude > 1e-6) and face0.Unit or nil } or nil
+		if climb then rot = CFrame.lookAt(Vector3.zero, -(climb.face or climb.n)) end
 		local climbContact = 0
+		local trussFace, grabWait = nil, 0
+		local function trussProbe(p, n, len, t)
+			for _, dy in ipairs(PROBE_DY) do
+				local r = world.ray(p + UP * dy, -n * len, t)
+				local e = r and r.part and effect(r.part)
+				if e and e.kind == "truss" then return r, e end
+			end
+			return nil
+		end
 		local lqPos, lqL = nil, nil
 		local ws, jp = st.walkSpeed or 16, st.jumpSpeed or 50
 		local function ceiling(rise, t)
@@ -11226,23 +11317,27 @@ __mods["world/trajectory/sim"] = function(import)
 		end
 		local steps = math.max(0, math.floor((opts.time or 1) / h + 0.5))
 		local every = math.max(1, math.floor((opts.every or 1 / 30) / h + 0.5))
-		local points, info = { pos }, { jumped = jumping, cut = false, times = { 0 } }
+		local points, info = { pos }, { jumped = jumping, cut = false }
 		for i = 1, steps do
-			if opts.deadline and i % 24 == 0 and os.clock() > opts.deadline then
-				info.cut = true
-				break
-			end
+			if opts.deadline and i % 24 == 0 and os.clock() > opts.deadline then info.cut = true break end
 			local skip = false
 			local t = (i - 1) * h
 			local wants = input.jump or (input.tap and i == 1)
+			if grabWait > 0 then grabWait = grabWait - h end
+			if climb and climb.p and (pos - climb.p):Dot(climb.n) > LADDER_REACH + 1e-6 then climb = nil end
 			if climb then
 				if wants then
-					local V = (climb.n + UP) * (jv / math.sqrt(2)) + (UP - climb.n) * (vy / 2)
+					local d = ((climb.face or climb.n) + UP).Unit
+					local v0 = hv + UP * vy
+					local V = v0 + d * (cjv - v0:Dot(d))
 					local room = V.Y > 0 and ceiling(V.Y * h, t)
 					if room and room < 0.05 then
 						vy, hv = 0, Vector3.zero
 					else
 						hv, vy = flat(V), V.Y
+						local fr = climb.p and { pos = climb.p } or trussProbe(pos, climb.n, LADDER_REACH + 1, t)
+						trussFace = fr and { n = climb.n, top = climb.top, p = fr.pos } or nil
+						grabWait = grabAfterJump
 						climb, airJumped, onFloor, info.jumped = nil, true, false, true
 						pos = pos + hv * h + UP * math.min(vy * h, room or math.huge)
 					end
@@ -11262,10 +11357,7 @@ __mods["world/trajectory/sim"] = function(import)
 					if climb and pos.Y >= climb.top + Sim.CLIMB_OVER then hv, vy, climb = -climb.n * ws, 0, nil end
 				end
 				offTime = 0
-				if i % every == 0 then
-					points[#points + 1] = pos
-					info.times[#info.times + 1] = i * h
-				end
+				if i % every == 0 then points[#points + 1] = pos end
 				skip = true
 			end
 			if not skip then
@@ -11287,10 +11379,11 @@ __mods["world/trajectory/sim"] = function(import)
 					launchAll = not (math.abs(launchNext.up.X) < 0.1 and math.abs(launchNext.up.Z) < 0.1)
 					jumping, airJumped, onFloor, launchNext = false, true, false, nil
 				end
-			elseif wants and launchLeft <= 0 and not jumping and (onFloor or (offTime <= Sim.COYOTE and not airJumped))
-				and (not landedAt or not input.jump or t - landedAt >= Sim.REJUMP_DELAY - 1e-9) then
+			elseif wants and launchLeft <= 0 and not jumping and landedLeft <= 0 and (onFloor or (offTime <= Sim.COYOTE and not airJumped)) then
 				jumping, airJumped, info.jumped = true, true, true
+				grabWait = grabAfterJump
 			end
+			if landedLeft > 0 then landedLeft = landedLeft - h end
 			local want = target
 			if onFloor and floorVel.Magnitude > 1e-9 then want = target + floorVel end
 			if onFloor and floorN.Y < 0.9999 and target.Magnitude > 1e-6 then
@@ -11299,25 +11392,26 @@ __mods["world/trajectory/sim"] = function(import)
 			end
 			local err = want - hv
 			local m = err.Magnitude
-			if m > 1e-9 then hv = hv + err * (math.min(m * GAIN, (onFloor and CAP_FLOOR or CAP_AIR) * h) / m) end
+			if m > 1e-9 and not (slopeHold > 0 and not onFloor and not jumping) then hv = hv + err * (math.min(m * GAIN, (onFloor and CAP_FLOOR or CAP_AIR) * h) / m) end
+			local vyStart, posStart = vy, pos
 			local wasFloor = onFloor
+			local settling = onFloor and floorRest and pos.Y < floorRest - 1e-6
 			if launchLeft > 1e-9 then
 				launchLeft = launchLeft - h
 				vy = launchV.Y
 				if launchAll then hv = flat(launchV) end
 			elseif jumping then
+				slopeHold = 0
 				if jv - vy > 1e-3 then vy = jv else jumping = false; vy = vy - g * h end
 			elseif onFloor then
-				if floorN.Y > 1e-5 then
-					vy = -(floorN.X * hv.X + floorN.Z * hv.Z) / floorN.Y
-				else
-					vy = 0
-				end
+				if settling then vy = vy + (LAND_KP * (floorRest - pos.Y) - LAND_KD * vy) * h else vy = 0 end
+			elseif slopeHold > 0 then
+				slopeHold = slopeHold - h
 			else
 				vy = vy - g * h
 			end
 			local wallPart, wallN
-			pos, hv, wallPart, wallN = moveFlat(world, pos, hv * h, hv, rot, box, top, minUp, clear, t)
+			pos, hv, wallPart, wallN = moveFlat(world, pos, hv * h, hv, rot, box, math.max(minUp, WALL_UP), clear, t, top)
 			local wallE = wallPart and effect(wallPart)
 			if wallE and wallE.kind == "bounce" then bounce(wallE) end
 			local trussN = wallE and wallE.kind == "truss" and wallN and flat(wallN)
@@ -11328,22 +11422,50 @@ __mods["world/trajectory/sim"] = function(import)
 					for _, dy in ipairs({ 0, -1.5 }) do
 						local r = world.ray(pos + UP * dy, into * (box.Z / 2 + 0.3), t)
 						local e = r and r.part and effect(r.part)
-						if e and e.kind == "truss" then
-							wallE, trussN = e, flat(r.normal)
-							break
-						end
+						if e and e.kind == "truss" then wallE, trussN = e, flat(r.normal) break end
 					end
 				end
 			end
 			if trussN and trussN.Magnitude > 1e-6 and target:Dot(trussN.Unit) < -0.5 * target.Magnitude then
 				climbContact = climbContact + h
-				if climbContact >= Sim.CLIMB_DELAY - 1e-9 then
-					climb, climbContact, jumping, launchLeft, launchNext = { n = trussN.Unit, top = wallE.top }, 0, false, 0, nil
+				local fr, fe = nil, nil
+				if climbContact >= Sim.CLIMB_DELAY - 1e-9 then fr, fe = trussProbe(pos, trussN.Unit, LADDER_REACH, t) end
+				if fr then
+					climb, climbContact, jumping, launchLeft, launchNext = { n = trussN.Unit, top = fe.top, p = fr.pos - UP * (fr.pos.Y - pos.Y) }, 0, false, 0, nil
 					rot = CFrame.lookAt(Vector3.zero, -climb.n)
-					vy, hv = 0, Vector3.zero
+					vy = vyStart + (Sim.CLIMB_K * ws - vyStart) * GAIN
 				end
 			else
 				climbContact = 0
+			end
+			local ahead = clear.ahead
+			local ae = not climb and not onFloor and grabWait <= 1e-9 and ahead and ahead.part and target.Magnitude > 1e-6 and effect(ahead.part)
+			if ae and ae.kind == "truss" and flat(ahead.normal).Magnitude > 1e-6 then
+				local n = flat(ahead.normal).Unit
+				if target.Unit:Dot(-n) >= -CLIMB_AWAY then
+					local r, e = trussProbe(posStart, n, LADDER_REACH, t)
+					if r then
+						climb, climbContact, jumping, launchLeft, launchNext = { n = n, top = e.top, p = r.pos - UP * (r.pos.Y - posStart.Y) }, 0, false, 0, nil
+						rot = CFrame.lookAt(Vector3.zero, -climb.n)
+						vy = vyStart + (Sim.CLIMB_K * ws - vyStart) * GAIN
+					end
+				end
+			end
+			if not climb and not onFloor and trussFace and grabWait <= 1e-9 and (target.Magnitude < 1e-6 or target.Unit:Dot(-trussFace.n) >= -CLIMB_AWAY) then
+				local out = (posStart - trussFace.p):Dot(trussFace.n)
+				if out <= LADDER_REACH and out > 0 then
+					local r, e = trussProbe(posStart, trussFace.n, out + 0.1, t)
+					if r then
+						climb, climbContact, jumping, launchLeft, launchNext = { n = trussFace.n, top = e.top, p = trussFace.p }, 0, false, 0, nil
+						rot = CFrame.lookAt(Vector3.zero, -climb.n)
+						vy = vyStart + ((target.Magnitude > 1e-6 and Sim.CLIMB_K * ws or 0) - vyStart) * GAIN
+					end
+				end
+			end
+			if not onFloor and not climb and wallN and wallN.Y > 1e-3 then
+				local v = hv + UP * vy
+				local into = v:Dot(wallN)
+				if into < 0 then v = v - wallN * into; hv, vy = flat(v), v.Y end
 			end
 			local dy = vy * h
 			if dy > 0 then
@@ -11368,14 +11490,14 @@ __mods["world/trajectory/sim"] = function(import)
 			local newY = pos.Y + dy
 			onFloor = false
 			floorVel = Vector3.zero
-			local followsSlope = wasFloor and not jumping and floorN.Y < 0.9999
-			if vy <= 0 or followsSlope then
+			local landing = false
+			if vy <= 0 or settling then
 				local reach = ground + math.max(0, -dy) + (wasFloor and 0.5 or 0.05)
-				local hit = world.ray(pos + UP, -UP * (reach + 1), t)
+				local hit, edge = world.ray(pos + UP, -UP * (reach + 1), t), false
 				local low = newY - (wasFloor and 0.5 or 0) - 1e-6
 				if not (hit and hit.pos.Y + ground >= low) then
 					local fp = world.cast(rot + (pos + UP), Vector3.new(math.max(0.1, box.X - FOOT), 0.1, math.max(0.1, box.Z - FOOT)), -UP * (reach + 1), t)
-					if fp and fp.pos.Y + ground >= low and fp.pos.Y + ground <= newY + EDGE_STEP and fp.normal.Y >= minUp then hit = fp end
+					if fp and fp.pos.Y + ground >= low and fp.pos.Y + ground <= newY + EDGE_STEP and fp.normal.Y >= minUp then hit, edge = fp, true end
 				end
 				if hit and hit.pos.Y + ground >= low then
 					local e = hit.part and effect(hit.part)
@@ -11383,12 +11505,15 @@ __mods["world/trajectory/sim"] = function(import)
 						newY = hit.pos.Y + ground
 						bounce(e)
 					elseif hit.normal.Y >= minUp then
-						newY, onFloor, airJumped, floorN = hit.pos.Y + ground, true, false, hit.normal
-						if floorN.Y > 1e-5 then
-							vy = -(floorN.X * hv.X + floorN.Z * hv.Z) / floorN.Y
+						local rest = hit.pos.Y + ground
+						if (not wasFloor and newY < rest) or settling then
+							if settling and newY >= rest then newY, vy = rest, 0 end
+							onFloor, airJumped, floorN = true, false, edge and wasFloor and floorN or hit.normal
 						else
-							vy = 0
+							newY, vy, onFloor, airJumped, floorN = rest, 0, true, false, edge and wasFloor and floorN or hit.normal
 						end
+						if not wasFloor then landedLeft, landing = LANDED, true end
+						floorRest = rest
 						if e and e.kind == "conveyor" then floorVel = flat(e.vel) elseif hit.carry and hit.vel then floorVel = flat(hit.vel) end
 					else
 						newY = math.max(newY, hit.pos.Y + ground)
@@ -11399,23 +11524,18 @@ __mods["world/trajectory/sim"] = function(import)
 					end
 				end
 			end
+			if wasFloor and not onFloor and not jumping and launchLeft <= 0 and not climb and floorN.Y < 0.9999 then
+				vy = -(hv.X * floorN.X + hv.Z * floorN.Z) / floorN.Y
+				newY = newY + vy * h
+				slopeHold = SLOPE_HOLD
+			end
 			pos = Vector3.new(pos.X, newY, pos.Z)
 			offTime = onFloor and 0 or offTime + h
-			if i % every == 0 then
-				points[#points + 1] = pos
-				info.times[#info.times + 1] = i * h
-			end
-			if onFloor and not wasFloor and (points[#points] - pos).Magnitude > 1e-6 then
-				points[#points + 1] = pos
-				info.times[#info.times + 1] = i * h
-			end
-			if onFloor and not wasFloor then landedAt = t + h end
+			if onFloor then slopeHold = 0 end
+			if i % every == 0 or landing or settling or (onFloor and floorRest and pos.Y < floorRest - 1e-6) then points[#points + 1] = pos end
 			end
 		end
-		if (points[#points] - pos).Magnitude > 1e-6 then
-			points[#points + 1] = pos
-			info.times[#info.times + 1] = steps * h
-		end
+		if points[#points] ~= pos then points[#points + 1] = pos end
 		return points, info
 	end
 	return Sim
@@ -11445,6 +11565,7 @@ __mods["world/trajectory/draw"] = function(import)
 	end
 	function Draw:line(id, points, color, thickness, dashed)
 		local n = 0
+		local th = math.clamp(math.floor(tonumber(thickness) or THICKNESS), 2, 16)
 		for i = 1, #points - 1 do
 			local p0, p1 = points[i], points[i + 1]
 			local len = (p1 - p0).Magnitude
@@ -11453,8 +11574,8 @@ __mods["world/trajectory/draw"] = function(import)
 				local a = self:segment(id, n)
 				W.set(a, "CFrame", CFrame.lookAt(p0, p1))
 				W.set(a, "Length", len)
-				W.set(a, "Thickness", math.clamp(tonumber(thickness) or THICKNESS, 2, 16))
 				W.set(a, "Color3", color)
+				W.set(a, "Thickness", th)
 				W.set(a, "Visible", true)
 			end
 		end
@@ -11494,81 +11615,35 @@ __mods["world/trajectory"] = function(import)
 	local EVERY = 1
 	local Air = Enum.Material.Air
 	local JUMPING, FREEFALL, CLIMBING = Enum.HumanoidStateType.Jumping, Enum.HumanoidStateType.Freefall, Enum.HumanoidStateType.Climbing
+	local RUNNING, RUNNING_NP, LANDED = Enum.HumanoidStateType.Running, Enum.HumanoidStateType.RunningNoPhysics, Enum.HumanoidStateType.Landed
+	local TOUCH_GAP = 0.05
+	local CONTROLS_EVERY = 2
 	local MAX_SEGMENTS = 60
 	local MAX_MOVERS, STILL = 24, 1e-3
 	local SPIN = 0.01
 	local CAND_MOVE = 16
 	function Trajectory.new(E)
 		local self = setmetatable({ E = E, uis = Env.svc("UserInputService"), n = 0, air = 0, key = nil, draw = nil,
-			lines = {}, budget = nil, runs = 0, jumped = false, clock = 0, seen = setmetatable({}, { __mode = "k" }), movers = {} }, Trajectory)
+			lines = {}, budget = nil, runs = 0, jumped = false, clock = 0, seen = setmetatable({}, { __mode = "k" }), movers = {},
+			controlsFound = nil, controlsAt = -math.huge, lastRun = -math.huge }, Trajectory)
+		self.touchOnly = self.uis ~= nil and self.uis.TouchEnabled == true and self.uis.KeyboardEnabled ~= true
 		E.life:own(function()
-			self:stopLog()
 			if self.draw then self.draw:destroy() end
 			if self.gui then pcall(function() self.gui:Destroy() end) end
 		end)
 		return self
 	end
-	local LOG_PATH = "HappaTasPort/TrajectoryLog.txt"
-	local LOG_HEADER = "elapsed_s,dt_s,fps,trajectory_ms,move_x,move_y,move_z,move_magnitude,stick_magnitude,jump,state,floor,mode\n"
-	function Trajectory:flushLog()
-		local rows = self.logRows
-		if not rows or #rows == 0 then return true end
-		local files = self.E.files
-		local append = files and files.Env and files.Env.appendfile
-		if not append then return false end
-		local ok = pcall(append, LOG_PATH, table.concat(rows, "\n") .. "\n")
-		if ok then table.clear(rows) end
-		return ok
+	function Trajectory.airborne(state, floorMaterial, vy)
+		if floorMaterial == Air then return true end
+		return state == JUMPING or state == FREEFALL
 	end
-	function Trajectory:stopLog()
-		if not self.logActive then return end
-		local saved = self:flushLog()
-		self.logActive, self.logRows = false, nil
-		self.E.bus:emit("status", saved and ("Trajectory log saved to " .. LOG_PATH) or "Could not finish the trajectory log", not saved)
+	function Trajectory.pausedOnFloor(cy, state, vy, walkSpeed)
+		if cy ~= nil or state == JUMPING.Value or state == FREEFALL.Value then return false end
+		if math.abs(vy) <= 1e-3 then return true end
+		return (state == RUNNING.Value or state == RUNNING_NP.Value or state == LANDED.Value) and math.abs(vy) <= (walkSpeed or 16)
 	end
-	function Trajectory:logFrame(dt, cost)
-		local E = self.E
-		if not E.settings:on("trajectoryLog") then
-			if self.logActive then self:stopLog() end
-			return
-		end
-		if not self.logActive then
-			local files = E.files
-			if not (files and files.Env and files.Env.appendfile and files.Env.writefile) then
-				E.settings:set("trajectoryLog", 0)
-				E.bus:emit("status", "Trajectory Diagnostics needs executor file functions", true)
-				return
-			end
-			files:makeFolder("HappaTasPort")
-			local ok = files:write(LOG_PATH, LOG_HEADER)
-			if not ok then
-				E.settings:set("trajectoryLog", 0)
-				E.bus:emit("status", "Could not start the trajectory log", true)
-				return
-			end
-			self.logActive, self.logRows, self.logAt = true, {}, os.clock()
-			self.logElapsed = 0
-			E.bus:emit("status", "Trajectory diagnostics logging to " .. LOG_PATH)
-		end
-		local hum = E.char.hum
-		local raw = hum and hum.MoveDirection or Vector3.zero
-		local move = self:moveDirection()
-		local now = os.clock()
-		self.logElapsed = self.logElapsed + (dt or 0)
-		local mode = tostring(E.mode) .. (E.paused and ":paused" or "")
-		self.logRows[#self.logRows + 1] = string.format("%.4f,%.5f,%.2f,%.3f,%.4f,%.4f,%.4f,%.4f,%.4f,%s,%s,%s,%s",
-			self.logElapsed, dt or 0, (dt and dt > 0) and 1 / dt or 0, cost or 0,
-			raw.X, raw.Y, raw.Z, raw.Magnitude, move.Magnitude, hum and tostring(hum.Jump) or "false",
-			hum and hum:GetState().Name or "none", hum and tostring(hum.FloorMaterial) or "none", mode)
-		if now - (self.logAt or now) >= 1 or #self.logRows >= 240 then
-			if not self:flushLog() then
-				self.logActive, self.logRows = false, nil
-				E.settings:set("trajectoryLog", 0)
-				E.bus:emit("status", "Could not write the trajectory log", true)
-			else
-				self.logAt = now
-			end
-		end
+	function Trajectory.jumpPending(state, vy)
+		return state == JUMPING and vy < 1
 	end
 	function Trajectory:wanted()
 		local E = self.E
@@ -11593,29 +11668,30 @@ __mods["world/trajectory"] = function(import)
 		if self.uis and not typing then pcall(function() held = self.uis:IsKeyDown(Enum.KeyCode.Space) end) end
 		return held or (hum ~= nil and hum.Jump == true)
 	end
-	function Trajectory:moveDirection()
-		local hum = self.E.char.hum
-		local move = hum and hum.MoveDirection or Vector3.zero
-		if self.uis and self.uis.TouchEnabled and not self.uis.KeyboardEnabled then
-			if not self.moveControls then
-				local player = Env.svc("Players").LocalPlayer
-				local scripts = player and player:FindFirstChild("PlayerScripts")
-				local module = scripts and scripts:FindFirstChild("PlayerModule")
-				if module then
-					local ok, controls = pcall(function() return require(module):GetControls() end)
-					if ok then self.moveControls = controls end
-				end
-			end
-			local controls = self.moveControls
-			if controls and type(controls.GetMoveVector) == "function" then
-				local ok, raw = pcall(controls.GetMoveVector, controls)
-				if ok and typeof(raw) == "Vector3" then
-					local magnitude = math.min(1, Vector3.new(raw.X, 0, raw.Z).Magnitude)
-					if move.Magnitude > 1e-6 then return Vector3.new(move.X, 0, move.Z).Unit * magnitude end
-				end
-			end
-		end
-		return Vector3.new(move.X, 0, move.Z)
+	function Trajectory:controls()
+		if self.controlsFound then return self.controlsFound end
+		local now = os.clock()
+		if now - self.controlsAt < CONTROLS_EVERY then return nil end
+		self.controlsAt = now
+		pcall(function()
+			local lp = Env.svc("Players").LocalPlayer
+			local ps = lp and lp:FindFirstChild("PlayerScripts")
+			local pm = ps and ps:FindFirstChild("PlayerModule")
+			if not pm then return end
+			local mod = require(pm)
+			local c = type(mod) == "table" and rawget(mod, "controls")
+			if type(c) == "table" then self.controlsFound = c end
+		end)
+		return self.controlsFound
+	end
+	function Trajectory:stickScale()
+		local c = self:controls()
+		local ac = c and rawget(c, "activeController")
+		local mv = type(ac) == "table" and rawget(ac, "moveVector")
+		if typeof(mv) ~= "Vector3" then return 1 end
+		local m = Vector3.new(mv.X, 0, mv.Z).Magnitude
+		if m < 1e-6 then return 1 end
+		return math.min(1, m)
 	end
 	local function topOf(part)
 		local cf, sz = part.CFrame, part.Size
@@ -11749,7 +11825,6 @@ __mods["world/trajectory"] = function(import)
 		movers = movers or {}
 		local p = RaycastParams.new()
 		p.FilterType = Enum.RaycastFilterType.Exclude
-		pcall(function() p.CollisionGroup = self.E.char.hrp.CollisionGroup end)
 		local ex = { self.E.char.model }
 		if workspace.CurrentCamera then ex[#ex + 1] = workspace.CurrentCamera end
 		for _, m in ipairs(movers) do
@@ -11758,7 +11833,6 @@ __mods["world/trajectory"] = function(import)
 			mp.FilterType = Enum.RaycastFilterType.Include
 			mp.FilterDescendantsInstances = { m.part }
 			mp.RespectCanCollide = true
-			pcall(function() mp.CollisionGroup = self.E.char.hrp.CollisionGroup end)
 			m.params = mp
 		end
 		p.FilterDescendantsInstances = ex
@@ -11766,7 +11840,6 @@ __mods["world/trajectory"] = function(import)
 		local o = OverlapParams.new()
 		o.FilterType = Enum.RaycastFilterType.Exclude
 		o.FilterDescendantsInstances = { self.E.char.model, workspace.CurrentCamera }
-		pcall(function() o.CollisionGroup = self.E.char.hrp.CollisionGroup end)
 		local effects, launchers, surfaces = {}, {}, {}
 		for _, m in ipairs(movers) do
 			local cf, sz = m.part.CFrame, m.part.Size / 2
@@ -11856,6 +11929,12 @@ __mods["world/trajectory"] = function(import)
 				if e == nil then e = effectOf(part) or false; effects[part] = e end
 				return e or nil
 			end,
+			overlap = function(cf, size)
+				for _, hit in ipairs(workspace:GetPartBoundsInBox(cf, size, o)) do
+					if hit.CanCollide then return true end
+				end
+				return false
+			end,
 			launcher = function(pos, box, rot)
 				for _, hit in ipairs(workspace:GetPartBoundsInBox(rot + pos, box, o)) do
 					if hit.Name == "JumpLauncherHitbox" then
@@ -11874,16 +11953,27 @@ __mods["world/trajectory"] = function(import)
 		local p = RaycastParams.new()
 		p.FilterType = Enum.RaycastFilterType.Exclude
 		p.FilterDescendantsInstances = { self.E.char.model, workspace.CurrentCamera }
-		local r
+		local r, plain
 		for _, dy in ipairs({ 0, -1.5, -2.9 }) do
-			r = workspace:Raycast(cf.Position + Vector3.new(0, dy, 0), look.Unit * 3, p)
-			if r and r.Instance and (anyPart or r.Instance:IsA("TrussPart")) then break end
-			r = nil
+			local hit = workspace:Raycast(cf.Position + Vector3.new(0, dy, 0) - look.Unit, look.Unit * 4, p)
+			if hit and hit.Instance then
+				if hit.Instance:IsA("TrussPart") then r = hit break end
+				plain = plain or hit
+			end
 		end
+		if not r and anyPart then r = plain end
 		if not r then return nil end
 		local n = Vector3.new(r.Normal.X, 0, r.Normal.Z)
 		if n.Magnitude < 1e-6 then return nil end
 		return { n = n.Unit, top = topOf(r.Instance) }
+	end
+	function Trajectory:floorUnder(cf, ground)
+		local p = RaycastParams.new()
+		p.FilterType = Enum.RaycastFilterType.Exclude
+		p.FilterDescendantsInstances = { self.E.char.model, workspace.CurrentCamera }
+		p.RespectCanCollide = true
+		local hit = workspace:Raycast(cf.Position, Vector3.new(0, -(ground + 1), 0), p)
+		return hit and hit.Normal or nil
 	end
 	function Trajectory:body(model, hrp, r6)
 		if self.bodyOf == model and self.bodyBox then return self.bodyBox, self.bodyTop end
@@ -11912,43 +12002,46 @@ __mods["world/trajectory"] = function(import)
 		local st = { ground = (r6 and 2 or hum.HipHeight) + hrp.Size.Y / 2, box = box, top = top,
 			walkSpeed = hum.WalkSpeed, jumpSpeed = hum.UseJumpPower and hum.JumpPower or math.sqrt(2 * workspace.Gravity * hum.JumpHeight) / Sim.JUMP_SCALE,
 			maxSlope = hum.MaxSlopeAngle, gravity = workspace.Gravity, jumping = false }
+		st.stepsPerFrame = self.spf or 1
 		local cf, vel
 		if paused and E.frame >= 1 and E.frame <= E.tl:count() then
 			cf, vel = ch:cframeAt(E.tl, E.frame), ch:linAt(E.tl, E.frame)
 			local cy = E.tl:getList("CY", E.frame)
 			local state = E.tl:get("State", E.frame, 1)
-			local air = state == JUMPING.Value or state == FREEFALL.Value
-			st.onFloor = cy == nil and math.abs(vel.Y) <= 1e-3 and not air
+			st.onFloor = Trajectory.pausedOnFloor(cy, state, vel.Y, hum.WalkSpeed)
 			st.offTime = (type(cy) == "table" and tonumber(cy[1])) or (st.onFloor and 0 or 1)
 			st.airJumped = (type(cy) == "table" and cy[2] == 1) or state == JUMPING.Value
 		else
 			cf, vel = hrp.CFrame, hrp.AssemblyLinearVelocity
-			local humanoidState = hum:GetState()
-			local airborne = humanoidState == JUMPING or humanoidState == FREEFALL
-			st.onFloor = not airborne and hum.FloorMaterial ~= Air
+			local state = hum:GetState()
+			st.onFloor = not Trajectory.airborne(state, hum.FloorMaterial, vel.Y)
+			st.jumping = Trajectory.jumpPending(state, vel.Y)
 			st.offTime = st.onFloor and 0 or self.air
-			st.airJumped = not st.onFloor and (self.jumped or humanoidState == JUMPING or (humanoidState == FREEFALL and vel.Y > 1))
+			st.airJumped = not st.onFloor and (self.jumped or hum:GetState() == JUMPING or (hum:GetState() == FREEFALL and vel.Y > 1))
+			local under = self:floorUnder(cf, st.ground)
+			if state == JUMPING or state == FREEFALL or state == CLIMBING then
+				self.slope = nil
+			elseif under then
+				self.slope = under
+			end
 			if st.onFloor then
-				local rp = RaycastParams.new()
-				rp.FilterType = Enum.RaycastFilterType.Exclude
-				rp.FilterDescendantsInstances = { ch.model, workspace.CurrentCamera }
-				rp.RespectCanCollide = true
-				pcall(function() rp.CollisionGroup = hrp.CollisionGroup end)
-				local hit = workspace:Raycast(cf.Position + Vector3.new(0, 2, 0), Vector3.new(0, -(st.ground + 4), 0), rp)
-				if hit and hit.Normal.Y > 0.01 then
-					st.ground = cf.Position.Y - hit.Position.Y
-					st.floorNormal = hit.Normal
-				end
+				st.floorNormal = under or self.slope
+			elseif (state == RUNNING or state == RUNNING_NP) and self.slope and self.slope.Y < 0.9999 and self.air < Sim.SLOPE_HOLD then
+				st.slopeHold = Sim.SLOPE_HOLD - self.air
 			end
 		end
 		local climbing = (paused and E.frame >= 1 and E.frame <= E.tl:count() and E.tl:get("State", E.frame, 1) == CLIMBING.Value) or (not paused and hum:GetState() == CLIMBING)
-		if climbing then st.climb = self:trussAhead(cf, true) end
+		if climbing then
+			st.climb = self:trussAhead(cf, true)
+			local lf = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
+			if st.climb and lf.Magnitude > 1e-6 then st.climb.face = -lf.Unit end
+		end
 		local look = cf.LookVector
 		st.pos, st.vel = cf.Position, vel
 		st.cf = CFrame.lookAt(Vector3.zero, Vector3.new(look.X, 0, look.Z).Magnitude > 1e-6 and Vector3.new(look.X, 0, look.Z) or Vector3.new(0, 0, -1))
 		return st
 	end
-	function Trajectory:runFrameEnd(dt)
+	function Trajectory:onFrameEnd(dt)
 		local E = self.E
 		if not self:wanted() then
 			self.air, self.jumped = 0, false
@@ -11956,19 +12049,23 @@ __mods["world/trajectory"] = function(import)
 			return
 		end
 		local hum = E.char.hum
+		if dt and dt > 0 then
+			local k = math.clamp(dt * 240, 1, 8)
+			self.spf = self.spf and (self.spf * 0.9 + k * 0.1) or k
+		end
 		local rate = E.time and E.time.rate and E.time:rate() or 1
 		self.clock = self.clock + (dt or 0) * rate
-		local liveState = hum:GetState()
-		if liveState == JUMPING or liveState == FREEFALL then
+		if hum.FloorMaterial == Air then
 			self.air = self.air + (dt or 0) * rate
-			if liveState == JUMPING then self.jumped = true end
+			if hum:GetState() == JUMPING then self.jumped = true end
 		else
 			self.air, self.jumped = 0, false
 		end
 		local paused = E.mode == 2 and E.paused
 		local state = tostring(E.mode) .. tostring(paused)
 		if state ~= self.state then self.state = state; self:clearSeen() end
-		local move = self:moveDirection()
+		local move = hum.MoveDirection
+		if move.Magnitude > 1e-6 then move = move * self:stickScale() end
 		local held = self:jumpHeld()
 		if paused then
 			local key = tostring(E.frame) .. "|" .. tostring(E.tl.version) .. "|" .. tostring(E.tl:count()) .. "|" .. tostring(move) .. "|"
@@ -11978,10 +12075,12 @@ __mods["world/trajectory"] = function(import)
 		else
 			self.n = self.n + 1
 			if self.n % EVERY ~= 0 and self.lines.green then return end
+			if self.touchOnly and self.lines.green and os.clock() - self.lastRun < TOUCH_GAP - 1e-4 then return end
 			local hrp = E.char.hrp
 			local p, v = hrp.Position, hrp.AssemblyLinearVelocity
-			local key = string.format("%.3f,%.3f,%.3f|%.3f,%.3f,%.3f|", p.X, p.Y, p.Z, v.X, v.Y, v.Z) .. tostring(move) .. "|"
-				.. tostring(held) .. "|" .. tostring(hum.FloorMaterial) .. "|" .. tostring(E.settings:get("trajectoryTime"))
+			local lk = E.char.hrp.CFrame.LookVector
+			local key = string.format("%.3f,%.3f,%.3f|%.3f,%.3f,%.3f|%.2f,%.2f|", p.X, p.Y, p.Z, v.X, v.Y, v.Z, lk.X, lk.Z) .. tostring(move) .. "|"
+				.. tostring(held) .. "|" .. tostring(hum:GetState()) .. "|" .. tostring(E.settings:get("trajectoryTime"))
 			if key == self.key and self.lines.green and #self.movers == 0 and not self.watching then return end
 			self.key = key
 		end
@@ -11993,6 +12092,7 @@ __mods["world/trajectory"] = function(import)
 			local world = self:world(self.movers)
 			local every = math.max(1 / 30, time / MAX_SEGMENTS)
 			self.runs = self.runs + 1
+			self.lastRun = os.clock()
 			local green = Sim.run(st, { move = move, jump = held }, world, { time = time, every = every, deadline = t0 + budget * 0.6 })
 			local red = nil
 			if not held and Sim.canJump(st) then
@@ -12007,13 +12107,6 @@ __mods["world/trajectory"] = function(import)
 			self:paint()
 		end)
 		if not ok then E.errs:report("trajectory", err) end
-	end
-	function Trajectory:onFrameEnd(dt)
-		local started = os.clock()
-		local ok, err = pcall(self.runFrameEnd, self, dt)
-		local logged, logErr = pcall(self.logFrame, self, dt, (os.clock() - started) * 1000)
-		if not ok then self.E.errs:report("trajectory", err) end
-		if not logged then self.E.errs:report("trajectory diagnostics", logErr) end
 	end
 	function Trajectory:paint()
 		local E = self.E
@@ -12031,9 +12124,9 @@ __mods["world/trajectory"] = function(import)
 			self.draw = nil
 		end
 		self.draw = self.draw or Draw.new(self.gui)
-		local thickness = E.settings:get("trajectoryThickness") or 6
-		self.draw:line("green", self.lines.green or {}, GREEN, thickness, false)
-		self.draw:line("red", self.lines.red or {}, RED, thickness, E.settings:on("trajectoryDashed"))
+		local th = E.settings:get("trajectoryThickness")
+		self.draw:line("green", self.lines.green or {}, GREEN, th, false)
+		self.draw:line("red", self.lines.red or {}, RED, th, E.settings:on("trajectoryDashed"))
 	end
 	return Trajectory
 end
@@ -19832,10 +19925,17 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
-		{ heading = " 11/25/26 - V3.11", bullets = {
-			"   -   Trajectory: smoother landings and analog movement",
-			"   -   Trajectory: adjustable thickness and dashed jump line",
-			"   -   Trajectory: optional mobile movement and FPS log",
+		{ heading = " 11/29/26 - V3.11", bullets = {
+			"   -   Trajectory: jumps and falls land where you really land",
+			"   -   Trajectory: walls, ceilings and your head stop the line",
+			"   -   Trajectory: up and off a wedge, and paused on a slope",
+			"   -   Trajectory: truss hops (jump off, grab again, let go)",
+			"   -   Speed hack: slow motion walks exactly like 1x",
+			"   -   Trajectory: follows how far the thumbstick is pushed",
+			"   -   Trajectory: the jump button counts as holding jump",
+			"   -   Trajectory Thickness and Dashed Jump Line settings",
+			"   -   Phones: bigger Classic settings rows, a lighter line",
+			"   -   Thumbstick replay scaled to your screen, put back after",
 		} },
 		{ heading = " 11/22/26 - V3.1", bullets = {
 			"   -   Tasability: a third interface in Tasability's style",
@@ -20292,15 +20392,17 @@ __mods["ui/win/helptext"] = function(import)
 			.. "Roblox's physics only runs on some frames and everything waits in between (Frame Step), so walking, "
 			.. "jumping, landing and coyote time feel exactly like normal speed. The frames in between are drawn "
 			.. "smoothly, but things the kit's scripts move still move in steps.\n\n"
+			.. "While it is on, Roblox's physics takes every step on its own (Fixed stepping; it is put back after).\n\n"
 			.. "Show Trajectory: lines show where you are about to go, like the Geometry Dash mods. The green line is where "
 			.. "the keys you hold take you; the red one is where a jump right now would take you.\n\n"
 			.. "Hold jump and the jump is what happens, so only green shows. In the air only green shows too, except right "
 			.. "after walking off an edge, when you can still jump (coyote time).\n\n"
 			.. "Trajectory Time sets how far ahead the lines go, and Show Trajectory In picks Idle and / or Create (paused "
 			.. "too: the lines start from the frame shown). They are HappaTAS's prediction of Roblox's movement, so they "
-			.. "can be a little off further ahead.\n\nTrajectory Thickness changes the line width, and Dashed Jump Line changes "
-			.. "the red line's style.\n\nTrajectory Diagnostics saves per-frame movement and cost data for mobile checks. "
-			.. "They never change your run.\n\n"
+			.. "can be a little off further ahead. They never change your run.\n\n"
+			.. "Trajectory Thickness sets how thick the lines are, and Dashed Jump Line draws the red one in dashes. On a phone "
+			.. "the line follows how far the thumbstick is pushed (a gamepad's stick too), and the jump button counts as "
+			.. "holding jump.\n\n"
 			.. "They also follow the EToH kit: bounce pads bounce them, a jump inside a jump launcher launches them, "
 			.. "conveyors carry them, and trusses are climbed (the red line on a truss is a jump off it: straight out when "
 			.. "you hang still, steeper while you climb up, flatter while you climb down).\n\n"
@@ -21807,13 +21909,15 @@ __mods["ui/classic/settingsrows"] = function(import)
 	local ClassicPicker = import("ui/classic/colorpicker")
 	local SettingsRows = {}
 	local u, v2 = UDim2.new, Vector2.new
-	local touch = Env.svc("UserInputService")
-	local TOUCH_ONLY = touch and touch.TouchEnabled and not touch.KeyboardEnabled
-	local ROW_H, HEADER_H = TOUCH_ONLY and 44 or 30, 28
+	local ROW_H, HEADER_H = 30, 28
+	local SWITCH_W, SWITCH_H, KNOB = 30, 15, 22
+	local function sizeFor(touch)
+		ROW_H = touch and 40 or 30
+		SWITCH_W, SWITCH_H, KNOB = touch and 46 or 30, touch and 22 or 15, touch and 28 or 22
+	end
 	local SWITCH_ON = { Position = u(1, 0, 0.5, 0), color = "classicSwitchOn" }
 	local LABELS = { speedHack = "Speed Hack (slow motion)", speedHackSpeed = "Speed (0.1 - 1, 0.5 = half)",
 		invisibleMouseSpeed = "NohBoard Mouse Speed", syncKitObjects = "Sync Kit Objects (Beat Blocks, Turrets)",
-		trajectoryThickness = "Trajectory Thickness (px)", trajectoryDashed = "Dashed Jump Line", trajectoryLog = "Trajectory Diagnostics",
 		microProfilerScale = "MicroProfiler Size (1 = Roblox)", microProfilerTextOffset = "MicroProfiler Text Offset (px, - = up)",
 		allowPlayerGuiInterface = "Allow Visible Interface (PlayerGui)" }
 	local SECTIONS = { ["Speed hack"] = "Speed Hack", ["World sync"] = "World Sync", ["Classic look"] = "Classic Look" }
@@ -21827,9 +21931,9 @@ __mods["ui/classic/settingsrows"] = function(import)
 		return { "Frame", def.key, 34, { Size = u(1, 0, 0, ROW_H), LayoutOrder = order }, {
 			{ "UICorner", "UICorner", 5, {} },
 			{ "TextLabel", "N", 35, { Position = u(0, 10, 0, 0), Size = u(0.75, 0, 1, 0), Text = LABELS[def.key] or def.name, TextSize = 16 } },
-			{ "TextButton", "Switch", 36, { Position = u(0.9, 0, 0.5, 0), Size = u(0, TOUCH_ONLY and 44 or 30, 0, TOUCH_ONLY and 44 or 15), AnchorPoint = v2(0.5, 0.5), Text = "", TextSize = 13 }, {
+			{ "TextButton", "Switch", 36, { Position = u(0.9, 0, 0.5, 0), Size = u(0, SWITCH_W, 0, SWITCH_H), AnchorPoint = v2(0.5, 0.5), Text = "", TextSize = 13 }, {
 				{ "UICorner", "UICorner", 37, {} },
-				{ "Frame", "Switcher", 38, { Position = u(0, 0, 0.5, 0), Size = u(0, 22, 0, 22), AnchorPoint = v2(0.5, 0.5) }, {
+				{ "Frame", "Switcher", 38, { Position = u(0, 0, 0.5, 0), Size = u(0, KNOB, 0, KNOB), AnchorPoint = v2(0.5, 0.5) }, {
 					{ "UICorner", "UICorner", 37, {} },
 				} },
 			} },
@@ -21839,20 +21943,15 @@ __mods["ui/classic/settingsrows"] = function(import)
 	local function inputRow(def, order)
 		local label = LABELS[def.key] or def.name
 		local labelSize = (#label > 24) and 13 or 16
-		local children = {
+		return { "Frame", def.key, 34, { Size = u(1, 0, 0, ROW_H), LayoutOrder = order }, {
 			{ "UICorner", "UICorner", 5, {} },
-			{ "TextBox", "Input", 40, { Position = u(TOUCH_ONLY and def.key == "trajectoryTime" and 1 or 0.9, TOUCH_ONLY and def.key == "trajectoryTime" and -18 or 0, 0.5, 0), Size = u(TOUCH_ONLY and def.key == "trajectoryTime" and 0 or 0.15, TOUCH_ONLY and def.key == "trajectoryTime" and 32 or 0, 0.7, 0), AnchorPoint = v2(0.5, 0.5), Text = "", TextSize = 13, PlaceholderText = "" }, {
+			{ "TextBox", "Input", 40, { Position = u(0.9, 0, 0.5, 0), Size = u(0.15, 0, 0.7, 0), AnchorPoint = v2(0.5, 0.5), Text = "", TextSize = 13, PlaceholderText = "" }, {
 				{ "UICorner", "UICorner", 5, {} },
 				{ "UIStroke", "UIStroke", 41, {} },
 			} },
-			{ "TextLabel", "N", 35, { Position = u(0, 10, 0, 0), Size = u(TOUCH_ONLY and def.key == "trajectoryTime" and 0.5 or 0.75, 0, 1, 0), Text = label, TextSize = labelSize } },
+			{ "TextLabel", "N", 35, { Position = u(0, 10, 0, 0), Size = u(0.75, 0, 1, 0), Text = label, TextSize = labelSize } },
 			{ "Frame", "Border", 39, { Position = u(0, 0, 1, 0), Size = u(1, 0, 0, 1), AnchorPoint = v2(0, 1) } },
-		}
-		if TOUCH_ONLY and def.key == "trajectoryTime" then
-			children[#children + 1] = { "TextButton", "TimeDown", 40, { Position = u(1, -106, 0.5, 0), Size = u(0, 44, 0, 44), AnchorPoint = v2(0.5, 0.5), Text = "−", TextSize = 20 } }
-			children[#children + 1] = { "TextButton", "TimeUp", 40, { Position = u(1, -54, 0.5, 0), Size = u(0, 44, 0, 44), AnchorPoint = v2(0.5, 0.5), Text = "+", TextSize = 20 } }
-		end
-		return { "Frame", def.key, 34, { Size = u(1, 0, 0, ROW_H), LayoutOrder = order }, children }
+		} }
 	end
 	local function cycleRow(def, order)
 		local label = LABELS[def.key] or def.name
@@ -21872,6 +21971,7 @@ __mods["ui/classic/settingsrows"] = function(import)
 		local list = classic.byPath["MainMenu.SettingsFrame.List"]
 		local scroller = classic.byPath["MainMenu.SettingsFrame"]
 		local ts = Env.svc("TweenService")
+		sizeFor(classic.ui.classicOnly == true)
 		local look = classic.look
 		local rows, last, order, height = {}, nil, 0, 0
 		local titles = {}
@@ -21970,16 +22070,9 @@ __mods["ui/classic/settingsrows"] = function(import)
 			else
 				local f = ClassicBuild.node(inputRow(def, order), ClassicTree.STYLES)
 				f.Parent = list
-				r = { frame = f, label = f.N, input = f.Input, timeDown = f:FindFirstChild("TimeDown"), timeUp = f:FindFirstChild("TimeUp") }
+				r = { frame = f, label = f.N, input = f.Input }
 				local inp = r.input
 				inp.Text = tostring(s:get(key))
-				local function nudge(delta)
-					local nextValue = math.floor((tonumber(s:get(key)) + delta) * 10 + 0.5) / 10
-					s:set(key, nextValue)
-					inp.Text = tostring(s:get(key))
-				end
-				if r.timeDown then life:connect(r.timeDown.Activated, function() nudge(-0.1) end) end
-				if r.timeUp then life:connect(r.timeUp.Activated, function() nudge(0.1) end) end
 				if def.kind == "color" or def.kind == "autocolor" then
 					local sw = Instance.new("TextButton")
 					sw.Name, sw.Text, sw.BorderSizePixel, sw.AutoButtonColor = "Swatch", "", 0, false
