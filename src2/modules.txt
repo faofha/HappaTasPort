@@ -42,6 +42,7 @@ world/buttons
 world/lighting
 world/time/control
 world/glide
+world/trajectory/states
 world/trajectory/sim
 world/trajectory/draw
 world/trajectory
