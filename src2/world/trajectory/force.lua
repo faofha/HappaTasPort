@@ -18,11 +18,13 @@ Force.KP, Force.KD = 3011, 110.27 -- (live, 28 landings 2026-11-28: Roblox's HIP
 
 local UP = Vector3.yAxis
 
-local function steer(v, ctrl, h)
+Force.CAP_AIR = 143
+
+local function steer(v, ctrl, h, cap)
 	local hv = Vector3.new(v.X, 0, v.Z)
 	local err = ctrl.desiredVel + ctrl.floorVel - hv
 	local m = err.Magnitude
-	if m > 1e-9 then hv = hv + err * (math.min(m * Force.GAIN, ctrl.maxAccel * h) / m) end
+	if m > 1e-9 then hv = hv + err * (math.min(m * Force.GAIN, cap * h) / m) end
 	return hv
 end
 
@@ -32,9 +34,12 @@ function Force.step(state, ctrl, v, pos, h, g, jv, jumpDir)
 		if jv - s > 1e-3 then return v + jumpDir * (jv - s), false end
 		return v - UP * (g * h), true
 	end
-	local hv = steer(v, ctrl, h)
+	-- (Freefall steers with its own air controller: 143 whatever the floor sensor sees, e.g. just off a bounce pad)
+	if ctrl.hold then return v, false end -- (Running off a slope's edge: the velocity kept, see sim.lua)
+	local hv = steer(v, ctrl, h, state == "Freefall" and Force.CAP_AIR or ctrl.maxAccel)
 	local vy = v.Y
-	if (state == "Running" or state == "Landed") and ctrl.desiredAlt < math.huge and pos.Y < ctrl.desiredAlt - 1e-9 then
+	if (state == "Running" or state == "Landed") and ctrl.desiredAlt < math.huge and pos.Y <= ctrl.desiredAlt + 1e-6 then
+		-- (at or below the rest height: the spring with gravity cancelled; at rest it holds the body still)
 		vy = vy + (Force.KP * (ctrl.desiredAlt - pos.Y) - Force.KD * vy) * h
 	else
 		vy = vy - g * h

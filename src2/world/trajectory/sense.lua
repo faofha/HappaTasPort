@@ -42,18 +42,20 @@ function Sense.rayLength(tilt, hadFloor, vy)
 	return math.abs((1 - tilt) * 0.8) + 0.2 + LEGS * k + 0.3 * Sense.HIP
 end
 
--- the floor sensor: { found, y, normal, part, vel, carry, hits }
-function Sense.floor(world, pos, rot, torso, tilt, hadFloor, vy, t)
+-- the floor sensor: { found, y, normal, part, vel, carry, hits }; minUp: a hit steeper than that is no floor (a wall:
+-- live, a face leaning back 5 - 30 degrees stops the character, it is never walked up)
+function Sense.floor(world, pos, rot, torso, tilt, hadFloor, vy, t, minUp)
 	local rays = Sense.floorRays(rot, pos, torso, tilt)
 	local down = -UP * Sense.rayLength(tilt, hadFloor, vy)
-	local sumY, sumN, hits = 0, Vector3.zero, 0
+	local sumP, sumN, hits = Vector3.zero, Vector3.zero, 0
 	local best = nil
 	local function cast(list, pick)
 		for i, o in ipairs(list) do
 			local h = world.ray(o, down, t)
+			if h and minUp and h.normal.Y < minUp then h = nil end
 			if h then
 				hits = hits + 1
-				sumY = sumY + h.pos.Y
+				sumP = sumP + h.pos
 				sumN = sumN + h.normal
 				if not best and i <= pick then best = h end
 			end
@@ -63,7 +65,13 @@ function Sense.floor(world, pos, rot, torso, tilt, hadFloor, vy, t)
 	if not best then cast(rays.round2, 4) end
 	if not best then return { found = false, hits = hits, y = 0, normal = UP } end
 	local n = sumN.Magnitude > 1e-6 and sumN.Unit or UP
-	return { found = true, y = sumY / hits, normal = n, part = best.part, vel = best.vel, carry = best.carry, hits = hits }
+	-- (the floor's height under the root: the plane through the mean hit point with the mean normal. On a flat floor
+	-- that is the mean height; past a slope's top, where only the rays behind still hit, the slope goes on rising under
+	-- the root: live the root kept rising at the slope's speed there)
+	local P = sumP / hits
+	local y = P.Y
+	if n.Y > 1e-3 then y = P.Y - (n.X * (pos.X - P.X) + n.Z * (pos.Z - P.Z)) / n.Y end
+	return { found = true, y = y, meanY = P.Y, normal = n, part = best.part, vel = best.vel, carry = best.carry, hits = hits }
 end
 
 -- is the ladder sensor due this frame: due, the next countdown

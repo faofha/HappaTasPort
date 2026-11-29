@@ -40,8 +40,10 @@ function Control.frame(state, f, input, st, effect)
 	if not ON_FLOOR[state] or target.Magnitude < 1e-6 then return ctrl end
 	local n = f.normal
 	if n.Y < math.cos(math.rad(st.maxSlope or 89)) then
-		-- (too steep: the part of the target up the slope is cancelled, the rest kept as it is)
+		-- (too steep: the part of the target up the slope is cancelled, the rest kept as it is; no hip spring holds the
+		-- body there, it slides down, live)
 		ctrl.steep = true
+		ctrl.desiredAlt = math.huge
 		local downhill = flat(n)
 		if downhill.Magnitude > 1e-6 then
 			local up = -downhill.Unit

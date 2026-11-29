@@ -241,7 +241,9 @@ do
 	local st = startNow({ pos = Vector3.new(0, 3, 0), vel = Vector3.zero, onFloor = true, maxSlope = 89 })
 	local pts = Sim.run(st, { move = Vector3.new(1, 0, 0), jump = false }, slopeWorld(30), { time = 1, every = 1 / 30 })
 	local last = pts[#pts]
-	check(last.X > 10 and math.abs(last.Y - (last.X * math.tan(math.rad(30)) + 3)) < 0.2, "a 30 degree slope is walked up (" .. tostring(last) .. ")")
+	-- (V3.13: the hip spring lags a rising floor by KD x rise / KP: 110 x 8 / 3011 = 0.29 under the straight-down rest;
+	-- live the root sat 0.31 under it on a 30 degree wedge)
+	check(last.X > 10 and math.abs(last.Y - (last.X * math.tan(math.rad(30)) + 3 - 0.31)) < 0.1, "a 30 degree slope is walked up, 0.31 under the rest as live (" .. tostring(last) .. ")")
 	-- (Roblox walks along the surface at the walk speed: across, that is walk speed x cos(slope); live on an 18 degree
 	-- wedge the line drifted 0.7 studs ahead in 0.8 s without it)
 	local across = (pts[#pts].X - pts[#pts - 3].X) / (3 / 30)
@@ -1154,19 +1156,19 @@ do
 	local onEdge = { pos = Vector3.new(0, 3 + k * L, L + 0.2), vel = vel }
 	local withN = landing(base({ pos = onEdge.pos, vel = vel, floorNormal = n }))
 	check(withN and math.abs(withN - ref) < 0.3, "on the edge, with the slope it walked on: the same landing (" .. tostring(withN) .. " vs " .. tostring(ref) .. ")")
-	-- (6 steps into the reference's own hold: where it left the top, rising at the slope's speed)
+	-- (6 steps past the top in the reference's own path: still Running (6 / 240 s off the floor), Roblox's floor sensor
+	-- and state table decide the rest (V3.13: no separate hold rule)
 	local rp = Sim.run(base({ pos = Vector3.new(0, 3 + k * 3.54, 3.54), vel = vel }), { move = Vector3.new(0, 0, 1) }, w, { time = 1.5, every = 1 / 240 })
 	local j
 	for i = 2, #rp do
-		if rp[i].Z > L and (rp[i].Y - rp[i - 1].Y) * 240 > 7 then j = i break end
+		if rp[i].Z > L then j = i break end
 	end
+	check(j ~= nil, "(the reference passes the top)")
 	local tIn = 6 / 240
-	local i = j + 6
-	local inHold = base({ pos = rp[i], vel = (rp[i] - rp[i - 1]) * 240, onFloor = false, offTime = tIn, slopeHold = 26 / 240 - (tIn + 1 / 240) })
+	local i = (j or 2) + 6
+	local inHold = base({ pos = rp[i], vel = (rp[i] - rp[i - 1]) * 240, onFloor = false, offTime = tIn })
 	local withHold = landing(inHold)
-	check(withHold and math.abs(withHold - ref) < 0.3, "inside the hold, with the time left of it: the same landing (" .. tostring(withHold) .. " vs " .. tostring(ref) .. ")")
-	local noHold = landing(base({ pos = inHold.pos, vel = vel, onFloor = false, offTime = tIn }))
-	check(noHold and ref - noHold > 0.5, "(without it the line lands short, as live: " .. tostring(noHold) .. ")")
+	check(withHold and math.abs(withHold - ref) < 0.3, "6 steps past the top, Running: the same landing (" .. tostring(withHold) .. " vs " .. tostring(ref) .. ")")
 end
 
 section("wedge: a jump from the slope jumps (the red line, live)")
