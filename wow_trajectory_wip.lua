@@ -11288,8 +11288,10 @@ __mods["world/trajectory/sim"] = function(import)
 		local vy = (onFloor and not jumping and not settling0) and 0 or vel.Y
 		local launchLeft, launchV, launchAll = 0, Vector3.zero, false
 		local launchWait, launchNext = 0, nil
-		local climb = st.climb and { n = flat(st.climb.n).Unit, top = st.climb.top, p = st.climb.p } or nil
-		if climb then rot = CFrame.lookAt(Vector3.zero, -climb.n) end
+		local face0 = st.climb and st.climb.face and flat(st.climb.face)
+		local climb = st.climb and { n = flat(st.climb.n).Unit, top = st.climb.top, p = st.climb.p,
+			face = (face0 and face0.Magnitude > 1e-6) and face0.Unit or nil } or nil
+		if climb then rot = CFrame.lookAt(Vector3.zero, -(climb.face or climb.n)) end
 		local climbContact = 0
 		local trussFace, grabWait = nil, 0
 		local function trussProbe(p, n, len, t)
@@ -11325,7 +11327,7 @@ __mods["world/trajectory/sim"] = function(import)
 			if climb and climb.p and (pos - climb.p):Dot(climb.n) > LADDER_REACH + 1e-6 then climb = nil end
 			if climb then
 				if wants then
-					local d = (climb.n + UP).Unit
+					local d = ((climb.face or climb.n) + UP).Unit
 					local v0 = hv + UP * vy
 					local V = v0 + d * (cjv - v0:Dot(d))
 					local room = V.Y > 0 and ceiling(V.Y * h, t)
@@ -12029,7 +12031,11 @@ __mods["world/trajectory"] = function(import)
 			end
 		end
 		local climbing = (paused and E.frame >= 1 and E.frame <= E.tl:count() and E.tl:get("State", E.frame, 1) == CLIMBING.Value) or (not paused and hum:GetState() == CLIMBING)
-		if climbing then st.climb = self:trussAhead(cf, true) end
+		if climbing then
+			st.climb = self:trussAhead(cf, true)
+			local lf = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
+			if st.climb and lf.Magnitude > 1e-6 then st.climb.face = -lf.Unit end
+		end
 		local look = cf.LookVector
 		st.pos, st.vel = cf.Position, vel
 		st.cf = CFrame.lookAt(Vector3.zero, Vector3.new(look.X, 0, look.Z).Magnitude > 1e-6 and Vector3.new(look.X, 0, look.Z) or Vector3.new(0, 0, -1))
@@ -12072,7 +12078,8 @@ __mods["world/trajectory"] = function(import)
 			if self.touchOnly and self.lines.green and os.clock() - self.lastRun < TOUCH_GAP - 1e-4 then return end
 			local hrp = E.char.hrp
 			local p, v = hrp.Position, hrp.AssemblyLinearVelocity
-			local key = string.format("%.3f,%.3f,%.3f|%.3f,%.3f,%.3f|", p.X, p.Y, p.Z, v.X, v.Y, v.Z) .. tostring(move) .. "|"
+			local lk = E.char.hrp.CFrame.LookVector
+			local key = string.format("%.3f,%.3f,%.3f|%.3f,%.3f,%.3f|%.2f,%.2f|", p.X, p.Y, p.Z, v.X, v.Y, v.Z, lk.X, lk.Z) .. tostring(move) .. "|"
 				.. tostring(held) .. "|" .. tostring(hum:GetState()) .. "|" .. tostring(E.settings:get("trajectoryTime"))
 			if key == self.key and self.lines.green and #self.movers == 0 and not self.watching then return end
 			self.key = key

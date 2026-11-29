@@ -513,6 +513,30 @@ do
 	Sim.JUMP_SCALE, Sim.CLIMB_JUMP_SCALE = 1, 1
 end
 
+section("truss: the jump off goes the way the body faces, not the truss face (live)")
+-- (live 2026-11-29, hanging on the long truss: the camera alone turned 45 / -60 degrees didn't turn the body and the
+-- jump went straight out; the body turned 30 degrees (shift lock and first person turn it with the camera) jumped
+-- out at (-19.0, -33.0), 38.1 away from where it faces; turned -45: (26.8, -27.1); a held key didn't change it)
+do
+	Sim.JUMP_SCALE, Sim.CLIMB_JUMP_SCALE = LIVE_JUMP_SCALE, LIVE_CLIMB_JUMP_SCALE
+	local n = Vector3.new(-1, 0, 0)
+	for _, deg in ipairs({ 30, -45 }) do
+		local a = math.rad(deg)
+		local look = -(CFrame.Angles(0, a, 0) * n) -- (the body faces into the truss, turned `deg`)
+		local st = base({ pos = Vector3.new(10.4, 10, 0), onFloor = false, offTime = 1, climb = { n = n, top = 20, face = -look },
+			cf = CFrame.lookAt(Vector3.zero, look) })
+		local pts = Sim.run(st, { move = Vector3.zero, tap = true }, trussWorld(), { time = 0.05, every = 1 / 240 })
+		local v = (pts[2] - pts[1]) * 240
+		local want = -look * (LIVE_CLIMB_JUMP_SCALE * 50 / math.sqrt(2))
+		check((Vector3.new(v.X, 0, v.Z) - want).Magnitude < 0.6, deg .. " degrees: out the way it faces (" .. tostring(v) .. " vs " .. tostring(want) .. ")")
+	end
+	local st = base({ pos = Vector3.new(10.4, 10, 0), onFloor = false, offTime = 1, climb = { n = n, top = 20 } })
+	local pts = Sim.run(st, { move = Vector3.zero, tap = true }, trussWorld(), { time = 0.05, every = 1 / 240 })
+	local v = (pts[2] - pts[1]) * 240
+	check(v.X < -37 and math.abs(v.Z) < 1e-6, "no facing given: straight out from the face (" .. tostring(v) .. ")")
+	Sim.JUMP_SCALE, Sim.CLIMB_JUMP_SCALE = 1, 1
+end
+
 -- (a 6 x 1 x 6 platform, top at y = 0, centre moving along `vel` from the origin; a still floor far below at y = -50)
 local MOVER = {}
 local function moverWorld(vel)
@@ -2038,6 +2062,35 @@ do
 		hum:ChangeState(Enum.HumanoidStateType.Running)
 		place(Vector3.new(0, 3, 0))
 		wall:Destroy()
+	end
+
+	section("truss: the line's start takes the body's facing, and turning the body redraws the line")
+	do
+		local t = Instance.new("TrussPart")
+		t.Anchored, t.Size, t.Position = true, Vector3.new(2, 10, 2), Vector3.new(-700, 5, -2)
+		t.Parent = workspace
+		local root = Vector3.new(-700, 6, 0)
+		local look = (CFrame.Angles(0, math.rad(30), 0) * Vector3.new(0, 0, -1))
+		place(root)
+		hrp.CFrame = CFrame.lookAt(root, root + look)
+		hrp.Anchored = true
+		hum:ChangeState(Enum.HumanoidStateType.Climbing)
+		local st = TR:start(false)
+		check(st.climb ~= nil and st.climb.face ~= nil and (st.climb.face + look).Magnitude < 1e-6, "climbing: the jump goes away from where it faces")
+		s:set("showTrajectory", 1)
+		TR.key = nil
+		M.steps(2)
+		local r0 = TR.runs
+		M.steps(2)
+		eq(TR.runs, r0, "(nothing changed: no new prediction)")
+		hrp.CFrame = CFrame.lookAt(root, root + Vector3.new(0, 0, -1))
+		M.steps(1)
+		check(TR.runs > r0, "the body turned: a new prediction")
+		hrp.Anchored = false
+		hum:ChangeState(Enum.HumanoidStateType.Running)
+		place(Vector3.new(0, 3, 0))
+		t:Destroy()
+		M.steps(2)
 	end
 
 	section("friend's report: the lines update every frame")

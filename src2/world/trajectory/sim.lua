@@ -196,10 +196,14 @@ function Sim.run(st, input, world, opts)
 	-- a kit bounce pad touched: the root's velocity as the kit sets it, a jump in progress ends (it goes to Freefall)
 	local launchLeft, launchV, launchAll = 0, Vector3.zero, false
 	local launchWait, launchNext = 0, nil
-	local climb = st.climb and { n = flat(st.climb.n).Unit, top = st.climb.top, p = st.climb.p } or nil
+	-- (st.climb.face: the way a jump off leaves it, away from where the body faces; live, shift lock and first person
+	-- turn the body with the camera while climbing and the jump turns with it. Without it: straight out from the face)
+	local face0 = st.climb and st.climb.face and flat(st.climb.face)
+	local climb = st.climb and { n = flat(st.climb.n).Unit, top = st.climb.top, p = st.climb.p,
+		face = (face0 and face0.Magnitude > 1e-6) and face0.Unit or nil } or nil
 	-- (a climbing body faces its truss and keeps facing it after the climb: turning to the move there would put the box's
 	-- corner into a part above the truss, live (a 2 x 2 part on its top); the real body can't turn into it)
-	if climb then rot = CFrame.lookAt(Vector3.zero, -climb.n) end
+	if climb then rot = CFrame.lookAt(Vector3.zero, -(climb.face or climb.n)) end
 	local climbContact = 0
 	-- (the truss last jumped off: { n, top, p = a point on its face }; it can be grabbed again in the air)
 	local trussFace, grabWait = nil, 0
@@ -247,7 +251,7 @@ function Sim.run(st, input, world, opts)
 			if wants then
 				-- (the speed along (out + up) / sqrt 2 becomes CLIMB_JUMP_SCALE x JumpPower, the rest of the speed stays: live
 				-- from climbing 11.2 up: 32.4 out / 43.6 up; right after a grab still going 31.3 out / 22.8 up: 42.3 / 33.8)
-				local d = (climb.n + UP).Unit
+				local d = ((climb.face or climb.n) + UP).Unit
 				local v0 = hv + UP * vy
 				local V = v0 + d * (cjv - v0:Dot(d))
 				local room = V.Y > 0 and ceiling(V.Y * h, t)

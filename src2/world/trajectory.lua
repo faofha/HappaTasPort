@@ -526,7 +526,12 @@ function Trajectory:start(paused)
 		end
 	end
 	local climbing = (paused and E.frame >= 1 and E.frame <= E.tl:count() and E.tl:get("State", E.frame, 1) == CLIMBING.Value) or (not paused and hum:GetState() == CLIMBING)
-	if climbing then st.climb = self:trussAhead(cf, true) end
+	if climbing then
+		st.climb = self:trussAhead(cf, true)
+		-- (a jump off goes away from where the body faces, live: turned 30 degrees it left 30 degrees off the face)
+		local lf = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
+		if st.climb and lf.Magnitude > 1e-6 then st.climb.face = -lf.Unit end
+	end
 	local look = cf.LookVector
 	st.pos, st.vel = cf.Position, vel
 	st.cf = CFrame.lookAt(Vector3.zero, Vector3.new(look.X, 0, look.Z).Magnitude > 1e-6 and Vector3.new(look.X, 0, look.Z) or Vector3.new(0, 0, -1))
@@ -574,7 +579,9 @@ function Trajectory:onFrameEnd(dt)
 		-- (nothing changed since the last prediction: standing still costs nothing)
 		local hrp = E.char.hrp
 		local p, v = hrp.Position, hrp.AssemblyLinearVelocity
-		local key = string.format("%.3f,%.3f,%.3f|%.3f,%.3f,%.3f|", p.X, p.Y, p.Z, v.X, v.Y, v.Z) .. tostring(move) .. "|"
+		-- (the body's facing too: on a truss a jump off goes away from it, and shift lock turns it with the camera alone)
+		local lk = E.char.hrp.CFrame.LookVector
+		local key = string.format("%.3f,%.3f,%.3f|%.3f,%.3f,%.3f|%.2f,%.2f|", p.X, p.Y, p.Z, v.X, v.Y, v.Z, lk.X, lk.Z) .. tostring(move) .. "|"
 			.. tostring(held) .. "|" .. tostring(hum:GetState()) .. "|" .. tostring(E.settings:get("trajectoryTime"))
 		-- (moving parts near: the lines follow them even while the character stands still)
 		if key == self.key and self.lines.green and #self.movers == 0 and not self.watching then return end
