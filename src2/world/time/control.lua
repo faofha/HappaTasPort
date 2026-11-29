@@ -556,8 +556,31 @@ do
 		FS.ranDt = 0
 		return d
 	end
+	-- Roblox's adaptive physics stepping moves a character walking on the floor two steps at a time; Frame Step
+	-- holds single steps, so a frame of 2 steps right after a held one moved 3 steps' worth (live: 19.4 studs a game
+	-- second at 0.5x instead of 16). Fixed stepping moves it on every step: while Frame Step is on, the workspace
+	-- steps Fixed and gets its own value back after (unless the game wrote another one meanwhile)
+	local FIXED = Enum.PhysicsSteppingMethod.Fixed
+	local function fixedStepping(on)
+		local get, set = Env.gethiddenproperty, Env.sethiddenproperty
+		if not (get and set) then return end
+		pcall(function()
+			if on then
+				local now = get(workspace, "PhysicsSteppingMethod")
+				if now ~= FIXED then
+					set(workspace, "PhysicsSteppingMethod", FIXED)
+					FS.stepping = now
+				end
+			elseif FS.stepping ~= nil then
+				local was = FS.stepping
+				FS.stepping = nil
+				if get(workspace, "PhysicsSteppingMethod") == FIXED then set(workspace, "PhysicsSteppingMethod", was) end
+			end
+		end)
+	end
 	local function stopStep()
 		if not FS.on then return end
+		fixedStepping(false)
 		if FS.addConn then FS.addConn:Disconnect(); FS.addConn = nil end
 		if FS.freezeConn then FS.freezeConn:Disconnect(); FS.freezeConn = nil end
 		if FS.viewOff then
@@ -589,6 +612,7 @@ do
 		if not FS.on then
 			FS.on, FS.pending, FS.ranDt, FS.scanIn = true, 0, 0, 0
 			FS.acc = nil -- (the first step runs)
+			fixedStepping(true)
 			-- (a part the game adds, a pushbox or a bullet, is held from the next held step: the scan otherwise
 			-- runs every 30 held steps, and the part moved at full speed until then)
 			FS.addConn = workspace.DescendantAdded:Connect(function(d)

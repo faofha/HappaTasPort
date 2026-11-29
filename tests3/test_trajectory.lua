@@ -1497,6 +1497,51 @@ end
 key(Enum.KeyCode.One)
 M.steps(4)
 
+section("speed hack: under Frame Step the line is the 1x line, in game time")
+-- (dzr's item 5: exact at every speed. Frame Step runs Roblox's physics on a share of the frames and holds it on
+-- the rest; the line is drawn in game time, so on any frame, held or not, it must be where the root will be after
+-- the steps that run. Live the walk went 19.4 studs a game second at 0.5x until Fixed stepping, test_fixedstep)
+do
+	local function fsCompare(speed, from, move, time, warm)
+		s:set("speedHackModes", "Idle,Create")
+		s:set("speedHackSpeed", speed)
+		s:set("speedHack", speed < 1 and 1 or 0)
+		place(from)
+		M.steps(2)
+		hum:Move(move)
+		local ran, g0 = 0, 0
+		while ran < (warm or 0.2) * 240 and g0 < 240 * 30 do
+			M.step(1 / 240)
+			g0 = g0 + 1
+			if speed == 1 or E.time:stepDt() > 0 then ran = ran + 1 end
+		end
+		local st = TR:start(false)
+		local pts = Sim.run(st, { move = move, jump = false }, W, { time = time, every = 1 / 240 })
+		local worst, k, guard = 0, 1, 0
+		while k < #pts and guard < 240 * time * 12 do
+			M.step(1 / 240)
+			guard = guard + 1
+			if speed == 1 or E.time:stepDt() > 0 then
+				k = k + 1
+				worst = math.max(worst, (pts[k] - hrp.Position).Magnitude)
+			end
+		end
+		s:set("speedHack", 0)
+		hum:Move(Vector3.zero)
+		M.steps(2)
+		return worst, k == #pts
+	end
+	for _, sp in ipairs({ 1, 0.5, 0.25, 0.1 }) do
+		local w, all = fsCompare(sp, Vector3.new(-60, 3, 0), Vector3.new(1, 0, 0), 0.5)
+		check(all and w < 0.002, sp .. "x: walking, on the real walk (" .. w .. ")")
+	end
+	for _, sp in ipairs({ 1, 0.25 }) do
+		local w, all = fsCompare(sp, Vector3.new(30, 3, 0), Vector3.new(1, 0, 0), 1.0, 0.05)
+		check(all and w < 0.06, sp .. "x: walking off the edge, on the real fall (" .. w .. ")")
+	end
+	check(E.time:stepping() == false, "Frame Step off again")
+end
+
 section("review: coyote time counts game time (speed hack)")
 do
 	local realRate = E.time.rate

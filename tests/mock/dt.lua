@@ -494,6 +494,7 @@ do
 		ZIndexBehavior = { Global = 0, Sibling = 1 },
 		RotationType = { MovementRelative = 0, CameraRelative = 1 },
 		HumanoidRigType = { R6 = 0, R15 = 1 },
+		PhysicsSteppingMethod = { Default = 0, Fixed = 1, Adaptive = 2 },
 		EasingStyle = { Linear = 0, Sine = 1, Back = 2, Quad = 3, Quart = 4, Quint = 5, Bounce = 6, Elastic = 7, Exponential = 8, Circular = 9, Cubic = 10 },
 		EasingDirection = { In = 0, Out = 1, InOut = 2 },
 		AnimationPriority = { Idle = 0, Movement = 1, Action = 2, Action2 = 3, Action3 = 4, Action4 = 5, Core = 1000 },
