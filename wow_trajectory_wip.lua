@@ -1,4 +1,4 @@
--- HappaTAS V3.1 - records and replays TAS runs on the client (executor script).
+-- HappaTAS V3.11 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/HappaTasPort/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.1",
-		LABEL = "V3.1",
+		VERSION = "3.11",
+		LABEL = "V3.11",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -6084,6 +6084,7 @@ __mods["world/thumbstick"] = function(import)
 	local Env = import("platform/env")
 	local Util = import("engine/util")
 	local Thumbstick = { name = "thumbstick", order = 55 }
+	local PROPS = { "Position", "Size", "Visible", "ImageTransparency", "ImageRectOffset" }
 	Thumbstick.__index = Thumbstick
 	local FIND_EVERY = 2
 	local r = Util.round
@@ -6110,6 +6111,8 @@ __mods["world/thumbstick"] = function(import)
 			if not tcf then return nil end
 			local jb = tcf:FindFirstChild("JumpButton")
 			local m = { Jumping = (jb and jb.ImageRectOffset.X == 146) and 1 or 0 }
+			local size = tcf.AbsoluteSize
+			if size.X > 0 and size.Y > 0 then m.Screen = { r(size.X, 1), r(size.Y, 1) } end
 			local tf = tcf:FindFirstChild("ThumbstickFrame")
 			local stick = tf and tf.Visible and tf:FindFirstChild("StickImage")
 			if stick then
@@ -6140,16 +6143,54 @@ __mods["world/thumbstick"] = function(import)
 		if ok and res then return res end
 		return nil
 	end
+	function Thumbstick:keep(inst)
+		if not inst then return end
+		local saved = self.saved
+		if not saved then saved = {}; self.saved = saved end
+		if saved[inst] then return end
+		local v = {}
+		for _, k in ipairs(PROPS) do
+			local ok, x = pcall(function() return inst[k] end)
+			if ok then v[k] = x end
+		end
+		saved[inst] = v
+	end
+	function Thumbstick:putBack()
+		local saved = self.saved
+		self.saved = nil
+		if not saved then return end
+		for inst, v in pairs(saved) do
+			for k, x in pairs(v) do pcall(function() inst[k] = x end) end
+		end
+	end
+	function Thumbstick:onEndPlayback() self:putBack() end
+	function Thumbstick:onRelease() self:putBack() end
+	function Thumbstick:onUnload() self:putBack() end
 	function Thumbstick:replay(mob)
 		pcall(function()
 			local tcf = self:frame()
 			if not tcf then return end
+			local fx, fy, fs = 1, 1, 1
+			local rec = mob.Screen
+			if type(rec) == "table" and (tonumber(rec[1]) or 0) > 0 and (tonumber(rec[2]) or 0) > 0 then
+				local now = tcf.AbsoluteSize
+				if now.X > 0 and now.Y > 0 then
+					fx, fy = now.X / rec[1], now.Y / rec[2]
+					fs = math.min(now.X, now.Y) / math.min(rec[1], rec[2])
+				end
+			end
 			local jb = tcf:FindFirstChild("JumpButton")
-			if jb then jb.ImageRectOffset = Vector2.new((mob.Jumping or 0) * 145 + 1, 146) end
+			if jb then
+				self:keep(jb)
+				jb.ImageRectOffset = Vector2.new((mob.Jumping or 0) * 145 + 1, 146)
+			end
 			if mob.JoystickX and mob.JoystickY then
 				local tf = tcf:FindFirstChild("ThumbstickFrame")
 				local stick = tf and tf:FindFirstChild("StickImage")
-				if stick then stick.Position = UDim2.new(0, mob.JoystickX, 0, mob.JoystickY) end
+				if stick then
+					self:keep(stick)
+					stick.Position = UDim2.new(0, mob.JoystickX * fs, 0, mob.JoystickY * fs)
+				end
 			end
 			local dtf = tcf:FindFirstChild("DynamicThumbstickFrame")
 			if not dtf then return end
@@ -6157,22 +6198,24 @@ __mods["world/thumbstick"] = function(import)
 			local sImg, eImg = dtf:FindFirstChild("ThumbstickStart"), dtf:FindFirstChild("ThumbstickEnd")
 			local mids = {}
 			for _, ch in ipairs(dtf:GetChildren()) do
-				if ch.Name == "ThumbstickMiddle" and ch:IsA("ImageLabel") then mids[#mids + 1] = ch end
+				if ch.Name == "ThumbstickMiddle" and ch:IsA("ImageLabel") then mids[#mids + 1] = ch; self:keep(ch) end
 			end
+			self:keep(sImg)
+			self:keep(eImg)
 			if dyn and dyn.Start and sImg and eImg then
-				sImg.Position = UDim2.new(0, dyn.Start[1], 0, dyn.Start[2])
+				sImg.Position = UDim2.new(0, dyn.Start[1] * fx, 0, dyn.Start[2] * fy)
 				sImg.ImageTransparency = dyn.Start[3]
 				sImg.Visible = true
-				eImg.Position = UDim2.new(0, dyn.End[1], 0, dyn.End[2])
+				eImg.Position = UDim2.new(0, dyn.End[1] * fx, 0, dyn.End[2] * fy)
 				eImg.ImageTransparency = dyn.End[3]
 				eImg.Visible = true
 				local list = dyn.Middles or {}
 				for i, m in ipairs(list) do
 					local img = mids[i]
 					if img then
-						img.Position = UDim2.new(0, m[1], 0, m[2])
+						img.Position = UDim2.new(0, m[1] * fx, 0, m[2] * fy)
 						img.ImageTransparency = m[3]
-						if m[4] and m[5] and m[4] > 0 and m[5] > 0 then img.Size = UDim2.new(0, m[4], 0, m[5]) end
+						if m[4] and m[5] and m[4] > 0 and m[5] > 0 then img.Size = UDim2.new(0, m[4] * fs, 0, m[5] * fs) end
 						img.Visible = true
 					end
 				end
@@ -19849,6 +19892,18 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = " 11/29/26 - V3.11", bullets = {
+			"   -   Trajectory: jumps and falls land where you really land",
+			"   -   Trajectory: walls, ceilings and your head stop the line",
+			"   -   Trajectory: up and off a wedge, and paused on a slope",
+			"   -   Trajectory: truss hops (jump off, grab again, let go)",
+			"   -   Speed hack: slow motion walks exactly like 1x",
+			"   -   Trajectory: follows how far the thumbstick is pushed",
+			"   -   Trajectory: the jump button counts as holding jump",
+			"   -   Trajectory Thickness and Dashed Jump Line settings",
+			"   -   Phones: bigger Classic settings rows, a lighter line",
+			"   -   Thumbstick replay scaled to your screen, put back after",
+		} },
 		{ heading = " 11/22/26 - V3.1", bullets = {
 			"   -   Tasability: a third interface in Tasability's style",
 			"   -   About window: version, credits and the update log",
