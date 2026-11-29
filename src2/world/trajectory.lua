@@ -25,6 +25,9 @@ local EVERY = 1 -- (frames between updates while the character moves)
 local Air = Enum.Material.Air
 local JUMPING, FREEFALL, CLIMBING = Enum.HumanoidStateType.Jumping, Enum.HumanoidStateType.Freefall, Enum.HumanoidStateType.Climbing
 local RUNNING, RUNNING_NP, LANDED = Enum.HumanoidStateType.Running, Enum.HumanoidStateType.RunningNoPhysics, Enum.HumanoidStateType.Landed
+local TOUCH_GAP = 0.05 -- (a touch screen without a keyboard, a phone: the line is worked out at most 20 times a second.
+-- Live on a PC one update took ~3 ms for 3 s ahead, right at BUDGET: a phone would pay that every frame and cut lines)
+local CONTROLS_EVERY = 2 -- (seconds between looks for the game's control script)
 local MAX_SEGMENTS = 60 -- (per line: a long Trajectory Time gets longer segments, not more of them)
 -- (phase 3: moving parts near the character, nearest first; one that moves less than this is part of the still world)
 local MAX_MOVERS, STILL = 24, 1e-3
@@ -33,7 +36,9 @@ local CAND_MOVE = 16 -- (studs the character may move before the list of parts i
 
 function Trajectory.new(E)
 	local self = setmetatable({ E = E, uis = Env.svc("UserInputService"), n = 0, air = 0, key = nil, draw = nil,
-		lines = {}, budget = nil, runs = 0, jumped = false, clock = 0, seen = setmetatable({}, { __mode = "k" }), movers = {} }, Trajectory)
+		lines = {}, budget = nil, runs = 0, jumped = false, clock = 0, seen = setmetatable({}, { __mode = "k" }), movers = {},
+		controlsFound = nil, controlsAt = -math.huge, lastRun = -math.huge }, Trajectory)
+	self.touchOnly = self.uis ~= nil and self.uis.TouchEnabled == true and self.uis.KeyboardEnabled ~= true
 	E.life:own(function()
 		if self.draw then self.draw:destroy() end
 		if self.gui then pcall(function() self.gui:Destroy() end) end
@@ -89,6 +94,36 @@ function Trajectory:jumpHeld()
 	local typing = self.E.typing and self.E.typing:active(nil)
 	if self.uis and not typing then pcall(function() held = self.uis:IsKeyDown(Enum.KeyCode.Space) end) end
 	return held or (hum ~= nil and hum.Jump == true)
+end
+
+-- how far the stick is pushed, 0..1 (1 when nothing says otherwise). Humanoid.MoveDirection is always length 1
+-- (live 2026-11-29: Humanoid:Move at half length walks at 8, MoveDirection length 1): the strength of a phone's
+-- thumbstick or a gamepad's stick is only in Roblox's control script, PlayerModule.controls.activeController.moveVector.
+-- Read as plain fields (no call into the game's code); a keyboard's diagonal (length 1.41) is 1
+function Trajectory:controls()
+	if self.controlsFound then return self.controlsFound end
+	local now = os.clock()
+	if now - self.controlsAt < CONTROLS_EVERY then return nil end
+	self.controlsAt = now
+	pcall(function()
+		local lp = Env.svc("Players").LocalPlayer
+		local ps = lp and lp:FindFirstChild("PlayerScripts")
+		local pm = ps and ps:FindFirstChild("PlayerModule")
+		if not pm then return end
+		local mod = require(pm)
+		local c = type(mod) == "table" and rawget(mod, "controls")
+		if type(c) == "table" then self.controlsFound = c end
+	end)
+	return self.controlsFound
+end
+function Trajectory:stickScale()
+	local c = self:controls()
+	local ac = c and rawget(c, "activeController")
+	local mv = type(ac) == "table" and rawget(ac, "moveVector")
+	if typeof(mv) ~= "Vector3" then return 1 end
+	local m = Vector3.new(mv.X, 0, mv.Z).Magnitude
+	if m < 1e-6 then return 1 end
+	return math.min(1, m)
 end
 
 -- the world as the predictor sees it: Roblox's own casts, without the character or HappaTAS's parts (under the camera)
@@ -492,6 +527,7 @@ function Trajectory:onFrameEnd(dt)
 	local state = tostring(E.mode) .. tostring(paused)
 	if state ~= self.state then self.state = state; self:clearSeen() end
 	local move = hum.MoveDirection
+	if move.Magnitude > 1e-6 then move = move * self:stickScale() end
 	local held = self:jumpHeld()
 	if paused then
 		local key = tostring(E.frame) .. "|" .. tostring(E.tl.version) .. "|" .. tostring(E.tl:count()) .. "|" .. tostring(move) .. "|"
@@ -501,6 +537,7 @@ function Trajectory:onFrameEnd(dt)
 	else
 		self.n = self.n + 1
 		if self.n % EVERY ~= 0 and self.lines.green then return end
+		if self.touchOnly and self.lines.green and os.clock() - self.lastRun < TOUCH_GAP - 1e-4 then return end
 		-- (nothing changed since the last prediction: standing still costs nothing)
 		local hrp = E.char.hrp
 		local p, v = hrp.Position, hrp.AssemblyLinearVelocity
@@ -518,6 +555,7 @@ function Trajectory:onFrameEnd(dt)
 		local world = self:world(self.movers)
 		local every = math.max(1 / 30, time / MAX_SEGMENTS)
 		self.runs = self.runs + 1
+		self.lastRun = os.clock()
 		local green = Sim.run(st, { move = move, jump = held }, world, { time = time, every = every, deadline = t0 + budget * 0.6 })
 		local red = nil
 		if not held and Sim.canJump(st) then
@@ -553,8 +591,9 @@ function Trajectory:paint()
 		self.draw = nil
 	end
 	self.draw = self.draw or Draw.new(self.gui)
-	self.draw:line("green", self.lines.green or {}, GREEN)
-	self.draw:line("red", self.lines.red or {}, RED)
+	local th = E.settings:get("trajectoryThickness")
+	self.draw:line("green", self.lines.green or {}, GREEN, th, false)
+	self.draw:line("red", self.lines.red or {}, RED, th, E.settings:on("trajectoryDashed"))
 end
 
 return Trajectory

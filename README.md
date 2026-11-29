@@ -106,7 +106,10 @@ screen without a keyboard) always get Classic, with V2's mobile buttons.
     normal speed and nothing plays at full speed); only the frames whose physics ran are recorded, each made
     right before its step as at 1x, so walking, jumping, falling and landing come out like normal speed. A
     loose platform you push or stand on is held with you, so slow motion stays slow there too (the push itself
-    can start up to about 0.2 s of game time later than at 1x).
+    can start up to about 0.2 s of game time later than at 1x). While Frame Step is on, the workspace's
+    physics stepping is Fixed (put back to the game's own value after): Roblox's default adaptive stepping moves
+    a character walking on the floor two steps at a time, and with single steps held it walked 20 % too far
+    (19.4 studs a game second at 0.5x instead of 16).
   - *Smooth slow motion* (always on): with Frame Step alone the world only moves on the frames whose
     physics ran (41 times a second at 0.25x and 165 FPS), which looks laggy at any frame rate. This draws the
     frames in between, the way games with fixed physics steps do: the character, the loose parts that move

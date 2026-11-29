@@ -98,6 +98,7 @@ __mods["platform/env"] = function(import)
 	Env.identifyexecutor = fn(identifyexecutor, getexecutorname)
 	Env.setclipboard = fn(setclipboard, toclipboard)
 	Env.getfpscap = fn(getfpscap)
+	Env.gethiddenproperty, Env.sethiddenproperty = fn(gethiddenproperty), fn(sethiddenproperty)
 	if not Env.gethui then Env.gethui = fn(synT.gethui) end
 	do
 		local name = "get" .. "fenv"
@@ -1471,6 +1472,8 @@ __mods["engine/settings"] = function(import)
 		row("glideChance", nil, "Glide", 50, { kind = NUM, min = 0, max = 100, integer = true, classicToo = true, desc = "0 = never glides, 100 = always glides" }),
 		row("showTrajectory", nil, "Trajectory", 0, { classicToo = true, desc = "Shows where you will go: green with the keys you hold, red if you jump now" }),
 		row("trajectoryTime", nil, "Trajectory", 1, { kind = NUM, min = 0.1, max = 5, classicToo = true, desc = "How far ahead the lines go, in seconds" }),
+		row("trajectoryThickness", nil, "Trajectory", 6, { kind = NUM, min = 2, max = 16, integer = true, classicToo = true, desc = "How thick the lines are, in pixels" }),
+		row("trajectoryDashed", nil, "Trajectory", 0, { classicToo = true, desc = "Draws the red jump-now line in dashes" }),
 		row("showTrajectoryIn", nil, "Trajectory", "Idle,Create", { kind = "multi", options = { "Idle", "Create" },
 			classic = { Idle = "Show Trajectory in Idle", Create = "Show Trajectory in Create" },
 			desc = "Where the lines show: Idle (playing) and / or Create (recording and paused)" }),
@@ -1538,7 +1541,7 @@ __mods["engine/settings"] = function(import)
 		shadows = "Shadows", animations = "Animations", animationLength = "Animation length", easing = "Easing",
 		easingDirection = "Easing direction", bezierX1 = "Curve x1", bezierY1 = "Curve y1", bezierX2 = "Curve x2", bezierY2 = "Curve y2",
 		interface = "Interface", speedHackModes = "Speed Hack In", uiSounds = "Interface sounds", uiSoundVolume = "Sound volume",
-		pausedMouse = "Keep Mouse Position (Paused)", replayChat = "Replay Chat", showTrajectory = "Show Trajectory", trajectoryTime = "Trajectory Time", showTrajectoryIn = "Show Trajectory In", smoothSlowMotion = "Smooth Slow Motion", invisibleMouseSpeed = "NohBoard Mouse Speed",
+		pausedMouse = "Keep Mouse Position (Paused)", replayChat = "Replay Chat", showTrajectory = "Show Trajectory", trajectoryTime = "Trajectory Time", trajectoryThickness = "Trajectory Thickness", trajectoryDashed = "Dashed Jump Line", showTrajectoryIn = "Show Trajectory In", smoothSlowMotion = "Smooth Slow Motion", invisibleMouseSpeed = "NohBoard Mouse Speed",
 		glideManipulation = "Glide Manipulation", glideChance = "Glide Chance (%)",
 		classicMainColor = "Main Colour", classicWindow = "Window", classicPanel = "Panel", classicButton = "Button", classicShade = "Shade", classicScrollBar = "Scroll Bar", classicLight = "Light Fill", classicText = "Text", classicDarkText = "Dark Text", classicLabelText = "Label Text", classicPlaceholder = "Placeholder Text", classicSectionTitle = "Section Title", classicOutline = "Outline", classicFieldOutline = "Field Outline", classicDivider = "Divider", classicLine = "Line", classicLightOutline = "Light Outline", classicCancel = "Cancel", classicWarning = "Warning", classicMergeOk = "Merge OK", classicToggleOff = "Toggle Off", classicIconButton = "Icon Button", classicSwitchOn = "Switch On", classicSwitchOff = "Switch Off", classicBackground = "Background", classicBackgroundTransparency = "Background Transparency", classicBackgroundFit = "Background Fit",
 	}
@@ -10700,8 +10703,27 @@ __mods["world/time/control"] = function(import)
 			FS.ranDt = 0
 			return d
 		end
+		local FIXED = Enum.PhysicsSteppingMethod.Fixed
+		local function fixedStepping(on)
+			local get, set = Env.gethiddenproperty, Env.sethiddenproperty
+			if not (get and set) then return end
+			pcall(function()
+				if on then
+					local now = get(workspace, "PhysicsSteppingMethod")
+					if now ~= FIXED then
+						set(workspace, "PhysicsSteppingMethod", FIXED)
+						FS.stepping = now
+					end
+				elseif FS.stepping ~= nil then
+					local was = FS.stepping
+					FS.stepping = nil
+					if get(workspace, "PhysicsSteppingMethod") == FIXED then set(workspace, "PhysicsSteppingMethod", was) end
+				end
+			end)
+		end
 		local function stopStep()
 			if not FS.on then return end
+			fixedStepping(false)
 			if FS.addConn then FS.addConn:Disconnect(); FS.addConn = nil end
 			if FS.freezeConn then FS.freezeConn:Disconnect(); FS.freezeConn = nil end
 			if FS.viewOff then
@@ -10728,6 +10750,7 @@ __mods["world/time/control"] = function(import)
 			if not FS.on then
 				FS.on, FS.pending, FS.ranDt, FS.scanIn = true, 0, 0, 0
 				FS.acc = nil
+				fixedStepping(true)
 				FS.addConn = workspace.DescendantAdded:Connect(function(d)
 					if d:IsA("BasePart") then FS.scanIn = 0 end
 				end)
@@ -11200,7 +11223,7 @@ __mods["world/trajectory/sim"] = function(import)
 		end
 		local minUp = math.cos(math.rad(st.maxSlope or 89))
 		local move = input.move and flat(input.move) or Vector3.zero
-		local target = (move.Magnitude > 1e-6 and move.Unit or Vector3.zero) * (st.walkSpeed or 16)
+		local target = (move.Magnitude > 1e-6 and move.Unit or Vector3.zero) * ((st.walkSpeed or 16) * math.min(1, move.Magnitude))
 		local pos, vel = st.pos, st.vel or Vector3.zero
 		local onFloor, offTime, jumping = st.onFloor == true, st.offTime or 0, st.jumping == true
 		local airJumped = jumping or st.airJumped == true
@@ -11493,17 +11516,19 @@ __mods["world/trajectory/draw"] = function(import)
 		pool[i] = a
 		return a
 	end
-	function Draw:line(id, points, color)
+	function Draw:line(id, points, color, thickness, dashed)
 		local n = 0
+		local th = math.clamp(math.floor(tonumber(thickness) or THICKNESS), 2, 16)
 		for i = 1, #points - 1 do
 			local p0, p1 = points[i], points[i + 1]
 			local len = (p1 - p0).Magnitude
-			if len > 1e-4 then
+			if len > 1e-4 and not (dashed and i % 2 == 0) then
 				n = n + 1
 				local a = self:segment(id, n)
 				W.set(a, "CFrame", CFrame.lookAt(p0, p1))
 				W.set(a, "Length", len)
 				W.set(a, "Color3", color)
+				W.set(a, "Thickness", th)
 				W.set(a, "Visible", true)
 			end
 		end
@@ -11544,13 +11569,17 @@ __mods["world/trajectory"] = function(import)
 	local Air = Enum.Material.Air
 	local JUMPING, FREEFALL, CLIMBING = Enum.HumanoidStateType.Jumping, Enum.HumanoidStateType.Freefall, Enum.HumanoidStateType.Climbing
 	local RUNNING, RUNNING_NP, LANDED = Enum.HumanoidStateType.Running, Enum.HumanoidStateType.RunningNoPhysics, Enum.HumanoidStateType.Landed
+	local TOUCH_GAP = 0.05
+	local CONTROLS_EVERY = 2
 	local MAX_SEGMENTS = 60
 	local MAX_MOVERS, STILL = 24, 1e-3
 	local SPIN = 0.01
 	local CAND_MOVE = 16
 	function Trajectory.new(E)
 		local self = setmetatable({ E = E, uis = Env.svc("UserInputService"), n = 0, air = 0, key = nil, draw = nil,
-			lines = {}, budget = nil, runs = 0, jumped = false, clock = 0, seen = setmetatable({}, { __mode = "k" }), movers = {} }, Trajectory)
+			lines = {}, budget = nil, runs = 0, jumped = false, clock = 0, seen = setmetatable({}, { __mode = "k" }), movers = {},
+			controlsFound = nil, controlsAt = -math.huge, lastRun = -math.huge }, Trajectory)
+		self.touchOnly = self.uis ~= nil and self.uis.TouchEnabled == true and self.uis.KeyboardEnabled ~= true
 		E.life:own(function()
 			if self.draw then self.draw:destroy() end
 			if self.gui then pcall(function() self.gui:Destroy() end) end
@@ -11591,6 +11620,31 @@ __mods["world/trajectory"] = function(import)
 		local typing = self.E.typing and self.E.typing:active(nil)
 		if self.uis and not typing then pcall(function() held = self.uis:IsKeyDown(Enum.KeyCode.Space) end) end
 		return held or (hum ~= nil and hum.Jump == true)
+	end
+	function Trajectory:controls()
+		if self.controlsFound then return self.controlsFound end
+		local now = os.clock()
+		if now - self.controlsAt < CONTROLS_EVERY then return nil end
+		self.controlsAt = now
+		pcall(function()
+			local lp = Env.svc("Players").LocalPlayer
+			local ps = lp and lp:FindFirstChild("PlayerScripts")
+			local pm = ps and ps:FindFirstChild("PlayerModule")
+			if not pm then return end
+			local mod = require(pm)
+			local c = type(mod) == "table" and rawget(mod, "controls")
+			if type(c) == "table" then self.controlsFound = c end
+		end)
+		return self.controlsFound
+	end
+	function Trajectory:stickScale()
+		local c = self:controls()
+		local ac = c and rawget(c, "activeController")
+		local mv = type(ac) == "table" and rawget(ac, "moveVector")
+		if typeof(mv) ~= "Vector3" then return 1 end
+		local m = Vector3.new(mv.X, 0, mv.Z).Magnitude
+		if m < 1e-6 then return 1 end
+		return math.min(1, m)
 	end
 	local function topOf(part)
 		local cf, sz = part.CFrame, part.Size
@@ -11936,6 +11990,7 @@ __mods["world/trajectory"] = function(import)
 		local state = tostring(E.mode) .. tostring(paused)
 		if state ~= self.state then self.state = state; self:clearSeen() end
 		local move = hum.MoveDirection
+		if move.Magnitude > 1e-6 then move = move * self:stickScale() end
 		local held = self:jumpHeld()
 		if paused then
 			local key = tostring(E.frame) .. "|" .. tostring(E.tl.version) .. "|" .. tostring(E.tl:count()) .. "|" .. tostring(move) .. "|"
@@ -11945,6 +12000,7 @@ __mods["world/trajectory"] = function(import)
 		else
 			self.n = self.n + 1
 			if self.n % EVERY ~= 0 and self.lines.green then return end
+			if self.touchOnly and self.lines.green and os.clock() - self.lastRun < TOUCH_GAP - 1e-4 then return end
 			local hrp = E.char.hrp
 			local p, v = hrp.Position, hrp.AssemblyLinearVelocity
 			local key = string.format("%.3f,%.3f,%.3f|%.3f,%.3f,%.3f|", p.X, p.Y, p.Z, v.X, v.Y, v.Z) .. tostring(move) .. "|"
@@ -11960,6 +12016,7 @@ __mods["world/trajectory"] = function(import)
 			local world = self:world(self.movers)
 			local every = math.max(1 / 30, time / MAX_SEGMENTS)
 			self.runs = self.runs + 1
+			self.lastRun = os.clock()
 			local green = Sim.run(st, { move = move, jump = held }, world, { time = time, every = every, deadline = t0 + budget * 0.6 })
 			local red = nil
 			if not held and Sim.canJump(st) then
@@ -11991,8 +12048,9 @@ __mods["world/trajectory"] = function(import)
 			self.draw = nil
 		end
 		self.draw = self.draw or Draw.new(self.gui)
-		self.draw:line("green", self.lines.green or {}, GREEN)
-		self.draw:line("red", self.lines.red or {}, RED)
+		local th = E.settings:get("trajectoryThickness")
+		self.draw:line("green", self.lines.green or {}, GREEN, th, false)
+		self.draw:line("red", self.lines.red or {}, RED, th, E.settings:on("trajectoryDashed"))
 	end
 	return Trajectory
 end
@@ -20246,6 +20304,7 @@ __mods["ui/win/helptext"] = function(import)
 			.. "Roblox's physics only runs on some frames and everything waits in between (Frame Step), so walking, "
 			.. "jumping, landing and coyote time feel exactly like normal speed. The frames in between are drawn "
 			.. "smoothly, but things the kit's scripts move still move in steps.\n\n"
+			.. "While it is on, Roblox's physics takes every step on its own (Fixed stepping; it is put back after).\n\n"
 			.. "Show Trajectory: lines show where you are about to go, like the Geometry Dash mods. The green line is where "
 			.. "the keys you hold take you; the red one is where a jump right now would take you.\n\n"
 			.. "Hold jump and the jump is what happens, so only green shows. In the air only green shows too, except right "
@@ -20253,6 +20312,9 @@ __mods["ui/win/helptext"] = function(import)
 			.. "Trajectory Time sets how far ahead the lines go, and Show Trajectory In picks Idle and / or Create (paused "
 			.. "too: the lines start from the frame shown). They are HappaTAS's prediction of Roblox's movement, so they "
 			.. "can be a little off further ahead. They never change your run.\n\n"
+			.. "Trajectory Thickness sets how thick the lines are, and Dashed Jump Line draws the red one in dashes. On a phone "
+			.. "the line follows how far the thumbstick is pushed (a gamepad's stick too), and the jump button counts as "
+			.. "holding jump.\n\n"
 			.. "They also follow the EToH kit: bounce pads bounce them, a jump inside a jump launcher launches them, "
 			.. "conveyors carry them, and trusses are climbed (the red line on a truss is a jump off it: straight out when "
 			.. "you hang still, steeper while you climb up, flatter while you climb down).\n\n"
@@ -21760,6 +21822,11 @@ __mods["ui/classic/settingsrows"] = function(import)
 	local SettingsRows = {}
 	local u, v2 = UDim2.new, Vector2.new
 	local ROW_H, HEADER_H = 30, 28
+	local SWITCH_W, SWITCH_H, KNOB = 30, 15, 22
+	local function sizeFor(touch)
+		ROW_H = touch and 40 or 30
+		SWITCH_W, SWITCH_H, KNOB = touch and 46 or 30, touch and 22 or 15, touch and 28 or 22
+	end
 	local SWITCH_ON = { Position = u(1, 0, 0.5, 0), color = "classicSwitchOn" }
 	local LABELS = { speedHack = "Speed Hack (slow motion)", speedHackSpeed = "Speed (0.1 - 1, 0.5 = half)",
 		invisibleMouseSpeed = "NohBoard Mouse Speed", syncKitObjects = "Sync Kit Objects (Beat Blocks, Turrets)",
@@ -21776,9 +21843,9 @@ __mods["ui/classic/settingsrows"] = function(import)
 		return { "Frame", def.key, 34, { Size = u(1, 0, 0, ROW_H), LayoutOrder = order }, {
 			{ "UICorner", "UICorner", 5, {} },
 			{ "TextLabel", "N", 35, { Position = u(0, 10, 0, 0), Size = u(0.75, 0, 1, 0), Text = LABELS[def.key] or def.name, TextSize = 16 } },
-			{ "TextButton", "Switch", 36, { Position = u(0.9, 0, 0.5, 0), Size = u(0, 30, 0, 15), AnchorPoint = v2(0.5, 0.5), Text = "", TextSize = 13 }, {
+			{ "TextButton", "Switch", 36, { Position = u(0.9, 0, 0.5, 0), Size = u(0, SWITCH_W, 0, SWITCH_H), AnchorPoint = v2(0.5, 0.5), Text = "", TextSize = 13 }, {
 				{ "UICorner", "UICorner", 37, {} },
-				{ "Frame", "Switcher", 38, { Position = u(0, 0, 0.5, 0), Size = u(0, 22, 0, 22), AnchorPoint = v2(0.5, 0.5) }, {
+				{ "Frame", "Switcher", 38, { Position = u(0, 0, 0.5, 0), Size = u(0, KNOB, 0, KNOB), AnchorPoint = v2(0.5, 0.5) }, {
 					{ "UICorner", "UICorner", 37, {} },
 				} },
 			} },
@@ -21816,6 +21883,7 @@ __mods["ui/classic/settingsrows"] = function(import)
 		local list = classic.byPath["MainMenu.SettingsFrame.List"]
 		local scroller = classic.byPath["MainMenu.SettingsFrame"]
 		local ts = Env.svc("TweenService")
+		sizeFor(classic.ui.classicOnly == true)
 		local look = classic.look
 		local rows, last, order, height = {}, nil, 0, 0
 		local titles = {}

@@ -482,7 +482,21 @@ C.Humanoid.Methods.GetStateEnabled = function(self, st)
 	return v
 end
 M.moveCalls = 0
-C.Humanoid.Methods.Move = function(self, dir, rel) M.moveCalls = M.moveCalls + 1; rawget(self, "_d").props.MoveDirection = dir end
+-- (like Roblox, live 2026-11-29: MoveDirection is the direction only, length 1 or 0; a shorter move walks slower,
+-- Move(0.5 x forward) walks at 8 with MoveDirection length 1. M.walkVector(hum) is what the walking uses)
+C.Humanoid.Methods.Move = function(self, dir, rel)
+	M.moveCalls = M.moveCalls + 1
+	local props = rawget(self, "_d").props
+	local flat = dir.Magnitude
+	local walk = flat > 1 and dir.Unit or dir
+	props.MoveDirection = flat > 1e-9 and dir.Unit or Vector3.zero
+	props._walk, props._walkFor = walk, props.MoveDirection
+end
+function M.walkVector(hum)
+	local props = rawget(hum, "_d").props
+	if props._walk and props._walkFor == hum.MoveDirection then return props._walk end
+	return hum.MoveDirection
+end
 C.Humanoid.Methods.MoveTo = function() end
 C.Humanoid.Methods.TakeDamage = function(self, n) self.Health = self.Health - n end
 C.Humanoid.Methods.EquipTool = function(self, tool) tool.Parent = self.Parent end
@@ -662,7 +676,7 @@ local function humanoidStep(hrp, hum, dt)
 	local pos = hrp.Position
 	local y0 = M.floorY + 3
 	local onFloor = pos.Y <= y0 + 1e-6 and v.Y <= 1e-9
-	local md = hum.MoveDirection
+	local md = M.walkVector(hum)
 	local hv = md * hum.WalkSpeed
 	local vy = v.Y
 	if onFloor then
@@ -750,7 +764,8 @@ local function robloxStep(hrp, hum, dt)
 	end
 	-- walking (fractional steps of 1/240 s)
 	local md = hum.MoveDirection
-	local target = Vector3.new(md.X, 0, md.Z) * hum.WalkSpeed
+	local wv = M.walkVector(hum)
+	local target = Vector3.new(wv.X, 0, wv.Z) * hum.WalkSpeed
 	local hv = Vector3.new(v.X, 0, v.Z)
 	local disp = Vector3.zero
 	local cap = onFloor and 741.6 or 143
@@ -945,6 +960,25 @@ M.genv = genvT
 cloneref = function(x)
 	if M.clonerefDistinct and type(x) == "table" and rawget(x, "_d") then return setmetatable({ _d = rawget(x, "_d") }, getmetatable(x)) end
 	return x
+end
+-- gethiddenproperty / sethiddenproperty (Real docs: read / write a property scripts can't reach). The mock keeps
+-- them in M.hidden[instance][name]; Workspace.PhysicsSteppingMethod starts Default. M.noHidden: both error (no such function),
+-- M.hiddenLog = every write { instance, name, value }
+M.hidden = { [services.Workspace] = { PhysicsSteppingMethod = Enum.PhysicsSteppingMethod.Default } }
+M.hiddenLog = {}
+gethiddenproperty = function(inst, name)
+	if M.noHidden then error("no hidden properties (mock)", 2) end
+	local t = M.hidden[inst]
+	if t == nil or t[name] == nil then error(tostring(name) .. " is not a hidden property (mock)", 2) end
+	return t[name], true
+end
+sethiddenproperty = function(inst, name, value)
+	if M.noHidden then error("no hidden properties (mock)", 2) end
+	local t = M.hidden[inst]
+	if t == nil or t[name] == nil then error(tostring(name) .. " is not a hidden property (mock)", 2) end
+	t[name] = value
+	M.hiddenLog[#M.hiddenLog + 1] = { inst, name, value }
+	return true
 end
 local hui = Instance.new("Folder")
 hui.Name = "HiddenUI"

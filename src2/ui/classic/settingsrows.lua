@@ -16,7 +16,15 @@ local ClassicPicker = import("ui/classic/colorpicker")
 local SettingsRows = {}
 
 local u, v2 = UDim2.new, Vector2.new
+-- (a touch screen without a keyboard, a phone: rows and switches big enough for a finger, 40 px rows and 46 x 22
+-- switches instead of V2's 30 and 30 x 15)
 local ROW_H, HEADER_H = 30, 28
+local SWITCH_W, SWITCH_H, KNOB = 30, 15, 22
+-- (decided when the Settings tab is built, from the interface's own phone rule made at start: classicOnly)
+local function sizeFor(touch)
+	ROW_H = touch and 40 or 30
+	SWITCH_W, SWITCH_H, KNOB = touch and 46 or 30, touch and 22 or 15, touch and 28 or 22
+end
 -- (V2.38.17's knobs; their colours are the Classic Look's Switch On / Switch Off)
 local SWITCH_ON = { Position = u(1, 0, 0.5, 0), color = "classicSwitchOn" }
 -- V2.38.17's labels and section names where they differ from its setting names
@@ -40,9 +48,9 @@ local function toggleRow(def, order)
 	return { "Frame", def.key, 34, { Size = u(1, 0, 0, ROW_H), LayoutOrder = order }, {
 		{ "UICorner", "UICorner", 5, {} },
 		{ "TextLabel", "N", 35, { Position = u(0, 10, 0, 0), Size = u(0.75, 0, 1, 0), Text = LABELS[def.key] or def.name, TextSize = 16 } },
-		{ "TextButton", "Switch", 36, { Position = u(0.9, 0, 0.5, 0), Size = u(0, 30, 0, 15), AnchorPoint = v2(0.5, 0.5), Text = "", TextSize = 13 }, {
+		{ "TextButton", "Switch", 36, { Position = u(0.9, 0, 0.5, 0), Size = u(0, SWITCH_W, 0, SWITCH_H), AnchorPoint = v2(0.5, 0.5), Text = "", TextSize = 13 }, {
 			{ "UICorner", "UICorner", 37, {} },
-			{ "Frame", "Switcher", 38, { Position = u(0, 0, 0.5, 0), Size = u(0, 22, 0, 22), AnchorPoint = v2(0.5, 0.5) }, {
+			{ "Frame", "Switcher", 38, { Position = u(0, 0, 0.5, 0), Size = u(0, KNOB, 0, KNOB), AnchorPoint = v2(0.5, 0.5) }, {
 				{ "UICorner", "UICorner", 37, {} },
 			} },
 		} },
@@ -85,6 +93,7 @@ function SettingsRows.build(classic)
 	local list = classic.byPath["MainMenu.SettingsFrame.List"]
 	local scroller = classic.byPath["MainMenu.SettingsFrame"]
 	local ts = Env.svc("TweenService")
+	sizeFor(classic.ui.classicOnly == true)
 	local look = classic.look
 	local rows, last, order, height = {}, nil, 0, 0
 	local titles = {}

@@ -29,6 +29,18 @@ local list = ui.classic.byPath["MainMenu.SettingsFrame.List"]
 eq(list:FindFirstChild("interface"), nil, "no Interface row in Classic's Settings")
 check(list:FindFirstChild("speedHack") ~= nil, "(the other rows are there)")
 
+section("Classic's settings rows are big enough for a finger")
+do
+	local list2 = ui.classic.byPath["MainMenu.SettingsFrame.List"]
+	local row = list2:FindFirstChild("showTrajectory")
+	check(row ~= nil, "Show Trajectory is there")
+	check(row.Size.Y.Offset >= 40, "a row 40 px high or more (" .. tostring(row.Size.Y.Offset) .. ")")
+	local sw = row:FindFirstChild("Switch")
+	check(sw ~= nil and sw.Size.X.Offset >= 44 and sw.Size.Y.Offset >= 22, "a switch 44 x 22 or more")
+	local tt = list2:FindFirstChild("trajectoryThickness")
+	check(tt ~= nil and tt.Size.Y.Offset >= 40, "Trajectory Thickness is there, as high")
+end
+
 section("Classic: V2's mobile buttons")
 local b = ui.classic.byPath
 eq(b["Mobile.MenuOpener"].Visible, true, "V2's menu button")
