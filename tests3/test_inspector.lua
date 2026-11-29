@@ -9,7 +9,7 @@ check(boot(30), "boots")
 local T = getgenv().__HappaTAS3_T
 local E = T.engine
 local ui = E.ui
-local wm = ui.wm
+local wm = UIH.panelWm(E) -- (V3.12: the Inspector is Tasability's side panel)
 local Util = __T3("engine/util")
 local IV = __T3("ui/win/inspectorvalues")
 local Timeline = __T3("engine/timeline")
@@ -20,7 +20,7 @@ local function rebind()
 	T = getgenv().__HappaTAS3_T
 	E = T.engine
 	ui = E.ui
-	wm = ui.wm
+	wm = UIH.panelWm(E)
 end
 local function r3(v) return tostring(Util.round(v, 1000)) end
 local function stateName(n)
@@ -30,23 +30,10 @@ local function stateName(n)
 	return "None"
 end
 
-section("open by default, and non-modal")
-eq(wm:isOpen("inspector"), true, "open on the first start")
-eq(E.modalOpen(), false, "it doesn't free the mouse")
-eq(E.modal, false, "E.modal too")
-check(ui.dock.buttons.inspector ~= nil, "a Dock button")
-wm:open("settings")
-eq(E.modalOpen(), true, "Settings does")
-wm:close("settings")
-eq(E.modalOpen(), false, "closed again: not modal")
-do
-	-- (top right, off the play area: a click in the middle of the screen is the game's)
-	local win = wm.windows.inspector
-	local sw = wm:screen()
-	check(win.x + win.w >= sw - 40 and win.x > sw / 2, "opens at the right edge (x " .. win.x .. ")")
-	check(win.y < 120, "near the top (y " .. win.y .. ")")
-	check(not E.inputs:overOwnUI(), "the mouse in the middle of the screen isn't over it")
-end
+section("opens as Tasability's side panel")
+wm:open("inspector")
+check(UIH.win(E, "inspector") ~= nil, "built")
+eq(wm:isOpen("inspector"), true, "open")
 
 section("every V2 stats value (paused: the frame shown)")
 E.modes:request("create")
@@ -94,14 +81,14 @@ M.steps(2)
 
 -- (a section header scrolled into view, then clicked)
 local function clickHeader(name)
-	local sec = ui.inspector.sections[name]
-	ui.inspector.list.CanvasPosition = Vector2.new(0, math.max(0, sec.gui.Position.Y.Offset - 10))
+	local sec = UIH.win(E, "inspector").sections[name]
+	UIH.win(E, "inspector").list.CanvasPosition = Vector2.new(0, math.max(0, sec.gui.Position.Y.Offset - 10))
 	M.steps(1)
 	UIH.click(sec.header)
 end
 
 section("the window shows them")
-local insp = ui.inspector
+local insp = UIH.win(E, "inspector")
 check(insp ~= nil, "the Inspector")
 M.steps(3)
 check(insp.rows.position.value.Text ~= "", "the position row has a value")
@@ -181,7 +168,7 @@ do
 	-- (the rows that can change every frame, every frame: the live character's position, rotation, two velocities,
 	-- move direction, floor, the camera; the others 5 times a second. V2's panel read 7 and the zoom every 2nd frame)
 	check(open - closed <= 11, "Inspector reads per frame in Idle: " .. string.format("%.2f", open - closed))
-	insp = ui.inspector
+	insp = UIH.win(E, "inspector")
 	-- (standing still: values that didn't change aren't written out again)
 	local hrp = E.char.hrp
 	hrp.AssemblyLinearVelocity, hrp.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
@@ -224,7 +211,7 @@ local oSet, oPaint = W.set, W.paint
 local function counted(fn)
 	return function(inst, prop, value)
 		local done = fn(inst, prop, value)
-		if done and inst:IsDescendantOf(wm.windows.inspector.holder) then wrote = true end
+		if done and inst:IsDescendantOf(E.ui.compact.hosted.inspector.frame) then wrote = true end
 		return done
 	end
 end
@@ -292,7 +279,7 @@ rebind()
 eq(wm:isOpen("inspector"), false, "it stays closed")
 wm:open("inspector")
 M.steps(2)
-insp = ui.inspector
+insp = UIH.win(E, "inspector")
 check(insp.pinned.zoom ~= nil and insp.pinned.zoom.gui.Visible, "Zoom still pinned")
 eq(insp.rows.floor.gui.Visible, false, "Floor still hidden")
 finish()

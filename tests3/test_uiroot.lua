@@ -12,6 +12,7 @@ local Root = __T3("ui/root")
 local Pointer = __T3("ui/pointer")
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
+UIH.sharedRoot(E) -- (the shared root takes clicks only while Tasability is up, V3.12)
 local CoreGui = game:GetService("CoreGui")
 local Players = game:GetService("Players")
 local function all(name)

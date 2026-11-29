@@ -10,11 +10,7 @@ local E = T.engine
 local ui = E.ui
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
-E.settings:set("interface", "New")
-M.steps(2)
-ui.wm:open("help")
-M.steps(2)
-local hw = ui.helpWin
+local hw = UIH.hosted(E, "help")
 local b = hw.body
 local function h() return hw.page.CanvasSize.Y.Offset end
 local function fits()

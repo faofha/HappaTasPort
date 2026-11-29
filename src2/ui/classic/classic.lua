@@ -96,7 +96,7 @@ end
 -- shown / hidden as the live interface (UI:setInterface)
 function Classic:show(on)
 	self.shown = on == true
-	self.gui.Enabled = self.shown and self.ui.live == "Classic"
+	self.gui.Enabled = self.shown and self.ui.live == "HappaTAS"
 	if not self.gui.Enabled and self.picker then self.picker:close() end
 	self.ui:updateModal()
 end
@@ -147,7 +147,7 @@ function Classic:wire()
 	local title = b["MainMenu.Title"]
 	local from, start = nil, nil
 	life:connect(self.uis.InputBegan, function(inp)
-		if ui.live ~= "Classic" or not self:modal() then return end
+		if ui.live ~= "HappaTAS" or not self:modal() then return end
 		local t = inp.UserInputType
 		if t ~= Enum.UserInputType.MouseButton1 and t ~= Enum.UserInputType.Touch then return end
 		local p, s, pos = title.AbsolutePosition, title.AbsoluteSize, inp.Position

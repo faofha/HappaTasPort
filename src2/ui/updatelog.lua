@@ -1,13 +1,21 @@
 -- ================================================================================================
 --  UPDATE LOG  (HappaTAS 3 ui, V3.1): every version, newest first, as { heading, bullets } (V2's update log
---  form: " date - version", "   -   line"). V3.11, V3.1 and V3.0 on top; below them V2.38.17's log word for word,
+--  form: " date - version", "   -   line"). V3.12, V3.11, V3.1 and V3.0 on top; below them V2.38.17's log word for word,
 --  generated from src/parts/p04_ui.lua on branch v2.38.17-humanoid-clock (its 3UpdateLog rows in name order:
---  39 versions, 167 lines; never edited by hand). The About window, Classic's More page and Tasability's ABOUT
+--  39 versions, 167 lines; never edited by hand). HappaTAS's More page and Tasability's ABOUT
 --  tab all show this list.
 -- ================================================================================================
 local UpdateLog = {}
 
 UpdateLog.ENTRIES = {
+	{ heading = " 11/29/26 - V3.12", bullets = {
+		"   -   Classic is now called HappaTAS, the default interface",
+		"   -   The New interface is gone: HappaTAS and Tasability left",
+		"   -   Help and this log speak of the two interfaces only",
+		"   -   Settings saved with New or Classic load as HappaTAS",
+		"   -   Tasability: its buttons, switches and tabs click",
+		"   -   Tasability: no per-frame work while M hides it",
+	} },
 	{ heading = " 11/29/26 - V3.11", bullets = {
 		"   -   Trajectory: jumps and falls land where you really land",
 		"   -   Trajectory: walls, ceilings and your head stop the line",
@@ -17,11 +25,11 @@ UpdateLog.ENTRIES = {
 		"   -   Trajectory: follows how far the thumbstick is pushed",
 		"   -   Trajectory: the jump button counts as holding jump",
 		"   -   Trajectory Thickness and Dashed Jump Line settings",
-		"   -   Phones: bigger Classic settings rows, a lighter line",
+		"   -   Phones: bigger settings rows, a lighter line",
 		"   -   Thumbstick replay scaled to your screen, put back after",
 	} },
 	{ heading = " 11/22/26 - V3.1", bullets = {
-		"   -   Tasability: a third interface in Tasability's style",
+		"   -   Tasability: an interface in Tasability's style",
 		"   -   About window: version, credits and the update log",
 		"   -   Help rewritten in V2's friendly style; credits moved out",
 		"   -   Chat replay: Test types your recorded chat again",
@@ -29,14 +37,12 @@ UpdateLog.ENTRIES = {
 		"   -   Trajectory: bounce pads, launchers, conveyors, trusses",
 		"   -   Trajectory: moving parts, the three jumps off a truss",
 		"   -   A new colour picker: one box, quick and recent colours",
-		"   -   Green default colours for the New interface",
 		"   -   One Sync Client Objects switch; fewer settings",
 		"   -   NohBoard Mouse Speed (was Invisible Mouse Speed)",
 		"   -   Face fades with the character when zoomed all the way in",
 		"   -   Zooming keeps its smooth move through a pause",
-		"   -   Dragging the timeline never locks the mouse",
 		"   -   Speed slider: one message, knob inside the track",
-		"   -   Long text on Classic's More page wraps, never cut off",
+		"   -   Long text on the More page wraps, never cut off",
 		"   -   Speed hack: exact slow motion, no lag after jumps",
 		"   -   Smooth Slow Motion: the frames between physics steps",
 		"   -   Speed Hack In: pick Idle and / or Create",
@@ -44,21 +50,21 @@ UpdateLog.ENTRIES = {
 		"   -   Shift lock works in slow motion",
 		"   -   Glide Manipulation: decide side-edge glides",
 		"   -   Right click held while paused keeps the camera",
-		"   -   Classic Look: colours, picker and background",
-		"   -   Glide settings and choice boxes in Classic",
-		"   -   Smaller TAS files; Classic on phones",
+		"   -   HappaTAS Look: colours, picker and background",
+		"   -   Glide settings and choice boxes in HappaTAS",
+		"   -   Smaller TAS files; HappaTAS on phones",
 		"   -   The Inspector updates every frame",
 		"   -   Keep Mouse Position (Paused); interface sounds",
 		"   -   The full update log, back to 2.01",
 	} },
 	{ heading = " 11/02/26 - V3.0", bullets = {
-		"   -   A new interface: Dock, windows, timeline bar, Inspector",
-		"   -   Classic interface: Settings > Interface",
+		"   -   The Inspector: the frame's numbers, pinned or folded",
+		"   -   HappaTAS interface: V2's menu on the new engine",
 		"   -   Library: folders, search, sort, numbered attempts",
 		"   -   File format v6: smaller files, safe saving",
 		"   -   Old .tas files (v1-v5) and Settings.json carry over",
 		"   -   Smaller files and faster saving, a clean Unload",
-		"   -   Touch buttons and thumbstick replay on phones",
+		"   -   Mobile buttons and thumbstick replay on phones",
 		"   -   The MicroProfiler on the new engine",
 	} },
 	{ heading = " 10/25/26 - 2.38.17", bullets = {

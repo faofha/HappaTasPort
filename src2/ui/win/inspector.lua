@@ -30,11 +30,6 @@ local PERF_EVERY = 1 -- (seconds between FPS / HappaTAS ms readings)
 local PAUSED_EVERY = 1 -- (seconds between updates while paused and nothing changes: FPS, HappaTAS ms, settings)
 local SLOW_EVERY = 0.2 -- (seconds between updates of the rows marked slow)
 
-function Insp.define(ui)
-	ui.wm:define("inspector", { title = "Inspector", w = 320, h = 460, minW = 260, minH = 180, modal = false, corner = "topRight",
-		openByDefault = true, build = function(body, win) ui.inspector = Insp.build(ui, body, win) end })
-	ui:addDockButton("inspector")
-end
 
 -- the saved pins / hides / collapsed sections (a table in the settings file's ui part)
 local function saved(ui) return ui.E.settingsFile:getUi().inspector end
@@ -272,7 +267,7 @@ function Insp:timing()
 	if not self:here() then return end
 	local data = saved(self.ui)
 	local all = self:statsShown()
-	local perf = all and self.win.open and self.ui:newActive() and self:here() and not self.win.min and not data.collapsed.Performance
+	local perf = all and self.win.open and self.ui:tasabilityActive() and self:here() and not self.win.min and not data.collapsed.Performance
 		and not (data.hidden.fps and data.hidden.happaMs)
 	self.E.pipe.timing = perf == true
 	if not perf then self.E.pipe.timeSum, self.E.pipe.timeFrames = 0, 0 end
@@ -349,7 +344,7 @@ end
 function Insp:here() return (self.win.hosted == true) == (self.ui.isCompact ~= nil and self.ui:isCompact()) end
 
 function Insp:follow()
-	local open = self.win.open and self.ui:newActive() and self:here()
+	local open = self.win.open and self.ui:tasabilityActive() and self:here()
 	if open and not self.off then
 		self.pausedKey = nil -- (opened again on the same frame: shown afresh)
 		self.off = self.E.pipe:add("PreRender", 230, "ui.inspector", function(dt) self:step(dt) end, "ui")

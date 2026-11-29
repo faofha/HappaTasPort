@@ -16,7 +16,6 @@ local function handlers()
 	for _, list in pairs(T.pipe.stages) do n = n + #list end
 	return n
 end
-local wmSettings = ui.settingsWin
 E.settings:set("interface", "Tasability")
 M.steps(2)
 local cp = ui.compact
@@ -35,8 +34,7 @@ M.steps(2)
 for _, id in ipairs({ "help", "about", "library", "inspector" }) do
 	check(cp.hosted[id] ~= nil and cp.hosted[id].obj ~= nil, id .. " hosted")
 end
-check(ui.settingsWin == wmSettings, "ui.settingsWin is never the hosted copy")
-check(ui.helpWin == nil or ui.helpWin ~= cp.hosted.help.obj, "nor ui.helpWin")
+check(ui.settingsWin == nil and ui.helpWin == nil, "no New windows (V3.12)")
 check(cp.hosted.help.win.hosted and cp.hosted.help.win.compact, "the fake window says hosted / compact")
 
 section("the hosted Settings")
@@ -115,17 +113,17 @@ if keyRow then
 	M.steps(1)
 	eq(E.typing.rebinding, true, "a click on a key starts the wait")
 end
-E.settings:set("interface", "New")
+E.settings:set("interface", "HappaTAS")
 M.steps(2)
 eq(E.typing.rebinding == true, false, "the switch ends the wait for a key")
 eq(cp.keys.rebind.waiting, nil, "and the key list stops waiting")
 
-section("New -> Compact -> Classic -> Compact (Review Focus 4)")
+section("Tasability -> HappaTAS -> Tasability (Review Focus 4)")
 local rowsBefore = 0
 for _ in pairs(sw.rows) do rowsBefore = rowsBefore + 1 end
 E.settings:set("interface", "Tasability")
 M.steps(2)
-E.settings:set("interface", "Classic")
+E.settings:set("interface", "HappaTAS")
 M.steps(2)
 E.settings:set("interface", "Tasability")
 M.steps(2)

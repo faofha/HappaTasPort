@@ -11,10 +11,10 @@ local ui = E.ui
 local Controls = __T3("engine/controls")
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
-ui.wm:open("controls")
+E.settings:set("interface", "Tasability")
 M.steps(2)
-local cw = ui.controlsWin
-E.settings:set("interface", "Classic")
+local cw = ui.compact.keys -- (Tasability's KEYS list; the New Controls window is gone, V3.12)
+E.settings:set("interface", "HappaTAS")
 M.steps(2)
 local c = ui.classic
 local rows = c.controlRows
@@ -43,7 +43,7 @@ M.steps(2)
 eq(E.controls:get("pause"), "P", "Pause bound to P")
 eq(E.typing.rebinding, false, "done waiting")
 eq(E.paused, false, "the P that bound it didn't pause")
-eq(cw.rows.pause.key.label.Text, "P", "the new Controls window shows P at once")
+eq(cw.rows.pause.key.Text, "P", "Tasability's KEYS list shows P at once")
 UIH.key(Enum.KeyCode.P)
 M.steps(2)
 eq(E.paused, true, "the next P pauses")
@@ -57,7 +57,7 @@ eq(E.typing.rebinding, false, "not waiting")
 eq(E.controls:get("back"), "R", "Back unchanged")
 eq(rows.back.key.Text, "R", "the row shows R again")
 
-section("a key bound in the new window shows here")
+section("a key bound elsewhere shows here")
 E.controls:set("forward", "Y")
 eq(rows.forward.key.Text, "Y", "in the same frame")
 E.controls:set("forward", "T")

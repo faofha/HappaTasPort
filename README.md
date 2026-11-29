@@ -4,11 +4,11 @@ HappaTAS as **one client-side Luau script** for Roblox executors. It records and
 (tool-assisted speedrun) runs frame by frame and saves them as compact `.tas` files in
 `<executor workspace>/HappaTasPort/<PlaceId>/`.
 
-**Latest version: HappaTAS V3.1**: a third interface (Tasability), an About window with the whole update log, a new
-colour picker, green default colours, one Sync Client Objects switch and an exact slow-motion speed hack, on top of
-HappaTAS 3.0, a rewrite from scratch of HappaTAS V2.38.17 with a new interface, a library for your runs and smaller
-files that save faster. Every V2 feature stays, and your old runs and settings carry over.
-No network code.
+**Latest version: HappaTAS V3.12**: two interfaces, HappaTAS (V2's menu, the default) and Tasability, with a
+Show Trajectory line, an exact slow-motion speed hack and Glide Manipulation, on top of HappaTAS 3.0, a rewrite
+from scratch of HappaTAS V2.38.17 with a library for your runs and smaller files that save faster. Every V2
+feature stays, and your old runs and settings carry over.
+No network code (one exception: a HappaTAS Look background picture you link).
 
 Run `wow` (or `wow1`, the same file) in your executor.
 
@@ -20,10 +20,10 @@ Run `wow` (or `wow1`, the same file) in your executor.
 3. While paused, `F` / `G` step one frame back / forward, `R` / `T` hold back / forward. Unpausing on an
    earlier frame cuts the frames after it.
 4. Press `3` (Test) to play the run back, `1` (Idle) to stop.
-5. The Dock at the top opens the windows (Inspector, Library, Settings, Controls, Help, About); `M` hides or shows
-   the whole interface.
+5. `M` opens HappaTAS's menu (Controls, Settings, Saves, Help, More). In Tasability, `M` hides or shows its
+   window.
 
-## Default controls (all can be changed in the Controls window)
+## Default controls (all can be changed: HappaTAS's Controls tab, Tasability's KEYS list)
 
 | Action | Key |
 | --- | --- |
@@ -48,37 +48,33 @@ Run `wow` (or `wow1`, the same file) in your executor.
 Forward / Back are held; Ctrl+P pauses the MicroProfiler. No HappaTAS key does anything while you type in
 chat or a text box.
 
-## Three interfaces
+## Two interfaces
 
-- **New** (the default): the Dock, windows you can move, resize and minimise, a timeline bar at the
-  bottom with markers, and the Inspector with the live numbers of the character, camera and frame. The look
-  can be changed far more than V2's: theme, glass (Frost blurs the game behind a window at high graphics
-  quality), colours, fonts, text size, scale, corners, shadows and animations (Settings > Appearance).
-- **Classic**: V2.38.17's interface, the menu on `M` with Controls, Settings, Saves, Help and More. Pick it in
-  Settings > Interface > Interface (New / Classic / Tasability; in Classic, click the box to go to the next one). It looks and works like V2.38.17: its settings, fonts
-  and colours; the New interface's Appearance settings aren't shown there and keep their values. Classic has
-  its own **Classic Look** instead (only in Classic's Settings tab): a Main Colour that every colour on Auto
-  follows, a row (and a colour picker) for each of the 23 colours it draws, and a background: a picture link
-  (downloaded once into `HappaTasPort/Backgrounds`, HappaTAS's only network use), a Roblox image id or a Roblox
-  video id (`video:123`; video files from links don't play in Roblox).
-- **Tasability** (V3.1, in Tasability's style; no code or assets taken from it): one main window with a
-  title bar (version, the mode, a settings search, minimise to the title bar), tabs CONTROLS / SETTINGS / HELP /
-  ABOUT and two side panels docked to it, LIBRARY on the left and INSPECTOR on the right. Square, dark, with
-  the accent colour on its edges and section titles. Its SETTINGS tab and KEYS list are its own, in Tasability's
-  style: checkboxes, value boxes, dropdowns, colour boxes and key boxes in two columns of sections, a RESET per
-  section, descriptions when you hover a row. It uses the accent, text colours and text size; the New interface's
-  glass, fonts, corners and animations don't apply. The timeline bar, messages and the Merge window are the New
-  interface's.
+- **HappaTAS** (the default; called Classic before V3.12): V2.38.17's interface on the new engine, the menu on
+  `M` with Controls, Settings, Saves, Help and More, and V2's stats panels. Its own **HappaTAS Look** (in its
+  Settings tab): a Main Colour that every colour on Auto follows, a row (and a colour picker) for each of the 23
+  colours it draws, and a background: a picture link (downloaded once into `HappaTasPort/Backgrounds`,
+  HappaTAS's only network use), a Roblox image id or a Roblox video id (`video:123`; video files from links
+  don't play in Roblox).
+- **Tasability** (in Tasability's style; no code or assets taken from it): one main window with a title bar
+  (version, the mode, a settings search, minimise to the title bar), tabs CONTROLS / SETTINGS / HELP / ABOUT and
+  two side panels docked to it, LIBRARY on the left and INSPECTOR on the right (the frame's live numbers:
+  character, camera, inputs, pinned or folded). Square, dark, with the accent colour on its edges and section
+  titles. Its SETTINGS tab and KEYS list: checkboxes, value boxes, dropdowns, colour boxes and key boxes in two
+  columns of sections, a RESET per section, descriptions when you hover a row. Its buttons, switches and tabs
+  click (Interface sounds, Sound volume).
 
-All three read one settings store: a setting changed in one shows in the others at once. Phones (a touch
-screen without a keyboard) always get Classic, with V2's mobile buttons.
+Pick one in Settings > Interface > Interface (in HappaTAS, click the box to go to the next one). Both read one
+settings store: a setting changed in one shows in the other at once. Settings saved with the old New or Classic
+interface load as HappaTAS. Phones (a touch screen without a keyboard) always get HappaTAS, with V2's mobile
+buttons.
 
 ## What it does
 
 - **Recording and playback**: per frame the character state, camera and zoom, keyboard, mouse buttons,
   wheel and position, animations, tools, death and respawn. Test replays them (keys and mouse too, if
   you want), at any playback speed.
-- **Library** (New) / **Saves** (Classic): every run shows its length, frames, saved date, size, script
+- **Saves** (HappaTAS) / **Library** (Tasability): every run shows its length, frames, saved date, size, script
   version and whether it used the kit or the speed hack. Folders, search as you type, sort by name / date /
   length, rename, move, delete (with a confirm). New attempt keeps numbered attempts
   (`Name (2)`, `Name (3)`...) grouped under the run.
@@ -135,7 +131,7 @@ screen without a keyboard) always get Classic, with V2's mobile buttons.
   frame shown (it follows Back / Forward) and unpausing puts the real mouse back there, so the recorded mouse
   doesn't jump (Keep Mouse Position (Paused)). Holding right (or middle) click while paused keeps the cursor
   locked, as in the game, so unpausing with it held doesn't turn the camera.
-- **Unload** (Help > Unload HappaTAS, below the topics; Classic: More > Unload HappaTAS) undoes everything: no
+- **Unload** (HappaTAS: More > Unload HappaTAS; Tasability: Help > Unload HappaTAS, below the topics) undoes everything: no
   interface, connection, hook or changed property is left. Running the script again unloads the copy already
   running, V2 too, and running V2 (from the history) unloads HappaTAS 3.
 
@@ -146,12 +142,13 @@ screen without a keyboard) always get Classic, with V2's mobile buttons.
 | Playback | Lock Camera (Test), Interpolate Playback, Playback Speed, Restart When Testing, Show Completion Message |
 | Create | Lock Camera (Paused), Record Death & Respawn, Record Tool Actions, Ignore Game Processed |
 | Speed hack | Speed Hack, Speed Hack Speed (0.1 - 1), Speed Hack In |
-| Glide | Glide Manipulation, Glide Chance (%) (in Classic's Settings tab too) |
+| Glide | Glide Manipulation, Glide Chance (%) |
+| Trajectory | Show Trajectory, Trajectory Time, Show Trajectory In, Trajectory Thickness, Dashed Jump Line |
 | Inputs | Replay Keyboard, Replay Mouse Clicks, Replay Mouse Movement, NohBoard Cursor, Keep Mouse Position (Paused), NohBoard Mouse Speed (at most 1), Window Guarding |
 | World sync | Sync Client Objects (client objects, timed buttons, lighting and the EToH kit; on by default) |
-| Interface | Interface (New / Classic / Tasability), Show Stats (Idle / Create / Test), Stats Text Size, Show MicroProfiler, MicroProfiler Scale |
-| Appearance | Theme, Glass, colours, fonts, text size, interface scale, corners, button shape, shadows, animations |
-| Classic look (Classic only) | Main Colour, 23 colours (Window, Panel, Button, Shade, Scroll Bar, Light Fill, Text, Dark Text, Label Text, Placeholder Text, Section Title, Outline, Field Outline, Divider, Line, Light Outline, Cancel, Warning, Merge OK, Toggle Off, Icon Button, Switch On, Switch Off), Background, Background Transparency, Background Fit |
+| Interface | Interface (HappaTAS / Tasability), Show Stats (Idle / Create / Test), Stats Text Size, Show MicroProfiler, MicroProfiler Scale, Interface sounds, Sound volume |
+| Appearance (Tasability) | Theme (saved looks), Accent / Text / Secondary Text / Recording colours, text size, interface scale |
+| HappaTAS look (HappaTAS only) | Main Colour, 23 colours (Window, Panel, Button, Shade, Scroll Bar, Light Fill, Text, Dark Text, Label Text, Placeholder Text, Section Title, Outline, Field Outline, Divider, Line, Light Outline, Cancel, Warning, Merge OK, Toggle Off, Icon Button, Switch On, Switch Off), Background, Background Transparency, Background Fit |
 
 Files, in `<executor workspace>/HappaTasPort/`:
 
@@ -234,17 +231,23 @@ of V2's size. Versions 1 - 5 are V2's (v5: kit events and the speed hack factor,
 
 ## Version history (short)
 
-The whole log, every version since 2.01, is in the About window (New), on Classic's More page and on Tasability's
-ABOUT tab.
+The whole log, every version since 2.01, is on HappaTAS's More page and on Tasability's ABOUT tab.
 
-- **HappaTAS V3.1**: the Tasability interface (in Tasability's style); an About window with the credits and
-  the whole update log; a shorter Help; a new colour picker (one box, quick and recent colours, live preview);
-  green default colours; one Sync Client Objects switch and fewer settings; the speed hack in exact slow motion
-  (Frame Step, Smooth Slow Motion, capped at 1x), Speed Hack In, Glide Manipulation, Classic Look, smaller TAS
-  files, Classic on phones, the Inspector every frame, Keep Mouse Position (Paused), interface sounds; fixes for
-  the face when zoomed in, the zoom through a pause, the timeline drag, the speed slider and cut-off text.
-- **HappaTAS 3.0.0**: rewritten from scratch. A new interface (Dock, windows, timeline bar, Inspector) and
-  the classic one; a library with folders, search, sort and numbered attempts; file format v6 (smaller,
+- **HappaTAS V3.12**: Classic is now called HappaTAS and is the default; the New interface is gone (HappaTAS and
+  Tasability are left); Help and the update log speak of the two interfaces only; settings saved with New or
+  Classic load as HappaTAS; Tasability's own buttons, switches and tabs click.
+- **HappaTAS V3.11**: Show Trajectory: jumps and falls land where you really land, walls, ceilings and your head
+  stop the line, up and off a wedge, truss hops, the thumbstick and the jump button count; Trajectory Thickness
+  and Dashed Jump Line; the speed hack's slow motion walks exactly like 1x; thumbstick replay scaled to the
+  screen.
+- **HappaTAS V3.1**: the Tasability interface (in Tasability's style); the credits and the whole update log in
+  the interface; a shorter Help; a new colour picker (one box, quick and recent colours, live preview); green
+  default colours; one Sync Client Objects switch and fewer settings; the speed hack in exact slow motion
+  (Frame Step, Smooth Slow Motion, capped at 1x), Speed Hack In, Glide Manipulation, HappaTAS Look, smaller TAS
+  files, HappaTAS on phones, the Inspector every frame, Keep Mouse Position (Paused), interface sounds; fixes for
+  the face when zoomed in, the zoom through a pause, the speed slider and cut-off text.
+- **HappaTAS 3.0.0**: rewritten from scratch. The Inspector and V2's interface on the new engine; a library
+  with folders, search, sort and numbered attempts; file format v6 (smaller,
   safe saving); old runs and settings carry over; smaller files that save faster and a clean Unload; touch
   buttons and thumbstick replay on phones; the MicroProfiler on the new engine.
 - **V2.38.17**: no sounds, keys replayed with keypress only, the speed hack's walking, turning, jumps,
@@ -268,5 +271,5 @@ ABOUT tab.
 - **V2.37 - V2.37.2**: faster and smaller, no keys while typing, bugs found in a real client fixed.
 - **V2.36**: MicroProfiler like Roblox's. **V2.35**: rebuilt into modules.
 
-Credits (the About window; Classic: More): Happy_Liam/happa (UI design), plusgiant5 (Tasability creator), 9kwr
+Credits (HappaTAS: More; Tasability: ABOUT): Happy_Liam/happa (UI design), plusgiant5 (Tasability creator), 9kwr
 (Tasability UI design), TestMicrowaveDinner (scripting help), Skittlesuna (playtester).

@@ -1,9 +1,9 @@
 -- ================================================================================================
---  SOUNDS  (HappaTAS 3 ui): the New interface's sounds: a click (buttons, switches, choices, dropdown picks), a
+--  SOUNDS  (HappaTAS 3 ui): the Tasability interface's sounds: a click (buttons, switches, choices, dropdown picks), a
 --  window opening / closing, a status message. HappaTAS writes its own short sounds as .wav files into
 --  HappaTasPort/Sounds once (a file already there is kept, so yours replaces one) and loads them with
---  getcustomasset; nothing is downloaded. They play from the interface's own ScreenGui, only while the New
---  interface is up and "Interface sounds" is on, at "Sound volume". Without getcustomasset or the file
+--  getcustomasset; nothing is downloaded. They play from the interface's own ScreenGui, only while
+--  Tasability is up and "Interface sounds" is on, at "Sound volume". Without getcustomasset or the file
 --  functions: silent.
 -- ================================================================================================
 local Env = import("platform/env")
@@ -84,12 +84,12 @@ function Sounds.new(ui)
 	return self
 end
 
--- plays one sound (the New or the Compact interface, only with Interface sounds on)
+-- plays one sound (the Tasability interface, only with Interface sounds on)
 function Sounds:play(name)
 	local snd = self.sounds[name]
 	if not snd then return end
 	local s = self.E.settings
-	if not s:on("uiSounds") or (self.ui.live ~= "New" and self.ui.live ~= "Tasability") then return end
+	if not s:on("uiSounds") or self.ui.live ~= "Tasability" then return end
 	self.last = name
 	pcall(function()
 		snd.Volume = math.clamp((tonumber(s:get("uiSoundVolume")) or 50) / 100, 0, 1)

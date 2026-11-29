@@ -277,7 +277,7 @@ do
 	for _, t in ipairs(__T3("ui/win/helptext").topics(E)) do if t.id == "inputs" then inputs = t.body end end
 	check(inputs and inputs:find("Replay Chat", 1, true) ~= nil and inputs:find("/e dance2", 1, true) ~= nil,
 		"the Keyboard and Mouse Inputs topic explains chat replay")
-	local v31 = table.concat(__T3("ui/updatelog").ENTRIES[2].bullets, " ") -- (V3.1, under V3.11)
+	local v31 = table.concat(__T3("ui/updatelog").ENTRIES[3].bullets, " ") -- (V3.1, under V3.11)
 	check(v31:find("chat", 1, true) ~= nil, "V3.1's log has it")
 end
 

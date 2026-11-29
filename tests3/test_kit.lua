@@ -1,19 +1,17 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, phase 5a: the interface's controls (button, toggle, slider with a typeable value, segmented,
--- field, row) in a window: clicks, drags, typed values (Review Focus 5), set() without events, the row's
--- layout, destroy (headless mock)
+-- HappaTAS 3, phase 5a: the interface's controls (button, toggle, slider with a typeable value, field) in a
+-- window: clicks, drags, typed values (Review Focus 5), set() without events, destroy (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
 local E = getgenv().__HappaTAS3_T.engine
 local ui = E.ui
 local wm = ui.wm
+UIH.sharedRoot(E) -- (the shared windows live while Tasability is up, V3.12)
 local Button = __T3("ui/kit/button")
 local Toggle = __T3("ui/kit/toggle")
 local Slider = __T3("ui/kit/slider")
-local Segmented = __T3("ui/kit/segmented")
 local Field = __T3("ui/kit/field")
-local Row = __T3("ui/kit/row")
 local win
 wm:define("kit", { title = "Kit", w = 500, h = 600, minW = 300, minH = 200, build = function(body, w) win = w end })
 wm:open("kit")
@@ -125,20 +123,6 @@ UIH.click(custom.label)
 UIH.typeInto(custom.box, "6", true)
 eq(custom.value, 6, "and takes 6")
 
-section("segmented")
-local sg = Segmented.new(ctx, holder(240), { options = { "Clear", "Tint", "Frost" } })
-local sgv = {}
-sg.onChange = function(v) sgv[#sgv + 1] = v end
-sg:set("Tint")
-local bubbleX = sg.bubble.Position.X.Offset
-UIH.click(sg.segments[3])
-eq(table.concat(sgv, ","), "Frost", "a click on Frost")
-eq(sg.value, "Frost", "its value")
-ui.tween:finishAll()
-check(sg.bubble.Position.X.Offset > bubbleX, "the bubble moved right")
-sg:set("Clear")
-eq(#sgv, 1, "set() doesn't report")
-
 section("field: commit on Enter and on focus lost")
 local commits = {}
 local fd = Field.new(ctx, holder(280), { placeholder = "Name", w = 160, onCommit = function(t) commits[#commits + 1] = t; return t ~= "bad" end })
@@ -164,25 +148,6 @@ local typed = {}
 search.onInput = function(t) typed[#typed + 1] = t end
 search.box.Text = "fra"
 eq(typed[#typed], "fra", "onInput as you type")
-
-section("row layout")
-local rowHolder = holder(360, 44)
-local rtg = Toggle.new(ctx, nil)
-local row = Row.new(ctx, rowHolder, { name = "Shadows", desc = "Soft shadows under the windows", control = rtg })
-local rw = row.gui.AbsoluteSize.X
-local ctlRight = rtg.gui.AbsolutePosition.X + rtg.gui.AbsoluteSize.X - row.gui.AbsolutePosition.X
-eq(ctlRight, rw - 18, "the control's right edge 18 px from the row's")
-row:setReset(true)
-local resetRight = row.reset.gui.AbsolutePosition.X + row.reset.gui.AbsoluteSize.X
-eq(resetRight, rtg.gui.AbsolutePosition.X - 7, "the reset button just left of the control (7 px)")
-row:setReset(false)
-eq(row.reset.gui.Visible, false, "hidden when the value is the default")
-local resets = 0
-row.onReset = function() resets = resets + 1 end
-row:setReset(true)
-UIH.click(row.reset.gui)
-eq(resets, 1, "the reset button reports")
-check(UIH.find(row.gui, "Shadows") and UIH.find(row.gui, "Soft shadows under the windows"), "name and desc shown")
 
 section("destroy removes the controls' rects")
 local before = #ui.pointer.rects

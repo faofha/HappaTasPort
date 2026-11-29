@@ -64,34 +64,4 @@ do
 	eq(#missing, 0, "the title bar's search box has the outline (" .. table.concat(missing, " | ") .. ")")
 end
 
-section("Tasability: no timeline bar")
-eq(ui.bar.gui.Visible, false, "the timeline bar is hidden")
-E.modes:request("create")
-M.steps(2)
-eq(ui.bar.gui.Visible, false, "also in Create")
-E.modes:request("idle")
-M.steps(2)
-
-section("back to New: the rounded look comes back")
-E.settings:set("interface", "New")
-M.steps(2)
-ui.wm:open("help")
-M.steps(2)
-local hw = ui.helpWin
-local c = hw.topicRows[1].gui:FindFirstChildOfClass("UICorner")
-check(c ~= nil and c.CornerRadius.Offset == 8, "a Help topic row is rounded again (8)")
-local btnCorner = hw.unload.gui:FindFirstChildOfClass("UICorner")
-check(btnCorner ~= nil and btnCorner.CornerRadius.Offset > 0, "and the Unload button")
-eq(hw.unload.gui.BorderSizePixel, 0, "without the Tasability edge")
-do
-	local outlined = false
-	for _, st in ipairs(hw.unload.gui:GetChildren()) do
-		if st:IsA("UIStroke") and st.Enabled and st.Transparency < 0.5 then outlined = true end
-	end
-	eq(outlined, false, "and without its outline")
-	local f = hw.search.gui
-	eq(hw.search.ring.Transparency, 1, "a field's ring is hidden again until it is focused")
-	check(f ~= nil, "(the Help search box)")
-end
-eq(ui.bar.gui.Visible, true, "the timeline bar is back")
 finish()

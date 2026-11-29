@@ -30,7 +30,7 @@ local TIMED = { clientobjects = { fill = true, onPlayTo = true }, buttons = { fi
 -- the pipeline handlers V2's scopes stood around (V2 p18_core: Record in preRender / preSimulation, Playback in
 -- preRender / heartbeat, Stats UI around the panels)
 local ENTRY_SCOPE = { ["engine.preRender"] = "both", ["engine.preSimulation"] = "rec", ["engine.heartbeat"] = "play",
-	["ui.bar"] = "ui", ["ui.inspector"] = "ui", ["ui.classic.stats"] = "ui" }
+	["ui.inspector"] = "ui", ["ui.classic.stats"] = "ui" }
 
 local function keyOf(name)
 	local r = Settings.byV2[name]

@@ -11,7 +11,7 @@ local ui = E.ui
 local IV = __T3("ui/win/inspectorvalues")
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
-E.settings:set("interface", "Classic")
+E.settings:set("interface", "HappaTAS")
 M.steps(2)
 local c = ui.classic
 local st = c.stats
@@ -114,7 +114,7 @@ eq(b.IdleStats.Size.X.Offset, 480, "the panel 240 x 22 / 11 wide")
 E.settings:set("statsTextSize", 11)
 
 section("nothing while New is live")
-E.settings:set("interface", "New")
+E.settings:set("interface", "Tasability")
 M.steps(2)
 E.char.hrp.AssemblyLinearVelocity = Vector3.new(8, 0, 0)
 M.writeLog = {}

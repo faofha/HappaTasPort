@@ -1,8 +1,8 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3: touch buttons. A touch screen without a keyboard always gets the Classic interface (the new one
--- was too buggy on phones; Classic fits V2's mobile buttons): the Interface row is gone there, a saved or set
--- "New" stays Classic. V2's mobile buttons, Test's double-tap quit, a touch laptop keeps the choice
+-- HappaTAS 3: touch buttons. A touch screen without a keyboard always gets the HappaTAS interface (it fits V2's
+-- mobile buttons): the Interface row is gone there, a set "Tasability" stays HappaTAS. V2's mobile buttons,
+-- Test's double-tap quit, a touch laptop keeps the choice
 -- (headless mock)
 -- ================================================================================================
 local uis = M.services.UserInputService
@@ -17,19 +17,19 @@ M.steps(2)
 local lastStatus
 E.bus:on("status", function(t) lastStatus = tostring(t) end)
 
-section("a phone: Classic only")
-eq(E.settings:get("interface"), "New", "the saved setting is New (the default)")
-eq(ui.live, "Classic", "but Classic is live")
-eq(ui.root.gui.Enabled, false, "the new interface (and its pad) hidden")
-E.settings:set("interface", "New")
+section("a phone: HappaTAS only")
+eq(E.settings:get("interface"), "HappaTAS", "the saved setting is HappaTAS (the default)")
+eq(ui.live, "HappaTAS", "HappaTAS is live")
+eq(ui.root.gui.Enabled, false, "the shared windows hidden")
+E.settings:set("interface", "Tasability")
 M.steps(2)
-eq(ui.live, "Classic", "setting New keeps Classic")
-eq(ui.classic.gui.Enabled, true, "Classic still shown")
+eq(ui.live, "HappaTAS", "setting Tasability keeps HappaTAS")
+eq(ui.classic.gui.Enabled, true, "HappaTAS still shown")
 local list = ui.classic.byPath["MainMenu.SettingsFrame.List"]
-eq(list:FindFirstChild("interface"), nil, "no Interface row in Classic's Settings")
+eq(list:FindFirstChild("interface"), nil, "no Interface row in HappaTAS's Settings")
 check(list:FindFirstChild("speedHack") ~= nil, "(the other rows are there)")
 
-section("Classic's settings rows are big enough for a finger")
+section("HappaTAS's settings rows are big enough for a finger")
 do
 	local list2 = ui.classic.byPath["MainMenu.SettingsFrame.List"]
 	local row = list2:FindFirstChild("showTrajectory")
@@ -41,7 +41,7 @@ do
 	check(tt ~= nil and tt.Size.Y.Offset >= 40, "Trajectory Thickness is there, as high")
 end
 
-section("Classic: V2's mobile buttons")
+section("HappaTAS: V2's mobile buttons")
 local b = ui.classic.byPath
 eq(b["Mobile.MenuOpener"].Visible, true, "V2's menu button")
 eq(b["Mobile.MobileModes.Mode2Mobile"].Visible, true, "V2's mode buttons")
@@ -91,14 +91,13 @@ uis.TouchEnabled, uis.KeyboardEnabled = true, true
 check(boot(30), "runs again")
 ui = getgenv().__HappaTAS3_T.engine.ui
 M.steps(2)
-eq(ui.live, "New", "New is live")
-check(ui.touch == nil or not ui.touch.gui.Visible, "no pad")
+eq(ui.live, "Tasability", "the saved Tasability is live (a phone only hid it)")
 local E2 = getgenv().__HappaTAS3_T.engine
-E2.settings:set("interface", "Classic")
+E2.settings:set("interface", "Tasability")
 M.steps(2)
-eq(ui.live, "Classic", "Classic can be picked")
+eq(ui.live, "Tasability", "Tasability can be picked")
+E2.settings:set("interface", "HappaTAS")
+M.steps(2)
 check(ui.classic.byPath["MainMenu.SettingsFrame.List"]:FindFirstChild("interface") ~= nil, "the Interface row is there")
-E2.settings:set("interface", "New")
-M.steps(2)
 uis.TouchEnabled, uis.KeyboardEnabled = false, true
 finish()

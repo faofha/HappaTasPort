@@ -79,7 +79,7 @@ end
 
 -- the per-frame handler only while Classic is live
 function ClassicStats:follow()
-	local live = self.classic.ui.live == "Classic"
+	local live = self.classic.ui.live == "HappaTAS"
 	if live and not self.off then
 		self.off = self.E.pipe:add("PreRender", 235, "ui.classic.stats", function(dt) self:step(dt) end, "ui")
 		self:update(true)
@@ -118,7 +118,7 @@ end
 -- which panel shows, and its rows (force: every text checked again)
 function ClassicStats:update(force)
 	local E, b = self.E, self.b
-	if self.classic.ui.live ~= "Classic" then return end
+	if self.classic.ui.live ~= "HappaTAS" then return end
 	local mode = E.mode or 1
 	local s = E.settings
 	local shown = s:on(SHOW[mode] or "showStatsIdle") or (mode == 3 and s:get("playbackSpeed") ~= 1)

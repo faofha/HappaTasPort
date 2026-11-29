@@ -21,12 +21,12 @@ local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 
 section("the name")
-eq(table.concat(Settings.byKey.interface.options, ","), "New,Classic,Tasability", "New, Classic, Tasability")
+eq(table.concat(Settings.byKey.interface.options, ","), "HappaTAS,Tasability", "HappaTAS, Tasability (V3.12)")
 E.settings:set("interface", "Tasability")
 M.steps(2)
-eq(ui:isCompact(), true, "Tasability is the third interface")
+eq(ui:isCompact(), true, "Tasability is the second interface")
 check(ui.compact ~= nil and ui.compact.gui.Visible, "its window shows")
-E.settings:set("interface", "New")
+E.settings:set("interface", "Tasability")
 M.steps(2)
 
 section("a saved Compact loads as Tasability")
@@ -45,6 +45,6 @@ for _, t in ipairs(HelpText.topics(E)) do
 	if t.title:find("Compact", 1, true) or t.body:find("Compact", 1, true) then bad[#bad + 1] = t.id end
 end
 eq(#bad, 0, "Help (" .. table.concat(bad, ", ") .. ")")
-for _, b in ipairs(UpdateLog.ENTRIES[2].bullets) do check(not b:find("Compact", 1, true), "V3.1 log: " .. b) end
+for _, b in ipairs(UpdateLog.ENTRIES[3].bullets) do check(not b:find("Compact", 1, true), "V3.1 log: " .. b) end
 check(not Settings.byKey.interface.desc:find("Compact", 1, true), "the setting's description")
 finish()

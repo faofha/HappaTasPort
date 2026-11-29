@@ -9,6 +9,8 @@ local E = getgenv().__HappaTAS3_T.engine
 local ui = E.ui
 local wm = ui.wm
 check(wm ~= nil, "the window manager")
+UIH.sharedRoot(E) -- (the shared root takes clicks only while Tasability is up, V3.12)
+ui.theme:setCompact(false) -- (the window manager on the kit's plain look: glass, shadows)
 local Windows = __T3("ui/windows")
 local cam = workspace.CurrentCamera
 local function setScreen(w, h)
@@ -31,7 +33,7 @@ wm:open("b")
 local A, B = wm.windows.a, wm.windows.b
 eq(built.a, 1, "built on first open")
 check(A.holder.Visible and B.holder.Visible, "both shown")
-eq(E.modalOpen(), true, "a window open: E.modalOpen")
+-- (V3.12: the shared windows no longer free the mouse: only the Merge window uses them, and it never does)
 check(B.holder.ZIndex > A.holder.ZIndex, "the last opened is in front")
 wm:focus("a")
 check(A.holder.ZIndex > B.holder.ZIndex, "focus brings a to the front")
@@ -198,15 +200,6 @@ do
 	check(t(A) <= 0.1, "(over b again)")
 	wm:close("b")
 	near(t(A), 0.54, 1e-6, "the window under it closed: glass again")
-	-- the Dock is in front of every window
-	local dock = ui.dock
-	local dt0 = dock.glass.panel.BackgroundTransparency
-	near(dt0, 0.54, 1e-6, "no window under the Dock: glass")
-	local dx = dock.gui.AbsolutePosition.X
-	wm:place("a", dx + 20, 0)
-	check(dock.glass.panel.BackgroundTransparency <= 0.1, "a window under the Dock: the Dock is solid")
-	wm:place("a", 200, 500)
-	near(dock.glass.panel.BackgroundTransparency, 0.54, 1e-6, "moved away: glass again")
 	-- a popover is always over something
 	local pop = Popover.open(A.ctx, A.titleBar, 160, 120)
 	check(pop and pop.glass.panel.BackgroundTransparency <= 0.1, "a popover is solid")

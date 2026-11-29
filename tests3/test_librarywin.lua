@@ -8,7 +8,7 @@ check(boot(30), "boots")
 local T = getgenv().__HappaTAS3_T
 local E = T.engine
 local ui = E.ui
-local wm = ui.wm
+local wm = UIH.panelWm(E) -- (V3.12: the Library is Tasability's side panel)
 local Timeline = __T3("engine/timeline")
 local Codec6 = __T3("persist/codec6")
 local guard = 0
@@ -67,10 +67,9 @@ files:makeFolder(root .. "/C")
 
 wm:open("library")
 M.steps(2)
-local lw = ui.libraryWin
+local lw = UIH.win(E, "library")
 check(lw ~= nil, "the Library window")
 eq(E.modalOpen(), true, "it frees the mouse")
-check(ui.dock.buttons.library ~= nil, "a Dock button")
 local function names()
 	local out = {}
 	for _, r in ipairs(lw.visible) do
@@ -103,28 +102,6 @@ local function sortBy(label)
 end
 local function typeName(text) UIH.typeInto(lw.nameField.box, text) M.steps(1) end
 local function press(name) UIH.click(lw.buttons[name].gui) M.steps(1) end
-
-section("at its smallest every control is inside the window (live: a saved 539 x 340 layout hid Rename)")
-do
-	local win = wm.windows.library
-	local ox, oy, ow, oh = win.x, win.y, win.w, win.h
-	wm:apply(win, win.x, win.y, 1, 1)
-	M.steps(2)
-	local hp, hs = win.holder.AbsolutePosition, win.holder.AbsoluteSize
-	local out = {}
-	local function inside(name, g)
-		local p, s = g.AbsolutePosition, g.AbsoluteSize
-		if p.X < hp.X or p.Y < hp.Y or p.X + s.X > hp.X + hs.X or p.Y + s.Y > hp.Y + hs.Y then out[#out + 1] = name end
-	end
-	for k, b in pairs(lw.buttons) do inside(k, b.gui) end
-	inside("move", lw.moveDrop.gui)
-	inside("sort", lw.sort.gui)
-	inside("name", lw.nameField.gui)
-	inside("search", lw.search.gui)
-	eq(#out, 0, "all inside at " .. win.w .. " x " .. win.h .. " (" .. table.concat(out, ", ") .. ")")
-	wm:apply(win, ox, oy, ow, oh)
-	M.steps(2)
-end
 
 section("folders")
 local fnames = {}

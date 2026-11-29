@@ -13,7 +13,7 @@ local K = import("ui/kit/base")
 local CK = import("ui/compact/kit")
 local P = import("ui/compact/parts")
 local Settings = import("engine/settings")
-local SettingsWin = import("ui/win/settings")
+local SettingsWin = import("ui/looks")
 
 local TSettings = {}
 TSettings.__index = TSettings

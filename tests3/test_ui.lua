@@ -1,8 +1,9 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, phases 5a / 5b: the interface together: start with the Dock and the Inspector, every window
--- open while recording (no click reaches the engine), save / load / merge through the windows, an accent
--- change restyles everything in one frame, pause / Test / Idle, then Unload leaves nothing (headless mock)
+-- HappaTAS 3: the interface together (V3.12: HappaTAS and Tasability; the New interface is gone): HappaTAS at
+-- the start, record / save / load / Test with its menu open; Tasability: every page and panel open while recording
+-- (no click reaches the engine), save / load / merge through its Library panel, an accent change restyles it in one
+-- frame; the MicroProfiler over both; then Unload leaves nothing and a re-run opens HappaTAS (headless mock)
 -- ================================================================================================
 local UIS0 = game:GetService("UserInputService")
 local before = { began = UIS0.InputBegan:Count(), changed = UIS0.InputChanged:Count(), ended = UIS0.InputEnded:Count() }
@@ -25,127 +26,38 @@ local function waitIdle()
 	M.steps(2)
 	return not E.busy
 end
-
-section("start: the Dock and the Inspector")
-eq(wm:isOpen("inspector"), true, "the Inspector opens by default (phase 5b)")
-eq(wm:isOpen("settings") or wm:isOpen("controls"), false, "no other window")
-eq(table.concat(ui.dock.order, ","), "inspector,library,settings,controls,help,about", "the Dock's six buttons, in order (About: V3.1)")
-eq(E.modalOpen(), false, "the mouse isn't freed")
-eq(ui.bar.strip, true, "the timeline bar is a strip (Idle, no run)")
-
-section("every window open while recording")
-for _, id in ipairs({ "settings", "controls", "library", "help" }) do UIH.click(ui.dock.buttons[id].gui) end
-check(wm:isOpen("settings") and wm:isOpen("controls") and wm:isOpen("library") and wm:isOpen("help"), "all open")
-eq(E.modalOpen(), true, "the mouse is freed")
-E.modes:request("create")
-M.steps(3)
-E.modes:request("unpause")
-M.steps(3)
-check(E.mode == 2 and not E.paused, "recording")
-local n0 = E.tl:count()
-local sw = ui.settingsWin
-UIH.click(sw.search.gui)
-UIH.click(UIH.center(wm.windows.controls.titleBar))
-UIH.click(UIH.center(wm.windows.settings.body))
-UIH.click(UIH.center(wm.windows.library.body))
-UIH.click(UIH.center(wm.windows.help.body))
-UIH.click(UIH.center(wm.windows.inspector.body))
-M.steps(120, 1 / 60)
-eq(E.paused, false, "clicks on the windows never paused")
-check(E.tl:count() > n0 + 100, "frames recorded meanwhile (" .. E.tl:count() - n0 .. ")")
-
-section("save, load and merge through the windows")
-E.modes:request("pause")
-M.steps(3)
-local saved = E.tl:count()
-local lw = ui.libraryWin
-wm:focus("library")
-UIH.typeInto(lw.nameField.box, "Together")
-UIH.click(lw.buttons.save.gui)
-check(waitIdle(), "saved")
-eq(E.persist:dirty(), false, "nothing unsaved")
-lw.select("Together.tas")
-UIH.click(lw.buttons.load.gui)
-check(waitIdle(), "loaded")
-eq(E.tl:count(), saved, "the run as saved")
-lw.select("Together.tas")
-UIH.click(lw.buttons.merge.gui)
-check(waitIdle(), "read for a merge")
-eq(wm:isOpen("merge"), true, "the Merge window")
-eq(ui.mergeWin.state, "choose", "Before / After offered")
-UIH.click(ui.mergeWin.buttons.cancel.gui)
-M.steps(2)
-eq(wm:isOpen("merge"), false, "cancelled")
-eq(E.merge, false, "no merge")
-wm:open("merge") -- (open for the font check below: an empty Merge window)
-wm:focus("settings")
-
-section("clicks on the interface are the interface's (Active panels: Roblox marks them game processed)")
--- (live: a click on a window reached the game as not processed, so an equipped tool would fire)
-eq(wm.windows.settings.glass.panel.Active, true, "a window's panel")
-eq(ui.dock.glass.panel.Active, true, "the Dock's panel")
-UIH.click(sw.rows.font.ctl.gui)
-local catcher = ui.root.gui:FindFirstChild("PopoverCatcher", true)
-check(catcher ~= nil, "a dropdown is open")
-eq(catcher and catcher.Active, true, "a popover's full-screen catcher (a click outside it closes it, the game gets nothing)")
-UIH.key(Enum.KeyCode.Escape)
-ui.toast:add("hello")
-eq(ui.toast.items[#ui.toast.items].glass.panel.Active, false, "a toast lets clicks through")
-
-section("only characters every listed font has")
--- (live: ↺ ⌕ ✕ ▾ drew as empty boxes in all 12 fonts; × ▼ ← … • are in every one, both weights)
+-- (only characters every listed font has: live, these drew as empty boxes in all 12 fonts; × ▼ ← … • are in
+-- every one, both weights)
 local FONT_OK = { ["×"] = true, ["▼"] = true, ["←"] = true, ["…"] = true, ["•"] = true }
-UIH.click(sw.rows.font.ctl.gui) -- (a dropdown's list too)
-local function fontBad()
+local function fontBad(root)
 	local bad = {}
-	for _, d in ipairs(ui.root.gui:GetDescendants()) do
+	for _, d in ipairs(root:GetDescendants()) do
 		if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then
 			for _, s in ipairs({ d.Text, d:IsA("TextBox") and d.PlaceholderText or "" }) do
 				for _, c in utf8.codes(s) do
 					local ch = utf8.char(c)
-					if c > 127 and not FONT_OK[ch] then bad[#bad + 1] = d.Name .. " " .. ch end
+					-- (emoji: Roblox draws them from its emoji font, V2's log has one)
+					if c > 127 and c < 0x1F000 and not FONT_OK[ch] then bad[#bad + 1] = d.Name .. " " .. ch end
 				end
 			end
 		end
 	end
 	return bad
 end
-local bad = fontBad()
-eq(#bad, 0, "no character a font lacks (" .. table.concat(bad, ", ") .. ")")
-UIH.key(Enum.KeyCode.Escape)
 
-section("an accent change restyles everything in one frame")
-E.settings:set("accentColor", "#00C080")
-local acc = Color3.fromHex("00C080")
-eq(ui.dock.buttons.settings.gui.BackgroundColor3, acc, "the Dock's lit button")
-eq(sw.rows.ignoreGameProcessed.ctl.gui.BackgroundColor3 == acc, false, "an off toggle isn't accent")
-E.settings:set("speedHack", 1)
-eq(sw.rows.speedHack.ctl.gui.BackgroundColor3, acc, "an on toggle is")
-E.settings:set("speedHack", 0)
-E.settings:set("accentColor", "#3F7CF0")
-
-section("pause, Test, Idle")
-E.modes:request("pause")
-M.steps(3)
-eq(E.paused, true, "paused")
-E.modes:request("test")
-M.steps(30)
-eq(E.mode, 3, "testing with the windows open")
-E.modes:request("idle")
-M.steps(3)
-eq(E.mode, 1, "Idle")
-
-section("Classic live: record, save, load and Test with its menu open (phase 5c)")
-E.settings:set("interface", "Classic")
-M.steps(2)
-local c = ui.classic
-check(c ~= nil and c.gui.Parent ~= nil, "Classic built")
+section("start: HappaTAS")
+eq(ui.live, "HappaTAS", "HappaTAS is live")
 eq(guis("HappaTASClassic"), 1, "its ScreenGui")
-UIH.key(Enum.KeyCode.M) -- (the Menu key opens V2's menu while Classic is live)
+local c = ui.classic
+eq(c.menu.Visible, false, "its menu closed")
+eq(E.modalOpen(), false, "the mouse isn't freed")
+eq(ui.root.gui.Enabled, false, "the shared windows hidden")
+
+section("HappaTAS: record, save, load and Test with its menu open")
+UIH.key(Enum.KeyCode.M) -- (the Menu key opens V2's menu)
 M.steps(1)
 eq(c.menu.Visible, true, "V2's menu open")
-local badC = fontBad()
-eq(#badC, 0, "the new interface's font check still passes with Classic built (" .. table.concat(badC, ", ") .. ")")
+eq(E.modalOpen(), true, "the mouse is freed")
 E.modes:request("create")
 M.steps(3)
 E.modes:request("unpause")
@@ -167,7 +79,7 @@ M.steps(1)
 local slot = sv.slots[#sv.slots]
 slot.save.MouseButton1Click:Fire()
 if slot.save.Text == "Sure?" then slot.save.MouseButton1Click:Fire() end
-check(waitIdle(), "saved from a classic slot")
+check(waitIdle(), "saved from a slot")
 E.modes:request("idle")
 M.steps(2)
 E.modes:setRun({})
@@ -177,7 +89,101 @@ check(waitIdle(), "loaded from it")
 eq(E.tl:count(), cn, "the run as saved")
 E.modes:request("test")
 M.steps(30)
-eq(E.mode, 3, "Test with Classic live")
+eq(E.mode, 3, "Test with HappaTAS live")
+E.modes:request("idle")
+M.steps(3)
+eq(E.mode, 1, "Idle")
+local badC = fontBad(c.gui)
+eq(#badC, 0, "HappaTAS: no character a font lacks (" .. table.concat(badC, ", ") .. ")")
+UIH.key(Enum.KeyCode.M)
+M.steps(1)
+eq(c.menu.Visible, false, "the Menu key closes it")
+
+section("Tasability: every page and panel while recording")
+E.settings:set("interface", "Tasability")
+M.steps(2)
+local cp = ui.compact
+eq(ui.live, "Tasability", "Tasability is live")
+eq(cp.gui.Visible, true, "its window shows")
+eq(E.modalOpen(), true, "the mouse is freed")
+cp:setPanel("library", true)
+cp:setPanel("inspector", true)
+M.steps(2)
+E.modes:request("create")
+M.steps(3)
+E.modes:request("unpause")
+M.steps(3)
+check(E.mode == 2 and not E.paused, "recording")
+local n0 = E.tl:count()
+for _, id in ipairs({ "settings", "help", "about", "controls" }) do
+	UIH.click(cp.tabs[id].gui)
+	M.steps(1)
+	UIH.click(UIH.center(cp.pages[id]))
+	M.steps(1)
+end
+UIH.click(UIH.center(cp.titleBar))
+UIH.click(UIH.center(cp.panels.library.body))
+UIH.click(UIH.center(cp.panels.inspector.body))
+M.steps(120, 1 / 60)
+eq(E.paused, false, "clicks on Tasability never paused")
+check(E.tl:count() > n0 + 100, "frames recorded meanwhile (" .. E.tl:count() - n0 .. ")")
+
+section("Tasability: save, load and merge through its Library panel")
+E.modes:request("pause")
+M.steps(3)
+local saved = E.tl:count()
+local lw = cp.hosted.library.obj
+UIH.typeInto(lw.nameField.box, "Together")
+UIH.click(lw.buttons.save.gui)
+check(waitIdle(), "saved")
+eq(E.persist:dirty(), false, "nothing unsaved")
+lw.select("Together.tas")
+UIH.click(lw.buttons.load.gui)
+check(waitIdle(), "loaded")
+eq(E.tl:count(), saved, "the run as saved")
+lw.select("Together.tas")
+UIH.click(lw.buttons.merge.gui)
+check(waitIdle(), "read for a merge")
+eq(wm:isOpen("merge"), true, "the Merge window")
+eq(ui.mergeWin.state, "choose", "Before / After offered")
+UIH.click(ui.mergeWin.buttons.cancel.gui)
+M.steps(2)
+eq(wm:isOpen("merge"), false, "cancelled")
+eq(E.merge, false, "no merge")
+
+section("clicks on the interface are the interface's (Active panels: Roblox marks them game processed)")
+-- (live: a click on a window reached the game as not processed, so an equipped tool would fire)
+eq(cp.gui.Active, true, "Tasability's window")
+cp:showTab("settings")
+M.steps(1)
+local iface = cp.settingsPage.rows.interface.part
+UIH.scrollInto(iface.gui)
+UIH.click(iface.button)
+M.steps(1)
+local catcher = ui.root.gui:FindFirstChild("PopoverCatcher", true)
+check(catcher ~= nil, "a dropdown is open")
+eq(catcher and catcher.Active, true, "a popover's full-screen catcher (a click outside it closes it, the game gets nothing)")
+local bad = fontBad(ui.root.gui) -- (the dropdown's list too)
+eq(#bad, 0, "Tasability: no character a font lacks (" .. table.concat(bad, ", ") .. ")")
+UIH.key(Enum.KeyCode.Escape)
+M.steps(1)
+ui.toast:add("hello")
+eq(ui.toast.items[#ui.toast.items].glass.panel.Active, false, "a toast lets clicks through")
+
+section("an accent change restyles Tasability in one frame")
+E.settings:set("accentColor", "#00C080")
+local acc = Color3.fromHex("00C080")
+eq(cp.tabs.settings.label.TextColor3, acc, "the active tab's text")
+eq(cp.controls.run.title.TextColor3, acc, "a section title")
+E.settings:set("accentColor", "#3FB950")
+
+section("pause, Test, Idle")
+E.modes:request("pause")
+M.steps(3)
+eq(E.paused, true, "paused")
+E.modes:request("test")
+M.steps(30)
+eq(E.mode, 3, "testing with the window open")
 E.modes:request("idle")
 M.steps(3)
 eq(E.mode, 1, "Idle")
@@ -190,56 +196,48 @@ local prof = E.profiler
 local pg = CoreGui:FindFirstChild("HappaProfiler")
 check(prof.active and pg ~= nil and pg.Enabled, "open, in CoreGui")
 check(T.pipe.profiler ~= nil and __T3("engine/plugins").prof ~= nil, "the kernel feeds it")
-E.settings:set("interface", "Classic")
+check(prof.active and pg.DisplayOrder > ui.root.gui.DisplayOrder, "above Tasability")
+E.settings:set("interface", "HappaTAS")
 M.steps(3)
-check(prof.active and pg.Parent ~= nil and pg.DisplayOrder > ui.classic.gui.DisplayOrder, "still open above Classic")
-local n0 = prof.Snapshot().recorded
+check(prof.active and pg.Parent ~= nil and pg.DisplayOrder > ui.classic.gui.DisplayOrder, "still open above HappaTAS")
+local p0n = prof.Snapshot().recorded
 M.steps(5, 16 / 1000)
-check(prof.Snapshot().recorded > n0, "still counting after the switch")
-E.settings:set("interface", "New")
+check(prof.Snapshot().recorded > p0n, "still counting after the switch")
+E.settings:set("interface", "Tasability")
 M.steps(3)
-check(prof.active and pg.DisplayOrder > ui.root.gui.DisplayOrder, "above the new interface")
-eq(ui.live, "New", "New is live")
 do -- (review: the pointer hit-tests its own rects, so a press on the profiler also reached the window under it)
 	prof.SetMode("Detailed") -- (covers the screen below its menu bar)
 	M.steps(3)
-	if not wm:isOpen("inspector") then wm:open("inspector"); M.steps(3) end
-	local insp = wm.windows.inspector
-	local tb = insp.titleBar or insp.body
-	local frame = insp.frame or tb
-	local c = UIH.center(tb)
-	check(prof.IsMouseOver(Vector2.new(c.X, c.Y + M.inset)), "the Inspector's title bar is under the Detailed view")
-	local p0 = frame.AbsolutePosition
-	UIH.drag(c, c + Vector2.new(-200, 150), 6)
+	cp:place(400, 300)
+	M.steps(2)
+	local tc = UIH.center(cp.titleBar)
+	check(prof.IsMouseOver(Vector2.new(tc.X, tc.Y + M.inset)), "Tasability's title bar is under the Detailed view")
+	local p0 = cp.gui.AbsolutePosition
+	UIH.drag(tc, tc + Vector2.new(-200, 150), 6)
 	M.steps(3)
-	eq(tostring(frame.AbsolutePosition), tostring(p0), "a drag on the profiler doesn't move the Inspector under it")
-	if wm:isOpen("settings") then wm:close("settings"); M.steps(3) end
-	local b = ui.dock.buttons.settings.gui
+	eq(tostring(cp.gui.AbsolutePosition), tostring(p0), "a drag on the profiler doesn't move the window under it")
+	cp:showTab("controls")
+	M.steps(1)
+	local b = cp.tabs.help.gui
 	local bc = UIH.center(b)
-	check(prof.IsMouseOver(Vector2.new(bc.X, bc.Y + M.inset)), "the Dock's Settings button is under the Detailed view")
+	check(prof.IsMouseOver(Vector2.new(bc.X, bc.Y + M.inset)), "the HELP tab is under the Detailed view")
 	UIH.click(b)
 	M.steps(3)
-	eq(wm:isOpen("settings"), false, "a click on the profiler doesn't press the Dock button under it")
+	eq(cp.tab, "controls", "a click on the profiler doesn't press the tab under it")
 	prof.SetMode("Frame")
 	M.steps(3)
 	UIH.click(b)
 	M.steps(3)
-	eq(wm:isOpen("settings"), true, "with the profiler's bar out of the way the button works")
-	wm:close("settings")
-	M.steps(3)
+	eq(cp.tab, "help", "with the profiler's bar out of the way the tab works")
 end
-E.settings:set("interface", "Classic") -- (Classic again for the re-run below)
+E.settings:set("interface", "HappaTAS") -- (HappaTAS again for the re-run below)
 M.steps(60, 1 / 60) -- (the settings file is written a moment later)
 
 section("Unload leaves nothing")
-E.settings:set("glass", "Frost")
-local uis = M.services.UserInputService
 getgenv().__HappaTAS3.Unload()
 M.steps(2)
-eq(guis("TASUserInterface"), 0, "no interface")
-eq(guis("HappaTASClassic"), 0, "no classic interface")
-eq(workspace.CurrentCamera:FindFirstChild("HappaTASFrost"), nil, "no Frost parts")
-eq(game:GetService("Lighting"):FindFirstChild("HappaTASFrost"), nil, "no Frost effect")
+eq(guis("TASUserInterface"), 0, "no shared interface")
+eq(guis("HappaTASClassic"), 0, "no HappaTAS interface")
 eq(E.inputs.mouseOverOwn, nil, "the engine's pointer hook cleared")
 eq(E.modalOpen, nil, "E.modalOpen cleared")
 eq(E.modal, nil, "E.modal cleared")
@@ -256,17 +254,14 @@ for _, ch in ipairs(workspace.CurrentCamera:GetChildren()) do
 	if ch.Name == "startHitbox" or ch.Name == "endHitbox" then boxes = boxes + 1 end
 end
 eq(boxes, 0, "no merge boxes")
-local before = E.settings:get("glass")
 UIH.key(Enum.KeyCode.M)
 eq(ui.root.gui.Parent, nil, "the Menu key does nothing any more")
 
-section("a re-run opens Classic")
+section("a re-run opens HappaTAS")
 check(boot(30), "the script runs again")
 local ui2 = getgenv().__HappaTAS3_T.engine.ui
 M.steps(2)
-eq(ui2.live, "Classic", "Classic is live")
+eq(ui2.live, "HappaTAS", "HappaTAS is live")
 check(ui2.classic ~= nil and ui2.classic.gui.Parent ~= nil, "its interface built")
-eq(guis("HappaTASClassic"), 1, "one classic ScreenGui")
-getgenv().__HappaTAS3_T.engine.settings:set("interface", "New")
-M.steps(60, 1 / 60)
+eq(guis("HappaTASClassic"), 1, "one HappaTAS ScreenGui")
 finish()

@@ -1,6 +1,6 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, V3.1: an open window (New interface) or the Tasability window doesn't unlock the mouse while the
+-- HappaTAS 3, V3.1: the Tasability window doesn't unlock the mouse while the
 -- game wants it locked (shift lock, first person); holding Ctrl frees it to use the windows (headless mock)
 -- ================================================================================================
 local mlc = { isMouseLocked = false }
@@ -19,12 +19,10 @@ local function click()
 	UIS.InputBegan:Fire(M.input(Enum.UserInputType.MouseButton1, Enum.KeyCode.Unknown, Enum.UserInputState.Begin), false)
 	UIS.InputEnded:Fire(M.input(Enum.UserInputType.MouseButton1, Enum.KeyCode.Unknown, Enum.UserInputState.End), false)
 end
-ui.wm:close("inspector")
-
-section("New interface, a window open, shift lock on")
-ui.wm:open("settings")
+section("Tasability's window open, shift lock on: Ctrl frees it")
+E.settings:set("interface", "Tasability")
 M.steps(2)
-eq(E.modal, true, "(a modal window is open)")
+eq(E.modal, true, "(the Tasability window counts as open)")
 mlc.isMouseLocked = true
 M.steps(2)
 eq(E.cs:isMouseFree(), false, "Idle: the window doesn't free the mouse in shift lock")
@@ -46,7 +44,6 @@ E.modes:request("pause")
 M.steps(2)
 E.modes:request("idle")
 M.steps(2)
-ui.wm:close("settings")
 
 section("Tasability: its window is open, shift lock on")
 E.settings:set("interface", "Tasability")
@@ -63,6 +60,6 @@ M.steps(2)
 E.modes:request("idle")
 mlc.isMouseLocked = false
 M.steps(2)
-E.settings:set("interface", "New")
+E.settings:set("interface", "HappaTAS")
 M.steps(2)
 finish()

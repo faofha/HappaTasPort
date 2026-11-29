@@ -33,12 +33,6 @@ E.settings:set("interface", "Tasability")
 M.steps(2)
 local cp = ui.compact
 
-section("the timeline bar: not in Tasability (V3.1)")
-record(30)
-M.steps(2)
-local bar = ui.bar
-check(bar ~= nil and not bar.gui.Visible, "hidden in Create too")
-
 section("a toast")
 E.bus:emit("status", "Saved run 1", false)
 local item = ui.toast.items[#ui.toast.items]
@@ -69,6 +63,8 @@ UIH.key(Enum.KeyCode.Escape)
 M.steps(1)
 
 section("a merge across interface switches (Review Focus 1)")
+record(30)
+M.steps(2)
 E.modes:request("idle")
 M.steps(2)
 local run = E.tl:toV2All()
@@ -88,9 +84,9 @@ local mw = ui.mergeWin
 UIH.click(mw.buttons.before.gui)
 M.steps(2)
 check(E.merge, "merging")
-E.settings:set("interface", "New")
+E.settings:set("interface", "HappaTAS")
 M.steps(2)
-check(mwin.holder.Visible, "still shown in New")
+check(E.merge, "still merging in HappaTAS (its own merge dialog)")
 E.settings:set("interface", "Tasability")
 M.steps(2)
 check(mwin.holder.Visible, "and back in Compact")

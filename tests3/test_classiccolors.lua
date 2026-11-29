@@ -16,7 +16,7 @@ local keys = 0
 for _, def in ipairs(Settings.SCHEMA) do
 	if def.classicOnly then
 		keys = keys + 1
-		eq(def.section, "Classic look", def.key .. " in Classic look")
+		eq(def.section, "HappaTAS look", def.key .. " in HappaTAS look")
 	end
 end
 eq(keys, 27, "Main Colour, 23 colours, 3 background rows")
@@ -40,15 +40,17 @@ if byKey.classicBackground then
 end
 eq(Settings.sanitize(byKey.theme, string.rep("a", 41)), nil, "other text rows keep their 40")
 
-section("Classic shows them, the New Settings window doesn't")
-UIH.click(ui.dock.buttons.settings.gui)
-check(ui.wm:isOpen("settings"), "(the New Settings window is open)")
+section("HappaTAS shows them, Tasability's SETTINGS page doesn't")
+E.settings:set("interface", "Tasability")
+M.steps(2)
+ui.compact:showTab("settings")
+M.steps(1)
 local inNew = 0
-for key in pairs(ui.settingsWin.rows) do
+for key in pairs(ui.compact.settingsPage.rows) do
 	if byKey[key] and byKey[key].classicOnly then inNew = inNew + 1 end
 end
-eq(inNew, 0, "none in the New interface's Settings window")
-E.settings:set("interface", "Classic")
+eq(inNew, 0, "none in Tasability's SETTINGS page")
+E.settings:set("interface", "HappaTAS")
 M.steps(1)
 local c = ui.classic
 local missing = 0
@@ -56,7 +58,7 @@ for _, def in ipairs(Settings.SCHEMA) do
 	if def.classicOnly and not c.settingsRows[def.key] then missing = missing + 1 end
 end
 eq(missing, 0, "every one in Classic's Settings tab")
-check(c.byPath["MainMenu.SettingsFrame.List"]:FindFirstChild("Section_Classic Look") ~= nil, "under a Classic Look title")
+check(c.byPath["MainMenu.SettingsFrame.List"]:FindFirstChild("Section_HappaTAS Look") ~= nil, "under a HappaTAS Look title")
 
 section("Auto colours")
 local Palette = __T3("ui/classic/palette")
@@ -157,14 +159,14 @@ eq(rgb(knobOff.BackgroundColor3), "13,14,15", "a switch that is off: Switch Off"
 E.settings:set("classicLight", "#202020")
 M.steps(1)
 eq(rgb(knobOff.BackgroundColor3), "13,14,15", "Light Fill doesn't repaint a knob")
-local title = c.byPath["MainMenu.SettingsFrame.List"]:FindFirstChild("Section_Classic Look")
+local title = c.byPath["MainMenu.SettingsFrame.List"]:FindFirstChild("Section_HappaTAS Look")
 E.settings:set("classicSectionTitle", "#112233")
 M.steps(1)
 eq(rgb(title.TextColor3), "17,34,51", "section titles follow Section Title")
 -- (Review Focus: to the New interface and back)
-E.settings:set("interface", "New")
+E.settings:set("interface", "Tasability")
 M.steps(1)
-E.settings:set("interface", "Classic")
+E.settings:set("interface", "HappaTAS")
 M.steps(1)
 eq(rgb(ui.classic.byPath.MainMenu.BackgroundColor3), rgb(ui.classic.look:color("classicWindow")), "back to Classic: still the set colours")
 for _, k in ipairs({ "classicMainColor", "classicButton", "classicToggleOff", "classicSwitchOn", "classicSwitchOff", "classicLight", "classicSectionTitle" }) do
@@ -314,14 +316,14 @@ c:tab("Saves")
 eq(c.picker, nil, "another tab closes it")
 c:tab("Settings")
 c.settingsRows.classicPanel.swatch.MouseButton1Click:Fire()
-E.settings:set("interface", "New")
+E.settings:set("interface", "Tasability")
 M.steps(1)
 local left = 0
 for _, g in ipairs({ c.gui }) do
 	for _, d in ipairs(g:GetDescendants()) do if d.Name == "HappaTASColorPicker" then left = left + 1 end end
 end
 eq(left, 0, "switching to the New interface closes it")
-E.settings:set("interface", "Classic")
+E.settings:set("interface", "HappaTAS")
 M.steps(1)
 
 finish()

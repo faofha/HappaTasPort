@@ -11,18 +11,36 @@ function A.boot()
 	return ok and E.char.hrp ~= nil
 end
 function A.mode() return E.mode end
--- (phase 5a bench) the Settings window, and transitions without a click (the window is under the mouse)
-function A.openMenu() E.ui.wm:open("settings") end
-function A.closeMenu() E.ui.wm:close("settings") end
--- (the Inspector, open by default, would take the scenario's clicks where its mouse passes; V2's stats panels didn't)
-function A.closeInspector() E.ui.wm:close("inspector") end
-function A.openInspector() E.ui.wm:open("inspector") end
+-- (phase 5a bench) a menu open: HappaTAS's own (V2's main menu on the new engine, V3.12), transitions without a click
+local function menu(on)
+	local c = E.ui.classic
+	if c and c.menu.Visible ~= on then c:toggle() end
+end
+function A.openMenu() menu(true) end
+function A.closeMenu() menu(false) end
+-- (phase 5b bench, info lines) the Inspector: Tasability's side panel since V3.12
+local function tasability(on)
+	local want = on and "Tasability" or "HappaTAS"
+	if E.settings:get("interface") == want then return end -- (no extra frames: the traces count them)
+	E.settings:set("interface", want)
+	M.steps(2)
+end
+function A.openInspector() tasability(true); E.ui.compact:setPanel("inspector", true) end
+function A.closeInspector()
+	if E.settings:get("interface") ~= "Tasability" then E.ui.wm:close("inspector") return end -- (bisect)
+	E.ui.compact:setPanel("inspector", false)
+	tasability(false)
+end
 -- (what V2 doesn't have, off for the comparison with it: the mouse put back when unpausing)
 function A.v2Parity() E.settings:set("pausedMouse", 0) end
--- (phase 5b bench) the timeline bar's lanes (not kept in the settings file)
-function A.openLanes() E.ui.bar.lanes:setOpen(true, true) end
-function A.closeLanes() E.ui.bar.lanes:setOpen(false, true) end
-function A.setInterface(name) E.settings:set("interface", name) end
+-- (phase 5b bench, info line) "lanes": the New interface's timeline lanes are gone (V3.12); Tasability's window
+-- open instead
+function A.openLanes() tasability(true) end
+function A.closeLanes() tasability(false) end
+function A.setInterface(name)
+	if name ~= "Tasability" then name = "HappaTAS" end
+	E.settings:set("interface", name)
+end
 function A.request(action) E.modes:request(action) end
 function A.frame() return E.frame end
 function A.paused() return E.paused end
