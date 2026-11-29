@@ -68,6 +68,8 @@ local LAND_KP, LAND_KD, LANDED = 3011, 110.27, 0.05
 -- (off a slope's edge the humanoid stays Running for 26 physics steps before Freefall, and in that time the root keeps
 -- its velocity exactly: live off a 30 degree wedge's top, 13.86 out / 8.00 up for 26 steps, no gravity, no air push;
 -- then it falls as usual. Off a flat ledge the same window falls with gravity from its first step)
+-- (how long the red line's "jump now" holds the key: a quick tap, 0.05 - 0.1 s)
+Sim.TAP_HOLD = 0.1
 local SLOPE_HOLD = 26 / 240
 Sim.SLOPE_HOLD = SLOPE_HOLD
 -- (a truss is grabbed and held while its face is within this of the root, in front of it: Roblox's ladder probe for R6,
@@ -191,6 +193,19 @@ function Sim.run(st, input, world, opts)
 		-- (the floor material turns to the floor a little before the body is down on it: still falling above it, it lands)
 		if floorRest and pos.Y > floorRest + 0.01 and vel.Y < -1 then onFloor, floorRest = false, nil end
 	end
+	-- (on a slope the real root sits 0.3 - 0.7 under the straight-down rest, more near the top, live; walking on, the line
+	-- pulls itself up to its rest. A start is put there at once, so the landing doesn't depend on where on the slope the
+	-- line starts: started on a 45 degree wedge's edge it left 0.72 lower and landed 0.5 short. The drawn line still
+	-- starts at the character)
+	local pos0 = pos
+	if onFloor and not jumping and floorN.Y < 0.9999 then
+		local rest = floorRest
+		if not rest then
+			local fp = world.cast(rot + (pos + UP), Vector3.new(math.max(0.1, box.X - FOOT), 0.1, math.max(0.1, box.Z - FOOT)), -UP * (ground + 2), 0)
+			rest = fp and fp.pos.Y + ground or nil
+		end
+		if rest and pos.Y < rest and rest - pos.Y < 1.5 then pos, floorRest = Vector3.new(pos.X, rest, pos.Z), rest end
+	end
 	local settling0 = onFloor and floorRest and pos.Y < floorRest - 1e-6
 	local vy = (onFloor and not jumping and not settling0) and 0 or vel.Y
 	-- a kit bounce pad touched: the root's velocity as the kit sets it, a jump in progress ends (it goes to Freefall)
@@ -234,14 +249,17 @@ function Sim.run(st, input, world, opts)
 	end
 	local steps = math.max(0, math.floor((opts.time or 1) / h + 0.5))
 	local every = math.max(1, math.floor((opts.every or 1 / 30) / h + 0.5))
-	local points, info = { pos }, { jumped = jumping, cut = false }
+	local points, info = { pos0 }, { jumped = jumping, cut = false }
 	for i = 1, steps do
 		if opts.deadline and i % 24 == 0 and os.clock() > opts.deadline then info.cut = true break end
 		local skip = false
 		local t = (i - 1) * h
 		-- a jump inside a kit launcher's hitbox launches instead (its up x Force for 0.125 s; only Y when upright, all
 		-- axes when tilted; no normal jump with it, live); otherwise a held jump starts one whenever it can
-		local wants = input.jump or (input.tap and i == 1)
+		-- (a tap is held Sim.TAP_HOLD: a jump off a truss close to it at high FPS is grabbed again 2 steps later while the
+		-- key is still down, and the real tap jumps off again)
+		local wants = input.jump or (input.tap and (i - 1) * h < Sim.TAP_HOLD - 1e-9)
+		local pressed = input.jump or (input.tap and i == 1) -- (a jump launcher fires on the press)
 		if grabWait > 0 then grabWait = grabWait - h end
 		-- (out of the ladder probe's reach the climb is let go: the step that grabbed it carried the body too far, live)
 		if climb and climb.p and (pos - climb.p):Dot(climb.n) > LADDER_REACH + 1e-6 then climb = nil end
@@ -291,7 +309,7 @@ function Sim.run(st, input, world, opts)
 		end
 		if not skip then
 		local L = nil
-		if wants and launchLeft <= 0 and not launchNext and world.launcher then
+		if pressed and launchLeft <= 0 and not launchNext and world.launcher then
 			-- (one box query per quarter stud the body moved, not one a step)
 			if not lqPos or (pos - lqPos).Magnitude >= 0.25 then
 				lqPos, lqL = pos, world.launcher(pos + UP * ((top - ground) / 2), Vector3.new(box.X, ground + top, box.Z), rot)
