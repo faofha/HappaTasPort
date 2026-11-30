@@ -84,13 +84,14 @@ function Trajectory:wanted()
 	if not hum or hum.Health <= 0 then return false end
 	if E.mode == 1 then return s:has("showTrajectoryIn", "Idle") end
 	if E.mode == 2 then return s:has("showTrajectoryIn", "Create") end
+	if E.mode == 3 then return s:has("showTrajectoryIn", "Test") end
 	return false
 end
 
 function Trajectory:clear()
 	self.lines = {}
 	self.key = nil
-	if self.draw then self.draw:hide() end
+	if self.draw then self.draw:hide("green"); self.draw:hide("red") end -- (the TAS path has its own rules)
 end
 
 function Trajectory:jumpHeld()
@@ -590,7 +591,101 @@ function Trajectory:noteFrame(dt, rate)
 	end
 end
 
+-- ------------------------------------------------------------------------------------------------ the TAS path
+-- (Show TAS Path: the run's recorded root positions, start to finish, while testing and paused in Create)
+local PATH_COLOR, PATH_JUMP = Color3.fromRGB(0, 170, 255), Color3.fromRGB(255, 220, 0)
+local PATH_TOLERANCE = 0.05 -- (studs: a point is left out when the line without it passes this close to it)
+local PATH_BREAK = 20 -- (studs between two frames: a teleport or a respawn, the line is broken there)
+local PATH_TICK = 1.5 -- (studs: the tick up from where a jump starts)
+local JUMPING_VALUE = Enum.HumanoidStateType.Jumping.Value
+
+-- one piece's points kept (Douglas-Peucker, without recursion)
+local function thin(pos, a, b, out)
+	local keep = { [a] = true, [b] = true }
+	local stack = { a, b }
+	while #stack > 0 do
+		local j = table.remove(stack)
+		local i = table.remove(stack)
+		if j > i + 1 then
+			local p0, p1 = pos[i], pos[j]
+			local d = p1 - p0
+			local len2 = d:Dot(d)
+			local far, at = -1, nil
+			for k = i + 1, j - 1 do
+				local v = pos[k] - p0
+				local e
+				if len2 < 1e-12 then e = v.Magnitude else
+					local t = math.clamp(v:Dot(d) / len2, 0, 1)
+					e = (v - d * t).Magnitude
+				end
+				if e > far then far, at = e, k end
+			end
+			if at and far > PATH_TOLERANCE then
+				keep[at] = true
+				stack[#stack + 1] = i; stack[#stack + 1] = at
+				stack[#stack + 1] = at; stack[#stack + 1] = j
+			end
+		end
+	end
+	for k = a, b do if keep[k] then out[#out + 1] = pos[k] end end
+end
+
+-- positions (every frame) and states (the humanoid state's value every frame) -> { points (false = a break), jumps
+-- (two points a tick, false between ticks) }
+function Trajectory.pathPoints(pos, states)
+	local out, jumps = {}, {}
+	local n = #pos
+	local a = 1
+	for i = 2, n + 1 do
+		if i > n or (pos[i] - pos[i - 1]).Magnitude > PATH_BREAK then
+			if #out > 0 then out[#out + 1] = false end
+			thin(pos, a, i - 1, out)
+			a = i
+		end
+	end
+	for i = 1, n do
+		if states and states[i] == JUMPING_VALUE and (i == 1 or states[i - 1] ~= JUMPING_VALUE) then
+			if #jumps > 0 then jumps[#jumps + 1] = false end
+			jumps[#jumps + 1] = pos[i]
+			jumps[#jumps + 1] = pos[i] + Vector3.new(0, PATH_TICK, 0)
+		end
+	end
+	return { points = out, jumps = jumps }
+end
+
+-- the path while it is wanted, worked out again only when the run changes
+function Trajectory:updatePath()
+	local E = self.E
+	local tl = E.tl
+	-- (the mode first: in Idle and while recording this is all it costs)
+	local want = (E.mode == 3 or (E.mode == 2 and E.paused)) and E.settings:on("showTasPath") and tl:count() >= 2
+		and E.char:loaded()
+	if not want then
+		if self.pathShown then
+			if self.draw then self.draw:hide("path"); self.draw:hide("pathJumps") end
+			self.pathShown = false
+		end
+		return
+	end
+	local key = tostring(tl.version) .. "|" .. tostring(tl:count()) .. "|" .. tostring(E.settings:get("trajectoryThickness"))
+	if self.pathShown and key == self.pathKey then return end
+	self.pathKey = key
+	local pos, states = {}, {}
+	for f = 1, tl:count() do
+		pos[f] = E.char:cframeAt(tl, f).Position
+		states[f] = tl:get("State", f, 1)
+	end
+	self.path = Trajectory.pathPoints(pos, states)
+	self:paint()
+	local th = E.settings:get("trajectoryThickness")
+	self.draw:line("path", self.path.points, PATH_COLOR, th, false)
+	self.draw:line("pathJumps", self.path.jumps, PATH_JUMP, th, false)
+	self.pathShown = true
+end
+
 function Trajectory:onFrameEnd(dt)
+	local mode = self.E.mode
+	if self.pathShown or mode == 3 or (mode == 2 and self.E.paused) then self:updatePath() end
 	local E = self.E
 	if not self:wanted() then
 		-- (off: no engine read at all; turned on mid-air, the coyote timer starts from 0)

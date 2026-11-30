@@ -18,7 +18,7 @@ do
 	local st, tt, si = Settings.byKey.showTrajectory, Settings.byKey.trajectoryTime, Settings.byKey.showTrajectoryIn
 	check(st ~= nil and st.default == 0, "Show Trajectory, off by default")
 	check(tt ~= nil and tt.default == 1 and tt.min == 0.1 and tt.max == 5, "Trajectory Time: 1 s, 0.1 - 5")
-	check(si ~= nil and si.kind == "multi" and si.default == "Idle,Create", "Show Trajectory In: Idle and Create")
+	check(si ~= nil and si.kind == "multi" and si.default == "Idle,Create,Test", "Show Trajectory In: Idle, Create and Test")
 	eq(st and st.section, "Trajectory", "in a Trajectory section")
 	s:set("interface", "Tasability")
 	M.steps(2)
@@ -30,7 +30,7 @@ do
 	M.steps(2)
 	local cr = ui.classic.settingsRows
 	check(cr.showTrajectory ~= nil and cr.trajectoryTime ~= nil, "HappaTAS has Show Trajectory and Trajectory Time")
-	check(cr["showTrajectoryIn:Idle"] ~= nil and cr["showTrajectoryIn:Create"] ~= nil, "and a switch per mode")
+	check(cr["showTrajectoryIn:Idle"] ~= nil and cr["showTrajectoryIn:Create"] ~= nil and cr["showTrajectoryIn:Test"] ~= nil, "and a switch per mode, Test too")
 	s:set("interface", "Tasability")
 	M.steps(2)
 end
@@ -1658,6 +1658,11 @@ M.humanoidPhysics, M.robloxController, M.floorEdgeX = false, false, nil
 
 -- ------------------------------------------------------------------------------------------------ the lines
 local TR = E.trajectory
+-- the green and red lines' segments shown (not the TAS path's)
+local function predicted()
+	local d = TR.draw
+	return d and ((d.shown.green or 0) + (d.shown.red or 0)) or 0
+end
 local function shownSegments()
 	local n = 0
 	for _, d in ipairs(game:GetDescendants()) do
@@ -1737,13 +1742,90 @@ end
 s:set("showTrajectoryIn", "Idle")
 E.modes:seek(6)
 M.steps(4)
-check(TR.lines.green == nil and shownSegments() == 0, "Show Trajectory In = Idle: nothing while paused in Create")
+check(TR.lines.green == nil and predicted() == 0, "Show Trajectory In = Idle: nothing while paused in Create")
 s:set("showTrajectoryIn", "Idle,Create")
 
-section("lines: not in Test")
+section("TAS path: the recorded run thinned to its turns, broken at teleports, ticks where jumps start")
+do
+	local P = __T3("world/trajectory").pathPoints
+	check(P ~= nil, "Trajectory.pathPoints exists")
+	if P then
+		local JUMP = Enum.HumanoidStateType.Jumping.Value
+		local RUN = Enum.HumanoidStateType.Running.Value
+		local pos, states = {}, {}
+		for i = 1, 100 do pos[i] = Vector3.new(i * 0.2, 3, 0); states[i] = RUN end
+		local line = P(pos, states)
+		eq(#line.points, 2, "a straight walk: one segment")
+		for i = 101, 200 do pos[i] = Vector3.new(20, 3, (i - 100) * 0.2); states[i] = RUN end
+		line = P(pos, states)
+		eq(#line.points, 3, "a corner: two segments")
+		check((line.points[2] - Vector3.new(20, 3, 0)).Magnitude < 0.25, "the corner kept")
+		pos[201] = Vector3.new(500, 3, 500); states[201] = RUN
+		pos[202] = Vector3.new(500.2, 3, 500); states[202] = RUN
+		line = P(pos, states)
+		local breaks = 0
+		for _, p in ipairs(line.points) do if p == false then breaks = breaks + 1 end end
+		eq(breaks, 1, "a teleport breaks the line")
+		states[50], states[51] = JUMP, JUMP
+		line = P(pos, states)
+		local ticks = 0
+		for _, p in ipairs(line.jumps) do if p ~= false then ticks = ticks + 1 end end
+		eq(ticks, 2, "one jump: one tick (two points)")
+		-- (a minute at 240 FPS: 14,400 frames of a zigzag stay a few hundred segments)
+		local big, bs = {}, {}
+		for i = 1, 14400 do big[i] = Vector3.new(i * 16 / 240, 3, ((math.floor(i / 120) % 2 == 0) and (i % 120) or (120 - i % 120)) * 16 / 240); bs[i] = RUN end
+		local t0 = os.clock()
+		local bl = P(big, bs)
+		check(#bl.points < 600, "a minute's zigzag: " .. #bl.points .. " points")
+		check(os.clock() - t0 < 0.5, "worked out quickly (" .. string.format("%.3f", os.clock() - t0) .. " s)")
+	end
+end
+
+section("TAS path: drawn in Test and paused in Create, for the whole run")
+do
+	key(Enum.KeyCode.Two)
+	M.steps(2)
+	E.modes:request("unpause")
+	hum:Move(Vector3.new(1, 0, 0))
+	M.steps(30)
+	hum:Move(Vector3.new(0, 0, 1))
+	M.steps(30)
+	E.modes:request("pause")
+	hum:Move(Vector3.zero)
+	M.steps(3)
+	local n = E.tl:count()
+	local first, last = E.char:cframeAt(E.tl, 1).Position, E.char:cframeAt(E.tl, n).Position
+	s:set("showTasPath", 1)
+	M.steps(3)
+	local pts = TR.path and TR.path.points
+	check(pts ~= nil and #pts >= 3, "paused in Create: the path (" .. tostring(pts and #pts) .. " points)")
+	if pts and #pts >= 2 then
+		check((pts[1] - first).Magnitude < 1e-3 and (pts[#pts] - last).Magnitude < 1e-3, "from the run's first frame to its last")
+	end
+	check(TR.draw and (TR.draw.shown.path or 0) > 0, "drawn")
+	E.modes:request("test")
+	M.steps(5)
+	check(TR.draw and (TR.draw.shown.path or 0) > 0, "in Test: drawn")
+	s:set("showTasPath", 0)
+	M.steps(3)
+	check(TR.draw and (TR.draw.shown.path or 0) == 0, "Show TAS Path off: hidden")
+	s:set("showTasPath", 1)
+	M.steps(3)
+	key(Enum.KeyCode.One)
+	M.steps(4)
+	check(TR.draw and (TR.draw.shown.path or 0) == 0, "in Idle: hidden")
+	local row = Settings.byKey.showTasPath
+	check(row ~= nil and row.section == "Trajectory", "Show TAS Path, in the Trajectory section")
+end
+
+section("lines: in Test only when Show Trajectory In has Test")
 E.modes:request("test")
 M.steps(6)
-check(TR.lines.green == nil and shownSegments() == 0, "nothing while testing")
+check(TR.lines.green == nil and predicted() == 0, "Idle,Create: nothing while testing")
+s:set("showTrajectoryIn", "Idle,Create,Test")
+M.steps(6)
+check(TR.lines.green ~= nil and shownSegments() > 0, "with Test ticked: the lines while testing")
+s:set("showTrajectoryIn", "Idle,Create")
 key(Enum.KeyCode.One)
 M.steps(4)
 
