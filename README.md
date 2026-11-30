@@ -125,7 +125,9 @@ buttons.
   again, or off the wall and back) is a new glide or roll, in the same hug too. Exact part shapes (blocks,
   cylinders, wedges, balls). Idle and recording, R6 only.
 - **Show Trajectory** (Settings > Trajectory): a green line where the held keys take you and a red one where a jump
-  right now would. It runs Roblox's own character rules ahead, the way the game runs them: once a frame the
+  right now would, in Idle, Create and / or Test (Show Trajectory In). **Show TAS Path** draws the whole run, start
+  to finish, in blue while testing or paused in Create, with a yellow tick where each jump starts: the recorded path
+  itself (thinned to its turns, within 0.05 stud), not a prediction. It runs Roblox's own character rules ahead, the way the game runs them: once a frame the
   humanoid's state (Running, Jumping, Freefall, Landed, Climbing, at most one change a frame), its floor sensor (rays
   under the torso) and its targets; every 1/240 s physics step the push towards them; at the player's frame rate
   (60 FPS: 4 steps a frame, 240: one, 165: one or two in turn). Walls, ceilings, trusses, bounce pads, jump launchers,
@@ -145,7 +147,8 @@ buttons.
 - **MicroProfiler** (F6): a copy of Roblox's MicroProfiler (modes, timers, counters, dumps), plus a TAS
   timeline (Custom > TAS Timeline: click a frame to go there).
 - **Inputs**: mouse positions replay on any screen size, a fake cursor for NohBoard while the camera is
-  locked, mobile thumbstick replay. Paused in Create, a see-through cursor shows where the mouse was on the
+  locked, mobile thumbstick replay (the dynamic thumbstick, and the fixed thumbstick's stick and ring, which follows
+  the finger while touched). Paused in Create, a see-through cursor shows where the mouse was on the
   frame shown (it follows Back / Forward) and unpausing puts the real mouse back there, so the recorded mouse
   doesn't jump (Keep Mouse Position (Paused)). Holding right (or middle) click while paused keeps the cursor
   locked, as in the game, so unpausing with it held doesn't turn the camera.
@@ -161,7 +164,7 @@ buttons.
 | Create | Lock Camera (Paused), Record Death & Respawn, Record Tool Actions, Ignore Game Processed |
 | Speed hack | Speed Hack, Speed Hack Speed (0.1 - 1), Speed Hack In |
 | Glide | Glide Manipulation, Glide Chance (%) |
-| Trajectory | Show Trajectory, Trajectory Time, Show Trajectory In, Trajectory Thickness, Dashed Jump Line |
+| Trajectory | Show Trajectory, Trajectory Time, Show Trajectory In, Show TAS Path, Trajectory Thickness, Dashed Jump Line |
 | Inputs | Replay Keyboard, Replay Mouse Clicks, Replay Mouse Movement, NohBoard Cursor, Keep Mouse Position (Paused), NohBoard Mouse Speed (at most 1), Window Guarding |
 | World sync | Sync Client Objects (client objects, timed buttons, lighting and the EToH kit; on by default) |
 | Interface | Interface (HappaTAS / Tasability), Show Stats (Idle / Create / Test), Stats Text Size, Show MicroProfiler, MicroProfiler Scale, Interface sounds, Sound volume |

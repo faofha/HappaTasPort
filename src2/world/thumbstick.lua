@@ -9,6 +9,8 @@
 --  its touch controls by the screen, so a run played on another screen size is scaled: the dynamic thumbstick's
 --  positions by the width / height, the middles' sizes and the static stick by the smaller side. A run without
 --  Screen (older files, V2's) plays as recorded. What Test wrote is put back when it ends (Idle, Create, Unload).
+--  V3.13: + Classic = { x, y }, the classic thumbstick's frame while touched (Roblox moves it to the finger); frames at
+--  rest keep nothing, and Test puts it at its rest place there.
 -- ================================================================================================
 local Env = import("platform/env")
 local Util = import("engine/util")
@@ -55,6 +57,10 @@ function Thumbstick:read()
 		if stick then
 			m.JoystickX = r(stick.Position.X.Offset, 1)
 			m.JoystickY = r(stick.Position.Y.Offset, 1)
+			-- (the classic thumbstick's frame: Roblox moves it to the finger while touched (a plain UDim2(0, x, 0, y)) and
+			-- back to its bottom-anchored rest place on release: kept only while touched, nothing at rest)
+			local p = tf.Position
+			if p.X.Scale == 0 and p.Y.Scale == 0 then m.Classic = { r(p.X.Offset, 1), r(p.Y.Offset, 1) } end
 		end
 		local dtf = tcf:FindFirstChild("DynamicThumbstickFrame")
 		if dtf and dtf.Visible then
@@ -132,6 +138,17 @@ function Thumbstick:replay(mob)
 			if stick then
 				self:keep(stick)
 				stick.Position = UDim2.new(0, mob.JoystickX * fs, 0, mob.JoystickY * fs)
+			end
+			if tf then
+				self:keep(tf)
+				local c = mob.Classic
+				if type(c) == "table" and c[1] and c[2] then
+					tf.Position = UDim2.new(0, c[1] * fx, 0, c[2] * fy)
+				else
+					-- (at rest: where it was before Test)
+					local was = self.saved and self.saved[tf]
+					if was and was.Position then tf.Position = was.Position end
+				end
 			end
 		end
 		local dtf = tcf:FindFirstChild("DynamicThumbstickFrame")

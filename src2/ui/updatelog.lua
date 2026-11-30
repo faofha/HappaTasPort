@@ -17,6 +17,9 @@ UpdateLog.ENTRIES = {
 		"   -   Trajectory: the body turns as in the game",
 		"   -   Trajectory: shift lock keeps the facing, trusses need it",
 		"   -   Trajectory: a fast truss grab pulls you in, as live",
+		"   -   Trajectory: shows in Test too (Show Trajectory In)",
+		"   -   Show TAS Path: the whole run's path, jumps marked",
+		"   -   Mobile thumbstick: its ring follows the finger in Test",
 		"   -   Client objects: nothing saved where there are none",
 	} },
 	{ heading = " 11/29/26 - V3.12", bullets = {

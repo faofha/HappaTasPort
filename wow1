@@ -1474,9 +1474,10 @@ __mods["engine/settings"] = function(import)
 		row("trajectoryTime", nil, "Trajectory", 1, { kind = NUM, min = 0.1, max = 5, classicToo = true, desc = "How far ahead the lines go, in seconds" }),
 		row("trajectoryThickness", nil, "Trajectory", 6, { kind = NUM, min = 2, max = 16, integer = true, classicToo = true, desc = "How thick the lines are, in pixels" }),
 		row("trajectoryDashed", nil, "Trajectory", 0, { classicToo = true, desc = "Draws the red jump-now line in dashes" }),
-		row("showTrajectoryIn", nil, "Trajectory", "Idle,Create", { kind = "multi", options = { "Idle", "Create" },
-			classic = { Idle = "Show Trajectory in Idle", Create = "Show Trajectory in Create" },
-			desc = "Where the lines show: Idle (playing) and / or Create (recording and paused)" }),
+		row("showTrajectoryIn", nil, "Trajectory", "Idle,Create,Test", { kind = "multi", options = { "Idle", "Create", "Test" },
+			classic = { Idle = "Show Trajectory in Idle", Create = "Show Trajectory in Create", Test = "Show Trajectory in Test" },
+			desc = "Where the lines show: Idle, Create (recording and paused) and / or Test" }),
+		row("showTasPath", nil, "Trajectory", 1, { classicToo = true, desc = "Draws the whole run's path while testing or paused, a tick where each jump starts" }),
 		row("replayKeyboard", "Replay Keyboard", "Inputs", 1, { desc = "Presses the recorded keys while testing" }),
 		row("replayMouseClicks", "Replay Mouse Clicks", "Inputs", 1, { desc = "Presses the recorded mouse buttons while testing" }),
 		row("replayMouseMovement", "Replay Mouse Movement", "Inputs", 1, { desc = "Moves the real mouse to the recorded spots while testing" }),
@@ -1542,7 +1543,7 @@ __mods["engine/settings"] = function(import)
 		shadows = "Shadows", animations = "Animations", animationLength = "Animation length", easing = "Easing",
 		easingDirection = "Easing direction", bezierX1 = "Curve x1", bezierY1 = "Curve y1", bezierX2 = "Curve x2", bezierY2 = "Curve y2",
 		interface = "Interface", speedHackModes = "Speed Hack In", uiSounds = "Interface sounds", uiSoundVolume = "Sound volume",
-		pausedMouse = "Keep Mouse Position (Paused)", replayChat = "Replay Chat", showTrajectory = "Show Trajectory", trajectoryTime = "Trajectory Time", trajectoryThickness = "Trajectory Thickness", trajectoryDashed = "Dashed Jump Line", showTrajectoryIn = "Show Trajectory In", smoothSlowMotion = "Smooth Slow Motion", invisibleMouseSpeed = "NohBoard Mouse Speed",
+		pausedMouse = "Keep Mouse Position (Paused)", replayChat = "Replay Chat", showTrajectory = "Show Trajectory", trajectoryTime = "Trajectory Time", trajectoryThickness = "Trajectory Thickness", trajectoryDashed = "Dashed Jump Line", showTrajectoryIn = "Show Trajectory In", showTasPath = "Show TAS Path", smoothSlowMotion = "Smooth Slow Motion", invisibleMouseSpeed = "NohBoard Mouse Speed",
 		glideManipulation = "Glide Manipulation", glideChance = "Glide Chance (%)",
 		classicMainColor = "Main Colour", classicWindow = "Window", classicPanel = "Panel", classicButton = "Button", classicShade = "Shade", classicScrollBar = "Scroll Bar", classicLight = "Light Fill", classicText = "Text", classicDarkText = "Dark Text", classicLabelText = "Label Text", classicPlaceholder = "Placeholder Text", classicSectionTitle = "Section Title", classicOutline = "Outline", classicFieldOutline = "Field Outline", classicDivider = "Divider", classicLine = "Line", classicLightOutline = "Light Outline", classicCancel = "Cancel", classicWarning = "Warning", classicMergeOk = "Merge OK", classicToggleOff = "Toggle Off", classicIconButton = "Icon Button", classicSwitchOn = "Switch On", classicSwitchOff = "Switch Off", classicBackground = "Background", classicBackgroundTransparency = "Background Transparency", classicBackgroundFit = "Background Fit",
 	}
@@ -6120,6 +6121,8 @@ __mods["world/thumbstick"] = function(import)
 			if stick then
 				m.JoystickX = r(stick.Position.X.Offset, 1)
 				m.JoystickY = r(stick.Position.Y.Offset, 1)
+				local p = tf.Position
+				if p.X.Scale == 0 and p.Y.Scale == 0 then m.Classic = { r(p.X.Offset, 1), r(p.Y.Offset, 1) } end
 			end
 			local dtf = tcf:FindFirstChild("DynamicThumbstickFrame")
 			if dtf and dtf.Visible then
@@ -6192,6 +6195,16 @@ __mods["world/thumbstick"] = function(import)
 				if stick then
 					self:keep(stick)
 					stick.Position = UDim2.new(0, mob.JoystickX * fs, 0, mob.JoystickY * fs)
+				end
+				if tf then
+					self:keep(tf)
+					local c = mob.Classic
+					if type(c) == "table" and c[1] and c[2] then
+						tf.Position = UDim2.new(0, c[1] * fx, 0, c[2] * fy)
+					else
+						local was = self.saved and self.saved[tf]
+						if was and was.Position then tf.Position = was.Position end
+					end
 				end
 			end
 			local dtf = tcf:FindFirstChild("DynamicThumbstickFrame")
@@ -11854,7 +11867,7 @@ __mods["world/trajectory/draw"] = function(import)
 		local th = math.clamp(math.floor(tonumber(thickness) or THICKNESS), 2, 16)
 		for i = 1, #points - 1 do
 			local p0, p1 = points[i], points[i + 1]
-			local len = (p1 - p0).Magnitude
+			local len = (p0 and p1) and (p1 - p0).Magnitude or 0
 			if len > 1e-4 and not (dashed and i % 2 == 0) then
 				n = n + 1
 				local a = self:segment(id, n)
@@ -11943,12 +11956,13 @@ __mods["world/trajectory"] = function(import)
 		if not hum or hum.Health <= 0 then return false end
 		if E.mode == 1 then return s:has("showTrajectoryIn", "Idle") end
 		if E.mode == 2 then return s:has("showTrajectoryIn", "Create") end
+		if E.mode == 3 then return s:has("showTrajectoryIn", "Test") end
 		return false
 	end
 	function Trajectory:clear()
 		self.lines = {}
 		self.key = nil
-		if self.draw then self.draw:hide() end
+		if self.draw then self.draw:hide("green"); self.draw:hide("red") end
 	end
 	function Trajectory:jumpHeld()
 		local hum = self.E.char.hum
@@ -12368,7 +12382,90 @@ __mods["world/trajectory"] = function(import)
 			self.stateSince = (self.stateSince or 0) + (dt or 0) * (rate or 1)
 		end
 	end
+	local PATH_COLOR, PATH_JUMP = Color3.fromRGB(0, 170, 255), Color3.fromRGB(255, 220, 0)
+	local PATH_TOLERANCE = 0.05
+	local PATH_BREAK = 20
+	local PATH_TICK = 1.5
+	local JUMPING_VALUE = Enum.HumanoidStateType.Jumping.Value
+	local function thin(pos, a, b, out)
+		local keep = { [a] = true, [b] = true }
+		local stack = { a, b }
+		while #stack > 0 do
+			local j = table.remove(stack)
+			local i = table.remove(stack)
+			if j > i + 1 then
+				local p0, p1 = pos[i], pos[j]
+				local d = p1 - p0
+				local len2 = d:Dot(d)
+				local far, at = -1, nil
+				for k = i + 1, j - 1 do
+					local v = pos[k] - p0
+					local e
+					if len2 < 1e-12 then e = v.Magnitude else
+						local t = math.clamp(v:Dot(d) / len2, 0, 1)
+						e = (v - d * t).Magnitude
+					end
+					if e > far then far, at = e, k end
+				end
+				if at and far > PATH_TOLERANCE then
+					keep[at] = true
+					stack[#stack + 1] = i; stack[#stack + 1] = at
+					stack[#stack + 1] = at; stack[#stack + 1] = j
+				end
+			end
+		end
+		for k = a, b do if keep[k] then out[#out + 1] = pos[k] end end
+	end
+	function Trajectory.pathPoints(pos, states)
+		local out, jumps = {}, {}
+		local n = #pos
+		local a = 1
+		for i = 2, n + 1 do
+			if i > n or (pos[i] - pos[i - 1]).Magnitude > PATH_BREAK then
+				if #out > 0 then out[#out + 1] = false end
+				thin(pos, a, i - 1, out)
+				a = i
+			end
+		end
+		for i = 1, n do
+			if states and states[i] == JUMPING_VALUE and (i == 1 or states[i - 1] ~= JUMPING_VALUE) then
+				if #jumps > 0 then jumps[#jumps + 1] = false end
+				jumps[#jumps + 1] = pos[i]
+				jumps[#jumps + 1] = pos[i] + Vector3.new(0, PATH_TICK, 0)
+			end
+		end
+		return { points = out, jumps = jumps }
+	end
+	function Trajectory:updatePath()
+		local E = self.E
+		local tl = E.tl
+		local want = (E.mode == 3 or (E.mode == 2 and E.paused)) and E.settings:on("showTasPath") and tl:count() >= 2
+			and E.char:loaded()
+		if not want then
+			if self.pathShown then
+				if self.draw then self.draw:hide("path"); self.draw:hide("pathJumps") end
+				self.pathShown = false
+			end
+			return
+		end
+		local key = tostring(tl.version) .. "|" .. tostring(tl:count()) .. "|" .. tostring(E.settings:get("trajectoryThickness"))
+		if self.pathShown and key == self.pathKey then return end
+		self.pathKey = key
+		local pos, states = {}, {}
+		for f = 1, tl:count() do
+			pos[f] = E.char:cframeAt(tl, f).Position
+			states[f] = tl:get("State", f, 1)
+		end
+		self.path = Trajectory.pathPoints(pos, states)
+		self:paint()
+		local th = E.settings:get("trajectoryThickness")
+		self.draw:line("path", self.path.points, PATH_COLOR, th, false)
+		self.draw:line("pathJumps", self.path.jumps, PATH_JUMP, th, false)
+		self.pathShown = true
+	end
 	function Trajectory:onFrameEnd(dt)
+		local mode = self.E.mode
+		if self.pathShown or mode == 3 or (mode == 2 and self.E.paused) then self:updatePath() end
 		local E = self.E
 		if not self:wanted() then
 			self.air, self.jumped = 0, false
@@ -18679,6 +18776,9 @@ __mods["ui/updatelog"] = function(import)
 			"   -   Trajectory: the body turns as in the game",
 			"   -   Trajectory: shift lock keeps the facing, trusses need it",
 			"   -   Trajectory: a fast truss grab pulls you in, as live",
+			"   -   Trajectory: shows in Test too (Show Trajectory In)",
+			"   -   Show TAS Path: the whole run's path, jumps marked",
+			"   -   Mobile thumbstick: its ring follows the finger in Test",
 			"   -   Client objects: nothing saved where there are none",
 		} },
 		{ heading = " 11/29/26 - V3.12", bullets = {
@@ -19156,9 +19256,11 @@ __mods["ui/win/helptext"] = function(import)
 			.. "The lines follow Roblox's own character rules: the state, the floor under you and your targets once a frame, "
 			.. "the push every physics step, at your frame rate, so a jump at 60 FPS and at 240 FPS each get their own path. "
 			.. "Your body turns the way the game turns it, and a truss is only climbed when you face it.\n\n"
-			.. "Trajectory Time sets how far ahead the lines go, and Show Trajectory In picks Idle and / or Create (paused "
-			.. "too: the lines start from the frame shown). They are HappaTAS's prediction of Roblox's movement, so they "
+			.. "Trajectory Time sets how far ahead the lines go, and Show Trajectory In picks Idle, Create (paused too: the "
+			.. "lines start from the frame shown) and / or Test. They are HappaTAS's prediction of Roblox's movement, so they "
 			.. "can be a little off further ahead. They never change your run.\n\n"
+			.. "Show TAS Path draws the whole run, start to finish, in blue while you test it or pause in Create, with a "
+			.. "yellow tick where each jump starts. It is the recorded path itself, not a prediction.\n\n"
 			.. "Trajectory Thickness sets how thick the lines are, and Dashed Jump Line draws the red one in dashes. On a phone "
 			.. "the line follows how far the thumbstick is pushed (a gamepad's stick too), and the jump button counts as "
 			.. "holding jump.\n\n"
