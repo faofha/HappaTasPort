@@ -86,6 +86,41 @@ M.steps(1)
 eq(E.mode, 1, "two taps quit")
 eq(lastStatus, "Test Quit", "V2's message")
 
+section("a phone: the mobile buttons' text fits inside them (it poked out of More's buttons)")
+do
+	local mob = ui.classic.byPath["Mobile"]
+	local n, ok = 0, 0
+	for _, d in ipairs(mob:GetDescendants()) do
+		if d:IsA("TextButton") and d.Text ~= "" then
+			n = n + 1
+			local c = d:FindFirstChildOfClass("UITextSizeConstraint")
+			if d.TextScaled and c and c.MaxTextSize >= 20 then ok = ok + 1 end
+		end
+	end
+	check(n >= 10 and ok == n, "every button's text scales to its button, no bigger than before (" .. ok .. " of " .. n .. ")")
+	local prof = ui.classic.byPath["Mobile.MobileOptions.MicroProfiler"]
+	local pc = prof and prof:FindFirstChildOfClass("UITextSizeConstraint")
+	eq(pc and pc.MaxTextSize, 24, "Profiler: at most its 24")
+end
+
+section("a phone: Show Trajectory draws its lines")
+do
+	local TR = E.trajectory
+	local hum = E.char.hum
+	E.modes:request("idle")
+	M.steps(2)
+	E.settings:set("showTrajectory", 1)
+	hum:Move(Vector3.new(1, 0, 0))
+	M.steps(30)
+	check(TR.lines.green ~= nil, "a green line worked out")
+	check(TR.gui ~= nil and TR.gui.Parent ~= nil, "its ScreenGui is placed (" .. tostring(TR.gui and TR.gui.Parent) .. ")")
+	check(TR.gui ~= nil and TR.gui.Enabled, "and switched on")
+	check(TR.draw ~= nil and (TR.draw.shown.green or 0) > 0, "segments drawn")
+	hum:Move(Vector3.zero)
+	E.settings:set("showTrajectory", 0)
+	M.steps(2)
+end
+
 section("a touch laptop (touch and keyboard): the choice stays")
 uis.TouchEnabled, uis.KeyboardEnabled = true, true
 check(boot(30), "runs again")
