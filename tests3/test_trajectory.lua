@@ -469,8 +469,12 @@ do
 		local n = Vector3.new(-1, 0, 0)
 		return (n + Vector3.yAxis) * (50 * (scale or 1) / math.sqrt(2)) + (Vector3.yAxis - n) * (vy0 / 2)
 	end
+	-- (V3.13, live 2026-11-30: the push makes up only gravity's part along the jump, its part across it still acts on the
+	-- push step: the first step's speed is that much lower, (0.41, 0.41) here; the flight then followed the game's within
+	-- 0.04 - 0.19 stud, 0.4 before)
+	local acrossG = (Vector3.yAxis - (Vector3.new(-1, 1, 0) / 2)) * (196.2 / 240)
 	for _, c in ipairs({ { 0, "still: 45 degrees" }, { 11.2, "climbing up: steeper" }, { -11.2, "climbing down: flatter" } }) do
-		local got, w = jumpV(c[1]), want(c[1])
+		local got, w = jumpV(c[1]), want(c[1]) - acrossG
 		check((got - w).Magnitude < 0.5, c[2] .. " (" .. tostring(got) .. " vs " .. tostring(w) .. ")")
 	end
 	local k = 1.0757
@@ -514,6 +518,20 @@ do
 	local _, a60 = hop(0.30, nil, 4)
 	check(math.abs(a60 - normal) < 0.05, "60 FPS (4 steps a frame): no grab, a normal jump (" .. a60 .. ")")
 	Sim.JUMP_SCALE, Sim.CLIMB_JUMP_SCALE = 1, 1
+end
+
+section("truss: grabbed again flying in, the body keeps going in, slowed at 143 (live)")
+-- (live 2026-11-30, 240 FPS: a jump off the rig's truss with forward held came back at 16 stud/s and grabbed it 0.98
+-- out; the speed into it went 16 -> 12.4 in 5 steps (143 stud/s^2) and the body stopped 0.18 out, 0.54 further in:
+-- 12.4^2 / (2 x 143). The line stopped dead at 0.98 and climbed 0.8 further out than the game)
+do
+	local st = base({ pos = Vector3.new(9.5, 10, 0), vel = Vector3.new(16, 0, 0), onFloor = false, offTime = 1, state = "Freefall" })
+	local pts = Sim.run(st, { move = Vector3.new(1, 0, 0) }, trussWorld(), { time = 0.4, every = 1 / 240 })
+	local last = pts[#pts]
+	check(last.Y > 10 + 0.3 * 11.2 - 1, "it grabbed and climbs (" .. tostring(last) .. ")")
+	local out = 11 - last.X
+	-- (grabbed at 1.05 out with 16 - a step of 143 in: 16^2 / (2 x 143) = 0.90 further in)
+	check(out > 0.05 and out < 0.3, "the body went on in and stopped near the face, 0.15 out (" .. string.format("%.3f", out) .. ")")
 end
 
 section("truss: the jump off goes the way the body faces, not the truss face (live)")
@@ -1244,21 +1262,27 @@ end
 
 section("PR 3: walking up a 30 degree wedge and off its top keeps the speed along the slope (live)")
 do
-	-- (live: a wedge 6 high, the root started 3.54 up the slope at 13.86 out / 7.95 up; the real root's path after the
-	-- top edge, every 0.1 s; before PR 3 the line fell from the edge with no upward speed, 5.75 studs off. Heights from the
-	-- start: the real root rests 0.3 lower on the slope than this wedge's straight-down 3 studs, all the way up)
+	-- (V3.13, live 2026-11-30, 240 FPS, a wedge 6 high, the character facing the way it walks: the line's start as
+	-- HappaTAS took it (its last 8 frames' physics steps) and the real root every 20 steps after it: up the slope, the dips
+	-- at the top edge as the floor sensor's rays pass it, off the top at the slope's speed (13.86 out / 8.00 up, no gravity
+	-- until Freefall) and the landing. Live the line stayed within 0.098 of the real root all the way. The game itself
+	-- varies with the frame times: another run from the same start was 0.2 lower at step 260 (Freefall a frame earlier))
 	local w = wedgeWorld(30, 6)
-	local z0 = 3.54
-	local pts = Sim.run(base({ pos = Vector3.new(0, 3 + math.tan(math.rad(30)) * z0, z0), vel = Vector3.new(0, 7.95, 13.86) }), { move = Vector3.new(0, 0, 1) }, w,
-		{ time = 1.0, every = 1 / 240 })
-	local real = { [0.6] = { 6.71, 9.40 - 4.74 }, [0.7] = { 8.15, 9.81 - 4.74 }, [0.8] = { 9.75, 8.44 - 4.74 }, [0.9] = { 11.42, 4.93 - 4.74 } }
-	for tt, r in pairs(real) do
-		local p = pts[math.floor(tt * 240 + 0.5) + 1]
-		-- (the live run measured from the wedge's middle: along = z - L / 2)
-		local along = p.Z - 6 / math.tan(math.rad(30)) / 2
-		local up = p.Y - pts[1].Y
-		check(math.abs(along - r[1]) < 0.15 and math.abs(up - r[2]) < 0.3, string.format("%.1f s: (%.2f, +%.2f), live (%.2f, +%.2f)", tt, along, up, r[1], r[2]))
+	local n = Vector3.new(0, math.cos(math.rad(30)), -math.sin(math.rad(30)))
+	local st = base({ pos = Vector3.new(0, 3.2701, 0.8518), vel = Vector3.new(0, 5.5124, 14.6022), floorNormal = n, state = "Running",
+		frameSteps = { 1, 1, 1, 1, 1, 0, 2, 0 }, cf = CFrame.lookAt(Vector3.zero, Vector3.new(0, 0, 1)) })
+	local pts = Sim.run(st, { move = Vector3.new(0, 0, 1) }, w, { time = 1.6, every = 1 / 240 })
+	local real = { [60] = Vector3.new(0, 5.1949, 4.3115), [120] = Vector3.new(0, 7.1917, 7.7686), [160] = Vector3.new(0, 8.4475, 10.0732),
+		[180] = Vector3.new(0, 9.0090, 11.2256), [200] = Vector3.new(0, 9.6755, 12.3779), [220] = Vector3.new(0, 9.6950, 13.6895),
+		[260] = Vector3.new(0, 5.6465, 16.3555), [280] = Vector3.new(0, 2.7960, 17.6885), [300] = Vector3.new(0, 2.9886, 19.0215),
+		[340] = Vector3.new(0, 2.9998, 21.6875) }
+	local worst, at = 0, 0
+	for s, r in pairs(real) do
+		local p = pts[s + 1]
+		local d = p and (p - r).Magnitude or 99
+		if d > worst then worst, at = d, s end
 	end
+	check(worst < 0.15, string.format("the line within 0.15 of the real root, up the slope, off the top and down (%.3f at step %d)", worst, at))
 end
 
 section("PR 3: a paused frame on a slope starts on the floor, not falling")

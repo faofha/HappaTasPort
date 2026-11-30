@@ -129,9 +129,10 @@ buttons.
   humanoid's state (Running, Jumping, Freefall, Landed, Climbing, at most one change a frame), its floor sensor (rays
   under the torso) and its targets; every 1/240 s physics step the push towards them; at the player's frame rate
   (60 FPS: 4 steps a frame, 240: one, 165: one or two in turn). Walls, ceilings, trusses, bounce pads, jump launchers,
-  conveyors and moving parts count. Known limits: frame-time hitches can't be predicted; at a wedge's top edge the
-  game's vertical speed dips for a few steps (landings up to 0.2 stud long); a truss jump with forward held may be
-  grabbed again in the game where the line flies on.
+  conveyors and moving parts count. Known limits: frame-time hitches can't be predicted, and the game itself varies
+  with them (off a wedge's top the same start landed up to 0.2 stud apart; a truss grabbed again on the way back
+  from a jump was caught 1 - 4 steps apart, 0.2 - 0.9 stud of fall); just past a wedge's top edge the game's
+  vertical speed climbs back a little sooner than the line's (up to 0.15 stud).
 - **MicroProfiler** (F6): a copy of Roblox's MicroProfiler (modes, timers, counters, dumps), plus a TAS
   timeline (Custom > TAS Timeline: click a frame to go there).
 - **Inputs**: mouse positions replay on any screen size, a fake cursor for NohBoard while the camera is
@@ -243,8 +244,9 @@ The whole log, every version since 2.01, is on HappaTAS's More page and on Tasab
 
 - **HappaTAS V3.13**: Show Trajectory rebuilt on Roblox's frame structure: the humanoid's state, its floor sensor
   and targets once a frame, the push every physics step, at the player's own frame rate; checked live at 60 and 240
-  FPS (jumps and ledges within 0.001 stud, landings within a frame, wedge landings within 0.2); no client-object
-  data saved where there are no client objects.
+  FPS (jumps and ledges within 0.001 stud, landings within a frame; up and off a wedge within 0.1 - 0.15, its
+  landing within 0.06; a truss jump's flight within 0.2 and its grab on the way back); no client-object data saved
+  where there are no client objects.
 - **HappaTAS V3.12**: Classic is now called HappaTAS and is the default; the New interface is gone (HappaTAS and
   Tasability are left); Help and the update log speak of the two interfaces only; settings saved with New or
   Classic load as HappaTAS; Tasability's own buttons, switches and tabs click.

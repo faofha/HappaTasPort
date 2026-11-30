@@ -65,6 +65,17 @@ do
 	near(f.normal.Y, 1, 1e-6, "the mean normal")
 end
 
+section("at a slope's top edge the floor is the mean height of the hits behind (live: the speed dips there)")
+do
+	-- (a 30 degree slope rising toward +Z that ends at z = 0: the rays in front of the root miss)
+	local k = math.tan(math.rad(30))
+	local n = Vector3.new(0, math.cos(math.rad(30)), -math.sin(math.rad(30)))
+	local w = world(function(x, z) return z <= 1e-9 and z * k or nil end, n)
+	local f = Sense.floor(w, Vector3.new(0, 3, 0), CFrame.new(), TORSO, n.Y, true, 0, 0)
+	eq(f.hits, 3, "3 hits: the root's ray and the 2 behind it")
+	near(f.y, -0.4 * k, 1e-6, "the mean of their heights (not the slope's height under the root, 0)")
+end
+
 section("round 2 only when the 3 middle rays miss")
 do
 	local w = world(function() return 0 end)

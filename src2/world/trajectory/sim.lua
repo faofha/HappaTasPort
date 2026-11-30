@@ -191,6 +191,7 @@ function Sim.run(st, input, world, opts)
 	local ctrl = Control.frame(hs.state, f, { move = move }, st, world.effect)
 	local jumpDir, curJv, pushDone = UP, jv, hs.state == "Jumping" and vel.Y >= jv - 1e-3
 	local ladderCountdown = st.ladderCountdown or 0
+	local holdVel = nil -- (the last floor frame's target, for Running off a slope's edge; none at the start: the speed kept)
 	local lastFloorN = (st.floorNormal and (st.onFloor or (st.offTime or 1) <= States.OFF_FLOOR_GRACE)) and st.floorNormal or UP
 	-- (a start already landing: on the floor but still going down)
 	local denseLeft = (st.onFloor and vel.Y < -1e-3) and 0.2 or 0
@@ -252,10 +253,13 @@ function Sim.run(st, input, world, opts)
 			if hs.state ~= "Jumping" then pushDone = false end
 			if hs.state == "Freefall" and was ~= "Freefall" and event then f.found = false end
 			ctrl = Control.frame(hs.state, f, { move = move }, st, world.effect)
-			-- (Running off a slope's edge: no floor, and the body keeps its velocity exactly, no gravity, until the state
-			-- table makes it Freefall (0.125 s off the floor); off a flat ledge it falls at once. Live off a 30 degree
-			-- wedge's top: 13.86 out / 8.00 up for 26 steps at 240 FPS, then the usual fall)
+			-- (Running off a slope's edge: no floor, and the body's velocity is steered back to the last floor frame's
+			-- target along the slope, no gravity, until the state table makes it Freefall (0.125 s off the floor); off a
+			-- flat ledge it falls at once. Live off a 30 degree wedge's top: the dip at the edge (5.3 up) came back to
+			-- 13.86 out / 8.00 up and held for 26 steps at 240 FPS, then the usual fall)
 			ctrl.hold = hs.state == "Running" and not f.found and lastFloorN.Y < 0.9999
+			if f.found then holdVel = ctrl.desiredVel3 + ctrl.floorVel end
+			ctrl.holdVel = holdVel
 			-- ---------------------------------------------------------------- the frame's physics steps
 			for _ = 1, n do
 				if i >= steps then break end
@@ -283,8 +287,18 @@ function Sim.run(st, input, world, opts)
 							f = { found = true, y = hit.pos.Y, normal = hit.normal, part = hit.part }
 						end
 					end
-					vel = Vector3.new(0, vy, 0)
-					pos = Vector3.new(pos.X, ny, pos.Z)
+					-- (the speed it came in with goes on, slowed at 143 stud/s^2, never past the face: live a grab flying in
+					-- at 16 went 0.54 further in and stopped 0.18 out)
+					local hvC = climb and flat(vel) or Vector3.zero -- (let go at the floor: stands)
+					local mC = hvC.Magnitude
+					if mC > 1e-9 then hvC = hvC * (math.max(0, mC - Force.CAP_AIR * h) / mC) end
+					local np = pos + hvC * h
+					if climb and climb.p then
+						local outC = (np - climb.p):Dot(climb.n)
+						if outC < 0 then np, hvC = np - climb.n * outC, hvC - climb.n * hvC:Dot(climb.n) end
+					end
+					vel = Vector3.new(hvC.X, vy, hvC.Z)
+					pos = Vector3.new(np.X, ny, np.Z)
 					if climb and pos.Y >= climb.top + Sim.CLIMB_OVER then
 						vel, climb = -climb.n * ws, nil
 						hs.state, hs.timer = "Freefall", 0
