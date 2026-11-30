@@ -21,6 +21,8 @@ local GREEN, RED = Color3.fromRGB(0, 255, 0), Color3.fromRGB(255, 60, 60)
 -- about 0.6 - 1.2 ms walking in the open, more near walls and moving parts; the budget cuts a line short rather than
 -- the frame going over it)
 local BUDGET = 0.003
+local MAX_JOB = 1 -- (seconds: a line not done by then is cut, whatever the device)
+local TRIM_NEAR = 2 -- (studs: the character this close to a finished line is on it)
 local EVERY = 1 -- (frames between updates while the character moves)
 local Air = Enum.Material.Air
 local JUMPING, FREEFALL, CLIMBING = Enum.HumanoidStateType.Jumping, Enum.HumanoidStateType.Freefall, Enum.HumanoidStateType.Climbing
@@ -91,6 +93,7 @@ end
 function Trajectory:clear()
 	self.lines = {}
 	self.key = nil
+	self.job = nil
 	if self.draw then self.draw:hide("green"); self.draw:hide("red") end -- (the TAS path has its own rules)
 end
 
@@ -594,6 +597,16 @@ end
 -- ------------------------------------------------------------------------------------------------ the TAS path
 -- (Show TAS Path: the run's recorded root positions, start to finish, while testing and paused in Create)
 local PATH_COLOR, PATH_JUMP = Color3.fromRGB(0, 170, 255), Color3.fromRGB(255, 220, 0)
+
+-- a colour setting ("#RRGGBB"), its default when the value isn't a colour
+local function colorOf(settings, key, default)
+	local hex = tostring(settings:get(key) or "")
+	if hex:sub(1, 1) == "#" then hex = hex:sub(2) end
+	if not hex:match("^%x%x%x%x%x%x$") then return default end
+	local ok, c = pcall(Color3.fromHex, hex)
+	return (ok and c) or default
+end
+Trajectory.colorOf = colorOf
 local PATH_TOLERANCE = 0.05 -- (studs: a point is left out when the line without it passes this close to it)
 local PATH_BREAK = 20 -- (studs between two frames: a teleport or a respawn, the line is broken there)
 local PATH_TICK = 1.5 -- (studs: the tick up from where a jump starts)
@@ -668,6 +681,7 @@ function Trajectory:updatePath()
 		return
 	end
 	local key = tostring(tl.version) .. "|" .. tostring(tl:count()) .. "|" .. tostring(E.settings:get("trajectoryThickness"))
+		.. "|" .. tostring(E.settings:get("tasPathColor")) .. "|" .. tostring(E.settings:get("tasPathJumpColor"))
 	if self.pathShown and key == self.pathKey then return end
 	self.pathKey = key
 	local pos, states = {}, {}
@@ -678,8 +692,8 @@ function Trajectory:updatePath()
 	self.path = Trajectory.pathPoints(pos, states)
 	self:paint()
 	local th = E.settings:get("trajectoryThickness")
-	self.draw:line("path", self.path.points, PATH_COLOR, th, false)
-	self.draw:line("pathJumps", self.path.jumps, PATH_JUMP, th, false)
+	self.draw:line("path", self.path.points, colorOf(E.settings, "tasPathColor", PATH_COLOR), th, false)
+	self.draw:line("pathJumps", self.path.jumps, colorOf(E.settings, "tasPathJumpColor", PATH_JUMP), th, false)
 	self.pathShown = true
 end
 
@@ -711,7 +725,13 @@ function Trajectory:onFrameEnd(dt)
 	end
 	local paused = E.mode == 2 and E.paused
 	local state = tostring(E.mode) .. tostring(paused)
-	if state ~= self.state then self.state = state; self:clearSeen() end
+	if state ~= self.state then self.state = state; self:clearSeen(); self.job = nil end
+	-- (a line still being worked out: it goes on this frame, within the budget; nothing new starts meanwhile)
+	if self.job then
+		self:resume()
+		if self.job and not paused then self:follow() end
+		return
+	end
 	local move = hum.MoveDirection
 	if move.Magnitude > 1e-6 then move = move * self:stickScale() end
 	local held = self:jumpHeld()
@@ -738,30 +758,89 @@ function Trajectory:onFrameEnd(dt)
 		if key == self.key and self.lines.green and #self.movers == 0 and not self.watching then return end
 		self.key = key
 	end
-	local ok, err = pcall(function()
-		local st = self:start(paused)
-		local budget, t0 = self.budget or BUDGET, os.clock()
+	local st = self:start(paused)
+	local t0 = os.clock()
+	-- (the lines are worked out as a job: within the budget each frame, over as many frames as a slow device needs,
+	-- never cut short; live on a PC a 1 s line took ~4 ms and every one was cut at the 3 ms budget, a phone's far more)
+	self.job = coroutine.create(function()
 		local time = E.settings:get("trajectoryTime")
 		self.movers = self:findMovers(paused, st.pos, 16 + 60 * time)
 		local world = self:world(self.movers)
 		local every = math.max(1 / 30, time / MAX_SEGMENTS)
 		self.runs = self.runs + 1
 		self.lastRun = os.clock()
-		local green = Sim.run(st, { move = move, jump = held }, world, { time = time, every = every, deadline = t0 + budget * 0.6 })
+		local opts = { time = time, every = every, slice = self, deadline = t0 + MAX_JOB }
+		local green = Sim.run(st, { move = move, jump = held }, world, opts)
 		local red = nil
-		if not held and Sim.canJump(st) then
-			red = Sim.run(st, { move = move, tap = true }, world, { time = time, every = every, deadline = math.max(os.clock(), t0 + budget * 0.6) + budget * 0.4 })
-		end
-		-- (Smooth Slow Motion draws the character a little behind its real place: the lines start at the picture)
-		local pic = not paused and E.time and E.time.picture and E.time:picture()
-		if pic then
-			table.insert(green, 1, pic.Position)
-			if red then table.insert(red, 1, pic.Position) end
-		end
-		self.lines = { green = green, red = red }
-		self:paint()
+		if not held and Sim.canJump(st) then red = Sim.run(st, { move = move, tap = true }, world, opts) end
+		self:finish(green, red, paused)
 	end)
-	if not ok then E.errs:report("trajectory", err) end
+	self:resume()
+end
+
+-- one frame's slice of the job
+function Trajectory:resume()
+	local job = self.job
+	self.sliceEnd = os.clock() + (self.budget or BUDGET)
+	local ok, err = coroutine.resume(job)
+	if not ok then
+		self.job = nil
+		self.E.errs:report("trajectory", err)
+	elseif coroutine.status(job) == "dead" then
+		self.job = nil
+	end
+end
+
+-- a line from `from` on: a line worked out over several frames started where the character was then, so the part
+-- already behind it is left out (when the character is on it; else it is joined to it)
+local function trimLine(line, from)
+	if not (line and from and #line > 1) then return line end
+	local best, at = math.huge, 1
+	for i = 1, math.max(2, math.floor(#line / 2)) do
+		local d = (line[i] - from).Magnitude
+		if d < best then best, at = d, i end
+	end
+	if best > TRIM_NEAR then
+		local out = { from }
+		for i = 1, #line do out[#out + 1] = line[i] end
+		return out
+	end
+	-- (from the point nearest the character, along the segment it is on)
+	local out = { from }
+	local nxt = at + 1
+	if at > 1 and nxt <= #line then
+		local seg = line[nxt] - line[at]
+		if seg:Dot(from - line[at]) < 0 then nxt = at end
+	end
+	for i = nxt, #line do out[#out + 1] = line[i] end
+	if #out == 1 then out[2] = line[#line] end
+	return out
+end
+
+-- where the lines start now (nil while paused: the frame shown)
+function Trajectory:from(paused)
+	if paused then return nil end
+	local E = self.E
+	-- (Smooth Slow Motion draws the character a little behind its real place: the lines start at the picture)
+	local pic = E.time and E.time.picture and E.time:picture()
+	return pic and pic.Position or E.char.hrp.Position
+end
+
+-- a finished job's lines
+function Trajectory:finish(green, red, paused)
+	self.raw = { green = green, red = red }
+	local from = self:from(paused)
+	self.lines = { green = trimLine(green, from), red = trimLine(red, from) }
+	self:paint()
+end
+
+-- while the next lines are worked out: the ones shown keep starting at the character
+function Trajectory:follow()
+	local raw = self.raw
+	local from = self:from(false)
+	if not (raw and raw.green and from) then return end
+	self.lines = { green = trimLine(raw.green, from), red = trimLine(raw.red, from) }
+	self:paint()
 end
 
 -- (the lines get their own ScreenGui next to HappaTAS's interface: the interface's own is switched off in Classic and
@@ -783,8 +862,8 @@ function Trajectory:paint()
 	end
 	self.draw = self.draw or Draw.new(self.gui)
 	local th = E.settings:get("trajectoryThickness")
-	self.draw:line("green", self.lines.green or {}, GREEN, th, false)
-	self.draw:line("red", self.lines.red or {}, RED, th, E.settings:on("trajectoryDashed"))
+	self.draw:line("green", self.lines.green or {}, colorOf(E.settings, "trajectoryColor", GREEN), th, false)
+	self.draw:line("red", self.lines.red or {}, colorOf(E.settings, "trajectoryJumpColor", RED), th, false)
 end
 
 return Trajectory

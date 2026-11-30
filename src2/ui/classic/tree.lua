@@ -100,6 +100,7 @@ do -- (the style / tree helpers are locals of this block, as in V2)
 		[58] = {"ImageButton", X(IMG, {Active=true,BackgroundColor3=c(163,162,165),ScaleType=3,AutoButtonColor=true,HoverImage="",PressedImage=""})},
 		[59] = {"TextLabel", X(TXT, {Active=true,TextWrapped=true,TextXAlignment=0})},
 		[60] = {"TextBox", X(BOX, {BackgroundColor3=c(0,52,129),BackgroundTransparency=0.5,TextWrapped=true})},
+		[61] = {"UITextSizeConstraint", {MinTextSize=1}},
 	}
 	-- ------------------------------------------------------------------------------------------------ UI TREE
 	-- node = { class, name, style, properties, children }. The helpers build the nodes that repeat.
@@ -111,7 +112,10 @@ do -- (the style / tree helpers are locals of this block, as in V2)
 	local function R(name, text) return { "TextLabel", name, 10, { Position = u(0, 0, 0, 0), Size = u(1, 0, 0, 18), Text = text, TextSize = 11 } } end
 	-- a mobile button (position / size in screen scale)
 	local function MB(name, x, y, w, h, text, size, icon)
-		return { "TextButton", name, 13, { Position = u(x, 0, y, 0), Size = u(w, 0, h, 0), Visible = false, Text = text, TextSize = size or 30 }, { UC, icon } }
+		-- (the text scales to the button, which is sized by the screen: on a phone a fixed 30 poked out; never bigger
+		-- than its old size, so a big screen looks as before)
+		return { "TextButton", name, 13, { Position = u(x, 0, y, 0), Size = u(w, 0, h, 0), Visible = false, Text = text, TextSize = size or 30,
+			TextScaled = text ~= "" }, { UC, { "UITextSizeConstraint", "UITextSizeConstraint", 61, { MaxTextSize = size or 30 } }, icon } }
 	end
 	-- help page: heading, paragraph (indented), and a button that opens a box of paragraphs
 	-- lines = { { height, text, style?, width? }, ... }

@@ -54,7 +54,8 @@ function ClassicPicker.open(classic, key)
 	if classic.picker then classic.picker:close() end
 	local s = classic.E.settings
 	local def = Settings.byKey[key]
-	local start = (key == "classicMainColor") and Color3.fromHex(s:get(key):sub(2)) or classic.look:color(key)
+	-- (a plain colour setting (Main Colour, the trajectory's colours) starts from its value, an Auto one from the look)
+	local start = (def and def.kind == "color") and Color3.fromHex(tostring(s:get(key)):sub(2)) or classic.look:color(key)
 	local self = setmetatable({ classic = classic, key = key, offs = {}, original = s:get(key), quick = {}, recent = {} }, ClassicPicker)
 	self.h, self.s, self.v = start:ToHSV()
 	-- (the window, in V2's colours: the Classic Look repaints it)

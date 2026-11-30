@@ -1803,6 +1803,16 @@ do
 		check((pts[1] - first).Magnitude < 1e-3 and (pts[#pts] - last).Magnitude < 1e-3, "from the run's first frame to its last")
 	end
 	check(TR.draw and (TR.draw.shown.path or 0) > 0, "drawn")
+	do
+		local seg = TR.draw.pools.path and TR.draw.pools.path[1]
+		eq(seg and seg.Color3, Color3.fromRGB(0, 170, 255), "blue by default")
+		s:set("tasPathColor", "#FF00FF")
+		M.steps(3)
+		seg = TR.draw.pools.path and TR.draw.pools.path[1]
+		eq(seg and seg.Color3, Color3.fromHex("FF00FF"), "TAS Path Colour: redrawn in it")
+		s:set("tasPathColor", "#00AAFF")
+		M.steps(3)
+	end
 	E.modes:request("test")
 	M.steps(5)
 	check(TR.draw and (TR.draw.shown.path or 0) > 0, "in Test: drawn")
@@ -1816,6 +1826,41 @@ do
 	check(TR.draw and (TR.draw.shown.path or 0) == 0, "in Idle: hidden")
 	local row = Settings.byKey.showTasPath
 	check(row ~= nil and row.section == "Trajectory", "Show TAS Path, in the Trajectory section")
+end
+
+section("a slow device: the line takes more frames, it isn't cut (live: every PC line was cut at 3 ms, phones far more)")
+do
+	key(Enum.KeyCode.One)
+	M.steps(4)
+	place(Vector3.new(0, 3, 0))
+	M.steps(6)
+	local root, h2 = E.char.hrp, E.char.hum
+	-- (a slow device: every os.clock() call is 0.2 ms of work, the 3 ms budget runs out after ~15 simulated frames)
+	local step0 = M.clockStep
+	M.clockStep = 2e-4
+	TR:clear()
+	TR.lines = {}
+	h2:Move(Vector3.new(1, 0, 0))
+	local full = false
+	for _ = 1, 400 do
+		M.step(1 / 60)
+		local g = TR.lines.green
+		if g and #g > 1 and (g[1] - root.Position).Magnitude < 1.5 and (g[#g] - g[1]).Magnitude > 13 then full = true break end
+	end
+	check(full, "a 1 s walking line reaches about 16 studs ahead (" .. tostring(TR.lines.green and #TR.lines.green) .. " points)")
+	local g = TR.lines.green
+	check(g ~= nil and (g[1] - root.Position).Magnitude < 1.5, "and starts where the character is now, not where it was")
+	-- (while the next one is worked out, the line shown keeps starting at the character as it walks along it)
+	local worst = 0
+	for _ = 1, 30 do
+		M.step(1 / 60)
+		local gg = TR.lines.green
+		if gg and #gg > 1 then worst = math.max(worst, (gg[1] - root.Position).Magnitude) end
+	end
+	check(worst < 0.6, "every frame the line starts at the character (" .. string.format("%.2f", worst) .. " at most)")
+	h2:Move(Vector3.zero)
+	M.clockStep = step0
+	M.steps(10)
 end
 
 section("lines: in Test only when Show Trajectory In has Test")
@@ -2123,42 +2168,70 @@ do
 	M.steps(4)
 end
 
-section("look: Trajectory Thickness and Dashed Jump Line")
+section("look: Trajectory Thickness and the lines' colours (Dashed Jump Line removed)")
 do
-	local defT = __T3("engine/settings").byKey.trajectoryThickness
+	local S = __T3("engine/settings")
+	local defT = S.byKey.trajectoryThickness
 	check(defT ~= nil and defT.classicToo == true, "Trajectory Thickness, in HappaTAS too")
 	eq(s:get("trajectoryThickness"), 6, "6 px by default (the old width)")
 	eq(defT.min, 2, "2 px at least")
 	eq(defT.max, 16, "16 px at most")
-	local defD = __T3("engine/settings").byKey.trajectoryDashed
-	check(defD ~= nil and defD.classicToo == true, "Dashed Jump Line, in HappaTAS too")
-	eq(s:get("trajectoryDashed"), 0, "off by default")
+	eq(S.byKey.trajectoryDashed, nil, "no Dashed Jump Line setting")
+	local want = { trajectoryColor = "#00FF00", trajectoryJumpColor = "#FF3C3C", tasPathColor = "#00AAFF", tasPathJumpColor = "#FFDC00" }
+	for key, hex in pairs(want) do
+		local d = S.byKey[key]
+		check(d ~= nil and d.kind == "color" and d.default == hex and d.classicToo == true and d.section == "Trajectory",
+			key .. ": a colour (" .. hex .. "), in the Trajectory section of both interfaces")
+	end
 	s:set("showTrajectory", 1)
 	place(Vector3.new(-60, 3, 0))
 	M.steps(2)
 	hum:Move(Vector3.new(1, 0, 0))
 	local function shown(id)
-		local n, th = 0, nil
+		local n, th, col = 0, nil, nil
 		for _, a in ipairs(TR.draw.pools[id] or {}) do
-			if a.Visible then n = n + 1; th = a.Thickness end
+			if a.Visible then n = n + 1; th = a.Thickness; col = a.Color3 end
 		end
-		return n, th
+		return n, th, col
 	end
 	s:set("trajectoryThickness", 10)
 	TR.key = nil
 	M.steps(2)
-	local nG, thG = shown("green")
-	local nR, thR = shown("red")
+	local _, thG, cG = shown("green")
+	local _, thR, cR = shown("red")
 	eq(thG, 10, "green 10 px")
 	eq(thR, 10, "red 10 px")
-	s:set("trajectoryDashed", 1)
+	eq(cG, Color3.fromRGB(0, 255, 0), "green by default")
+	eq(cR, Color3.fromRGB(255, 60, 60), "red by default")
+	s:set("trajectoryColor", "#123456")
+	s:set("trajectoryJumpColor", "#ABCDEF")
 	TR.key = nil
-	M.steps(1)
-	local nR2 = shown("red")
-	local nG2 = shown("green")
-	check(nR2 > 0 and nR2 <= math.ceil(nR / 2) + 1, "dashed: about every other red segment (" .. nR2 .. " of " .. nR .. ")")
-	check(nG2 >= nG - 2, "green stays whole (" .. nG2 .. ")")
-	s:set("trajectoryDashed", 0)
+	M.steps(2)
+	local _, _, cG2 = shown("green")
+	local _, _, cR2 = shown("red")
+	eq(cG2, Color3.fromHex("123456"), "the walk line in its colour")
+	eq(cR2, Color3.fromHex("ABCDEF"), "the jump line in its colour")
+	s:set("trajectoryColor", "not a colour")
+	eq(s:get("trajectoryColor"), "#123456", "a value that isn't a colour isn't taken")
+	local colorOf = __T3("world/trajectory").colorOf
+	eq(colorOf({ get = function() return "nope" end }, "x", Color3.new(0, 1, 0)), Color3.new(0, 1, 0), "a broken saved value: the default colour")
+	eq(colorOf({ get = function() return "#FF0000" end }, "x", Color3.new(0, 1, 0)), Color3.fromRGB(255, 0, 0), "and a good one read")
+	do
+		s:set("interface", "HappaTAS")
+		M.steps(2)
+		local Picker = __T3("ui/classic/colorpicker")
+		local okP, pk = pcall(Picker.open, ui.classic, "trajectoryColor")
+		check(okP and pk ~= nil, "HappaTAS's colour picker opens for Trajectory Colour (" .. tostring(okP and "" or pk) .. ")")
+		if okP and pk then
+			local h, sat, v = Color3.fromHex("123456"):ToHSV()
+			check(math.abs(pk.h - h) < 1e-3 and math.abs(pk.s - sat) < 1e-3 and math.abs(pk.v - v) < 1e-3, "starting from the colour set")
+			pcall(function() pk:close() end)
+		end
+		s:set("interface", "Tasability")
+		M.steps(2)
+	end
+	s:set("trajectoryColor", "#00FF00")
+	s:set("trajectoryJumpColor", "#FF3C3C")
 	s:set("trajectoryThickness", 6)
 	hum:Move(Vector3.zero)
 	M.steps(2)

@@ -20,6 +20,10 @@ UpdateLog.ENTRIES = {
 		"   -   Trajectory: shows in Test too (Show Trajectory In)",
 		"   -   Show TAS Path: the whole run's path, jumps marked",
 		"   -   Mobile thumbstick: its ring follows the finger in Test",
+		"   -   Trajectory: full length on phones and PCs (never cut)",
+		"   -   Trajectory: a colour setting for every line",
+		"   -   Dashed Jump Line setting removed",
+		"   -   Mobile buttons: their text fits inside them",
 		"   -   Client objects: nothing saved where there are none",
 	} },
 	{ heading = " 11/29/26 - V3.12", bullets = {
