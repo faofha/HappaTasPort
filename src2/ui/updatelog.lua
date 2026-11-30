@@ -14,6 +14,8 @@ UpdateLog.ENTRIES = {
 		"   -   Trajectory: jumps, landings and ledges exact live",
 		"   -   Trajectory: off a slope's top as the game does it",
 		"   -   Trajectory: truss jumps and grabs back as live",
+		"   -   Trajectory: the body turns as in the game",
+		"   -   Trajectory: shift lock keeps the facing, trusses need it",
 		"   -   Client objects: nothing saved where there are none",
 	} },
 	{ heading = " 11/29/26 - V3.12", bullets = {
