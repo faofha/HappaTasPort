@@ -4,8 +4,8 @@ HappaTAS as **one client-side Luau script** for Roblox executors. It records and
 (tool-assisted speedrun) runs frame by frame and saves them as compact `.tas` files in
 `<executor workspace>/HappaTasPort/<PlaceId>/`.
 
-**Latest version: HappaTAS V3.12**: two interfaces, HappaTAS (V2's menu, the default) and Tasability, with a
-Show Trajectory line, an exact slow-motion speed hack and Glide Manipulation, on top of HappaTAS 3.0, a rewrite
+**Latest version: HappaTAS V3.13**: two interfaces, HappaTAS (V2's menu, the default) and Tasability, with a
+Show Trajectory line that follows Roblox's own character rules at your frame rate, an exact slow-motion speed hack and Glide Manipulation, on top of HappaTAS 3.0, a rewrite
 from scratch of HappaTAS V2.38.17 with a library for your runs and smaller files that save faster. Every V2
 feature stays, and your old runs and settings carry over.
 No network code (one exception: a HappaTAS Look background picture you link).
@@ -124,6 +124,14 @@ buttons.
   tilted), in between is one roll per part hugged. After a glide, sinking into the wall again (the fall fast
   again, or off the wall and back) is a new glide or roll, in the same hug too. Exact part shapes (blocks,
   cylinders, wedges, balls). Idle and recording, R6 only.
+- **Show Trajectory** (Settings > Trajectory): a green line where the held keys take you and a red one where a jump
+  right now would. It runs Roblox's own character rules ahead, the way the game runs them: once a frame the
+  humanoid's state (Running, Jumping, Freefall, Landed, Climbing, at most one change a frame), its floor sensor (rays
+  under the torso) and its targets; every 1/240 s physics step the push towards them; at the player's frame rate
+  (60 FPS: 4 steps a frame, 240: one, 165: one or two in turn). Walls, ceilings, trusses, bounce pads, jump launchers,
+  conveyors and moving parts count. Known limits: frame-time hitches can't be predicted; at a wedge's top edge the
+  game's vertical speed dips for a few steps (landings up to 0.2 stud long); a truss jump with forward held may be
+  grabbed again in the game where the line flies on.
 - **MicroProfiler** (F6): a copy of Roblox's MicroProfiler (modes, timers, counters, dumps), plus a TAS
   timeline (Custom > TAS Timeline: click a frame to go there).
 - **Inputs**: mouse positions replay on any screen size, a fake cursor for NohBoard while the camera is
@@ -233,6 +241,10 @@ of V2's size. Versions 1 - 5 are V2's (v5: kit events and the speed hack factor,
 
 The whole log, every version since 2.01, is on HappaTAS's More page and on Tasability's ABOUT tab.
 
+- **HappaTAS V3.13**: Show Trajectory rebuilt on Roblox's frame structure: the humanoid's state, its floor sensor
+  and targets once a frame, the push every physics step, at the player's own frame rate; checked live at 60 and 240
+  FPS (jumps and ledges within 0.001 stud, landings within a frame, wedge landings within 0.2); no client-object
+  data saved where there are no client objects.
 - **HappaTAS V3.12**: Classic is now called HappaTAS and is the default; the New interface is gone (HappaTAS and
   Tasability are left); Help and the update log speak of the two interfaces only; settings saved with New or
   Classic load as HappaTAS; Tasability's own buttons, switches and tabs click.

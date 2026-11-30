@@ -1,6 +1,6 @@
 -- ================================================================================================
 --  UPDATE LOG  (HappaTAS 3 ui, V3.1): every version, newest first, as { heading, bullets } (V2's update log
---  form: " date - version", "   -   line"). V3.12, V3.11, V3.1 and V3.0 on top; below them V2.38.17's log word for word,
+--  form: " date - version", "   -   line"). V3.13, V3.12, V3.11, V3.1 and V3.0 on top; below them V2.38.17's log word for word,
 --  generated from src/parts/p04_ui.lua on branch v2.38.17-humanoid-clock (its 3UpdateLog rows in name order:
 --  39 versions, 167 lines; never edited by hand). HappaTAS's More page and Tasability's ABOUT
 --  tab all show this list.
@@ -8,6 +8,13 @@
 local UpdateLog = {}
 
 UpdateLog.ENTRIES = {
+	{ heading = " 11/30/26 - V3.13", bullets = {
+		"   -   Trajectory follows Roblox's own frame and state rules",
+		"   -   Trajectory: each frame rate gets its own path",
+		"   -   Trajectory: jumps, landings and ledges exact live",
+		"   -   Trajectory: off a slope's top as the game does it",
+		"   -   Client objects: nothing saved where there are none",
+	} },
 	{ heading = " 11/29/26 - V3.12", bullets = {
 		"   -   Classic is now called HappaTAS, the default interface",
 		"   -   The New interface is gone: HappaTAS and Tasability left",
