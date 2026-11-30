@@ -68,6 +68,13 @@ local LADDER_REACH = Sense.LADDER_REACH
 local JUMP_GRAB_WAIT = 3 / 240
 local HEAD_FRICTION = 0.73 -- (sideways speed lost per (1 + elasticity) x vertical speed, per unit of friction: live)
 Sim.CLEAR = nil -- (how far one wall check looks ahead, studs: 1 + AHEAD_LEAD when nil; 0 = a check every step, for tests)
+-- (the closest a grab's speed carries the root to the truss face: in the air live 0.11 - 0.12 after grabs at 15 - 31
+-- stud/s; grabbed from the ground the body meets the truss's bars, live 0.39 - 0.50 at WalkSpeed 32)
+local CLIMB_MIN_OUT, CLIMB_MIN_OUT_FLOOR = 0.1, 0.45
+-- (hitting that stop faster than this the body bounces back off the truss and climbs about CLIMB_BOUNCE_OUT from its
+-- face: live 0.55 - 0.94 after WalkSpeed 50 on the ground (~41 stud/s at the stop) and a jump at 32 (~28); WalkSpeed 32
+-- on the ground (~23) none)
+local CLIMB_BOUNCE_SPEED, CLIMB_BOUNCE_OUT = 27, 0.75
 local AHEAD_LEAD = 0.6 -- (a wall is seen at least this far ahead: a truss walked at is grabbed 1.05 out, before touching it)
 local UP = Vector3.yAxis
 -- (Roblox's AutoRotate, measured live for V2.38.17's speed hack: every step spin = TURN_A x spin + TURN_B x the angle
@@ -311,8 +318,11 @@ function Sim.run(st, input, world, opts)
 			end
 			pressN = nil
 			-- ---------------------------------------------------------------- the frame's physics steps
-			for _ = 1, n do
+			for si = 1, n do
 				if i >= steps then break end
+				-- (Roblox's ladder sensor runs once a frame when due (every frame in the air, every 2nd on the ground): a
+				-- truss is grabbed on such a frame's first step; live at 60 FPS a ground grab came up to 8 steps later)
+				local ladderNow = due and si == 1
 				i = i + 1
 				local t = (i - 1) * h
 				local pressed = input.jump or (input.tap and i == 1) -- (a jump launcher fires on the press)
@@ -346,7 +356,17 @@ function Sim.run(st, input, world, opts)
 					local np = pos + hvC * h
 					if climb and climb.p then
 						local outC = (np - climb.p):Dot(climb.n)
-						if outC < 0 then np, hvC = np - climb.n * outC, hvC - climb.n * hvC:Dot(climb.n) end
+						-- (no further in than the stop, or than it already is when it grabbed closer)
+						local limit = math.min(climb.fromFloor and CLIMB_MIN_OUT_FLOOR or CLIMB_MIN_OUT, math.max(0, (pos - climb.p):Dot(climb.n)))
+						if outC < limit then
+							local inSpeed = -hvC:Dot(climb.n)
+							np, hvC = np + climb.n * (limit - outC), hvC - climb.n * math.min(0, hvC:Dot(climb.n))
+							if inSpeed > CLIMB_BOUNCE_SPEED and limit < CLIMB_BOUNCE_OUT then
+								-- (back out, slowed at the rate it came in with, to about CLIMB_BOUNCE_OUT)
+								local cap = f.found and Force.CAP_FLOOR or Force.CAP_AIR
+								hvC = hvC + climb.n * math.sqrt(2 * cap * (CLIMB_BOUNCE_OUT - limit))
+							end
+						end
 					end
 					vel = Vector3.new(hvC.X, vy, hvC.Z)
 					pos = Vector3.new(np.X, ny, np.Z)
@@ -409,7 +429,7 @@ function Sim.run(st, input, world, opts)
 						end
 					end
 					local function grab(nrm, e, p, k)
-						climb, climbContact, launchLeft, launchNext = { n = nrm, top = e.top, p = p }, 0, 0, nil
+						climb, climbContact, launchLeft, launchNext = { n = nrm, top = e.top, p = p, fromFloor = f.found == true }, 0, 0, nil
 						hs.state, hs.timer, pushDone = "Climbing", 0, false
 						rot, spin, turnE = CFrame.lookAt(Vector3.zero, -climb.n), 0, 0
 						-- (the grab is one step of the controller toward the climbing speed, the speed along the truss stays:
@@ -420,7 +440,7 @@ function Sim.run(st, input, world, opts)
 						climbContact = climbContact + h
 						local fr, fe = nil, nil
 						-- (Roblox's ladder sensor looks along the torso: a truss behind or beside the body isn't climbed)
-						if climbContact >= Sim.CLIMB_DELAY - 1e-9 then fr, fe = Sense.ladder(world, pos, -lookFlat(), LADDER_REACH, t) end
+						if ladderNow and climbContact >= Sim.CLIMB_DELAY - 1e-9 then fr, fe = Sense.ladder(world, pos, -lookFlat(), LADDER_REACH, t) end
 						if fr then grab(trussN.Unit, fe, fr.pos - UP * (fr.pos.Y - pos.Y), Sim.CLIMB_K * ws) end
 					else
 						climbContact = 0
@@ -429,11 +449,14 @@ function Sim.run(st, input, world, opts)
 					-- within reach (live: 0.51 out still going into it in the air; walking at it facing it 0.90 out, before
 					-- touching it); asked only while the look-ahead sees a truss
 					local ahead = clear.ahead
-					local ae = not climb and grabWait <= 1e-9 and ahead and ahead.part and target.Magnitude > 1e-6 and effect(ahead.part)
+					local ae = ladderNow and not climb and grabWait <= 1e-9 and ahead and ahead.part and target.Magnitude > 1e-6 and effect(ahead.part)
 					if ae and ae.kind == "truss" and flat(ahead.normal).Magnitude > 1e-6 then
 						local nn = flat(ahead.normal).Unit
 						if target.Unit:Dot(-nn) >= -CLIMB_AWAY then
 							local r, e = Sense.ladder(world, posStart, -lookFlat(), LADDER_REACH, t)
+							-- (the face the ladder ray hit: the look-ahead's box can meet the truss's edge or side)
+							local rn = r and r.normal and flat(r.normal)
+							if rn and rn.Magnitude > 1e-6 then nn = rn.Unit end
 							if r then grab(nn, e, r.pos - UP * (r.pos.Y - posStart.Y), Sim.CLIMB_K * ws) end
 						end
 					end

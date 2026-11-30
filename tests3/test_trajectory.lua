@@ -624,6 +624,45 @@ do
 	check(out > 0.05 and out < 0.3, "the body went on in and stopped near the face, 0.15 out (" .. string.format("%.3f", out) .. ")")
 end
 
+section("truss: a fast grab from the ground stops where the body meets the truss (live: WalkSpeed 32, 0.39 - 0.50 out)")
+do
+	for _, k in ipairs({ 1, 4 }) do
+		local st = base({ pos = Vector3.new(7, 3, 0), vel = Vector3.new(32, 0, 0), walkSpeed = 32,
+			cf = CFrame.lookAt(Vector3.zero, Vector3.new(1, 0, 0)), frameSteps = { k } })
+		local pts = Sim.run(st, { move = Vector3.new(1, 0, 0) }, trussWorld(), { time = 0.3, every = 1 / 240 })
+		local out = 11 - pts[#pts].X
+		check(pts[#pts].Y > 4 and out > 0.38 and out < 0.52, string.format("%d step(s) a frame: climbing %.2f out", k, out))
+	end
+end
+
+section("truss: a very fast grab bounces off the truss (live: WalkSpeed 50 on the ground, a jump at 32: 0.55 - 0.94 out)")
+do
+	local function endOut(st)
+		local pts = Sim.run(base(st), { move = Vector3.new(1, 0, 0) }, trussWorld(), { time = 0.3, every = 1 / 240 })
+		return 11 - pts[#pts].X, pts[#pts].Y
+	end
+	local look = CFrame.lookAt(Vector3.zero, Vector3.new(1, 0, 0))
+	local g, gy = endOut({ pos = Vector3.new(5, 3, 0), vel = Vector3.new(50, 0, 0), walkSpeed = 50, cf = look, frameSteps = { 1 } })
+	check(gy > 4 and g > 0.55 and g < 0.95, string.format("ground at 50: bounced out, climbing %.2f out", g))
+	local a = endOut({ pos = Vector3.new(8, 8, 0), vel = Vector3.new(32, 2, 0), onFloor = false, offTime = 1, state = "Freefall", walkSpeed = 32, cf = look, frameSteps = { 1 } })
+	check(a > 0.55 and a < 0.95, string.format("in the air at 32: bounced out, %.2f out", a))
+	local s = endOut({ pos = Vector3.new(7, 3, 0), vel = Vector3.new(32, 0, 0), walkSpeed = 32, cf = look, frameSteps = { 1 } })
+	check(s > 0.38 and s < 0.52, string.format("ground at 32 (about 23 - 26 at the stop): no bounce, %.2f out", s))
+end
+
+section("truss: a fast grab carries the body in, never past 0.1 from the face (live: 0.11 at the closest)")
+do
+	for _, c in ipairs({ { 32, 1 }, { 32, 4 }, { 50, 1 }, { 50, 4 } }) do
+		local st = base({ pos = Vector3.new(8, 8, 0), vel = Vector3.new(c[1], 2, 0), onFloor = false, offTime = 1, state = "Freefall",
+			walkSpeed = c[1], cf = CFrame.lookAt(Vector3.zero, Vector3.new(1, 0, 0)), frameSteps = { c[2] } })
+		-- (0.3 s: climbing at 0.7 x the walk speed it would reach the top and step over it later)
+		local pts = Sim.run(st, { move = Vector3.new(1, 0, 0) }, trussWorld(), { time = 0.3, every = 1 / 240 })
+		local worst = math.huge
+		for _, p in ipairs(pts) do worst = math.min(worst, 11 - p.X) end
+		check(worst >= 0.099, string.format("speed %d, %d step(s) a frame: never closer than 0.1 to the face (%.2f)", c[1], c[2], worst))
+	end
+end
+
 section("truss: the jump off goes the way the body faces, not the truss face (live)")
 -- (live 2026-11-29, hanging on the long truss: the camera alone turned 45 / -60 degrees didn't turn the body and the
 -- jump went straight out; the body turned 30 degrees (shift lock and first person turn it with the camera) jumped
