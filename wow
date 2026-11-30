@@ -11427,7 +11427,12 @@ __mods["world/trajectory/sim"] = function(import)
 	local JUMP_GRAB_WAIT = 3 / 240
 	local HEAD_FRICTION = 0.73
 	Sim.CLEAR = nil
+	local AHEAD_LEAD = 0.6
 	local UP = Vector3.yAxis
+	Sim.TURN_A, Sim.TURN_B, Sim.TURN_AIR = 0.58312, 10 / 3, 1
+	local TURNING = { Running = true, Landed = true, Jumping = true, Freefall = true }
+	local function yawOf(v) return math.atan2(-v.X, -v.Z) end
+	local function wrapAngle(a) return (a + math.pi) % (2 * math.pi) - math.pi end
 	function Sim.canJump(st)
 		if st.climb then return true end
 		if st.state == "Landed" or st.state == "Jumping" then return false end
@@ -11453,12 +11458,12 @@ __mods["world/trajectory/sim"] = function(import)
 				pos = pos + d
 				break
 			end
-			local look = math.max(len, Sim.CLEAR or 1)
+			local look = math.max(len, Sim.CLEAR or (1 + AHEAD_LEAD))
 			local hit = wallHit(world.cast(rot + (pos + mid - dir * BACK), wallBox, dir * (look + BACK), t), minUp)
 			local dist = hit and math.max(0, (hit.dist or look) - BACK) or look
 			if pass == 1 then clear.ahead = hit end
 			if not hit or dist > len then
-				if pass == 1 then clear.dir, clear.left, clear.y = dir, dist - SKIN - len, pos.Y else clear.dir = nil end
+				if pass == 1 then clear.dir, clear.left, clear.y = dir, dist - SKIN - len - (Sim.CLEAR and 0 or AHEAD_LEAD), pos.Y else clear.dir = nil end
 				pos = pos + d
 				break
 			end
@@ -11497,11 +11502,20 @@ __mods["world/trajectory/sim"] = function(import)
 		local ground, box = st.ground or 3, st.box or Vector3.new(2, 2, 1)
 		local top = st.top or (box.Y / 2 + 1)
 		local rot = st.cf and (st.cf - st.cf.Position) or CFrame.new()
-		if st.autoRotate ~= false and input.move and flat(input.move).Magnitude > 1e-6 then
-			local turned = CFrame.lookAt(Vector3.zero, flat(input.move).Unit)
-			if not (st.cf and world.overlap and world.overlap(turned + st.pos, Vector3.new(math.max(0.1, box.X - WALL_SHRINK), box.Y, math.max(0.1, box.Z - WALL_SHRINK)))) then
-				rot = turned
-			end
+		local turning = st.autoRotate ~= false and st.cf ~= nil
+		local spin, turnE = turning and (st.spin or 0) or 0, 0
+		if st.autoRotate ~= false and not st.cf and input.move and flat(input.move).Magnitude > 1e-6 then
+			rot = CFrame.lookAt(Vector3.zero, flat(input.move).Unit)
+		end
+		local turnBox = Vector3.new(math.max(0.1, box.X - WALL_SHRINK), box.Y, math.max(0.1, box.Z - WALL_SHRINK))
+		local pressN = nil
+		local turnHit = false
+		local function reach(r, n)
+			return math.abs(r.RightVector:Dot(n)) * box.X / 2 + math.abs(r.LookVector:Dot(n)) * box.Z / 2
+		end
+		local function lookFlat()
+			local l = flat(rot.LookVector)
+			return l.Magnitude > 1e-6 and l.Unit or Vector3.new(0, 0, -1)
 		end
 		local minUp = math.cos(math.rad(st.maxSlope or 89))
 		local move = input.move and flat(input.move) or Vector3.zero
@@ -11591,6 +11605,29 @@ __mods["world/trajectory/sim"] = function(import)
 				ctrl.hold = hs.state == "Running" and not f.found and lastFloorN.Y < 0.9999
 				if f.found then holdVel = ctrl.desiredVel3 + ctrl.floorVel end
 				ctrl.holdVel = holdVel
+				if turning and not climb and TURNING[hs.state] then
+					turnE = 0
+					if move.Magnitude > 1e-6 then
+						turnE = wrapAngle(yawOf(move) - yawOf(lookFlat()))
+						if hs.state == "Jumping" or hs.state == "Freefall" then turnE = math.clamp(turnE, -Sim.TURN_AIR, Sim.TURN_AIR) end
+					end
+					if world.overlap and (pressN or turnHit or clear.ahead or fi % 4 == 0) then
+						local w, d = spin, 0
+						for _ = 1, n do w = Sim.TURN_A * w + Sim.TURN_B * turnE; d = d + w * h end
+						local turned = CFrame.Angles(0, d, 0) * rot
+						turnHit = math.abs(d) > 1e-4 and world.overlap(turned + pos, turnBox)
+						if turnHit then
+							if pressN then
+								pos = pos + pressN * math.max(0, reach(turned, pressN) - reach(rot, pressN))
+							else
+								spin, turnE = 0, 0
+							end
+						end
+					end
+				else
+					spin, turnE = 0, 0
+				end
+				pressN = nil
 				for _ = 1, n do
 					if i >= steps then break end
 					i = i + 1
@@ -11617,7 +11654,7 @@ __mods["world/trajectory/sim"] = function(import)
 						end
 						local hvC = climb and flat(vel) or Vector3.zero
 						local mC = hvC.Magnitude
-						if mC > 1e-9 then hvC = hvC * (math.max(0, mC - Force.CAP_AIR * h) / mC) end
+						if mC > 1e-9 then hvC = hvC * (math.max(0, mC - (f.found and Force.CAP_FLOOR or Force.CAP_AIR) * h) / mC) end
 						local np = pos + hvC * h
 						if climb and climb.p then
 							local outC = (np - climb.p):Dot(climb.n)
@@ -11647,6 +11684,10 @@ __mods["world/trajectory/sim"] = function(import)
 								f.found = false
 							end
 						end
+						if spin ~= 0 or turnE ~= 0 then
+							spin = Sim.TURN_A * spin + Sim.TURN_B * turnE
+							rot = CFrame.Angles(0, spin * h, 0) * rot
+						end
 						local vStart, posStart = vel, pos
 						if launchLeft > 1e-9 then
 							launchLeft = launchLeft - h
@@ -11660,6 +11701,7 @@ __mods["world/trajectory/sim"] = function(import)
 						local hv = flat(vel)
 						local wallPart, wallN
 						pos, hv, wallPart, wallN = moveFlat(world, pos, hv * h, hv, rot, box, math.max(minUp, WALL_UP), clear, t, top)
+						if wallN and flat(wallN).Magnitude > 1e-6 then pressN = flat(wallN).Unit end
 						vel = Vector3.new(hv.X, vel.Y, hv.Z)
 						local wallE = wallPart and effect(wallPart)
 						if wallE and wallE.kind == "bounce" then bounce(wallE) end
@@ -11678,30 +11720,32 @@ __mods["world/trajectory/sim"] = function(import)
 						local function grab(nrm, e, p, k)
 							climb, climbContact, launchLeft, launchNext = { n = nrm, top = e.top, p = p }, 0, 0, nil
 							hs.state, hs.timer, pushDone = "Climbing", 0, false
-							rot = CFrame.lookAt(Vector3.zero, -climb.n)
+							rot, spin, turnE = CFrame.lookAt(Vector3.zero, -climb.n), 0, 0
 							vel = Vector3.new(vel.X, vStart.Y + (k - vStart.Y) * GAIN, vel.Z)
 						end
 						if trussN and trussN.Magnitude > 1e-6 and target:Dot(trussN.Unit) < -0.5 * target.Magnitude then
 							climbContact = climbContact + h
 							local fr, fe = nil, nil
-							if climbContact >= Sim.CLIMB_DELAY - 1e-9 then fr, fe = Sense.ladder(world, pos, trussN.Unit, LADDER_REACH, t) end
+							if climbContact >= Sim.CLIMB_DELAY - 1e-9 then fr, fe = Sense.ladder(world, pos, -lookFlat(), LADDER_REACH, t) end
 							if fr then grab(trussN.Unit, fe, fr.pos - UP * (fr.pos.Y - pos.Y), Sim.CLIMB_K * ws) end
 						else
 							climbContact = 0
 						end
 						local ahead = clear.ahead
-						local ae = not climb and hs.state ~= "Running" and hs.state ~= "Landed" and grabWait <= 1e-9 and ahead and ahead.part and target.Magnitude > 1e-6 and effect(ahead.part)
+						local ae = not climb and grabWait <= 1e-9 and ahead and ahead.part and target.Magnitude > 1e-6 and effect(ahead.part)
 						if ae and ae.kind == "truss" and flat(ahead.normal).Magnitude > 1e-6 then
 							local nn = flat(ahead.normal).Unit
 							if target.Unit:Dot(-nn) >= -CLIMB_AWAY then
-								local r, e = Sense.ladder(world, posStart, nn, LADDER_REACH, t)
+								local r, e = Sense.ladder(world, posStart, -lookFlat(), LADDER_REACH, t)
 								if r then grab(nn, e, r.pos - UP * (r.pos.Y - posStart.Y), Sim.CLIMB_K * ws) end
 							end
 						end
 						if not climb and hs.state ~= "Running" and hs.state ~= "Landed" and trussFace and grabWait <= 1e-9 and (target.Magnitude < 1e-6 or target.Unit:Dot(-trussFace.n) >= -CLIMB_AWAY) then
 							local out = (posStart - trussFace.p):Dot(trussFace.n)
 							if out <= LADDER_REACH and out > 0 then
-								local r, e = Sense.ladder(world, posStart, trussFace.n, out + 0.1, t)
+								local c = lookFlat():Dot(-trussFace.n)
+								local r, e = nil, nil
+								if c > 1e-3 then r, e = Sense.ladder(world, posStart, -lookFlat(), (out + 0.1) / c, t) end
 								if r then grab(trussFace.n, e, trussFace.p, target.Magnitude > 1e-6 and Sim.CLIMB_K * ws or 0) end
 							end
 						end
@@ -11764,6 +11808,7 @@ __mods["world/trajectory/sim"] = function(import)
 			end
 		end
 		if points[#points] ~= pos then points[#points + 1] = pos end
+		info.look = rot.LookVector
 		return points, info
 	end
 	return Sim
@@ -12225,6 +12270,13 @@ __mods["world/trajectory"] = function(import)
 		self.bodyOf, self.bodyBox, self.bodyTop = model, box, top
 		return box, top
 	end
+	function Trajectory.userGameSettings()
+		if Trajectory.ugs == nil then
+			Trajectory.ugs = false
+			pcall(function() Trajectory.ugs = UserSettings():GetService("UserGameSettings") end)
+		end
+		return Trajectory.ugs or nil
+	end
 	function Trajectory:start(paused)
 		local E = self.E
 		local ch, hum, hrp = E.char, E.char.hum, E.char.hrp
@@ -12270,6 +12322,16 @@ __mods["world/trajectory"] = function(import)
 			st.climb = self:trussAhead(cf, true)
 			local lf = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
 			if st.climb and lf.Magnitude > 1e-6 then st.climb.face = -lf.Unit end
+		end
+		local ugs = Trajectory.userGameSettings()
+		st.autoRotate = hum.AutoRotate and not (ugs and ugs.RotationType == Enum.RotationType.CameraRelative)
+		if paused and E.frame >= 2 and E.frame <= E.tl:count() then
+			local prev = ch:cframeAt(E.tl, E.frame - 1)
+			local dt = tonumber(E.tl:get("FrameTime", E.frame, 1)) or 0
+			local function yaw(c) return math.atan2(-c.LookVector.X, -c.LookVector.Z) end
+			st.spin = dt > 1e-6 and (((yaw(cf) - yaw(prev)) + math.pi) % (2 * math.pi) - math.pi) / dt or 0
+		elseif not paused then
+			st.spin = hrp.AssemblyAngularVelocity.Y
 		end
 		local look = cf.LookVector
 		st.pos, st.vel = cf.Position, vel
@@ -12320,8 +12382,10 @@ __mods["world/trajectory"] = function(import)
 		local move = hum.MoveDirection
 		if move.Magnitude > 1e-6 then move = move * self:stickScale() end
 		local held = self:jumpHeld()
+		local ugs = Trajectory.userGameSettings()
+		local turnKey = tostring(hum.AutoRotate) .. tostring(ugs and ugs.RotationType)
 		if paused then
-			local key = tostring(E.frame) .. "|" .. tostring(E.tl.version) .. "|" .. tostring(E.tl:count()) .. "|" .. tostring(move) .. "|"
+			local key = turnKey .. "|" .. tostring(E.frame) .. "|" .. tostring(E.tl.version) .. "|" .. tostring(E.tl:count()) .. "|" .. tostring(move) .. "|"
 				.. tostring(held) .. "|" .. tostring(E.settings:get("trajectoryTime"))
 			if key == self.key then return end
 			self.key = key
@@ -12332,7 +12396,7 @@ __mods["world/trajectory"] = function(import)
 			local hrp = E.char.hrp
 			local p, v = hrp.Position, hrp.AssemblyLinearVelocity
 			local lk = E.char.hrp.CFrame.LookVector
-			local key = string.format("%.3f,%.3f,%.3f|%.3f,%.3f,%.3f|%.2f,%.2f|", p.X, p.Y, p.Z, v.X, v.Y, v.Z, lk.X, lk.Z) .. tostring(move) .. "|"
+			local key = turnKey .. string.format("|%.3f,%.3f,%.3f|%.3f,%.3f,%.3f|%.2f,%.2f|", p.X, p.Y, p.Z, v.X, v.Y, v.Z, lk.X, lk.Z) .. tostring(move) .. "|"
 				.. tostring(held) .. "|" .. tostring(hum:GetState()) .. "|" .. tostring(E.settings:get("trajectoryTime"))
 			if key == self.key and self.lines.green and #self.movers == 0 and not self.watching then return end
 			self.key = key
@@ -18599,6 +18663,8 @@ __mods["ui/updatelog"] = function(import)
 			"   -   Trajectory: jumps, landings and ledges exact live",
 			"   -   Trajectory: off a slope's top as the game does it",
 			"   -   Trajectory: truss jumps and grabs back as live",
+			"   -   Trajectory: the body turns as in the game",
+			"   -   Trajectory: shift lock keeps the facing, trusses need it",
 			"   -   Client objects: nothing saved where there are none",
 		} },
 		{ heading = " 11/29/26 - V3.12", bullets = {
@@ -19074,7 +19140,8 @@ __mods["ui/win/helptext"] = function(import)
 			.. "Hold jump and the jump is what happens, so only green shows. In the air only green shows too, except right "
 			.. "after walking off an edge, when you can still jump (coyote time).\n\n"
 			.. "The lines follow Roblox's own character rules: the state, the floor under you and your targets once a frame, "
-			.. "the push every physics step, at your frame rate, so a jump at 60 FPS and at 240 FPS each get their own path.\n\n"
+			.. "the push every physics step, at your frame rate, so a jump at 60 FPS and at 240 FPS each get their own path. "
+			.. "Your body turns the way the game turns it, and a truss is only climbed when you face it.\n\n"
 			.. "Trajectory Time sets how far ahead the lines go, and Show Trajectory In picks Idle and / or Create (paused "
 			.. "too: the lines start from the frame shown). They are HappaTAS's prediction of Roblox's movement, so they "
 			.. "can be a little off further ahead. They never change your run.\n\n"

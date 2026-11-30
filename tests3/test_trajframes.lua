@@ -86,7 +86,7 @@ local function base(extra)
 	local onFloor = hrp.Position.Y <= 3 + 1e-6 and v.Y <= 1e-9
 	local st = { pos = hrp.Position, vel = v, onFloor = onFloor, offTime = onFloor and 0 or 1, jumping = false, ground = 3,
 		box = Vector3.new(2, 2, 1), walkSpeed = hum.WalkSpeed, jumpSpeed = hum.JumpPower, maxSlope = 89,
-		gravity = workspace.Gravity, cf = CFrame.new(), state = onFloor and "Running" or "Freefall" }
+		gravity = workspace.Gravity, state = onFloor and "Running" or "Freefall" } -- (no facing given: it faces the walk)
 	for k, x in pairs(extra or {}) do st[k] = x end
 	return st
 end
