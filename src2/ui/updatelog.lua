@@ -13,6 +13,7 @@ UpdateLog.ENTRIES = {
 		"   -   Trajectory: each frame rate gets its own path",
 		"   -   Trajectory: jumps, landings and ledges exact live",
 		"   -   Trajectory: off a slope's top as the game does it",
+		"   -   Trajectory: truss jumps and grabs back as live",
 		"   -   Client objects: nothing saved where there are none",
 	} },
 	{ heading = " 11/29/26 - V3.12", bullets = {
