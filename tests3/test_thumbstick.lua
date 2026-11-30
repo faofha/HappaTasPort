@@ -194,5 +194,78 @@ M.steps(3, 1 / 60)
 eq(stick.Position.X.Offset, 500 + E.frame, "played, not scaled (no screen size in it: old files as they were)")
 E.modes:request("idle")
 M.steps(2)
+section("the classic thumbstick's frame: moved to the finger while touched, saved only then")
+-- (Roblox's TouchThumbstick moves the whole ThumbstickFrame to where the finger lands (UDim2(0, x, 0, y)), follows it
+-- with isFollowStick, and puts it back at its rest place (a bottom-anchored UDim2(0, x, 1, -y)) on release)
+do
+	tcf.Size = UDim2.new(0, 800, 0, 400)
+	local REST = UDim2.new(0, 35, 1, -122)
+	tf.Position = REST
+	E.modes:request("idle")
+	M.steps(2)
+	E.modes:setRun({})
+	M.steps(2)
+	E.modes:request("create")
+	M.steps(3)
+	E.modes:request("unpause")
+	local touched = {}
+	for k = 1, 30 do
+		move(k)
+		if k >= 11 and k <= 20 then tf.Position = UDim2.new(0, 200 + k, 0, 250 - k) else tf.Position = REST end
+		M.step(1 / 60)
+		touched[tl:count()] = (k >= 11 and k <= 20) and { 200 + k, 250 - k } or false
+	end
+	E.modes:request("pause")
+	M.steps(2)
+	local okT, okR, nT, nR = 0, 0, 0, 0
+	for i, want in pairs(touched) do
+		local mob = tl:getList("Mobile", i)
+		if want then
+			nT = nT + 1
+			if mob and type(mob.Classic) == "table" and mob.Classic[1] == want[1] and mob.Classic[2] == want[2] then okT = okT + 1 end
+		else
+			nR = nR + 1
+			if not mob or mob.Classic == nil then okR = okR + 1 end
+		end
+	end
+	check(nT >= 8 and okT == nT, "touched frames keep the frame's place (" .. okT .. " of " .. nT .. ")")
+	check(nR >= 15 and okR == nR, "frames at rest keep nothing more (" .. okR .. " of " .. nR .. ")")
+	do
+		local saved
+		local co2 = coroutine.create(function() saved = Run.build(tl, "classic") end)
+		coroutine.resume(co2)
+		while coroutine.status(co2) ~= "dead" do M.step(1 / 60) end
+		local back = __T3("engine/timeline").newLike(tl)
+		co2 = coroutine.create(function() Run.load(back, saved) end)
+		coroutine.resume(co2)
+		while coroutine.status(co2) ~= "dead" do M.step(1 / 60) end
+		local kept = 0
+		for i, want in pairs(touched) do
+			local mob = back:getList("Mobile", i)
+			if want and mob and type(mob.Classic) == "table" and mob.Classic[1] == want[1] and mob.Classic[2] == want[2] then kept = kept + 1 end
+		end
+		eq(kept, nT, "save / load keep the frame's place")
+	end
+	tf.Position = UDim2.new(0, 5, 0, 5)
+	E.modes:request("test")
+	local follow, rest, seenT, seenR = 0, 0, 0, 0
+	for _ = 1, 40 do
+		M.step(1 / 60)
+		local want = touched[E.frame]
+		if want then
+			seenT = seenT + 1
+			if tf.Position == UDim2.new(0, want[1], 0, want[2]) then follow = follow + 1 end
+		elseif want == false then
+			seenR = seenR + 1
+			if tf.Position == UDim2.new(0, 5, 0, 5) then rest = rest + 1 end
+		end
+	end
+	check(seenT >= 8 and follow == seenT, "Test: the frame where the finger was (" .. follow .. " of " .. seenT .. ")")
+	check(seenR >= 10 and rest == seenR, "Test: at rest the frame where it was before Test (" .. rest .. " of " .. seenR .. ")")
+	E.modes:request("idle")
+	M.steps(2)
+	eq(tf.Position, UDim2.new(0, 5, 0, 5), "after Test the frame back where it was")
+end
+
 uis.TouchEnabled = false
 finish()
