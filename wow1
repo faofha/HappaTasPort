@@ -1473,11 +1473,14 @@ __mods["engine/settings"] = function(import)
 		row("showTrajectory", nil, "Trajectory", 0, { classicToo = true, desc = "Shows where you will go: green with the keys you hold, red if you jump now" }),
 		row("trajectoryTime", nil, "Trajectory", 1, { kind = NUM, min = 0.1, max = 5, classicToo = true, desc = "How far ahead the lines go, in seconds" }),
 		row("trajectoryThickness", nil, "Trajectory", 6, { kind = NUM, min = 2, max = 16, integer = true, classicToo = true, desc = "How thick the lines are, in pixels" }),
-		row("trajectoryDashed", nil, "Trajectory", 0, { classicToo = true, desc = "Draws the red jump-now line in dashes" }),
+		row("trajectoryColor", nil, "Trajectory", "#00FF00", { kind = "color", classicToo = true, desc = "The colour of the line where the held keys take you" }),
+		row("trajectoryJumpColor", nil, "Trajectory", "#FF3C3C", { kind = "color", classicToo = true, desc = "The colour of the line where a jump right now would take you" }),
 		row("showTrajectoryIn", nil, "Trajectory", "Idle,Create,Test", { kind = "multi", options = { "Idle", "Create", "Test" },
 			classic = { Idle = "Show Trajectory in Idle", Create = "Show Trajectory in Create", Test = "Show Trajectory in Test" },
 			desc = "Where the lines show: Idle, Create (recording and paused) and / or Test" }),
 		row("showTasPath", nil, "Trajectory", 1, { classicToo = true, desc = "Draws the whole run's path while testing or paused, a tick where each jump starts" }),
+		row("tasPathColor", nil, "Trajectory", "#00AAFF", { kind = "color", classicToo = true, desc = "The colour of the TAS path" }),
+		row("tasPathJumpColor", nil, "Trajectory", "#FFDC00", { kind = "color", classicToo = true, desc = "The colour of the ticks where the TAS path's jumps start" }),
 		row("replayKeyboard", "Replay Keyboard", "Inputs", 1, { desc = "Presses the recorded keys while testing" }),
 		row("replayMouseClicks", "Replay Mouse Clicks", "Inputs", 1, { desc = "Presses the recorded mouse buttons while testing" }),
 		row("replayMouseMovement", "Replay Mouse Movement", "Inputs", 1, { desc = "Moves the real mouse to the recorded spots while testing" }),
@@ -1543,7 +1546,7 @@ __mods["engine/settings"] = function(import)
 		shadows = "Shadows", animations = "Animations", animationLength = "Animation length", easing = "Easing",
 		easingDirection = "Easing direction", bezierX1 = "Curve x1", bezierY1 = "Curve y1", bezierX2 = "Curve x2", bezierY2 = "Curve y2",
 		interface = "Interface", speedHackModes = "Speed Hack In", uiSounds = "Interface sounds", uiSoundVolume = "Sound volume",
-		pausedMouse = "Keep Mouse Position (Paused)", replayChat = "Replay Chat", showTrajectory = "Show Trajectory", trajectoryTime = "Trajectory Time", trajectoryThickness = "Trajectory Thickness", trajectoryDashed = "Dashed Jump Line", showTrajectoryIn = "Show Trajectory In", showTasPath = "Show TAS Path", smoothSlowMotion = "Smooth Slow Motion", invisibleMouseSpeed = "NohBoard Mouse Speed",
+		pausedMouse = "Keep Mouse Position (Paused)", replayChat = "Replay Chat", showTrajectory = "Show Trajectory", trajectoryTime = "Trajectory Time", trajectoryThickness = "Trajectory Thickness", trajectoryColor = "Trajectory Colour", trajectoryJumpColor = "Jump Line Colour", showTrajectoryIn = "Show Trajectory In", showTasPath = "Show TAS Path", tasPathColor = "TAS Path Colour", tasPathJumpColor = "TAS Path Jump Colour", smoothSlowMotion = "Smooth Slow Motion", invisibleMouseSpeed = "NohBoard Mouse Speed",
 		glideManipulation = "Glide Manipulation", glideChance = "Glide Chance (%)",
 		classicMainColor = "Main Colour", classicWindow = "Window", classicPanel = "Panel", classicButton = "Button", classicShade = "Shade", classicScrollBar = "Scroll Bar", classicLight = "Light Fill", classicText = "Text", classicDarkText = "Dark Text", classicLabelText = "Label Text", classicPlaceholder = "Placeholder Text", classicSectionTitle = "Section Title", classicOutline = "Outline", classicFieldOutline = "Field Outline", classicDivider = "Divider", classicLine = "Line", classicLightOutline = "Light Outline", classicCancel = "Cancel", classicWarning = "Warning", classicMergeOk = "Merge OK", classicToggleOff = "Toggle Off", classicIconButton = "Icon Button", classicSwitchOn = "Switch On", classicSwitchOff = "Switch Off", classicBackground = "Background", classicBackgroundTransparency = "Background Transparency", classicBackgroundFit = "Background Fit",
 	}
@@ -11579,6 +11582,7 @@ __mods["world/trajectory/sim"] = function(import)
 			if fi > 4 * steps + 16 then break end
 			if n > 0 then
 				if opts.deadline and os.clock() > opts.deadline then info.cut = true break end
+				if opts.slice and os.clock() > opts.slice.sliceEnd then coroutine.yield() end
 				local t0 = i * h
 				local wants = input.jump or (input.tap and t0 < Sim.TAP_HOLD - 1e-9)
 				if launchLeft <= 1e-9 then
@@ -11911,6 +11915,8 @@ __mods["world/trajectory"] = function(import)
 	Trajectory.Sim = Sim
 	local GREEN, RED = Color3.fromRGB(0, 255, 0), Color3.fromRGB(255, 60, 60)
 	local BUDGET = 0.003
+	local MAX_JOB = 1
+	local TRIM_NEAR = 2
 	local EVERY = 1
 	local Air = Enum.Material.Air
 	local JUMPING, FREEFALL, CLIMBING = Enum.HumanoidStateType.Jumping, Enum.HumanoidStateType.Freefall, Enum.HumanoidStateType.Climbing
@@ -11962,6 +11968,7 @@ __mods["world/trajectory"] = function(import)
 	function Trajectory:clear()
 		self.lines = {}
 		self.key = nil
+		self.job = nil
 		if self.draw then self.draw:hide("green"); self.draw:hide("red") end
 	end
 	function Trajectory:jumpHeld()
@@ -12383,6 +12390,14 @@ __mods["world/trajectory"] = function(import)
 		end
 	end
 	local PATH_COLOR, PATH_JUMP = Color3.fromRGB(0, 170, 255), Color3.fromRGB(255, 220, 0)
+	local function colorOf(settings, key, default)
+		local hex = tostring(settings:get(key) or "")
+		if hex:sub(1, 1) == "#" then hex = hex:sub(2) end
+		if not hex:match("^%x%x%x%x%x%x$") then return default end
+		local ok, c = pcall(Color3.fromHex, hex)
+		return (ok and c) or default
+	end
+	Trajectory.colorOf = colorOf
 	local PATH_TOLERANCE = 0.05
 	local PATH_BREAK = 20
 	local PATH_TICK = 1.5
@@ -12449,6 +12464,7 @@ __mods["world/trajectory"] = function(import)
 			return
 		end
 		local key = tostring(tl.version) .. "|" .. tostring(tl:count()) .. "|" .. tostring(E.settings:get("trajectoryThickness"))
+			.. "|" .. tostring(E.settings:get("tasPathColor")) .. "|" .. tostring(E.settings:get("tasPathJumpColor"))
 		if self.pathShown and key == self.pathKey then return end
 		self.pathKey = key
 		local pos, states = {}, {}
@@ -12459,8 +12475,8 @@ __mods["world/trajectory"] = function(import)
 		self.path = Trajectory.pathPoints(pos, states)
 		self:paint()
 		local th = E.settings:get("trajectoryThickness")
-		self.draw:line("path", self.path.points, PATH_COLOR, th, false)
-		self.draw:line("pathJumps", self.path.jumps, PATH_JUMP, th, false)
+		self.draw:line("path", self.path.points, colorOf(E.settings, "tasPathColor", PATH_COLOR), th, false)
+		self.draw:line("pathJumps", self.path.jumps, colorOf(E.settings, "tasPathJumpColor", PATH_JUMP), th, false)
 		self.pathShown = true
 	end
 	function Trajectory:onFrameEnd(dt)
@@ -12488,7 +12504,12 @@ __mods["world/trajectory"] = function(import)
 		end
 		local paused = E.mode == 2 and E.paused
 		local state = tostring(E.mode) .. tostring(paused)
-		if state ~= self.state then self.state = state; self:clearSeen() end
+		if state ~= self.state then self.state = state; self:clearSeen(); self.job = nil end
+		if self.job then
+			self:resume()
+			if self.job and not paused then self:follow() end
+			return
+		end
 		local move = hum.MoveDirection
 		if move.Magnitude > 1e-6 then move = move * self:stickScale() end
 		local held = self:jumpHeld()
@@ -12511,29 +12532,74 @@ __mods["world/trajectory"] = function(import)
 			if key == self.key and self.lines.green and #self.movers == 0 and not self.watching then return end
 			self.key = key
 		end
-		local ok, err = pcall(function()
-			local st = self:start(paused)
-			local budget, t0 = self.budget or BUDGET, os.clock()
+		local st = self:start(paused)
+		local t0 = os.clock()
+		self.job = coroutine.create(function()
 			local time = E.settings:get("trajectoryTime")
 			self.movers = self:findMovers(paused, st.pos, 16 + 60 * time)
 			local world = self:world(self.movers)
 			local every = math.max(1 / 30, time / MAX_SEGMENTS)
 			self.runs = self.runs + 1
 			self.lastRun = os.clock()
-			local green = Sim.run(st, { move = move, jump = held }, world, { time = time, every = every, deadline = t0 + budget * 0.6 })
+			local opts = { time = time, every = every, slice = self, deadline = t0 + MAX_JOB }
+			local green = Sim.run(st, { move = move, jump = held }, world, opts)
 			local red = nil
-			if not held and Sim.canJump(st) then
-				red = Sim.run(st, { move = move, tap = true }, world, { time = time, every = every, deadline = math.max(os.clock(), t0 + budget * 0.6) + budget * 0.4 })
-			end
-			local pic = not paused and E.time and E.time.picture and E.time:picture()
-			if pic then
-				table.insert(green, 1, pic.Position)
-				if red then table.insert(red, 1, pic.Position) end
-			end
-			self.lines = { green = green, red = red }
-			self:paint()
+			if not held and Sim.canJump(st) then red = Sim.run(st, { move = move, tap = true }, world, opts) end
+			self:finish(green, red, paused)
 		end)
-		if not ok then E.errs:report("trajectory", err) end
+		self:resume()
+	end
+	function Trajectory:resume()
+		local job = self.job
+		self.sliceEnd = os.clock() + (self.budget or BUDGET)
+		local ok, err = coroutine.resume(job)
+		if not ok then
+			self.job = nil
+			self.E.errs:report("trajectory", err)
+		elseif coroutine.status(job) == "dead" then
+			self.job = nil
+		end
+	end
+	local function trimLine(line, from)
+		if not (line and from and #line > 1) then return line end
+		local best, at = math.huge, 1
+		for i = 1, math.max(2, math.floor(#line / 2)) do
+			local d = (line[i] - from).Magnitude
+			if d < best then best, at = d, i end
+		end
+		if best > TRIM_NEAR then
+			local out = { from }
+			for i = 1, #line do out[#out + 1] = line[i] end
+			return out
+		end
+		local out = { from }
+		local nxt = at + 1
+		if at > 1 and nxt <= #line then
+			local seg = line[nxt] - line[at]
+			if seg:Dot(from - line[at]) < 0 then nxt = at end
+		end
+		for i = nxt, #line do out[#out + 1] = line[i] end
+		if #out == 1 then out[2] = line[#line] end
+		return out
+	end
+	function Trajectory:from(paused)
+		if paused then return nil end
+		local E = self.E
+		local pic = E.time and E.time.picture and E.time:picture()
+		return pic and pic.Position or E.char.hrp.Position
+	end
+	function Trajectory:finish(green, red, paused)
+		self.raw = { green = green, red = red }
+		local from = self:from(paused)
+		self.lines = { green = trimLine(green, from), red = trimLine(red, from) }
+		self:paint()
+	end
+	function Trajectory:follow()
+		local raw = self.raw
+		local from = self:from(false)
+		if not (raw and raw.green and from) then return end
+		self.lines = { green = trimLine(raw.green, from), red = trimLine(raw.red, from) }
+		self:paint()
 	end
 	function Trajectory:paint()
 		local E = self.E
@@ -12552,8 +12618,8 @@ __mods["world/trajectory"] = function(import)
 		end
 		self.draw = self.draw or Draw.new(self.gui)
 		local th = E.settings:get("trajectoryThickness")
-		self.draw:line("green", self.lines.green or {}, GREEN, th, false)
-		self.draw:line("red", self.lines.red or {}, RED, th, E.settings:on("trajectoryDashed"))
+		self.draw:line("green", self.lines.green or {}, colorOf(E.settings, "trajectoryColor", GREEN), th, false)
+		self.draw:line("red", self.lines.red or {}, colorOf(E.settings, "trajectoryJumpColor", RED), th, false)
 	end
 	return Trajectory
 end
@@ -18779,6 +18845,10 @@ __mods["ui/updatelog"] = function(import)
 			"   -   Trajectory: shows in Test too (Show Trajectory In)",
 			"   -   Show TAS Path: the whole run's path, jumps marked",
 			"   -   Mobile thumbstick: its ring follows the finger in Test",
+			"   -   Trajectory: full length on phones and PCs (never cut)",
+			"   -   Trajectory: a colour setting for every line",
+			"   -   Dashed Jump Line setting removed",
+			"   -   Mobile buttons: their text fits inside them",
 			"   -   Client objects: nothing saved where there are none",
 		} },
 		{ heading = " 11/29/26 - V3.12", bullets = {
@@ -19261,9 +19331,9 @@ __mods["ui/win/helptext"] = function(import)
 			.. "can be a little off further ahead. They never change your run.\n\n"
 			.. "Show TAS Path draws the whole run, start to finish, in blue while you test it or pause in Create, with a "
 			.. "yellow tick where each jump starts. It is the recorded path itself, not a prediction.\n\n"
-			.. "Trajectory Thickness sets how thick the lines are, and Dashed Jump Line draws the red one in dashes. On a phone "
-			.. "the line follows how far the thumbstick is pushed (a gamepad's stick too), and the jump button counts as "
-			.. "holding jump.\n\n"
+			.. "Trajectory Thickness sets how thick the lines are, and each line has its own colour (Trajectory Colour, Jump "
+			.. "Line Colour, TAS Path Colour, TAS Path Jump Colour). On a phone the line follows how far the thumbstick is "
+			.. "pushed (a gamepad's stick too), and the jump button counts as holding jump.\n\n"
 			.. "They also follow the EToH kit: bounce pads bounce them, a jump inside a jump launcher launches them, "
 			.. "conveyors carry them, and trusses are climbed (the red line on a truss is a jump off it: straight out when "
 			.. "you hang still, steeper while you climb up, flatter while you climb down).\n\n"
@@ -19744,6 +19814,7 @@ __mods["ui/classic/tree"] = function(import)
 			[58] = {"ImageButton", X(IMG, {Active=true,BackgroundColor3=c(163,162,165),ScaleType=3,AutoButtonColor=true,HoverImage="",PressedImage=""})},
 			[59] = {"TextLabel", X(TXT, {Active=true,TextWrapped=true,TextXAlignment=0})},
 			[60] = {"TextBox", X(BOX, {BackgroundColor3=c(0,52,129),BackgroundTransparency=0.5,TextWrapped=true})},
+			[61] = {"UITextSizeConstraint", {MinTextSize=1}},
 		}
 		local UC = { "UICorner", "UICorner", 5, {} }
 		local UL9 = { "UIListLayout", "UIListLayout", 9, {} }
@@ -19751,7 +19822,8 @@ __mods["ui/classic/tree"] = function(import)
 		local function ST(style) return { "UIStroke", "UIStroke", style, {} } end
 		local function R(name, text) return { "TextLabel", name, 10, { Position = u(0, 0, 0, 0), Size = u(1, 0, 0, 18), Text = text, TextSize = 11 } } end
 		local function MB(name, x, y, w, h, text, size, icon)
-			return { "TextButton", name, 13, { Position = u(x, 0, y, 0), Size = u(w, 0, h, 0), Visible = false, Text = text, TextSize = size or 30 }, { UC, icon } }
+			return { "TextButton", name, 13, { Position = u(x, 0, y, 0), Size = u(w, 0, h, 0), Visible = false, Text = text, TextSize = size or 30,
+				TextScaled = text ~= "" }, { UC, { "UITextSizeConstraint", "UITextSizeConstraint", 61, { MaxTextSize = size or 30 } }, icon } }
 		end
 		local function HD(name, text, size)
 			return { "TextLabel", name, 30, { Position = u(0.5, 0, 0, 0), Size = u(1, 0, 0, 40), AnchorPoint = v2(0.5, 0), Text = text, TextSize = size or 16 } }
@@ -20273,7 +20345,7 @@ __mods["ui/classic/colorpicker"] = function(import)
 		if classic.picker then classic.picker:close() end
 		local s = classic.E.settings
 		local def = Settings.byKey[key]
-		local start = (key == "classicMainColor") and Color3.fromHex(s:get(key):sub(2)) or classic.look:color(key)
+		local start = (def and def.kind == "color") and Color3.fromHex(tostring(s:get(key)):sub(2)) or classic.look:color(key)
 		local self = setmetatable({ classic = classic, key = key, offs = {}, original = s:get(key), quick = {}, recent = {} }, ClassicPicker)
 		self.h, self.s, self.v = start:ToHSV()
 		local f = frame(NAME, classic.gui, rgb(0, 35, 73), u(0.5, 0, 0.5, 0), u(0, W, 0, H), Z)
