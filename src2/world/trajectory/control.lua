@@ -8,7 +8,8 @@
 --  * the rest height: the floor sensor's mean height + the hip height (none without a floor);
 --  * the acceleration limit: 741.6 stud/s^2 on a floor (Plastic, measured live; another friction scales it), 143
 --    without one; the floor's own speed (a carrying part, a conveyor) is added to the target.
---  Control.frame(state, f, input, st, effect?) -> { desiredVel, desiredAlt, maxAccel, steep, floorVel }
+--  Control.frame(state, f, input, st, effect?) -> { desiredVel (flat), desiredVel3 (along the floor), desiredAlt, maxAccel,
+--    steep, floorVel }
 --  Read in Eternal Obbying's Mid2026 era (a replica of Roblox's humanoid); written for HappaTAS, no code of theirs.
 -- ================================================================================================
 local Sense = import("world/trajectory/sense")
@@ -27,7 +28,8 @@ function Control.frame(state, f, input, st, effect)
 	local m = move.Magnitude
 	local target = m > 1e-6 and move.Unit * ((st.walkSpeed or 16) * math.min(1, m)) or Vector3.zero
 	local found = f and f.found
-	local ctrl = { desiredVel = target, desiredAlt = math.huge, maxAccel = Control.CAP_AIR, steep = false, floorVel = Vector3.zero }
+	local ctrl = { desiredVel = target, desiredVel3 = target, desiredAlt = math.huge, maxAccel = Control.CAP_AIR,
+		steep = false, floorVel = Vector3.zero }
 	if not found then return ctrl end
 	ctrl.desiredAlt = f.y + Sense.HIP
 	ctrl.maxAccel = Control.CAP_FLOOR * ((f.friction or PLASTIC) / PLASTIC)
@@ -54,7 +56,12 @@ function Control.frame(state, f, input, st, effect)
 	end
 	if n.Y < 0.9999 then
 		local along = target - n * target:Dot(n)
-		if along.Magnitude > 1e-6 then ctrl.desiredVel = flat(along.Unit * target.Magnitude) end
+		if along.Magnitude > 1e-6 then
+			-- (along the floor's surface at the walk speed; the walking force pushes only its flat part, the whole one is
+			-- what Running off a slope's edge steers back to: live 8.00 up past a 30 degree wedge's top)
+			ctrl.desiredVel3 = along.Unit * target.Magnitude
+			ctrl.desiredVel = flat(ctrl.desiredVel3)
+		end
 	end
 	return ctrl
 end

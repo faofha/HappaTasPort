@@ -7,7 +7,9 @@
 --    3011 x depth - 110.27 x vertical speed, the live landings), otherwise gravity (the floor contact holds the body);
 --  * Jumping: the speed along the jump direction is set to the jump speed in one step until a step starts there,
 --    which finishes the jump (and falls); Jumping steers nothing sideways;
---  * Freefall: the horizontal speed towards the target within 143; gravity.
+--  * Freefall: the horizontal speed towards the target within 143; gravity;
+--  * Running off a slope's edge (no floor yet, not Freefall): the whole velocity steered toward the last floor's target
+--    along the slope, 62.5 % a step, no gravity (live: a dip at the top edge came back to 8.00 / 11.31 up).
 --  Force.step(state, ctrl, v, pos, h, g, jv, jumpDir) -> v, jumpFinished
 --  Read in Eternal Obbying's Mid2026 era (a replica of Roblox's humanoid); written for HappaTAS, no code of theirs.
 -- ================================================================================================
@@ -19,6 +21,7 @@ Force.KP, Force.KD = 3011, 110.27 -- (live, 28 landings 2026-11-28: Roblox's HIP
 local UP = Vector3.yAxis
 
 Force.CAP_AIR = 143
+Force.CAP_FLOOR = 741.6
 
 local function steer(v, ctrl, h, cap)
 	local hv = Vector3.new(v.X, 0, v.Z)
@@ -31,11 +34,21 @@ end
 function Force.step(state, ctrl, v, pos, h, g, jv, jumpDir)
 	if state == "Jumping" then
 		local s = v:Dot(jumpDir)
-		if jv - s > 1e-3 then return v + jumpDir * (jv - s), false end
+		-- (the push makes up only gravity's part along the jump; its part across it still acts: nothing for a jump
+		-- straight up, live off a truss the speed across the jump was 2 steps of it lower when the jump finished)
+		if jv - s > 1e-3 then return v + jumpDir * (jv - s) - (UP - jumpDir * jumpDir.Y) * (g * h), false end
 		return v - UP * (g * h), true
 	end
 	-- (Freefall steers with its own air controller: 143 whatever the floor sensor sees, e.g. just off a bounce pad)
-	if ctrl.hold then return v, false end -- (Running off a slope's edge: the velocity kept, see sim.lua)
+	if ctrl.hold then
+		-- (Running off a slope's edge, no floor: the velocity steered in 3D toward the last floor's target along it
+		-- (62.5 % a step within the floor cap), no gravity, see sim.lua)
+		local want = ctrl.holdVel or v
+		local err = want - v
+		local m = err.Magnitude
+		if m > 1e-9 then return v + err * (math.min(m * Force.GAIN, Force.CAP_FLOOR * h) / m), false end
+		return v, false
+	end
 	local hv = steer(v, ctrl, h, state == "Freefall" and Force.CAP_AIR or ctrl.maxAccel)
 	local vy = v.Y
 	if (state == "Running" or state == "Landed") and ctrl.desiredAlt < math.huge and pos.Y <= ctrl.desiredAlt + 1e-6 then

@@ -65,13 +65,11 @@ function Sense.floor(world, pos, rot, torso, tilt, hadFloor, vy, t, minUp)
 	if not best then cast(rays.round2, 4) end
 	if not best then return { found = false, hits = hits, y = 0, normal = UP } end
 	local n = sumN.Magnitude > 1e-6 and sumN.Unit or UP
-	-- (the floor's height under the root: the plane through the mean hit point with the mean normal. On a flat floor
-	-- that is the mean height; past a slope's top, where only the rays behind still hit, the slope goes on rising under
-	-- the root: live the root kept rising at the slope's speed there)
+	-- (the floor's height: the mean height of every hit, as Roblox's humanoid takes it. Near a slope's top edge the rays
+	-- in front pass it one by one and the mean drops behind the root: live the vertical speed dipped at each one, 8 ->
+	-- 5.5 -> 4.3 at 30 degrees, and the line now dips with it)
 	local P = sumP / hits
-	local y = P.Y
-	if n.Y > 1e-3 then y = P.Y - (n.X * (pos.X - P.X) + n.Z * (pos.Z - P.Z)) / n.Y end
-	return { found = true, y = y, meanY = P.Y, normal = n, part = best.part, vel = best.vel, carry = best.carry, hits = hits }
+	return { found = true, y = P.Y, normal = n, part = best.part, vel = best.vel, carry = best.carry, hits = hits }
 end
 
 -- is the ladder sensor due this frame: due, the next countdown

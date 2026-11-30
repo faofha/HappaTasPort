@@ -67,6 +67,32 @@ do
 	local d = (Vector3.new(0, 1, 1)).Unit
 	local v3 = Force.step("Jumping", c, Vector3.zero, Vector3.zero, H, G, 40, d)
 	near(v3:Dot(d), 40, 1e-9, "along the jump direction (off a truss)")
+	-- (live off a truss at 11.2 climbing: the part across the jump direction was 6.76 when the jump finished = 11.2 / sqrt 2
+	-- less 2 steps of gravity's part across it: the push only makes up gravity's part along the jump)
+	local across = Vector3.new(0, 1, -1).Unit
+	local v4 = Force.step("Jumping", c, Vector3.new(0, 11.2, 0), Vector3.zero, H, G, 52.7, d)
+	near(v4:Dot(d), 52.7, 1e-9, "the push: the jump speed along it")
+	near(v4:Dot(across), 11.2 / math.sqrt(2) - G * H / math.sqrt(2), 1e-9, "gravity's part across it still acts")
+	local v5 = Force.step("Jumping", c, v4, Vector3.zero, H, G, 52.7, d)
+	near(v5:Dot(across), 6.76, 0.01, "after the finishing step: 6.76 across, as live")
+end
+
+section("Running off a slope's edge steers back to the last floor's target (live: past a wedge's top 5.3 up came back to 8.00)")
+do
+	local n = Vector3.new(0, math.cos(math.rad(30)), -math.sin(math.rad(30))) -- (rises toward +Z)
+	local c = Control.frame("Running", { found = true, y = 0, normal = n, part = "Floor" }, { move = Vector3.new(0, 0, 1) }, st)
+	near(c.desiredVel3.Y, 8, 1e-6, "the target along the slope: 8 up")
+	near(c.desiredVel3.Z, 16 * math.cos(math.rad(30)), 1e-6, "and 13.86 across")
+	local off = Control.frame("Running", noFloor, { move = Vector3.new(0, 0, 1) }, st)
+	off.hold, off.holdVel = true, c.desiredVel3
+	local v = Force.step("Running", off, Vector3.new(0, 5, c.desiredVel3.Z), Vector3.new(0, 10, 0), H, G, 53, UP)
+	near(v.Y, 5 + 3 * 0.625, 1e-6, "62.5 % of the gap a step, in 3D, no gravity")
+	near(v.Z, c.desiredVel3.Z, 1e-6, "the speed across already right")
+	local at = Force.step("Running", off, c.desiredVel3, Vector3.new(0, 10, 0), H, G, 53, UP)
+	near((at - c.desiredVel3).Magnitude, 0, 1e-9, "at the target: kept exactly (live: 13.86 out / 8.00 up for 26 steps)")
+	local flatC = Control.frame("Running", flatFloor, { move = Vector3.new(1, 0, 0) }, st)
+	local v2 = Force.step("Running", flatC, Vector3.new(16, -2, 0), Vector3.new(0, 3.5, 0), H, G, 53, UP)
+	near(v2.Y, -2 - G * H, 1e-9, "on a floor above rest: gravity as before (live: a 0.5 step down falls by gravity)")
 end
 
 section("the hip spring pushes only up")
