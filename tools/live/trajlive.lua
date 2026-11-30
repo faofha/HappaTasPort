@@ -61,6 +61,12 @@ function L.rig()
 	L.w45, L.len45 = wedge(-30, 45)
 	-- a lone truss 20 high at x 40, z -40
 	L.truss = part("TrussPart", "Truss", Vector3.new(2, 20, 2), CFrame.new(O + Vector3.new(40, 10, -40)), f)
+	-- a 1.2 stud gap in a raised floor (4 high): x -80 .. -70, then -68.8 .. -58.8, at z 40 .. 50
+	L.gapA = part("Part", "GapA", Vector3.new(10, 4, 10), CFrame.new(O + Vector3.new(-75, 2, 45)), f)
+	L.gapB = part("Part", "GapB", Vector3.new(10, 4, 10), CFrame.new(O + Vector3.new(-63.8, 2, 45)), f)
+	-- a 1.2 stud slot between two walls 6 high along X (x 0 .. 10): z 70 .. 72 and 73.2 .. 75.2
+	L.slotA = part("Part", "SlotA", Vector3.new(10, 6, 2), CFrame.new(O + Vector3.new(5, 3, 71)), f)
+	L.slotB = part("Part", "SlotB", Vector3.new(10, 6, 2), CFrame.new(O + Vector3.new(5, 3, 74.2)), f)
 	return "rig at " .. tostring(O)
 end
 

@@ -292,7 +292,7 @@ local function kitWorld(relative)
 end
 local function base(extra)
 	local st = { pos = Vector3.new(0, 3, 0), vel = Vector3.zero, onFloor = true, offTime = 0, jumping = false, ground = 3,
-		box = Vector3.new(2, 2, 1), walkSpeed = 16, jumpSpeed = 50, maxSlope = 89, gravity = 196.2, cf = CFrame.new() }
+		box = Vector3.new(2, 2, 1), walkSpeed = 16, jumpSpeed = 50, maxSlope = 89, gravity = 196.2 }
 	for k, v in pairs(extra or {}) do st[k] = v end
 	return st
 end
@@ -426,7 +426,9 @@ do
 	check(math.abs(v - 11.2) < 0.3, "at 0.7 x WalkSpeed (" .. v .. ")")
 end
 
-section("phase 2: the climb starts on contact (live)")
+section("phase 2: the climb starts once the truss is in reach, before the body touches it (live)")
+-- (V3.13, live 2026-11-30: facing a truss and walking at it, the grab came 0.90 out and the body climbed 0.70 - 0.90
+-- from the face; touching it is 0.48 out)
 do
 	local pts = Sim.run(base({ pos = Vector3.new(6, 3, 0) }), { move = Vector3.new(1, 0, 0) }, trussWorld(), { time = 0.6, every = 1 / 240 })
 	local touch, up
@@ -434,7 +436,9 @@ do
 		if not touch and p.X >= 10.48 then touch = k end
 		if not up and p.Y > 3.001 then up = k end
 	end
-	check(touch and up and up - touch <= 2, "climbing from the step it touches (" .. tostring(touch) .. ", " .. tostring(up) .. ")")
+	check(up ~= nil and touch == nil, "climbing, never touching it (" .. tostring(touch) .. ", " .. tostring(up) .. ")")
+	local out = 11 - pts[#pts].X
+	check(out > 0.6 and out < 1.06, "it climbs 0.6 - 1.05 from the face (" .. string.format("%.2f", out) .. ")")
 end
 
 section("phase 2: the truss top")
@@ -518,6 +522,92 @@ do
 	local _, a60 = hop(0.30, nil, 4)
 	check(math.abs(a60 - normal) < 0.05, "60 FPS (4 steps a frame): no grab, a normal jump (" .. a60 .. ")")
 	Sim.JUMP_SCALE, Sim.CLIMB_JUMP_SCALE = 1, 1
+end
+
+-- (an endless flat floor at y = 0)
+local function flatWorld()
+	return { ray = function(o, d)
+		if d.Y >= 0 then return nil end
+		local t = -o.Y / d.Y
+		if t < 0 or t > 1 then return nil end
+		return { pos = Vector3.new(o.X, 0, o.Z), normal = Vector3.yAxis, part = FLOOR, dist = d.Magnitude * t }
+	end, cast = function() return nil end }
+end
+
+section("the body turns toward the walk the way Roblox's AutoRotate does, a step at a time")
+-- (V2.38.17's live model: every 1/240 s step spin = 0.58312 x spin + 10/3 x the angle left, the body turns spin / 240;
+-- the angle left is taken once a frame; in the air it counts up to 1 rad)
+do
+	local function yawOf(v) return math.atan2(-v.X, -v.Z) end
+	local function run(steps, st, move)
+		local _, info = Sim.run(base(st), { move = move }, flatWorld(), { time = steps / 240, every = 1 / 240 })
+		return info.look
+	end
+	local away = CFrame.lookAt(Vector3.zero, Vector3.new(0, 0, -1))
+	-- (facing -Z, walking +X: 90 degrees to the right)
+	local spin, yaw = 0, 0
+	for _ = 1, 3 do
+		spin = 0.58312 * spin + (10 / 3) * (-math.pi / 2 - yaw)
+		yaw = yaw + spin / 240
+	end
+	local look = run(3, { cf = away, frameSteps = { 1 } }, Vector3.new(1, 0, 0))
+	check(look ~= nil, "Sim.run tells the body's facing at the end")
+	if look then near(yawOf(look), yaw, 1e-6, "3 steps at 240 FPS: turned as the rule says") end
+	-- (60 FPS: the angle left is held for the frame's 4 steps)
+	spin, yaw = 0, 0
+	local e = -math.pi / 2
+	for _ = 1, 4 do spin = 0.58312 * spin + (10 / 3) * e; yaw = yaw + spin / 240 end
+	local look4 = run(4, { cf = away, frameSteps = { 4 } }, Vector3.new(1, 0, 0))
+	if look4 then near(yawOf(look4), yaw, 1e-6, "one frame of 4 steps: the angle left held") end
+	local done = run(240, { cf = away, frameSteps = { 1 } }, Vector3.new(1, 0, 0))
+	if done then near(yawOf(done), -math.pi / 2, 1e-3, "after a second: facing the walk") end
+	local still = run(60, { cf = away, frameSteps = { 1 }, spin = 4 }, Vector3.zero)
+	if still then check(math.abs(yawOf(still)) > 0.01 and math.abs(yawOf(still)) < 0.06, "no key: the spin it had dies out (" .. yawOf(still) .. ")") end
+	local locked = run(60, { cf = away, frameSteps = { 1 }, autoRotate = false }, Vector3.new(1, 0, 0))
+	if locked then near(yawOf(locked), 0, 1e-9, "shift lock (no AutoRotate): it keeps facing the camera") end
+end
+
+section("truss: only a truss the body faces is climbed (Roblox's ladder sensor looks along the torso)")
+do
+	-- (the truss face at x = 11 faces -X; the body walks +X into it)
+	local function climbed(st)
+		local pts = Sim.run(base(st), { move = Vector3.new(1, 0, 0) }, trussWorld(), { time = 1.0, every = 1 / 240 })
+		for i, p in ipairs(pts) do if p.Y > 3.3 then return (i - 1) / 240 end end
+		return nil
+	end
+	local facing = CFrame.lookAt(Vector3.zero, Vector3.new(1, 0, 0))
+	local back = CFrame.lookAt(Vector3.zero, Vector3.new(-1, 0, 0))
+	local tFace = climbed({ pos = Vector3.new(9.8, 3, 0), cf = facing, frameSteps = { 1 } })
+	check(tFace ~= nil and tFace < 0.1, "facing it: climbed at once (" .. tostring(tFace) .. ")")
+	-- (live 2026-11-30: walking at a truss facing it, the grab came as soon as the look reached it, 0.90 out, not when the
+	-- body touched it, 0.48 out)
+	do
+		local pts = Sim.run(base({ pos = Vector3.new(8.5, 3, 0), vel = Vector3.new(16, 0, 0), cf = facing, frameSteps = { 1 } }),
+			{ move = Vector3.new(1, 0, 0) }, trussWorld(), { time = 0.3, every = 1 / 240 })
+		local grabOut
+		for i = 2, #pts do if not grabOut and pts[i].Y > pts[i - 1].Y + 1e-4 then grabOut = 11 - pts[i - 1].X end end
+		check(grabOut ~= nil and grabOut > 0.85 and grabOut <= 1.06, "facing it: grabbed within reach, before touching it (" .. tostring(grabOut) .. " out)")
+	end
+	check(climbed({ pos = Vector3.new(9.8, 3, 0), cf = back, frameSteps = { 1 }, autoRotate = false }) == nil,
+		"shift lock, the back to it, walking into it: never climbed")
+	local tTurn = climbed({ pos = Vector3.new(9.8, 3, 0), cf = back, frameSteps = { 1 } })
+	check(tTurn ~= nil and tFace ~= nil and tTurn > tFace + 0.05, "the back to it: climbed only once turned to it (" .. tostring(tTurn) .. ")")
+	-- (live 2026-11-30: pressed on the truss with the back to it, the body still turned (the contact pushed it out, it
+	-- ended 0.87 from the face) and climbed 68 steps in; a world that knows overlaps must not stop that turn)
+	local w = trussWorld()
+	w.overlap = function(cf, size)
+		local far = -math.huge
+		for _, sx in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
+			far = math.max(far, (cf * Vector3.new(sx * size.X / 2, 0, sz * size.Z / 2)).X)
+		end end
+		return far > 11 + 1e-3
+	end
+	local pts = Sim.run(base({ pos = Vector3.new(10.45, 3, 0), cf = back, frameSteps = { 1 } }), { move = Vector3.new(1, 0, 0) }, w, { time = 1.0, every = 1 / 240 })
+	local tPress
+	for i, p in ipairs(pts) do if not tPress and p.Y > 3.3 then tPress = (i - 1) / 240 end end
+	check(tPress ~= nil, "pressed on it with the back to it: turned (pushed out) and climbed (" .. tostring(tPress) .. ")")
+	local out = 11 - pts[#pts].X
+	check(out > 0.4 and out < 1.06, "and climbs within reach of the face (" .. string.format("%.2f", out) .. ")")
 end
 
 section("truss: grabbed again flying in, the body keeps going in, slowed at 143 (live)")
@@ -1686,6 +1776,24 @@ s:set("interface", "Tasability")
 M.steps(2)
 hum:Move(Vector3.zero)
 
+section("the line's start: the body's turning speed, and no turning in shift lock / first person")
+place(Vector3.new(-60, 3, 0))
+M.steps(4)
+do
+	hrp.AssemblyAngularVelocity = Vector3.new(0, 3.5, 0)
+	local st = TR:start(false)
+	near(st.spin or 0, 3.5, 1e-9, "the root's spin about +Y")
+	check(st.autoRotate == true, "AutoRotate on, rotation type MovementRelative: it turns")
+	local ugs = UserSettings():GetService("UserGameSettings")
+	ugs.RotationType = Enum.RotationType.CameraRelative
+	check(TR:start(false).autoRotate == false, "shift lock / first person (CameraRelative): no turning")
+	ugs.RotationType = Enum.RotationType.MovementRelative
+	hum.AutoRotate = false
+	check(TR:start(false).autoRotate == false, "Humanoid.AutoRotate off: no turning")
+	hum.AutoRotate = true
+	hrp.AssemblyAngularVelocity = Vector3.zero
+end
+
 section("review: a jump going up is not jumped again")
 place(Vector3.new(-60, 3, 0))
 M.steps(4)
@@ -2418,7 +2526,7 @@ do
 	far.Parent = workspace
 	local movers = { { part = far, o = far.Position, v = Vector3.new(1, 0, 0), w = Vector3.zero, carry = true, r = 3, cache = {} } }
 	local st = { pos = Vector3.new(0, 3, 0), vel = Vector3.new(16, 0, 0), onFloor = true, offTime = 0, jumping = false, ground = 3,
-		box = Vector3.new(2, 2, 1), walkSpeed = 16, jumpSpeed = 50, maxSlope = 89, gravity = 196.2, cf = CFrame.new() }
+		box = Vector3.new(2, 2, 1), walkSpeed = 16, jumpSpeed = 50, maxSlope = 89, gravity = 196.2 }
 	local c0 = M.casts
 	Sim.run(st, { move = Vector3.new(1, 0, 0) }, TR:world({}), { time = 0.5, every = 1 / 30 })
 	local plain = M.casts - c0
@@ -2481,7 +2589,7 @@ do
 	plat.Anchored, plat.Size, plat.Position = false, Vector3.new(6, 1, 6), Vector3.new(0, -0.5, 600)
 	plat.Parent = workspace
 	local st = { pos = Vector3.new(0, 3, 600), vel = Vector3.new(8, 0, 0), onFloor = true, offTime = 0, jumping = false, ground = 3,
-		box = Vector3.new(2, 2, 1), walkSpeed = 16, jumpSpeed = 50, maxSlope = 89, gravity = 196.2, cf = CFrame.new() }
+		box = Vector3.new(2, 2, 1), walkSpeed = 16, jumpSpeed = 50, maxSlope = 89, gravity = 196.2 }
 	local c0 = M.casts
 	Sim.run(st, { move = Vector3.zero }, TR:world({}), { time = 0.5, every = 1 / 30 })
 	local plain = M.casts - c0
@@ -2501,7 +2609,7 @@ do
 	plat.Parent = workspace
 	local w = Vector3.new(0, 1, 0)
 	local st = { pos = Vector3.new(3, 3, 700), vel = w:Cross(Vector3.new(3, 0, 0)), onFloor = true, offTime = 0, jumping = false, ground = 3,
-		box = Vector3.new(2, 2, 1), walkSpeed = 16, jumpSpeed = 50, maxSlope = 89, gravity = 196.2, cf = CFrame.new() }
+		box = Vector3.new(2, 2, 1), walkSpeed = 16, jumpSpeed = 50, maxSlope = 89, gravity = 196.2 }
 	local movers = { { part = plat, o = plat.Position, v = Vector3.zero, w = w, carry = true, r = plat.Size.Magnitude / 2, cache = {} } }
 	local b0 = TR.poseBuilds or 0
 	local pts = Sim.run(st, { move = Vector3.zero }, TR:world(movers), { time = 1, every = 1 / 30 })

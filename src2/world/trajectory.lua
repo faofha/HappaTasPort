@@ -488,6 +488,15 @@ function Trajectory:body(model, hrp, r6)
 end
 
 -- where the prediction starts: the paused frame (Create, paused) or the character now
+-- the client's UserGameSettings (shift lock and first person set its RotationType), looked up once
+function Trajectory.userGameSettings()
+	if Trajectory.ugs == nil then
+		Trajectory.ugs = false
+		pcall(function() Trajectory.ugs = UserSettings():GetService("UserGameSettings") end)
+	end
+	return Trajectory.ugs or nil
+end
+
 function Trajectory:start(paused)
 	local E = self.E
 	local ch, hum, hrp = E.char, E.char.hum, E.char.hrp
@@ -542,6 +551,18 @@ function Trajectory:start(paused)
 		-- (a jump off goes away from where the body faces, live: turned 30 degrees it left 30 degrees off the face)
 		local lf = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
 		if st.climb and lf.Magnitude > 1e-6 then st.climb.face = -lf.Unit end
+	end
+	-- (Roblox's AutoRotate turns the body toward the walk a step at a time (Sim.TURN_A): its turning speed now, and none
+	-- in shift lock / first person, where the body faces the camera (rotation type CameraRelative))
+	local ugs = Trajectory.userGameSettings()
+	st.autoRotate = hum.AutoRotate and not (ugs and ugs.RotationType == Enum.RotationType.CameraRelative)
+	if paused and E.frame >= 2 and E.frame <= E.tl:count() then
+		local prev = ch:cframeAt(E.tl, E.frame - 1)
+		local dt = tonumber(E.tl:get("FrameTime", E.frame, 1)) or 0
+		local function yaw(c) return math.atan2(-c.LookVector.X, -c.LookVector.Z) end
+		st.spin = dt > 1e-6 and (((yaw(cf) - yaw(prev)) + math.pi) % (2 * math.pi) - math.pi) / dt or 0
+	elseif not paused then
+		st.spin = hrp.AssemblyAngularVelocity.Y
 	end
 	local look = cf.LookVector
 	st.pos, st.vel = cf.Position, vel
@@ -599,8 +620,11 @@ function Trajectory:onFrameEnd(dt)
 	local move = hum.MoveDirection
 	if move.Magnitude > 1e-6 then move = move * self:stickScale() end
 	local held = self:jumpHeld()
+	-- (shift lock / first person on or off: the body turns or not, a different line)
+	local ugs = Trajectory.userGameSettings()
+	local turnKey = tostring(hum.AutoRotate) .. tostring(ugs and ugs.RotationType)
 	if paused then
-		local key = tostring(E.frame) .. "|" .. tostring(E.tl.version) .. "|" .. tostring(E.tl:count()) .. "|" .. tostring(move) .. "|"
+		local key = turnKey .. "|" .. tostring(E.frame) .. "|" .. tostring(E.tl.version) .. "|" .. tostring(E.tl:count()) .. "|" .. tostring(move) .. "|"
 			.. tostring(held) .. "|" .. tostring(E.settings:get("trajectoryTime"))
 		if key == self.key then return end
 		self.key = key
@@ -613,7 +637,7 @@ function Trajectory:onFrameEnd(dt)
 		local p, v = hrp.Position, hrp.AssemblyLinearVelocity
 		-- (the body's facing too: on a truss a jump off goes away from it, and shift lock turns it with the camera alone)
 		local lk = E.char.hrp.CFrame.LookVector
-		local key = string.format("%.3f,%.3f,%.3f|%.3f,%.3f,%.3f|%.2f,%.2f|", p.X, p.Y, p.Z, v.X, v.Y, v.Z, lk.X, lk.Z) .. tostring(move) .. "|"
+		local key = turnKey .. string.format("|%.3f,%.3f,%.3f|%.3f,%.3f,%.3f|%.2f,%.2f|", p.X, p.Y, p.Z, v.X, v.Y, v.Z, lk.X, lk.Z) .. tostring(move) .. "|"
 			.. tostring(held) .. "|" .. tostring(hum:GetState()) .. "|" .. tostring(E.settings:get("trajectoryTime"))
 		-- (moving parts near: the lines follow them even while the character stands still)
 		if key == self.key and self.lines.green and #self.movers == 0 and not self.watching then return end

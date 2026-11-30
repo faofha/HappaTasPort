@@ -10,13 +10,14 @@
 --  and rotation counts; trusses, bounce pads, jump launchers and conveyors keep the rules measured live.
 --  Pure: no engine, no instances.
 --  Sim.run(start, input, world, opts) -> points (every opts.every s, the start first, the final point last),
---    info { jumped, cut }
+--    info { jumped, cut, look (the body's facing at the end) }
 --    start = { pos, vel, onFloor, offTime, jumping, airJumped, climb? ({ n = the truss face's outward normal, top =
 --              its top's height, p?, face? }), ground (root height over the floor), box (collision box), cf (its
 --              rotation), walkSpeed, jumpSpeed, maxSlope (degrees), gravity, top? (head room), floorNormal?,
 --              state? (the humanoid's: Running / Jumping / Freefall / Landed / Climbing), timer? (its state timer),
 --              timeOffFloor?, landedLeft?, ladderCountdown?, frameSteps? (physics steps per frame, repeated),
---              stepsPerFrame? (when no frameSteps), autoRotate? }
+--              stepsPerFrame? (when no frameSteps), autoRotate? (false: shift lock / first person), spin? (its
+--              turning speed, rad/s about +Y) }
 --    input = { move (horizontal, length up to 1), jump (held the whole time), tap (one jump at the start, if it can:
 --              the red line) }
 --    world = { ray(origin, dir, t) -> { pos, normal, part, vel?, carry? }?, cast(cf, size, dir, t) -> { pos, normal,
@@ -66,8 +67,16 @@ local LADDER_REACH = Sense.LADDER_REACH
 -- (Jumping grabs nothing: live the 2 steps after a truss jump's step start in Jumping; at a lower frame rate longer)
 local JUMP_GRAB_WAIT = 3 / 240
 local HEAD_FRICTION = 0.73 -- (sideways speed lost per (1 + elasticity) x vertical speed, per unit of friction: live)
-Sim.CLEAR = nil -- (how far one wall check looks ahead, studs: 1 when nil; 0 = a check every step, for tests)
+Sim.CLEAR = nil -- (how far one wall check looks ahead, studs: 1 + AHEAD_LEAD when nil; 0 = a check every step, for tests)
+local AHEAD_LEAD = 0.6 -- (a wall is seen at least this far ahead: a truss walked at is grabbed 1.05 out, before touching it)
 local UP = Vector3.yAxis
+-- (Roblox's AutoRotate, measured live for V2.38.17's speed hack: every step spin = TURN_A x spin + TURN_B x the angle
+-- left (rad/s), the body turns spin / 240; the angle left is taken once a frame; in the air it counts up to TURN_AIR)
+Sim.TURN_A, Sim.TURN_B, Sim.TURN_AIR = 0.58312, 10 / 3, 1
+local TURNING = { Running = true, Landed = true, Jumping = true, Freefall = true }
+
+local function yawOf(v) return math.atan2(-v.X, -v.Z) end
+local function wrapAngle(a) return (a + math.pi) % (2 * math.pi) - math.pi end
 
 -- can a jump start from this state
 function Sim.canJump(st)
@@ -104,12 +113,14 @@ local function moveFlat(world, pos, d, hv, rot, box, minUp, clear, t, top)
 			pos = pos + d
 			break
 		end
-		local look = math.max(len, Sim.CLEAR or 1)
+		local look = math.max(len, Sim.CLEAR or (1 + AHEAD_LEAD))
 		local hit = wallHit(world.cast(rot + (pos + mid - dir * BACK), wallBox, dir * (look + BACK), t), minUp)
 		local dist = hit and math.max(0, (hit.dist or look) - BACK) or look
 		if pass == 1 then clear.ahead = hit end -- (what the look-ahead saw, kept while the clear look-ahead is used up)
 		if not hit or dist > len then
-			if pass == 1 then clear.dir, clear.left, clear.y = dir, dist - SKIN - len, pos.Y else clear.dir = nil end
+			-- (the next check comes AHEAD_LEAD before the end of what this one saw: a wall, a truss, is seen at least that
+			-- far ahead, in time for the ladder probe's reach)
+			if pass == 1 then clear.dir, clear.left, clear.y = dir, dist - SKIN - len - (Sim.CLEAR and 0 or AHEAD_LEAD), pos.Y else clear.dir = nil end
 			pos = pos + d
 			break
 		end
@@ -152,12 +163,24 @@ function Sim.run(st, input, world, opts)
 	local ground, box = st.ground or 3, st.box or Vector3.new(2, 2, 1)
 	local top = st.top or (box.Y / 2 + 1)
 	local rot = st.cf and (st.cf - st.cf.Position) or CFrame.new()
-	-- (the body turns to face where it walks, Roblox's AutoRotate, but not into a wall it is pressed on, live)
-	if st.autoRotate ~= false and input.move and flat(input.move).Magnitude > 1e-6 then
-		local turned = CFrame.lookAt(Vector3.zero, flat(input.move).Unit)
-		if not (st.cf and world.overlap and world.overlap(turned + st.pos, Vector3.new(math.max(0.1, box.X - WALL_SHRINK), box.Y, math.max(0.1, box.Z - WALL_SHRINK)))) then
-			rot = turned
-		end
+	-- (the body turns to face where it walks, Roblox's AutoRotate, a step at a time (see Sim.TURN_A); shift lock and
+	-- first person (autoRotate false) keep the camera's facing. With no facing given it faces the walk at once)
+	local turning = st.autoRotate ~= false and st.cf ~= nil
+	local spin, turnE = turning and (st.spin or 0) or 0, 0
+	if st.autoRotate ~= false and not st.cf and input.move and flat(input.move).Magnitude > 1e-6 then
+		rot = CFrame.lookAt(Vector3.zero, flat(input.move).Unit)
+	end
+	local turnBox = Vector3.new(math.max(0.1, box.X - WALL_SHRINK), box.Y, math.max(0.1, box.Z - WALL_SHRINK))
+	local pressN = nil -- (the wall the body pressed on during the last frame's steps: its face's normal, flat)
+	local turnHit = false -- (the last turn check overlapped something)
+	-- (how far the body box reaches along a flat direction n with the rotation r: the whole box, as the contact pushes it,
+	-- live: turning on a truss the root stayed sin x 1 + cos x 0.5 from the face)
+	local function reach(r, n)
+		return math.abs(r.RightVector:Dot(n)) * box.X / 2 + math.abs(r.LookVector:Dot(n)) * box.Z / 2
+	end
+	local function lookFlat()
+		local l = flat(rot.LookVector)
+		return l.Magnitude > 1e-6 and l.Unit or Vector3.new(0, 0, -1)
 	end
 	local minUp = math.cos(math.rad(st.maxSlope or 89))
 	local move = input.move and flat(input.move) or Vector3.zero
@@ -260,6 +283,33 @@ function Sim.run(st, input, world, opts)
 			ctrl.hold = hs.state == "Running" and not f.found and lastFloorN.Y < 0.9999
 			if f.found then holdVel = ctrl.desiredVel3 + ctrl.floorVel end
 			ctrl.holdVel = holdVel
+			-- (AutoRotate: the angle left to the walk, once a frame. Pressed on a wall it still turns and the contact pushes
+			-- it out by as much as the turn widens it: live, the back on a truss, it turned, ended 0.87 from the face and
+			-- climbed; with no wall known to push from it doesn't turn into what it overlaps)
+			if turning and not climb and TURNING[hs.state] then
+				turnE = 0
+				if move.Magnitude > 1e-6 then
+					turnE = wrapAngle(yawOf(move) - yawOf(lookFlat()))
+					if hs.state == "Jumping" or hs.state == "Freefall" then turnE = math.clamp(turnE, -Sim.TURN_AIR, Sim.TURN_AIR) end
+				end
+				-- (the overlap query only when a wall is near or was in the way, else every 4th frame: it is the turn's cost)
+				if world.overlap and (pressN or turnHit or clear.ahead or fi % 4 == 0) then
+					local w, d = spin, 0
+					for _ = 1, n do w = Sim.TURN_A * w + Sim.TURN_B * turnE; d = d + w * h end
+					local turned = CFrame.Angles(0, d, 0) * rot
+					turnHit = math.abs(d) > 1e-4 and world.overlap(turned + pos, turnBox)
+					if turnHit then
+						if pressN then
+							pos = pos + pressN * math.max(0, reach(turned, pressN) - reach(rot, pressN))
+						else
+							spin, turnE = 0, 0
+						end
+					end
+				end
+			else
+				spin, turnE = 0, 0
+			end
+			pressN = nil
 			-- ---------------------------------------------------------------- the frame's physics steps
 			for _ = 1, n do
 				if i >= steps then break end
@@ -287,11 +337,12 @@ function Sim.run(st, input, world, opts)
 							f = { found = true, y = hit.pos.Y, normal = hit.normal, part = hit.part }
 						end
 					end
-					-- (the speed it came in with goes on, slowed at 143 stud/s^2, never past the face: live a grab flying in
-					-- at 16 went 0.54 further in and stopped 0.18 out)
+					-- (the speed it came in with goes on, slowed at 143 stud/s^2 in the air, never past the face: live a grab
+					-- flying in at 16 went 0.54 further in and stopped 0.18 out)
 					local hvC = climb and flat(vel) or Vector3.zero -- (let go at the floor: stands)
 					local mC = hvC.Magnitude
-					if mC > 1e-9 then hvC = hvC * (math.max(0, mC - Force.CAP_AIR * h) / mC) end
+					-- (on a floor at the floor's rate: live a grab walking at 16 went 0.17 further in, 16^2 / (2 x 741.6))
+					if mC > 1e-9 then hvC = hvC * (math.max(0, mC - (f.found and Force.CAP_FLOOR or Force.CAP_AIR) * h) / mC) end
 					local np = pos + hvC * h
 					if climb and climb.p then
 						local outC = (np - climb.p):Dot(climb.n)
@@ -321,6 +372,10 @@ function Sim.run(st, input, world, opts)
 							f.found = false
 						end
 					end
+					if spin ~= 0 or turnE ~= 0 then
+						spin = Sim.TURN_A * spin + Sim.TURN_B * turnE
+						rot = CFrame.Angles(0, spin * h, 0) * rot
+					end
 					local vStart, posStart = vel, pos
 					if launchLeft > 1e-9 then
 						launchLeft = launchLeft - h
@@ -334,6 +389,7 @@ function Sim.run(st, input, world, opts)
 					local hv = flat(vel)
 					local wallPart, wallN
 					pos, hv, wallPart, wallN = moveFlat(world, pos, hv * h, hv, rot, box, math.max(minUp, WALL_UP), clear, t, top)
+					if wallN and flat(wallN).Magnitude > 1e-6 then pressN = flat(wallN).Unit end
 					vel = Vector3.new(hv.X, vel.Y, hv.Z)
 					local wallE = wallPart and effect(wallPart)
 					if wallE and wallE.kind == "bounce" then bounce(wallE) end
@@ -355,7 +411,7 @@ function Sim.run(st, input, world, opts)
 					local function grab(nrm, e, p, k)
 						climb, climbContact, launchLeft, launchNext = { n = nrm, top = e.top, p = p }, 0, 0, nil
 						hs.state, hs.timer, pushDone = "Climbing", 0, false
-						rot = CFrame.lookAt(Vector3.zero, -climb.n)
+						rot, spin, turnE = CFrame.lookAt(Vector3.zero, -climb.n), 0, 0
 						-- (the grab is one step of the controller toward the climbing speed, the speed along the truss stays:
 						-- live 41.2 up -> 22.5, 31.3 out -> 30.7)
 						vel = Vector3.new(vel.X, vStart.Y + (k - vStart.Y) * GAIN, vel.Z)
@@ -363,19 +419,21 @@ function Sim.run(st, input, world, opts)
 					if trussN and trussN.Magnitude > 1e-6 and target:Dot(trussN.Unit) < -0.5 * target.Magnitude then
 						climbContact = climbContact + h
 						local fr, fe = nil, nil
-						if climbContact >= Sim.CLIMB_DELAY - 1e-9 then fr, fe = Sense.ladder(world, pos, trussN.Unit, LADDER_REACH, t) end
+						-- (Roblox's ladder sensor looks along the torso: a truss behind or beside the body isn't climbed)
+						if climbContact >= Sim.CLIMB_DELAY - 1e-9 then fr, fe = Sense.ladder(world, pos, -lookFlat(), LADDER_REACH, t) end
 						if fr then grab(trussN.Unit, fe, fr.pos - UP * (fr.pos.Y - pos.Y), Sim.CLIMB_K * ws) end
 					else
 						climbContact = 0
 					end
-					-- flying at a truss: grabbed as soon as the probe sees its face within reach (live, 0.51 out still
-					-- going into it); asked only while the look-ahead sees a truss
+					-- going at a truss, flying or walking: grabbed as soon as the probe along the body's facing sees its face
+					-- within reach (live: 0.51 out still going into it in the air; walking at it facing it 0.90 out, before
+					-- touching it); asked only while the look-ahead sees a truss
 					local ahead = clear.ahead
-					local ae = not climb and hs.state ~= "Running" and hs.state ~= "Landed" and grabWait <= 1e-9 and ahead and ahead.part and target.Magnitude > 1e-6 and effect(ahead.part)
+					local ae = not climb and grabWait <= 1e-9 and ahead and ahead.part and target.Magnitude > 1e-6 and effect(ahead.part)
 					if ae and ae.kind == "truss" and flat(ahead.normal).Magnitude > 1e-6 then
 						local nn = flat(ahead.normal).Unit
 						if target.Unit:Dot(-nn) >= -CLIMB_AWAY then
-							local r, e = Sense.ladder(world, posStart, nn, LADDER_REACH, t)
+							local r, e = Sense.ladder(world, posStart, -lookFlat(), LADDER_REACH, t)
 							if r then grab(nn, e, r.pos - UP * (r.pos.Y - posStart.Y), Sim.CLIMB_K * ws) end
 						end
 					end
@@ -384,7 +442,9 @@ function Sim.run(st, input, world, opts)
 					if not climb and hs.state ~= "Running" and hs.state ~= "Landed" and trussFace and grabWait <= 1e-9 and (target.Magnitude < 1e-6 or target.Unit:Dot(-trussFace.n) >= -CLIMB_AWAY) then
 						local out = (posStart - trussFace.p):Dot(trussFace.n)
 						if out <= LADDER_REACH and out > 0 then
-							local r, e = Sense.ladder(world, posStart, trussFace.n, out + 0.1, t)
+							local c = lookFlat():Dot(-trussFace.n)
+							local r, e = nil, nil
+							if c > 1e-3 then r, e = Sense.ladder(world, posStart, -lookFlat(), (out + 0.1) / c, t) end
 							if r then grab(trussFace.n, e, trussFace.p, target.Magnitude > 1e-6 and Sim.CLIMB_K * ws or 0) end
 						end
 					end
@@ -455,6 +515,7 @@ function Sim.run(st, input, world, opts)
 		end
 	end
 	if points[#points] ~= pos then points[#points + 1] = pos end -- (the final point, wherever the last mark fell)
+	info.look = rot.LookVector
 	return points, info
 end
 
