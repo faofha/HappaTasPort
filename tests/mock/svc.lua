@@ -756,6 +756,19 @@ local function robloxStep(hrp, hum, dt)
 		-- (a state left from before a reset is not a jump)
 		if st == JUMPING then hum:ChangeState(Enum.HumanoidStateType.Running); st = hum:GetState() end
 	end
+	-- M.jumpAtStage (opt-in, V3.13): the jump key is taken when Roblox works the humanoid out at the frame's start
+	-- (after PreRender, where the key is set), so the push starts in that frame; the timer off the floor moves on
+	-- first (Roblox's order). Off: the key is taken after the frame's steps (the older suites)
+	if M.jumpAtStage and hum.Jump then
+		local s0 = hum:GetState()
+		local tof = (onFloor and 0 or RC.engOff) + dt
+		if (s0 == Enum.HumanoidStateType.Running or s0 == Enum.HumanoidStateType.RunningNoPhysics) and hum:GetStateEnabled(JUMPING)
+			and not RC.jumpedAir and (onFloor or tof <= 0.13) then
+			hum.Jump = false
+			hum:ChangeState(JUMPING)
+			st = JUMPING
+		end
+	end
 	local vy = onFloor and 0 or v.Y
 	-- (a jump finished at a step's start: Freefall from the next frame, measured in the client)
 	if RC.finish then
@@ -845,7 +858,7 @@ local function robloxStep(hrp, hum, dt)
 	local stEnd = hum:GetState()
 	local canJump = stEnd == Enum.HumanoidStateType.Running or stEnd == Enum.HumanoidStateType.RunningNoPhysics
 		or (stEnd == Enum.HumanoidStateType.Landed and not M.landedTime)
-	if wants and canJump and hum:GetStateEnabled(JUMPING) and not RC.jumpedAir and (grounded or RC.engOff <= 0.13) then
+	if wants and not M.jumpAtStage and canJump and hum:GetStateEnabled(JUMPING) and not RC.jumpedAir and (grounded or RC.engOff <= 0.13) then
 		hum.Jump = false
 		hum:ChangeState(JUMPING)
 	elseif not grounded and stEnd == Enum.HumanoidStateType.Running and RC.engOff > 0.125 and hum:GetStateEnabled(Enum.HumanoidStateType.Freefall) then

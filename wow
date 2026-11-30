@@ -1,4 +1,4 @@
--- HappaTAS V3.12 - records and replays TAS runs on the client (executor script).
+-- HappaTAS V3.13 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/HappaTasPort/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.12",
-		LABEL = "V3.12",
+		VERSION = "3.13",
+		LABEL = "V3.13",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -11186,36 +11186,242 @@ __mods["world/glide"] = function(import)
 	end
 	return Glide
 end
+__mods["world/trajectory/states"] = function(import)
+	local States = {}
+	States.RUNNING, States.JUMPING, States.FREEFALL = "Running", "Jumping", "Freefall"
+	States.LANDED, States.CLIMBING = "Landed", "Climbing"
+	States.OFF_FLOOR_GRACE = 0.125
+	States.JUMP_MAX_OFF_FLOOR = 0.13
+	States.JUMPING_TIME = 0.5
+	States.LANDED_TIME = 0.05
+	local ROWS = {
+		Running = { { "Jumped", "Jumping" }, { "Ladder", "Climbing" }, { "OffFloorGrace", "Freefall" } },
+		Jumping = { { "NoFloor", "Freefall" }, { "OffFloorGrace", "Freefall" }, { "JumpFinished", "Freefall" },
+			{ "TimerDone", "Freefall" } },
+		Freefall = { { "Ladder", "Climbing" }, { "TouchedFloor", "Landed" } },
+		Landed = { { "OffFloorGrace", "Freefall" }, { "TimerDone", "Running" } },
+		Climbing = { { "Jumped", "Jumping" }, { "NoLadder", "Running" } },
+	}
+	States.ROWS = ROWS
+	local function seed(state)
+		if state == "Jumping" then return States.JUMPING_TIME end
+		if state == "Landed" then return States.LANDED_TIME end
+		return 0
+	end
+	function States.new(state, timer, timeOffFloor)
+		return { state = state, timer = timer or seed(state), timeOffFloor = timeOffFloor or 0 }
+	end
+	function States.tick(hs, dt, floor)
+		if floor then hs.timeOffFloor = 0 end
+		hs.timer = hs.timer - dt
+		hs.timeOffFloor = hs.timeOffFloor + dt
+	end
+	local function happens(hs, event, ev)
+		if event == "Jumped" then
+			if not ev.jump then return false end
+			if hs.state == "Climbing" then return ev.ladder == true end
+			if hs.timeOffFloor > States.JUMP_MAX_OFF_FLOOR then return false end
+			return not (ev.floor and ev.steep)
+		end
+		if event == "Ladder" then return ev.ladder == true end
+		if event == "NoLadder" then return not ev.ladder end
+		if event == "NoFloor" then return not ev.floor end
+		if event == "OffFloorGrace" then return hs.timeOffFloor > States.OFF_FLOOR_GRACE end
+		if event == "TouchedFloor" then return ev.floor == true and not ev.movingUp end
+		if event == "JumpFinished" then return ev.jumpFinished == true end
+		if event == "TimerDone" then return hs.timer <= 1e-9 end
+		return false
+	end
+	function States.frame(hs, dt, ev)
+		States.tick(hs, dt, ev.floor == true)
+		local row = ROWS[hs.state]
+		if not row then return nil end
+		for _, e in ipairs(row) do
+			if happens(hs, e[1], ev) then
+				hs.state = e[2]
+				hs.timer = seed(e[2])
+				if ev.floor then hs.timeOffFloor = 0 end
+				hs.timeOffFloor = hs.timeOffFloor + dt
+				return e[1]
+			end
+		end
+		return nil
+	end
+	return States
+end
+__mods["world/trajectory/sense"] = function(import)
+	local Sense = {}
+	local UP = Vector3.yAxis
+	Sense.HIP = 3
+	local SCALE, MIN = 0.4, 0.05
+	local ROUND1 = { 0, 1, -1, 2, -2 }
+	local CORNER_X, CORNER_Z = { -1, -1, 1, 1 }, { -1, 1, -1, 1 }
+	local LEGS = 2
+	Sense.LADDER_REACH = 1.05
+	Sense.PROBE_DY = { 0.9, 0, -1.5 }
+	local function half(v) return math.max(v, MIN) * SCALE end
+	function Sense.floorRays(rot, pos, torso, tilt)
+		local hx, hy, hz = half(torso.X), half(torso.Y), half(torso.Z)
+		local y = -hy * tilt
+		local cf = rot.Rotation + pos
+		local r1, r2 = {}, {}
+		for i, k in ipairs(ROUND1) do r1[i] = cf:PointToWorldSpace(Vector3.new(0, y, k * hz)) end
+		for i = 1, 4 do r2[i] = cf:PointToWorldSpace(Vector3.new(CORNER_X[i] * hx, y, CORNER_Z[i] * hz)) end
+		return { round1 = r1, round2 = r2 }
+	end
+	function Sense.rayLength(tilt, hadFloor, vy)
+		local k = hadFloor and 1.5 or 1.1
+		local fall = math.abs(vy or 0)
+		if fall > 100 then k = k + fall / 100 end
+		return math.abs((1 - tilt) * 0.8) + 0.2 + LEGS * k + 0.3 * Sense.HIP
+	end
+	function Sense.floor(world, pos, rot, torso, tilt, hadFloor, vy, t, minUp)
+		local rays = Sense.floorRays(rot, pos, torso, tilt)
+		local down = -UP * Sense.rayLength(tilt, hadFloor, vy)
+		local sumP, sumN, hits = Vector3.zero, Vector3.zero, 0
+		local best = nil
+		local function cast(list, pick)
+			for i, o in ipairs(list) do
+				local h = world.ray(o, down, t)
+				if h and minUp and h.normal.Y < minUp then h = nil end
+				if h then
+					hits = hits + 1
+					sumP = sumP + h.pos
+					sumN = sumN + h.normal
+					if not best and i <= pick then best = h end
+				end
+			end
+		end
+		cast(rays.round1, 3)
+		if not best then cast(rays.round2, 4) end
+		if not best then return { found = false, hits = hits, y = 0, normal = UP } end
+		local n = sumN.Magnitude > 1e-6 and sumN.Unit or UP
+		local P = sumP / hits
+		local y = P.Y
+		if n.Y > 1e-3 then y = P.Y - (n.X * (pos.X - P.X) + n.Z * (pos.Z - P.Z)) / n.Y end
+		return { found = true, y = y, meanY = P.Y, normal = n, part = best.part, vel = best.vel, carry = best.carry, hits = hits }
+	end
+	function Sense.ladderDue(state, countdown)
+		if state == "Climbing" or state == "Freefall" then return true, 0 end
+		if (countdown or 0) <= 0 then return true, 1 end
+		return false, countdown - 1
+	end
+	function Sense.ladder(world, p, n, len, t)
+		local effect = world.effect
+		if not effect then return nil end
+		for _, dy in ipairs(Sense.PROBE_DY) do
+			local r = world.ray(p + UP * dy, -n * len, t)
+			local e = r and r.part and effect(r.part)
+			if e and e.kind == "truss" then return r, e end
+		end
+		return nil
+	end
+	return Sense
+end
+__mods["world/trajectory/control"] = function(import)
+	local Sense = import("world/trajectory/sense")
+	local Control = {}
+	Control.CAP_FLOOR, Control.CAP_AIR = 741.6, 143
+	local PLASTIC = 0.3
+	local function flat(v) return Vector3.new(v.X, 0, v.Z) end
+	local ON_FLOOR = { Running = true, Landed = true, Climbing = true }
+	function Control.frame(state, f, input, st, effect)
+		local move = input.move and flat(input.move) or Vector3.zero
+		local m = move.Magnitude
+		local target = m > 1e-6 and move.Unit * ((st.walkSpeed or 16) * math.min(1, m)) or Vector3.zero
+		local found = f and f.found
+		local ctrl = { desiredVel = target, desiredAlt = math.huge, maxAccel = Control.CAP_AIR, steep = false, floorVel = Vector3.zero }
+		if not found then return ctrl end
+		ctrl.desiredAlt = f.y + Sense.HIP
+		ctrl.maxAccel = Control.CAP_FLOOR * ((f.friction or PLASTIC) / PLASTIC)
+		local e = effect and f.part and effect(f.part)
+		if e and e.kind == "conveyor" then
+			ctrl.floorVel = flat(e.vel)
+		elseif f.carry and f.vel then
+			ctrl.floorVel = flat(f.vel)
+		end
+		if not ON_FLOOR[state] or target.Magnitude < 1e-6 then return ctrl end
+		local n = f.normal
+		if n.Y < math.cos(math.rad(st.maxSlope or 89)) then
+			ctrl.steep = true
+			ctrl.desiredAlt = math.huge
+			local downhill = flat(n)
+			if downhill.Magnitude > 1e-6 then
+				local up = -downhill.Unit
+				local into = target:Dot(up)
+				if into > 0 then ctrl.desiredVel = target - up * into end
+			end
+			return ctrl
+		end
+		if n.Y < 0.9999 then
+			local along = target - n * target:Dot(n)
+			if along.Magnitude > 1e-6 then ctrl.desiredVel = flat(along.Unit * target.Magnitude) end
+		end
+		return ctrl
+	end
+	return Control
+end
+__mods["world/trajectory/force"] = function(import)
+	local Force = {}
+	Force.GAIN = 0.625
+	Force.KP, Force.KD = 3011, 110.27
+	local UP = Vector3.yAxis
+	Force.CAP_AIR = 143
+	local function steer(v, ctrl, h, cap)
+		local hv = Vector3.new(v.X, 0, v.Z)
+		local err = ctrl.desiredVel + ctrl.floorVel - hv
+		local m = err.Magnitude
+		if m > 1e-9 then hv = hv + err * (math.min(m * Force.GAIN, cap * h) / m) end
+		return hv
+	end
+	function Force.step(state, ctrl, v, pos, h, g, jv, jumpDir)
+		if state == "Jumping" then
+			local s = v:Dot(jumpDir)
+			if jv - s > 1e-3 then return v + jumpDir * (jv - s), false end
+			return v - UP * (g * h), true
+		end
+		if ctrl.hold then return v, false end
+		local hv = steer(v, ctrl, h, state == "Freefall" and Force.CAP_AIR or ctrl.maxAccel)
+		local vy = v.Y
+		if (state == "Running" or state == "Landed") and ctrl.desiredAlt < math.huge and pos.Y <= ctrl.desiredAlt + 1e-6 then
+			vy = vy + (Force.KP * (ctrl.desiredAlt - pos.Y) - Force.KD * vy) * h
+		else
+			vy = vy - g * h
+		end
+		return Vector3.new(hv.X, vy, hv.Z), false
+	end
+	return Force
+end
 __mods["world/trajectory/sim"] = function(import)
+	local States = import("world/trajectory/states")
+	local Sense = import("world/trajectory/sense")
+	local Control = import("world/trajectory/control")
+	local Force = import("world/trajectory/force")
 	local Sim = {}
 	Sim.STEP = 1 / 240
 	Sim.JUMP_SCALE = 1.06
 	Sim.CLIMB_JUMP_SCALE = 1.0757
-	Sim.COYOTE = 0.13
+	Sim.COYOTE = States.JUMP_MAX_OFF_FLOOR
 	Sim.CLIMB_DELAY, Sim.CLIMB_K, Sim.CLIMB_OVER = 0, 0.7, 2.4
 	Sim.LAUNCH_TIME = 0.125
 	Sim.LAUNCH_DELAY = 0.05
-	local GAIN, CAP_FLOOR, CAP_AIR = 0.625, 741.6, 143
+	local GAIN = Force.GAIN
 	local SKIN = 0.01
-	local FOOT = 0.1
 	local BACK = 0.5
-	local EDGE_STEP = 0.5
 	local CLIMB_AWAY = 0.2
 	local WALL_SHRINK = 0.15
 	local SKIN_TOP = 0.05
 	local WALL_UP = 0.7
-	local LAND_KP, LAND_KD, LANDED = 3011, 110.27, 0.05
 	Sim.TAP_HOLD = 0.1
-	local SLOPE_HOLD = 26 / 240
-	Sim.SLOPE_HOLD = SLOPE_HOLD
-	local LADDER_REACH = 1.05
+	Sim.SLOPE_HOLD = 26 / 240
+	local LADDER_REACH = Sense.LADDER_REACH
 	local JUMP_GRAB_WAIT = 3 / 240
-	local PROBE_DY = { 0.9, 0, -1.5 }
 	local HEAD_FRICTION = 0.73
 	Sim.CLEAR = nil
 	local UP = Vector3.yAxis
 	function Sim.canJump(st)
 		if st.climb then return true end
+		if st.state == "Landed" or st.state == "Jumping" then return false end
 		if st.jumping or st.airJumped then return false end
 		return st.onFloor == true or (st.offTime or math.huge) <= Sim.COYOTE
 	end
@@ -11249,24 +11455,36 @@ __mods["world/trajectory/sim"] = function(import)
 			end
 			clear.dir = nil
 			met, metN = hit.part or met, hit.normal
-			local t = math.max(0, dist - SKIN) / len
-			pos = pos + d * t
+			local tt = math.max(0, dist - SKIN) / len
+			pos = pos + d * tt
 			local n = flat(hit.normal)
 			if n.Magnitude < 1e-6 then break end
 			n = n.Unit
 			local into = hv:Dot(n)
 			if into < 0 then hv = hv - n * into end
-			local rest = d * (1 - t)
+			local rest = d * (1 - tt)
 			d = rest - n * math.min(0, rest:Dot(n))
 		end
 		return pos, hv, met, metN
+	end
+	local function startState(st)
+		if st.state then return st.state end
+		if st.climb then return "Climbing" end
+		if st.jumping then return "Jumping" end
+		if st.onFloor then return ((st.landedLeft or 0) > 0) and "Landed" or "Running" end
+		if not st.airJumped and (st.offTime or math.huge) <= States.OFF_FLOOR_GRACE then return "Running" end
+		return "Freefall"
 	end
 	function Sim.run(st, input, world, opts)
 		local h = Sim.STEP
 		local g = math.min(st.gravity or 196.2, 1000)
 		local jv = (st.jumpSpeed or 50) * Sim.JUMP_SCALE
 		local cjv = (st.jumpSpeed or 50) * Sim.CLIMB_JUMP_SCALE
-		local grabAfterJump = JUMP_GRAB_WAIT + 2 * (math.max(1, math.floor((st.stepsPerFrame or 1) + 0.5)) - 1) * h
+		local frames = st.frameSteps or { math.max(1, math.floor((st.stepsPerFrame or 1) + 0.5)) }
+		local spf = 0
+		for _, k in ipairs(frames) do spf = spf + k end
+		spf = math.max(1, spf / #frames)
+		local grabAfterJump = JUMP_GRAB_WAIT + 2 * (math.max(1, math.floor(spf + 0.5)) - 1) * h
 		local ground, box = st.ground or 3, st.box or Vector3.new(2, 2, 1)
 		local top = st.top or (box.Y / 2 + 1)
 		local rot = st.cf and (st.cf - st.cf.Position) or CFrame.new()
@@ -11280,31 +11498,11 @@ __mods["world/trajectory/sim"] = function(import)
 		local move = input.move and flat(input.move) or Vector3.zero
 		local target = (move.Magnitude > 1e-6 and move.Unit or Vector3.zero) * ((st.walkSpeed or 16) * math.min(1, move.Magnitude))
 		local pos, vel = st.pos, st.vel or Vector3.zero
-		local onFloor, offTime, jumping = st.onFloor == true, st.offTime or 0, st.jumping == true
-		local airJumped = jumping or st.airJumped == true
-		local floorN = (st.floorNormal and st.onFloor) and st.floorNormal or UP
-		local floorVel = Vector3.zero
 		local effect = world.effect or function() return nil end
 		local clear = {}
-		local hv = flat(vel)
-		local floorRest, landedLeft = nil, st.landedLeft or 0
-		local slopeHold = st.slopeHold or 0
-		if onFloor then
-			local fr = world.ray(pos + UP, -UP * (ground + 2), 0)
-			floorRest = fr and fr.pos.Y + ground or nil
-			if floorRest and pos.Y > floorRest + 0.01 and vel.Y < -1 then onFloor, floorRest = false, nil end
-		end
-		local pos0 = pos
-		if onFloor and not jumping and floorN.Y < 0.9999 then
-			local rest = floorRest
-			if not rest then
-				local fp = world.cast(rot + (pos + UP), Vector3.new(math.max(0.1, box.X - FOOT), 0.1, math.max(0.1, box.Z - FOOT)), -UP * (ground + 2), 0)
-				rest = fp and fp.pos.Y + ground or nil
-			end
-			if rest and pos.Y < rest and rest - pos.Y < 1.5 then pos, floorRest = Vector3.new(pos.X, rest, pos.Z), rest end
-		end
-		local settling0 = onFloor and floorRest and pos.Y < floorRest - 1e-6
-		local vy = (onFloor and not jumping and not settling0) and 0 or vel.Y
+		local hs = States.new(startState(st), st.timer or ((startState(st) == "Landed") and st.landedLeft or nil), st.timeOffFloor or st.offTime or 0)
+		local airJumped = st.jumping == true or st.airJumped == true
+		local f = { found = st.onFloor == true and hs.state ~= "Freefall", y = pos.Y - ground, normal = (st.onFloor and st.floorNormal) or UP }
 		local launchLeft, launchV, launchAll = 0, Vector3.zero, false
 		local launchWait, launchNext = 0, nil
 		local face0 = st.climb and st.climb.face and flat(st.climb.face)
@@ -11313,16 +11511,8 @@ __mods["world/trajectory/sim"] = function(import)
 		if climb then rot = CFrame.lookAt(Vector3.zero, -(climb.face or climb.n)) end
 		local climbContact = 0
 		local trussFace, grabWait = nil, 0
-		local function trussProbe(p, n, len, t)
-			for _, dy in ipairs(PROBE_DY) do
-				local r = world.ray(p + UP * dy, -n * len, t)
-				local e = r and r.part and effect(r.part)
-				if e and e.kind == "truss" then return r, e end
-			end
-			return nil
-		end
 		local lqPos, lqL = nil, nil
-		local ws, jp = st.walkSpeed or 16, st.jumpSpeed or 50
+		local ws = st.walkSpeed or 16
 		local function ceiling(rise, t)
 			local hit = world.ray(pos, UP * (top + rise), t)
 			if hit then return math.max(0, hit.pos.Y - top - pos.Y), hit end
@@ -11330,229 +11520,227 @@ __mods["world/trajectory/sim"] = function(import)
 			if c then return math.max(0, (c.dist or 0) - BACK), c end
 			return nil
 		end
+		local ctrl = Control.frame(hs.state, f, { move = move }, st, world.effect)
+		local jumpDir, curJv, pushDone = UP, jv, hs.state == "Jumping" and vel.Y >= jv - 1e-3
+		local ladderCountdown = st.ladderCountdown or 0
+		local lastFloorN = (st.floorNormal and (st.onFloor or (st.offTime or 1) <= States.OFF_FLOOR_GRACE)) and st.floorNormal or UP
+		local denseLeft = (st.onFloor and vel.Y < -1e-3) and 0.2 or 0
 		local function bounce(e)
-			if e.relative then hv, vy = flat(e.relative), e.relative.Y else vy = e.power end
-			jumping, onFloor, airJumped = false, false, true
+			if e.relative then vel = e.relative else vel = Vector3.new(vel.X, e.power, vel.Z) end
+			hs.state, hs.timer, pushDone, airJumped = "Freefall", 0, true, true
+			f.found = false
 		end
 		local steps = math.max(0, math.floor((opts.time or 1) / h + 0.5))
 		local every = math.max(1, math.floor((opts.every or 1 / 30) / h + 0.5))
-		local points, info = { pos0 }, { jumped = jumping, cut = false }
-		for i = 1, steps do
-			if opts.deadline and i % 24 == 0 and os.clock() > opts.deadline then info.cut = true break end
-			local skip = false
-			local t = (i - 1) * h
-			local wants = input.jump or (input.tap and (i - 1) * h < Sim.TAP_HOLD - 1e-9)
-			local pressed = input.jump or (input.tap and i == 1)
-			if grabWait > 0 then grabWait = grabWait - h end
-			if climb and climb.p and (pos - climb.p):Dot(climb.n) > LADDER_REACH + 1e-6 then climb = nil end
-			if climb then
-				if wants then
-					local d = ((climb.face or climb.n) + UP).Unit
-					local v0 = hv + UP * vy
-					local V = v0 + d * (cjv - v0:Dot(d))
-					local room = V.Y > 0 and ceiling(V.Y * h, t)
-					if room and room < 0.05 then
-						vy, hv = 0, Vector3.zero
-					else
-						hv, vy = flat(V), V.Y
-						local fr = climb.p and { pos = climb.p } or trussProbe(pos, climb.n, LADDER_REACH + 1, t)
-						trussFace = fr and { n = climb.n, top = climb.top, p = fr.pos } or nil
-						grabWait = grabAfterJump
-						climb, airJumped, onFloor, info.jumped = nil, true, false, true
-						pos = pos + hv * h + UP * math.min(vy * h, room or math.huge)
-					end
-				else
-					local dir = 0
-					if move.Magnitude > 1e-6 then dir = (move.Unit:Dot(-climb.n) < -CLIMB_AWAY) and -1 or 1 end
-					vy, hv = Sim.CLIMB_K * ws * dir, Vector3.zero
-					local ny = pos.Y + vy * h
-					if vy > 0 then
-						local room = ceiling(vy * h, t)
-						if room then ny, vy = math.min(ny, pos.Y + room), 0 end
-					elseif vy < 0 then
-						local hit = world.ray(pos + UP, -UP * (ground + 1 - vy * h + 0.05), t)
-						if hit and hit.pos.Y + ground >= ny then ny, climb, onFloor, vy, airJumped = hit.pos.Y + ground, nil, true, 0, false end
-					end
-					pos = Vector3.new(pos.X, ny, pos.Z)
-					if climb and pos.Y >= climb.top + Sim.CLIMB_OVER then hv, vy, climb = -climb.n * ws, 0, nil end
+		local points, info = { pos }, { jumped = hs.state == "Jumping", cut = false }
+		local i, fi = 0, 0
+		while i < steps do
+			fi = fi + 1
+			local n = frames[(fi - 1) % #frames + 1]
+			if fi > 4 * steps + 16 then break end
+			if n > 0 then
+				if opts.deadline and os.clock() > opts.deadline then info.cut = true break end
+				local t0 = i * h
+				local wants = input.jump or (input.tap and t0 < Sim.TAP_HOLD - 1e-9)
+				if launchLeft <= 1e-9 then
+					f = Sense.floor(world, pos, rot, box, f.found and f.normal.Y or 1, f.found, vel.Y, t0, WALL_UP)
+					if f.found then lastFloorN = f.normal end
 				end
-				offTime = 0
-				if i % every == 0 then points[#points + 1] = pos end
-				skip = true
-			end
-			if not skip then
-			local L = nil
-			if pressed and launchLeft <= 0 and not launchNext and world.launcher then
-				if not lqPos or (pos - lqPos).Magnitude >= 0.25 then
-					lqPos, lqL = pos, world.launcher(pos + UP * ((top - ground) / 2), Vector3.new(box.X, ground + top, box.Z), rot)
-				end
-				L = lqL
-			end
-			if L then
-				launchNext, launchWait, info.jumped = L, Sim.LAUNCH_DELAY, true
-				if not jumping and (onFloor or (offTime <= Sim.COYOTE and not airJumped)) then jumping, airJumped = true, true end
-			end
-			if launchNext then
-				launchWait = launchWait - h
-				if launchWait <= 1e-9 then
-					launchLeft, launchV = Sim.LAUNCH_TIME, launchNext.up * launchNext.force
-					launchAll = not (math.abs(launchNext.up.X) < 0.1 and math.abs(launchNext.up.Z) < 0.1)
-					jumping, airJumped, onFloor, launchNext = false, true, false, nil
-				end
-			elseif wants and launchLeft <= 0 and not jumping and landedLeft <= 0 and (onFloor or (offTime <= Sim.COYOTE and not airJumped)) then
-				jumping, airJumped, info.jumped = true, true, true
-				grabWait = grabAfterJump
-			end
-			if landedLeft > 0 then landedLeft = landedLeft - h end
-			local want = target
-			if onFloor and floorVel.Magnitude > 1e-9 then want = target + floorVel end
-			if onFloor and floorN.Y < 0.9999 and target.Magnitude > 1e-6 then
-				local along = target - floorN * target:Dot(floorN)
-				if along.Magnitude > 1e-6 then want = flat(along.Unit * target.Magnitude) + floorVel end
-			end
-			local err = want - hv
-			local m = err.Magnitude
-			if m > 1e-9 and not (slopeHold > 0 and not onFloor and not jumping) then hv = hv + err * (math.min(m * GAIN, (onFloor and CAP_FLOOR or CAP_AIR) * h) / m) end
-			local vyStart, posStart = vy, pos
-			local wasFloor = onFloor
-			local settling = onFloor and floorRest and pos.Y < floorRest - 1e-6
-			if launchLeft > 1e-9 then
-				launchLeft = launchLeft - h
-				vy = launchV.Y
-				if launchAll then hv = flat(launchV) end
-			elseif jumping then
-				slopeHold = 0
-				if jv - vy > 1e-3 then vy = jv else jumping = false; vy = vy - g * h end
-			elseif onFloor then
-				if settling then vy = vy + (LAND_KP * (floorRest - pos.Y) - LAND_KD * vy) * h else vy = 0 end
-			elseif slopeHold > 0 then
-				slopeHold = slopeHold - h
-			else
-				vy = vy - g * h
-			end
-			local wallPart, wallN
-			pos, hv, wallPart, wallN = moveFlat(world, pos, hv * h, hv, rot, box, math.max(minUp, WALL_UP), clear, t, top)
-			local wallE = wallPart and effect(wallPart)
-			if wallE and wallE.kind == "bounce" then bounce(wallE) end
-			local trussN = wallE and wallE.kind == "truss" and wallN and flat(wallN)
-			if not trussN and wallN and target.Magnitude > 1e-6 then
-				local into = -flat(wallN)
-				if into.Magnitude > 1e-6 then
-					into = into.Unit
-					for _, dy in ipairs({ 0, -1.5 }) do
-						local r = world.ray(pos + UP * dy, into * (box.Z / 2 + 0.3), t)
-						local e = r and r.part and effect(r.part)
-						if e and e.kind == "truss" then wallE, trussN = e, flat(r.normal) break end
-					end
-				end
-			end
-			if trussN and trussN.Magnitude > 1e-6 and target:Dot(trussN.Unit) < -0.5 * target.Magnitude then
-				climbContact = climbContact + h
-				local fr, fe = nil, nil
-				if climbContact >= Sim.CLIMB_DELAY - 1e-9 then fr, fe = trussProbe(pos, trussN.Unit, LADDER_REACH, t) end
-				if fr then
-					climb, climbContact, jumping, launchLeft, launchNext = { n = trussN.Unit, top = fe.top, p = fr.pos - UP * (fr.pos.Y - pos.Y) }, 0, false, 0, nil
-					rot = CFrame.lookAt(Vector3.zero, -climb.n)
-					vy = vyStart + (Sim.CLIMB_K * ws - vyStart) * GAIN
-				end
-			else
-				climbContact = 0
-			end
-			local ahead = clear.ahead
-			local ae = not climb and not onFloor and grabWait <= 1e-9 and ahead and ahead.part and target.Magnitude > 1e-6 and effect(ahead.part)
-			if ae and ae.kind == "truss" and flat(ahead.normal).Magnitude > 1e-6 then
-				local n = flat(ahead.normal).Unit
-				if target.Unit:Dot(-n) >= -CLIMB_AWAY then
-					local r, e = trussProbe(posStart, n, LADDER_REACH, t)
-					if r then
-						climb, climbContact, jumping, launchLeft, launchNext = { n = n, top = e.top, p = r.pos - UP * (r.pos.Y - posStart.Y) }, 0, false, 0, nil
-						rot = CFrame.lookAt(Vector3.zero, -climb.n)
-						vy = vyStart + (Sim.CLIMB_K * ws - vyStart) * GAIN
-					end
-				end
-			end
-			if not climb and not onFloor and trussFace and grabWait <= 1e-9 and (target.Magnitude < 1e-6 or target.Unit:Dot(-trussFace.n) >= -CLIMB_AWAY) then
-				local out = (posStart - trussFace.p):Dot(trussFace.n)
-				if out <= LADDER_REACH and out > 0 then
-					local r, e = trussProbe(posStart, trussFace.n, out + 0.1, t)
-					if r then
-						climb, climbContact, jumping, launchLeft, launchNext = { n = trussFace.n, top = e.top, p = trussFace.p }, 0, false, 0, nil
-						rot = CFrame.lookAt(Vector3.zero, -climb.n)
-						vy = vyStart + ((target.Magnitude > 1e-6 and Sim.CLIMB_K * ws or 0) - vyStart) * GAIN
-					end
-				end
-			end
-			if not onFloor and not climb and wallN and wallN.Y > 1e-3 then
-				local v = hv + UP * vy
-				local into = v:Dot(wallN)
-				if into < 0 then v = v - wallN * into; hv, vy = flat(v), v.Y end
-			end
-			local dy = vy * h
-			if dy > 0 then
-				local room, hit = ceiling(dy, t)
-				if room then
-					local e = hit.part and effect(hit.part)
-					if e and e.kind == "bounce" then
-						bounce(e)
-						dy = math.min(room, vy * h)
-					else
-						local sf = world.surface and hit.part and world.surface(hit.part)
-						local ew, fw = sf and sf.elasticityWeight or 1, sf and sf.frictionWeight or 1
-						local el = (0.5 + (sf and sf.elasticity or 0.5) * ew) / (1 + ew)
-						local mu = (0.3 + (sf and sf.friction or 0.3) * fw) / (1 + fw)
-						local push = (1 + el) * vy
-						local hs = hv.Magnitude
-						if hs > 1e-9 then hv = hv * (math.max(0, hs - HEAD_FRICTION * mu * push) / hs) end
-						dy, vy, jumping = room, -el * vy, false
-					end
-				end
-			end
-			local newY = pos.Y + dy
-			onFloor = false
-			floorVel = Vector3.zero
-			local landing = false
-			if vy <= 0 or settling then
-				local reach = ground + math.max(0, -dy) + (wasFloor and 0.5 or 0.05)
-				local hit, edge = world.ray(pos + UP, -UP * (reach + 1), t), false
-				local low = newY - (wasFloor and 0.5 or 0) - 1e-6
-				if not (hit and hit.pos.Y + ground >= low) then
-					local fp = world.cast(rot + (pos + UP), Vector3.new(math.max(0.1, box.X - FOOT), 0.1, math.max(0.1, box.Z - FOOT)), -UP * (reach + 1), t)
-					if fp and fp.pos.Y + ground >= low and fp.pos.Y + ground <= newY + EDGE_STEP and fp.normal.Y >= minUp then hit, edge = fp, true end
-				end
-				if hit and hit.pos.Y + ground >= low then
-					local e = hit.part and effect(hit.part)
-					if e and e.kind == "bounce" then
-						newY = hit.pos.Y + ground
-						bounce(e)
-					elseif hit.normal.Y >= minUp then
-						local rest = hit.pos.Y + ground
-						if (not wasFloor and newY < rest) or settling then
-							if settling and newY >= rest then newY, vy = rest, 0 end
-							onFloor, airJumped, floorN = true, false, edge and wasFloor and floorN or hit.normal
+				local due
+				due, ladderCountdown = Sense.ladderDue(hs.state, ladderCountdown)
+				if climb and climb.p and (pos - climb.p):Dot(climb.n) > LADDER_REACH + 1e-6 then climb = nil end
+				local floorVy = (f.found and f.vel) and f.vel.Y or 0
+				local ev = { floor = f.found, ladder = climb ~= nil, jump = wants and (climb and cjv or jv) > 0,
+					jumpFinished = pushDone, movingUp = vel.Y - floorVy > 1e-6, steep = f.found and f.normal.Y < minUp }
+				local was = hs.state
+				local event = launchLeft > 1e-9 and nil or States.frame(hs, n * h, ev)
+				if event == "TouchedFloor" then denseLeft = 0.2 end
+				if event == "Jumped" then
+					info.jumped, airJumped, pushDone = true, true, false
+					if climb then
+						local d = ((climb.face or climb.n) + UP).Unit
+						local room = ceiling(math.max(0, cjv) * h, t0)
+						if room and room < 0.05 then
+							hs.state, vel, pushDone = "Climbing", Vector3.zero, true
 						else
-							newY, vy, onFloor, airJumped, floorN = rest, 0, true, false, edge and wasFloor and floorN or hit.normal
+							local fr = climb.p and { pos = climb.p } or Sense.ladder(world, pos, climb.n, LADDER_REACH + 1, t0)
+							trussFace = fr and { n = climb.n, top = climb.top, p = fr.pos } or nil
+							grabWait = grabAfterJump + h
+							jumpDir, curJv, climb = d, cjv, nil
 						end
-						if not wasFloor then landedLeft, landing = LANDED, true end
-						floorRest = rest
-						if e and e.kind == "conveyor" then floorVel = flat(e.vel) elseif hit.carry and hit.vel then floorVel = flat(hit.vel) end
 					else
-						newY = math.max(newY, hit.pos.Y + ground)
-						local v = hv + UP * vy
-						local into = v:Dot(hit.normal)
-						if into < 0 then v = v - hit.normal * into end
-						hv, vy = flat(v), v.Y
+						jumpDir, curJv = UP, jv
+						grabWait = grabAfterJump + h
 					end
+				elseif was == "Climbing" and hs.state ~= "Climbing" and climb then
+					hs.state = "Climbing"
 				end
-			end
-			if wasFloor and not onFloor and not jumping and launchLeft <= 0 and not climb and floorN.Y < 0.9999 then
-				vy = -(hv.X * floorN.X + hv.Z * floorN.Z) / floorN.Y
-				newY = newY + vy * h
-				slopeHold = SLOPE_HOLD
-			end
-			pos = Vector3.new(pos.X, newY, pos.Z)
-			offTime = onFloor and 0 or offTime + h
-			if onFloor then slopeHold = 0 end
-			if i % every == 0 or landing or settling or (onFloor and floorRest and pos.Y < floorRest - 1e-6) then points[#points + 1] = pos end
+				if hs.state ~= "Jumping" then pushDone = false end
+				if hs.state == "Freefall" and was ~= "Freefall" and event then f.found = false end
+				ctrl = Control.frame(hs.state, f, { move = move }, st, world.effect)
+				ctrl.hold = hs.state == "Running" and not f.found and lastFloorN.Y < 0.9999
+				for _ = 1, n do
+					if i >= steps then break end
+					i = i + 1
+					local t = (i - 1) * h
+					local pressed = input.jump or (input.tap and i == 1)
+					if grabWait > 0 then grabWait = grabWait - h end
+					if denseLeft > 0 then denseLeft = denseLeft - h end
+					local landing = false
+					if climb then
+						local dir = 0
+						if move.Magnitude > 1e-6 then dir = (move.Unit:Dot(-climb.n) < -CLIMB_AWAY) and -1 or 1 end
+						local vy = Sim.CLIMB_K * ws * dir
+						local ny = pos.Y + vy * h
+						if vy > 0 then
+							local room = ceiling(vy * h, t)
+							if room then ny, vy = math.min(ny, pos.Y + room), 0 end
+						elseif vy < 0 then
+							local hit = world.ray(pos + UP, -UP * (ground + 1 - vy * h + 0.05), t)
+							if hit and hit.pos.Y + ground >= ny then
+								ny, climb, vy = hit.pos.Y + ground, nil, 0
+								hs.state, hs.timer, airJumped = "Running", 0, false
+								f = { found = true, y = hit.pos.Y, normal = hit.normal, part = hit.part }
+							end
+						end
+						vel = Vector3.new(0, vy, 0)
+						pos = Vector3.new(pos.X, ny, pos.Z)
+						if climb and pos.Y >= climb.top + Sim.CLIMB_OVER then
+							vel, climb = -climb.n * ws, nil
+							hs.state, hs.timer = "Freefall", 0
+						end
+					else
+						local L = nil
+						if pressed and launchLeft <= 0 and not launchNext and world.launcher then
+							if not lqPos or (pos - lqPos).Magnitude >= 0.25 then
+								lqPos, lqL = pos, world.launcher(pos + UP * ((top - ground) / 2), Vector3.new(box.X, ground + top, box.Z), rot)
+							end
+							L = lqL
+						end
+						if L then launchNext, launchWait, info.jumped = L, Sim.LAUNCH_DELAY, true end
+						if launchNext then
+							launchWait = launchWait - h
+							if launchWait <= 1e-9 then
+								launchLeft, launchV = Sim.LAUNCH_TIME, launchNext.up * launchNext.force
+								launchAll = not (math.abs(launchNext.up.X) < 0.1 and math.abs(launchNext.up.Z) < 0.1)
+								hs.state, hs.timer, airJumped, launchNext, pushDone = "Freefall", 0, true, nil, true
+								f.found = false
+							end
+						end
+						local vStart, posStart = vel, pos
+						if launchLeft > 1e-9 then
+							launchLeft = launchLeft - h
+							local hvL = launchAll and flat(launchV) or flat(Force.step("Freefall", ctrl, vel, pos, h, g, jv, UP))
+							vel = Vector3.new(hvL.X, launchV.Y, hvL.Z)
+						else
+							local fin
+							vel, fin = Force.step(hs.state, ctrl, vel, pos, h, g, pushDone and -math.huge or curJv, jumpDir)
+							if hs.state == "Jumping" and fin then pushDone = true end
+						end
+						local hv = flat(vel)
+						local wallPart, wallN
+						pos, hv, wallPart, wallN = moveFlat(world, pos, hv * h, hv, rot, box, math.max(minUp, WALL_UP), clear, t, top)
+						vel = Vector3.new(hv.X, vel.Y, hv.Z)
+						local wallE = wallPart and effect(wallPart)
+						if wallE and wallE.kind == "bounce" then bounce(wallE) end
+						local trussN = wallE and wallE.kind == "truss" and wallN and flat(wallN)
+						if not trussN and wallN and target.Magnitude > 1e-6 then
+							local into = -flat(wallN)
+							if into.Magnitude > 1e-6 then
+								into = into.Unit
+								for _, dy in ipairs({ 0, -1.5 }) do
+									local r = world.ray(pos + UP * dy, into * (box.Z / 2 + 0.3), t)
+									local e = r and r.part and effect(r.part)
+									if e and e.kind == "truss" then wallE, trussN = e, flat(r.normal) break end
+								end
+							end
+						end
+						local function grab(nrm, e, p, k)
+							climb, climbContact, launchLeft, launchNext = { n = nrm, top = e.top, p = p }, 0, 0, nil
+							hs.state, hs.timer, pushDone = "Climbing", 0, false
+							rot = CFrame.lookAt(Vector3.zero, -climb.n)
+							vel = Vector3.new(vel.X, vStart.Y + (k - vStart.Y) * GAIN, vel.Z)
+						end
+						if trussN and trussN.Magnitude > 1e-6 and target:Dot(trussN.Unit) < -0.5 * target.Magnitude then
+							climbContact = climbContact + h
+							local fr, fe = nil, nil
+							if climbContact >= Sim.CLIMB_DELAY - 1e-9 then fr, fe = Sense.ladder(world, pos, trussN.Unit, LADDER_REACH, t) end
+							if fr then grab(trussN.Unit, fe, fr.pos - UP * (fr.pos.Y - pos.Y), Sim.CLIMB_K * ws) end
+						else
+							climbContact = 0
+						end
+						local ahead = clear.ahead
+						local ae = not climb and hs.state ~= "Running" and hs.state ~= "Landed" and grabWait <= 1e-9 and ahead and ahead.part and target.Magnitude > 1e-6 and effect(ahead.part)
+						if ae and ae.kind == "truss" and flat(ahead.normal).Magnitude > 1e-6 then
+							local nn = flat(ahead.normal).Unit
+							if target.Unit:Dot(-nn) >= -CLIMB_AWAY then
+								local r, e = Sense.ladder(world, posStart, nn, LADDER_REACH, t)
+								if r then grab(nn, e, r.pos - UP * (r.pos.Y - posStart.Y), Sim.CLIMB_K * ws) end
+							end
+						end
+						if not climb and hs.state ~= "Running" and hs.state ~= "Landed" and trussFace and grabWait <= 1e-9 and (target.Magnitude < 1e-6 or target.Unit:Dot(-trussFace.n) >= -CLIMB_AWAY) then
+							local out = (posStart - trussFace.p):Dot(trussFace.n)
+							if out <= LADDER_REACH and out > 0 then
+								local r, e = Sense.ladder(world, posStart, trussFace.n, out + 0.1, t)
+								if r then grab(trussFace.n, e, trussFace.p, target.Magnitude > 1e-6 and Sim.CLIMB_K * ws or 0) end
+							end
+						end
+						if not climb then
+							local vy = vel.Y
+							hv = flat(vel)
+							if wallN and wallN.Y > 1e-3 then
+								local v = hv + UP * vy
+								local into = v:Dot(wallN)
+								if into < 0 then v = v - wallN * into; hv, vy = flat(v), v.Y end
+							end
+							local dy = vy * h
+							if dy > 0 then
+								local room, hit = ceiling(dy, t)
+								if room then
+									local e = hit.part and effect(hit.part)
+									if e and e.kind == "bounce" then
+										bounce(e)
+										hv, vy = flat(vel), vel.Y
+										dy = math.min(room, vy * h)
+									else
+										local sf = world.surface and hit.part and world.surface(hit.part)
+										local ew, fw = sf and sf.elasticityWeight or 1, sf and sf.frictionWeight or 1
+										local el = (0.5 + (sf and sf.elasticity or 0.5) * ew) / (1 + ew)
+										local mu = (0.3 + (sf and sf.friction or 0.3) * fw) / (1 + fw)
+										local push = (1 + el) * vy
+										local hsp = hv.Magnitude
+										if hsp > 1e-9 then hv = hv * (math.max(0, hsp - HEAD_FRICTION * mu * push) / hsp) end
+										dy, vy, pushDone = room, -el * vy, true
+									end
+								end
+							end
+							local newY = pos.Y + dy
+							if vy <= 0 then
+								local hit = world.ray(pos + UP, -UP * (ground + 1 + math.max(0, -dy)), t)
+								if hit and hit.pos.Y + ground >= newY - 1e-6 and hit.normal.Y >= WALL_UP then
+									local e = hit.part and effect(hit.part)
+									if e and e.kind == "bounce" then
+										newY = math.max(newY, hit.pos.Y + ground)
+										bounce(e)
+										hv, vy = flat(vel), vel.Y
+									elseif hit.normal.Y < minUp then
+										newY = math.max(newY, hit.pos.Y + ground)
+										local v = hv + UP * vy
+										local into = v:Dot(hit.normal)
+										if into < 0 then v = v - hit.normal * into end
+										hv, vy = flat(v), v.Y
+									elseif newY < hit.pos.Y + 1 then
+										newY, vy = hit.pos.Y + 1, math.max(0, vy)
+									end
+								end
+							end
+							vel = Vector3.new(hv.X, vy, hv.Z)
+							pos = Vector3.new(pos.X, newY, pos.Z)
+							landing = denseLeft > 0 and ctrl.desiredAlt < math.huge and pos.Y < ctrl.desiredAlt - 1e-6
+						end
+					end
+					if i % every == 0 or landing then points[#points + 1] = pos end
+				end
 			end
 		end
 		if points[#points] ~= pos then points[#points + 1] = pos end
@@ -11636,6 +11824,9 @@ __mods["world/trajectory"] = function(import)
 	local Air = Enum.Material.Air
 	local JUMPING, FREEFALL, CLIMBING = Enum.HumanoidStateType.Jumping, Enum.HumanoidStateType.Freefall, Enum.HumanoidStateType.Climbing
 	local RUNNING, RUNNING_NP, LANDED = Enum.HumanoidStateType.Running, Enum.HumanoidStateType.RunningNoPhysics, Enum.HumanoidStateType.Landed
+	local STATE_NAMES = { [RUNNING] = "Running", [RUNNING_NP] = "Running", [JUMPING] = "Jumping", [FREEFALL] = "Freefall",
+		[LANDED] = "Landed", [CLIMBING] = "Climbing" }
+	local STATE_TIMER = { Jumping = 0.5, Landed = 0.05 }
 	local TOUCH_GAP = 0.05
 	local CONTROLS_EVERY = 2
 	local MAX_SEGMENTS = 60
@@ -12023,6 +12214,7 @@ __mods["world/trajectory"] = function(import)
 			walkSpeed = hum.WalkSpeed, jumpSpeed = hum.UseJumpPower and hum.JumpPower or math.sqrt(2 * workspace.Gravity * hum.JumpHeight) / Sim.JUMP_SCALE,
 			maxSlope = hum.MaxSlopeAngle, gravity = workspace.Gravity, jumping = false }
 		st.stepsPerFrame = self.spf or 1
+		if self.frameLog and #self.frameLog > 0 then st.frameSteps = table.clone(self.frameLog) end
 		local cf, vel
 		if paused and E.frame >= 1 and E.frame <= E.tl:count() then
 			cf, vel = ch:cframeAt(E.tl, E.frame), ch:linAt(E.tl, E.frame)
@@ -12034,6 +12226,9 @@ __mods["world/trajectory"] = function(import)
 		else
 			cf, vel = hrp.CFrame, hrp.AssemblyLinearVelocity
 			local state = hum:GetState()
+			st.state = STATE_NAMES[state]
+			local seed = st.state and STATE_TIMER[st.state]
+			if seed and self.lastState == state then st.timer = seed - (self.stateSince or 0) - ((self.frameLog and self.frameLog[#self.frameLog] or 0) / 240) end
 			st.onFloor = not Trajectory.airborne(state, hum.FloorMaterial, vel.Y)
 			st.jumping = Trajectory.jumpPending(state, vel.Y)
 			st.offTime = st.onFloor and 0 or self.air
@@ -12061,6 +12256,23 @@ __mods["world/trajectory"] = function(import)
 		st.cf = CFrame.lookAt(Vector3.zero, Vector3.new(look.X, 0, look.Z).Magnitude > 1e-6 and Vector3.new(look.X, 0, look.Z) or Vector3.new(0, 0, -1))
 		return st
 	end
+	function Trajectory:noteFrame(dt, rate)
+		if dt and dt > 0 then
+			self.stepCarry = (self.stepCarry or 0) + dt * 240
+			local k = math.floor(self.stepCarry + 1e-6)
+			self.stepCarry = self.stepCarry - k
+			local log = self.frameLog or {}
+			log[#log + 1] = math.clamp(k, 0, 8)
+			if #log > 8 then table.remove(log, 1) end
+			self.frameLog = log
+		end
+		local s = self.E.char.hum:GetState()
+		if s ~= self.lastState then
+			self.lastState, self.stateSince = s, 0
+		else
+			self.stateSince = (self.stateSince or 0) + (dt or 0) * (rate or 1)
+		end
+	end
 	function Trajectory:onFrameEnd(dt)
 		local E = self.E
 		if not self:wanted() then
@@ -12074,6 +12286,7 @@ __mods["world/trajectory"] = function(import)
 			self.spf = self.spf and (self.spf * 0.9 + k * 0.1) or k
 		end
 		local rate = E.time and E.time.rate and E.time:rate() or 1
+		self:noteFrame(dt, rate)
 		self.clock = self.clock + (dt or 0) * rate
 		if hum.FloorMaterial == Air then
 			self.air = self.air + (dt or 0) * rate
@@ -18360,6 +18573,13 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = " 11/30/26 - V3.13", bullets = {
+			"   -   Trajectory follows Roblox's own frame and state rules",
+			"   -   Trajectory: each frame rate gets its own path",
+			"   -   Trajectory: jumps, landings and ledges exact live",
+			"   -   Trajectory: off a slope's top as the game does it",
+			"   -   Client objects: nothing saved where there are none",
+		} },
 		{ heading = " 11/29/26 - V3.12", bullets = {
 			"   -   Classic is now called HappaTAS, the default interface",
 			"   -   The New interface is gone: HappaTAS and Tasability left",
@@ -18832,6 +19052,8 @@ __mods["ui/win/helptext"] = function(import)
 			.. "the keys you hold take you; the red one is where a jump right now would take you.\n\n"
 			.. "Hold jump and the jump is what happens, so only green shows. In the air only green shows too, except right "
 			.. "after walking off an edge, when you can still jump (coyote time).\n\n"
+			.. "The lines follow Roblox's own character rules: the state, the floor under you and your targets once a frame, "
+			.. "the push every physics step, at your frame rate, so a jump at 60 FPS and at 240 FPS each get their own path.\n\n"
 			.. "Trajectory Time sets how far ahead the lines go, and Show Trajectory In picks Idle and / or Create (paused "
 			.. "too: the lines start from the frame shown). They are HappaTAS's prediction of Roblox's movement, so they "
 			.. "can be a little off further ahead. They never change your run.\n\n"

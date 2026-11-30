@@ -25,6 +25,11 @@ local EVERY = 1 -- (frames between updates while the character moves)
 local Air = Enum.Material.Air
 local JUMPING, FREEFALL, CLIMBING = Enum.HumanoidStateType.Jumping, Enum.HumanoidStateType.Freefall, Enum.HumanoidStateType.Climbing
 local RUNNING, RUNNING_NP, LANDED = Enum.HumanoidStateType.Running, Enum.HumanoidStateType.RunningNoPhysics, Enum.HumanoidStateType.Landed
+-- the humanoid states the line follows, by Roblox's state (nil: anything else, the line decides from its own reads)
+local STATE_NAMES = { [RUNNING] = "Running", [RUNNING_NP] = "Running", [JUMPING] = "Jumping", [FREEFALL] = "Freefall",
+	[LANDED] = "Landed", [CLIMBING] = "Climbing" }
+local STATE_TIMER = { Jumping = 0.5, Landed = 0.05 }
+
 local TOUCH_GAP = 0.05 -- (a touch screen without a keyboard, a phone: the line is worked out at most 20 times a second.
 -- Live on a PC one update took ~3 ms for 3 s ahead, right at BUDGET: a phone would pay that every frame and cut lines)
 local CONTROLS_EVERY = 2 -- (seconds between looks for the game's control script)
@@ -494,6 +499,8 @@ function Trajectory:start(paused)
 	-- (physics steps a frame: Roblox works the humanoid out once a frame, which decides when a truss can be grabbed
 	-- again after a jump off it)
 	st.stepsPerFrame = self.spf or 1
+	-- (V3.13: the frames' own step counts, and the humanoid's state and its timer: the line runs Roblox's frames)
+	if self.frameLog and #self.frameLog > 0 then st.frameSteps = table.clone(self.frameLog) end
 	local cf, vel
 	if paused and E.frame >= 1 and E.frame <= E.tl:count() then
 		cf, vel = ch:cframeAt(E.tl, E.frame), ch:linAt(E.tl, E.frame)
@@ -506,6 +513,10 @@ function Trajectory:start(paused)
 	else
 		cf, vel = hrp.CFrame, hrp.AssemblyLinearVelocity
 		local state = hum:GetState()
+		st.state = STATE_NAMES[state]
+		local seed = st.state and STATE_TIMER[st.state]
+		-- (the state's timer, from the frames seen in it: one frame in, Roblox has already counted that frame)
+		if seed and self.lastState == state then st.timer = seed - (self.stateSince or 0) - ((self.frameLog and self.frameLog[#self.frameLog] or 0) / 240) end
 		st.onFloor = not Trajectory.airborne(state, hum.FloorMaterial, vel.Y)
 		st.jumping = Trajectory.jumpPending(state, vel.Y)
 		st.offTime = st.onFloor and 0 or self.air
@@ -538,6 +549,26 @@ function Trajectory:start(paused)
 	return st
 end
 
+-- once a frame: the frame's physics steps (whole 1/240 s steps, the rest carried, as Roblox runs them: 165 FPS gives 1
+-- and 2 in turn; the last 8 kept) and how long the humanoid has been in its state, in game time (the speed hack)
+function Trajectory:noteFrame(dt, rate)
+	if dt and dt > 0 then
+		self.stepCarry = (self.stepCarry or 0) + dt * 240
+		local k = math.floor(self.stepCarry + 1e-6)
+		self.stepCarry = self.stepCarry - k
+		local log = self.frameLog or {}
+		log[#log + 1] = math.clamp(k, 0, 8)
+		if #log > 8 then table.remove(log, 1) end
+		self.frameLog = log
+	end
+	local s = self.E.char.hum:GetState()
+	if s ~= self.lastState then
+		self.lastState, self.stateSince = s, 0
+	else
+		self.stateSince = (self.stateSince or 0) + (dt or 0) * (rate or 1)
+	end
+end
+
 function Trajectory:onFrameEnd(dt)
 	local E = self.E
 	if not self:wanted() then
@@ -553,6 +584,7 @@ function Trajectory:onFrameEnd(dt)
 		self.spf = self.spf and (self.spf * 0.9 + k * 0.1) or k
 	end
 	local rate = E.time and E.time.rate and E.time:rate() or 1
+	self:noteFrame(dt, rate)
 	self.clock = self.clock + (dt or 0) * rate -- (game time: anchored movers' speeds are measured on it)
 	-- (time off the floor in game time: the speed hack slows it like Roblox's own timer; a jump since the floor)
 	if hum.FloorMaterial == Air then

@@ -1,0 +1,93 @@
+-- ================================================================================================
+-- HappaTAS 3, V3.13: the trajectory's controller (world/trajectory/control: once a frame, the targets) and forces
+-- (world/trajectory/force: every 1/240 s step), Roblox's rules as measured live and read in Eternal Obbying's Mid2026
+-- era: walking closes 62.5 % of the gap a step within 741.6 (floor) / 143 (air); the target follows the floor, a too
+-- steep one cancels the part up it; Jumping pushes the speed along the jump to the jump speed and steers nothing; the
+-- hip spring only pushes up (headless)
+-- ================================================================================================
+check(boot(30), "boots")
+local Control = __T3("world/trajectory/control")
+local Force = __T3("world/trajectory/force")
+local Sense = __T3("world/trajectory/sense")
+local UP = Vector3.yAxis
+local H, G = 1 / 240, 196.2
+local st = { walkSpeed = 16, maxSlope = 89 }
+local flatFloor = { found = true, y = 0, normal = UP, part = "Floor" }
+local noFloor = { found = false, y = 0, normal = UP }
+
+section("the targets")
+do
+	local c = Control.frame("Running", flatFloor, { move = Vector3.new(1, 0, 0) }, st)
+	eq(c.desiredVel, Vector3.new(16, 0, 0), "the walk target")
+	eq(c.desiredAlt, 0 + Sense.HIP, "the rest height: floor + 3")
+	eq(c.maxAccel, 741.6, "on a floor 741.6")
+	local half = Control.frame("Running", flatFloor, { move = Vector3.new(0.5, 0, 0) }, st)
+	near(half.desiredVel.X, 8, 1e-9, "a half push walks at half speed")
+	local air = Control.frame("Freefall", noFloor, { move = Vector3.new(0, 0, -1) }, st)
+	eq(air.maxAccel, 143, "in the air 143")
+	eq(air.desiredAlt, math.huge, "no rest height without a floor")
+end
+
+section("a slope: the target follows it, a too steep one cancels the part up it")
+do
+	local n30 = Vector3.new(-math.sin(math.rad(30)), math.cos(math.rad(30)), 0) -- (rises toward +X)
+	local up = Control.frame("Running", { found = true, y = 0, normal = n30 }, { move = Vector3.new(1, 0, 0) }, st)
+	near(up.desiredVel.X, 16 * math.cos(math.rad(30)), 1e-6, "up a 30 degree slope: the walk speed along it")
+	local steep = { found = true, y = 0, normal = Vector3.new(-math.sin(math.rad(60)), math.cos(math.rad(60)), 0) }
+	local s = Control.frame("Running", steep, { move = Vector3.new(1, 0, 0) }, { walkSpeed = 16, maxSlope = 45 })
+	check(s.steep, "steeper than MaxSlopeAngle")
+	near(s.desiredVel.X, 0, 1e-6, "up it: cancelled")
+	local down = Control.frame("Running", steep, { move = Vector3.new(-1, 0, 0) }, { walkSpeed = 16, maxSlope = 45 })
+	check(down.desiredVel.X < -1, "down it: kept")
+end
+
+section("walking: 62.5 % a step, within the caps")
+do
+	local c = Control.frame("Running", flatFloor, { move = Vector3.new(1, 0, 0) }, st)
+	local v = Force.step("Running", c, Vector3.new(15, 0, 0), Vector3.new(0, 3, 0), H, G, 53, UP)
+	near(v.X, 15 + 0.625, 1e-9, "1 short: 62.5 % of it")
+	local v2 = Force.step("Running", c, Vector3.zero, Vector3.new(0, 3, 0), H, G, 53, UP)
+	near(v2.X, 741.6 / 240, 1e-9, "from rest: the floor cap")
+	local air = Control.frame("Freefall", noFloor, { move = Vector3.new(1, 0, 0) }, st)
+	local v3 = Force.step("Freefall", air, Vector3.new(0, 10, 0), Vector3.new(0, 20, 0), H, G, 53, UP)
+	near(v3.X, 143 / 240, 1e-9, "in the air: 143")
+	near(v3.Y, 10 - G * H, 1e-9, "and gravity")
+end
+
+section("the jump push")
+do
+	local c = Control.frame("Jumping", flatFloor, { move = Vector3.new(1, 0, 0) }, st)
+	local v, done = Force.step("Jumping", c, Vector3.new(5, 0, 0), Vector3.new(0, 3, 0), H, G, 53, UP)
+	near(v.Y, 53, 1e-9, "one step to the jump speed")
+	eq(done, false, "not finished")
+	near(v.X, 5, 1e-9, "Jumping steers nothing")
+	local v2, done2 = Force.step("Jumping", c, Vector3.new(5, 53, 0), Vector3.new(0, 3.2, 0), H, G, 53, UP)
+	eq(done2, true, "a step that starts at it finishes the jump")
+	near(v2.Y, 53 - G * H, 1e-9, "and falls")
+	local d = (Vector3.new(0, 1, 1)).Unit
+	local v3 = Force.step("Jumping", c, Vector3.zero, Vector3.zero, H, G, 40, d)
+	near(v3:Dot(d), 40, 1e-9, "along the jump direction (off a truss)")
+end
+
+section("the hip spring pushes only up")
+do
+	local c = Control.frame("Running", flatFloor, {}, st)
+	local above = Force.step("Running", c, Vector3.zero, Vector3.new(0, 3.5, 0), H, G, 53, UP)
+	near(above.Y, -G * H, 1e-9, "above rest: gravity")
+	local below = Force.step("Running", c, Vector3.zero, Vector3.new(0, 2.8, 0), H, G, 53, UP)
+	near(below.Y, 3011 * 0.2 * H, 1e-6, "0.2 below: the live spring, gravity cancelled")
+	local landed = Force.step("Landed", c, Vector3.new(0, -10, 0), Vector3.new(0, 2.8, 0), H, G, 53, UP)
+	near(landed.Y, -10 + (3011 * 0.2 + 110.27 * 10) * H, 1e-6, "Landed too, with the damping")
+end
+
+section("JumpPower 0, Gravity 1000: numbers, no NaN")
+do
+	local c = Control.frame("Jumping", flatFloor, {}, st)
+	local v, done = Force.step("Jumping", c, Vector3.zero, Vector3.new(0, 3, 0), H, 1000, 0, UP)
+	eq(done, true, "no jump speed: finished at once")
+	near(v.Y, -1000 * H, 1e-9, "gravity 1000")
+	check(v.Y == v.Y and v.X == v.X, "no NaN")
+	local z = Control.frame("Running", flatFloor, { move = Vector3.zero }, { walkSpeed = 0, maxSlope = 89 })
+	eq(z.desiredVel, Vector3.zero, "WalkSpeed 0: no target")
+end
+finish()

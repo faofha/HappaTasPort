@@ -165,6 +165,8 @@ local TOPICS = {
 		.. "the keys you hold take you; the red one is where a jump right now would take you.\n\n"
 		.. "Hold jump and the jump is what happens, so only green shows. In the air only green shows too, except right "
 		.. "after walking off an edge, when you can still jump (coyote time).\n\n"
+		.. "The lines follow Roblox's own character rules: the state, the floor under you and your targets once a frame, "
+		.. "the push every physics step, at your frame rate, so a jump at 60 FPS and at 240 FPS each get their own path.\n\n"
 		.. "Trajectory Time sets how far ahead the lines go, and Show Trajectory In picks Idle and / or Create (paused "
 		.. "too: the lines start from the frame shown). They are HappaTAS's prediction of Roblox's movement, so they "
 		.. "can be a little off further ahead. They never change your run.\n\n"

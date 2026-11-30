@@ -241,7 +241,9 @@ do
 	local st = startNow({ pos = Vector3.new(0, 3, 0), vel = Vector3.zero, onFloor = true, maxSlope = 89 })
 	local pts = Sim.run(st, { move = Vector3.new(1, 0, 0), jump = false }, slopeWorld(30), { time = 1, every = 1 / 30 })
 	local last = pts[#pts]
-	check(last.X > 10 and math.abs(last.Y - (last.X * math.tan(math.rad(30)) + 3)) < 0.2, "a 30 degree slope is walked up (" .. tostring(last) .. ")")
+	-- (V3.13: the hip spring lags a rising floor by KD x rise / KP: 110 x 8 / 3011 = 0.29 under the straight-down rest;
+	-- live the root sat 0.31 under it on a 30 degree wedge)
+	check(last.X > 10 and math.abs(last.Y - (last.X * math.tan(math.rad(30)) + 3 - 0.31)) < 0.1, "a 30 degree slope is walked up, 0.31 under the rest as live (" .. tostring(last) .. ")")
 	-- (Roblox walks along the surface at the walk speed: across, that is walk speed x cos(slope); live on an 18 degree
 	-- wedge the line drifted 0.7 studs ahead in 0.8 s without it)
 	local across = (pts[#pts].X - pts[#pts - 3].X) / (3 / 30)
@@ -1032,7 +1034,9 @@ do
 		if contact and not rise and i > contact + 2 and pts[i].Y - pts[i - 1].Y > 0.1 then rise = i end
 	end
 	local wait = contact and rise and (rise - contact) / 240
-	check(wait and wait > 0.045 and wait < 0.065, "the next jump about 0.05 s after the contact (" .. tostring(wait) .. ")")
+	-- (V3.13, live 2026-11-30: contact -> the held jump's rise 10 - 11 steps at 240 FPS, 12 - 16 at 60; the line matched
+	-- the real one within a step at 240: Landed (0.05 s) starts at the floor sensor's touch, a little before the contact)
+	check(wait and wait > 0.025 and wait < 0.07, "the next jump 0.03 - 0.07 s after the contact (" .. tostring(wait) .. ")")
 end
 
 section("PR 1: one landing point, whatever frame the line starts on")
@@ -1151,22 +1155,26 @@ do
 	end
 	local ref = landing(base({ pos = Vector3.new(0, 3 + k * 3.54, 3.54), vel = vel }))
 	check(ref ~= nil, "(the line from the slope lands: " .. tostring(ref) .. ")")
-	local onEdge = { pos = Vector3.new(0, 3 + k * L, L + 0.2), vel = vel }
-	local withN = landing(base({ pos = onEdge.pos, vel = vel, floorNormal = n }))
+	-- (V3.13, live 2026-11-30: lines taken on the slope, at the top and past it in one real run landed within 0.13 of each
+	-- other and of the real landing: a start on the edge is taken from the reference's own path, as the game gives it)
+	local rp0 = Sim.run(base({ pos = Vector3.new(0, 3 + k * 3.54, 3.54), vel = vel }), { move = Vector3.new(0, 0, 1) }, w, { time = 1.5, every = 1 / 240 })
+	local ie = 2
+	while rp0[ie + 1] and rp0[ie].Z < L - 0.1 do ie = ie + 1 end
+	local withN = landing(base({ pos = rp0[ie], vel = (rp0[ie] - rp0[ie - 1]) * 240, floorNormal = n }))
 	check(withN and math.abs(withN - ref) < 0.3, "on the edge, with the slope it walked on: the same landing (" .. tostring(withN) .. " vs " .. tostring(ref) .. ")")
-	-- (6 steps into the reference's own hold: where it left the top, rising at the slope's speed)
+	-- (6 steps past the top in the reference's own path: still Running (6 / 240 s off the floor), Roblox's floor sensor
+	-- and state table decide the rest (V3.13: no separate hold rule)
 	local rp = Sim.run(base({ pos = Vector3.new(0, 3 + k * 3.54, 3.54), vel = vel }), { move = Vector3.new(0, 0, 1) }, w, { time = 1.5, every = 1 / 240 })
 	local j
 	for i = 2, #rp do
-		if rp[i].Z > L and (rp[i].Y - rp[i - 1].Y) * 240 > 7 then j = i break end
+		if rp[i].Z > L then j = i break end
 	end
+	check(j ~= nil, "(the reference passes the top)")
 	local tIn = 6 / 240
-	local i = j + 6
-	local inHold = base({ pos = rp[i], vel = (rp[i] - rp[i - 1]) * 240, onFloor = false, offTime = tIn, slopeHold = 26 / 240 - (tIn + 1 / 240) })
+	local i = (j or 2) + 6
+	local inHold = base({ pos = rp[i], vel = (rp[i] - rp[i - 1]) * 240, onFloor = false, offTime = tIn })
 	local withHold = landing(inHold)
-	check(withHold and math.abs(withHold - ref) < 0.3, "inside the hold, with the time left of it: the same landing (" .. tostring(withHold) .. " vs " .. tostring(ref) .. ")")
-	local noHold = landing(base({ pos = inHold.pos, vel = vel, onFloor = false, offTime = tIn }))
-	check(noHold and ref - noHold > 0.5, "(without it the line lands short, as live: " .. tostring(noHold) .. ")")
+	check(withHold and math.abs(withHold - ref) < 0.3, "6 steps past the top, Running: the same landing (" .. tostring(withHold) .. " vs " .. tostring(ref) .. ")")
 end
 
 section("wedge: a jump from the slope jumps (the red line, live)")
@@ -1199,7 +1207,9 @@ section("wedge: the landing doesn't depend on where on the slope the line starts
 -- started on the edge left 0.72 lower: 3 frames' landings 0.5 short, then back. Real landing 9.84 - 9.94 against the
 -- mid-slope line's 10.01)
 do
-	for _, c in ipairs({ { 45, 0.72 }, { 30, 0.31 } }) do
+	-- (V3.13, live 2026-11-30 at 240 FPS: the root sits 0.41 under the straight-down rest on a 45 degree wedge and 0.29 - 0.30
+	-- on a 30 degree one, the same near the top; the 0.72 measured before was the old line's own start)
+	for _, c in ipairs({ { 45, 0.41 }, { 30, 0.29 } }) do
 		local deg, off = c[1], c[2]
 		local w, L = wedgeWorld(deg, 6)
 		local k = math.tan(math.rad(deg))
@@ -1215,9 +1225,17 @@ do
 		end
 		local ref, rp = landing(L / 3)
 		check(ref ~= nil and (rp[1] - Vector3.new(0, 3 + k * L / 3 - off, L / 3)).Magnitude < 1e-6, deg .. ": the line starts at the character")
+		-- (V3.13: the starts near the edge are taken from the reference's own path, the state the game gives there: live
+		-- such lines landed within 0.13 of each other and of the real landing)
 		local worst = 0
 		for _, dz in ipairs({ -0.3, -0.1, 0, 0.1, 0.2, 0.3 }) do
-			local got = landing(L + dz)
+			local ie = 2
+			while rp[ie + 1] and rp[ie].Z < L + dz do ie = ie + 1 end
+			local onF = rp[ie].Z <= L
+			local pts = Sim.run(base({ pos = rp[ie], vel = (rp[ie] - rp[ie - 1]) * 240, onFloor = onF, offTime = 0, floorNormal = n }),
+				{ move = Vector3.new(0, 0, 1) }, w, { time = 1.5, every = 1 / 240 })
+			local got
+			for i = 2, #pts do if not got and pts[i].Z > L and pts[i].Y <= 3.001 then got = pts[i].Z end end
 			worst = math.max(worst, got and math.abs(got - ref) or 99)
 		end
 		check(worst < 0.15, deg .. " degrees: from the edge, the landing within 0.15 of the mid-slope line's (" .. string.format("%.3f", worst) .. ")")
@@ -2469,6 +2487,37 @@ do
 	plat:Destroy()
 end
 
+section("V3.13 start: the humanoid's state, its timer and the frame's steps")
+do
+	place(Vector3.new(0, 3, 0))
+	M.steps(4)
+	TR.frameLog, TR.stepCarry, TR.lastState, TR.stateSince = nil, nil, nil, nil
+	for _ = 1, 8 do TR:noteFrame(1 / 165, 1) end
+	local st = TR:start(false)
+	local sum, ones, twos = 0, 0, 0
+	for _, k in ipairs(st.frameSteps or {}) do
+		sum = sum + k
+		if k == 1 then ones = ones + 1 elseif k == 2 then twos = twos + 1 end
+	end
+	eq(#(st.frameSteps or {}), 8, "the last 8 frames' steps")
+	check(ones > 0 and twos > 0 and ones + twos == 8, "165 FPS: 1 and 2 steps in turn (" .. ones .. " / " .. twos .. ")")
+	eq(sum, 11, "whole steps, the rest carried (8 x 240 / 165 = 11.6)")
+	eq(st.state, "Running", "Running")
+	hum:ChangeState(Enum.HumanoidStateType.Landed)
+	TR:noteFrame(1 / 60, 1)
+	st = TR:start(false)
+	eq(st.state, "Landed", "Landed")
+	near(st.timer or -1, 0.05 - 1 / 60, 1e-6, "its timer: 0.05 less the frame since the landing")
+	TR:noteFrame(1 / 60, 0.5)
+	st = TR:start(false)
+	near(st.timer or -1, 0.05 - 1 / 60 - 0.5 / 60, 1e-6, "counted in game time (the speed hack)")
+	hum:ChangeState(Enum.HumanoidStateType.Running)
+	TR:noteFrame(1 / 60, 1)
+	st = TR:start(false)
+	eq(st.state, "Running", "Running again")
+	eq(st.timer, nil, "no timer to carry for Running")
+end
+
 section("help and the update log")
 do
 	local body
@@ -2476,9 +2525,10 @@ do
 		if t.body:find("Show Trajectory", 1, true) then body = t.body end
 	end
 	check(body ~= nil and body:find("red", 1, true) ~= nil and body:find("green", 1, true) ~= nil, "a Help topic explains Show Trajectory")
-	local v31 = table.concat(__T3("ui/updatelog").ENTRIES[3].bullets, " ")
+	local function logEntry(v) for _, e in ipairs(__T3("ui/updatelog").ENTRIES) do if e.heading:sub(-#v - 3) == " - " .. v then return e end end end
+	local v31 = table.concat(logEntry("V3.1").bullets, " ")
 	check(v31:lower():find("trajectory", 1, true) ~= nil, "V3.1 has it in the log")
-	local v311 = table.concat(__T3("ui/updatelog").ENTRIES[2].bullets, " ")
+	local v311 = table.concat(logEntry("V3.11").bullets, " ")
 	for _, want in ipairs({ "wedge", "truss", "thumbstick", "Thickness", "Dashed" }) do
 		check(v311:find(want, 1, true) ~= nil, "V3.11's log mentions " .. want)
 	end
