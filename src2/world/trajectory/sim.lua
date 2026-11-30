@@ -26,7 +26,8 @@
 --              near(pos, t)? (a moving part may be near pos), overlap(cf, size)?, surface(part)?,
 --              effect(part) -> effect? ({ kind = "bounce", power, relative? } a kit bounce pad, { kind = "conveyor",
 --              vel }, { kind = "truss", top }), launcher(pos, box, rot) -> { up, force }? (a kit jump launcher) }
---    opts  = { time, every, deadline? (os.clock() limit: the line is cut there) }
+--    opts  = { time, every, deadline? (os.clock() limit: the line is cut there), slice? ({ sliceEnd }: inside a
+--              coroutine, it yields when os.clock() passes sliceEnd and goes on when resumed) }
 -- ================================================================================================
 local States = import("world/trajectory/states")
 local Sense = import("world/trajectory/sense")
@@ -240,6 +241,8 @@ function Sim.run(st, input, world, opts)
 		if fi > 4 * steps + 16 then break end -- (a pattern of empty frames only)
 		if n > 0 then
 			if opts.deadline and os.clock() > opts.deadline then info.cut = true break end
+			-- (run as a job over several frames: give the frame back when its slice is used up, carry on next frame)
+			if opts.slice and os.clock() > opts.slice.sliceEnd then coroutine.yield() end
 			local t0 = i * h
 			local wants = input.jump or (input.tap and t0 < Sim.TAP_HOLD - 1e-9)
 			-- ---------------------------------------------------------------- the frame: sensors, states, targets
