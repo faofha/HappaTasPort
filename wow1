@@ -11427,6 +11427,8 @@ __mods["world/trajectory/sim"] = function(import)
 	local JUMP_GRAB_WAIT = 3 / 240
 	local HEAD_FRICTION = 0.73
 	Sim.CLEAR = nil
+	local CLIMB_MIN_OUT, CLIMB_MIN_OUT_FLOOR = 0.1, 0.45
+	local CLIMB_BOUNCE_SPEED, CLIMB_BOUNCE_OUT = 27, 0.75
 	local AHEAD_LEAD = 0.6
 	local UP = Vector3.yAxis
 	Sim.TURN_A, Sim.TURN_B, Sim.TURN_AIR = 0.58312, 10 / 3, 1
@@ -11628,8 +11630,9 @@ __mods["world/trajectory/sim"] = function(import)
 					spin, turnE = 0, 0
 				end
 				pressN = nil
-				for _ = 1, n do
+				for si = 1, n do
 					if i >= steps then break end
+					local ladderNow = due and si == 1
 					i = i + 1
 					local t = (i - 1) * h
 					local pressed = input.jump or (input.tap and i == 1)
@@ -11658,7 +11661,15 @@ __mods["world/trajectory/sim"] = function(import)
 						local np = pos + hvC * h
 						if climb and climb.p then
 							local outC = (np - climb.p):Dot(climb.n)
-							if outC < 0 then np, hvC = np - climb.n * outC, hvC - climb.n * hvC:Dot(climb.n) end
+							local limit = math.min(climb.fromFloor and CLIMB_MIN_OUT_FLOOR or CLIMB_MIN_OUT, math.max(0, (pos - climb.p):Dot(climb.n)))
+							if outC < limit then
+								local inSpeed = -hvC:Dot(climb.n)
+								np, hvC = np + climb.n * (limit - outC), hvC - climb.n * math.min(0, hvC:Dot(climb.n))
+								if inSpeed > CLIMB_BOUNCE_SPEED and limit < CLIMB_BOUNCE_OUT then
+									local cap = f.found and Force.CAP_FLOOR or Force.CAP_AIR
+									hvC = hvC + climb.n * math.sqrt(2 * cap * (CLIMB_BOUNCE_OUT - limit))
+								end
+							end
 						end
 						vel = Vector3.new(hvC.X, vy, hvC.Z)
 						pos = Vector3.new(np.X, ny, np.Z)
@@ -11718,7 +11729,7 @@ __mods["world/trajectory/sim"] = function(import)
 							end
 						end
 						local function grab(nrm, e, p, k)
-							climb, climbContact, launchLeft, launchNext = { n = nrm, top = e.top, p = p }, 0, 0, nil
+							climb, climbContact, launchLeft, launchNext = { n = nrm, top = e.top, p = p, fromFloor = f.found == true }, 0, 0, nil
 							hs.state, hs.timer, pushDone = "Climbing", 0, false
 							rot, spin, turnE = CFrame.lookAt(Vector3.zero, -climb.n), 0, 0
 							vel = Vector3.new(vel.X, vStart.Y + (k - vStart.Y) * GAIN, vel.Z)
@@ -11726,17 +11737,19 @@ __mods["world/trajectory/sim"] = function(import)
 						if trussN and trussN.Magnitude > 1e-6 and target:Dot(trussN.Unit) < -0.5 * target.Magnitude then
 							climbContact = climbContact + h
 							local fr, fe = nil, nil
-							if climbContact >= Sim.CLIMB_DELAY - 1e-9 then fr, fe = Sense.ladder(world, pos, -lookFlat(), LADDER_REACH, t) end
+							if ladderNow and climbContact >= Sim.CLIMB_DELAY - 1e-9 then fr, fe = Sense.ladder(world, pos, -lookFlat(), LADDER_REACH, t) end
 							if fr then grab(trussN.Unit, fe, fr.pos - UP * (fr.pos.Y - pos.Y), Sim.CLIMB_K * ws) end
 						else
 							climbContact = 0
 						end
 						local ahead = clear.ahead
-						local ae = not climb and grabWait <= 1e-9 and ahead and ahead.part and target.Magnitude > 1e-6 and effect(ahead.part)
+						local ae = ladderNow and not climb and grabWait <= 1e-9 and ahead and ahead.part and target.Magnitude > 1e-6 and effect(ahead.part)
 						if ae and ae.kind == "truss" and flat(ahead.normal).Magnitude > 1e-6 then
 							local nn = flat(ahead.normal).Unit
 							if target.Unit:Dot(-nn) >= -CLIMB_AWAY then
 								local r, e = Sense.ladder(world, posStart, -lookFlat(), LADDER_REACH, t)
+								local rn = r and r.normal and flat(r.normal)
+								if rn and rn.Magnitude > 1e-6 then nn = rn.Unit end
 								if r then grab(nn, e, r.pos - UP * (r.pos.Y - posStart.Y), Sim.CLIMB_K * ws) end
 							end
 						end
@@ -18665,6 +18678,7 @@ __mods["ui/updatelog"] = function(import)
 			"   -   Trajectory: truss jumps and grabs back as live",
 			"   -   Trajectory: the body turns as in the game",
 			"   -   Trajectory: shift lock keeps the facing, trusses need it",
+			"   -   Trajectory: a fast truss grab pulls you in, as live",
 			"   -   Client objects: nothing saved where there are none",
 		} },
 		{ heading = " 11/29/26 - V3.12", bullets = {

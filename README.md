@@ -131,13 +131,17 @@ buttons.
   (60 FPS: 4 steps a frame, 240: one, 165: one or two in turn). Walls, ceilings, trusses, bounce pads, jump launchers,
   conveyors and moving parts count. The body turns toward where you walk the way Roblox turns it (a step at a time;
   in shift lock and first person it keeps facing the camera), and a truss is only climbed when the body faces it, so
-  a narrow gap passed sideways and a truss walked at backwards come out as in the game. Known limits: frame-time
+  a narrow gap passed sideways and a truss walked at backwards come out as in the game. A truss grabbed at speed pulls
+  the body in toward it (in the air up to 0.1 from its face, from the ground until it meets the truss), a very fast
+  grab bounces off it, and the grab waits for Roblox's ladder check (every frame in the air, every 2nd on the ground),
+  so the frame rate counts. Known limits: frame-time
   hitches can't be predicted, and the game itself varies
   with them (off a wedge's top the same start landed up to 0.2 stud apart; a truss grabbed again on the way back
   from a jump was caught 1 - 4 steps apart, 0.2 - 0.9 stud of fall); just past a wedge's top edge the game's
   vertical speed climbs back a little sooner than the line's (up to 0.15 stud); turning around onto a truss you have
   your back to, the game grabs it 0.05 - 0.15 s later than the line (its ladder check sees through the truss's
-  lattice); walking sideways into a narrow gap while turning, the game may jam at the gap where the line goes in.
+  lattice); walking sideways into a narrow gap while turning, the game may jam at the gap where the line goes in;
+  at extreme speeds (WalkSpeed 50, a jump at 32 into a truss) the game's bounce off the truss can differ by up to 0.7.
 - **MicroProfiler** (F6): a copy of Roblox's MicroProfiler (modes, timers, counters, dumps), plus a TAS
   timeline (Custom > TAS Timeline: click a frame to go there).
 - **Inputs**: mouse positions replay on any screen size, a fake cursor for NohBoard while the camera is
