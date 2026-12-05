@@ -129,7 +129,7 @@ buttons.
   to finish, in blue while testing or paused in Create, with a yellow tick where each jump starts: the recorded path
   itself (thinned to its turns, within 0.05 stud), not a prediction. Every line has its own colour setting. The lines
   are worked out within a small time budget each frame, over as many frames as the device needs (a phone's take a
-  few), and are never cut short. It runs Roblox's own character rules ahead, the way the game runs them: once a frame the
+  few), and are never cut short. On a phone they are drawn as thin boxes (phones didn't render line adornments). It runs Roblox's own character rules ahead, the way the game runs them: once a frame the
   humanoid's state (Running, Jumping, Freefall, Landed, Climbing, at most one change a frame), its floor sensor (rays
   under the torso) and its targets; every 1/240 s physics step the push towards them; at the player's frame rate
   (60 FPS: 4 steps a frame, 240: one, 165: one or two in turn). Walls, ceilings, trusses, bounce pads, jump launchers,

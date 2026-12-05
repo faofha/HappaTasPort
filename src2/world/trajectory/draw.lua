@@ -10,8 +10,13 @@ Draw.__index = Draw
 
 local THICKNESS = 6 -- (live: 3 - 4 px were hard to see a few studs away; Roblox shades adornments darker)
 
-function Draw.new(parent)
-	return setmetatable({ parent = parent, pools = {}, shown = {} }, Draw)
+-- opts.boxes: every segment a thin BoxHandleAdornment instead of a LineHandleAdornment (phones: live on dzr's phone
+-- line adornments weren't rendered at all, box ones were, from the same hidden folder)
+local BOX_PER_PX = 0.03 -- (studs of box thickness per pixel of Trajectory Thickness: 6 -> 0.18)
+Draw.BOX_PER_PX = BOX_PER_PX
+
+function Draw.new(parent, opts)
+	return setmetatable({ parent = parent, pools = {}, shown = {}, boxes = opts and opts.boxes == true }, Draw)
 end
 
 function Draw:segment(id, i)
@@ -19,12 +24,12 @@ function Draw:segment(id, i)
 	if not pool then pool = {}; self.pools[id] = pool end
 	local a = pool[i]
 	if a and a.Parent then return a end
-	a = Instance.new("LineHandleAdornment")
+	a = Instance.new(self.boxes and "BoxHandleAdornment" or "LineHandleAdornment")
 	a.Name = "HappaTrajectory"
 	a.Adornee = workspace.Terrain
 	a.AlwaysOnTop = true
 	a.ZIndex = 1
-	a.Thickness = THICKNESS
+	if not self.boxes then a.Thickness = THICKNESS end
 	a.Parent = self.parent
 	pool[i] = a
 	return a
@@ -42,10 +47,16 @@ function Draw:line(id, points, color, thickness, dashed)
 		if len > 1e-4 and not (dashed and i % 2 == 0) then
 			n = n + 1
 			local a = self:segment(id, n)
-			W.set(a, "CFrame", CFrame.lookAt(p0, p1))
-			W.set(a, "Length", len)
+			if self.boxes then
+				local w = th * BOX_PER_PX
+				W.set(a, "CFrame", CFrame.lookAt((p0 + p1) / 2, p1))
+				W.set(a, "Size", Vector3.new(w, w, len))
+			else
+				W.set(a, "CFrame", CFrame.lookAt(p0, p1))
+				W.set(a, "Length", len)
+				W.set(a, "Thickness", th)
+			end
 			W.set(a, "Color3", color)
-			W.set(a, "Thickness", th)
 			W.set(a, "Visible", true)
 		end
 	end

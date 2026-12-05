@@ -24,6 +24,7 @@ UpdateLog.ENTRIES = {
 		"   -   Trajectory: a colour setting for every line",
 		"   -   Dashed Jump Line setting removed",
 		"   -   Mobile buttons: their text fits inside them",
+		"   -   Trajectory: shows on phones (drawn as thin boxes)",
 		"   -   Client objects: nothing saved where there are none",
 	} },
 	{ heading = " 11/29/26 - V3.12", bullets = {
