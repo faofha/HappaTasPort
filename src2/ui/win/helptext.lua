@@ -11,9 +11,8 @@ local HelpText = {}
 
 -- the credits, in order (Tasability's ABOUT tab and HappaTAS's More page)
 HelpText.CREDITS = {
-	"Happy_Liam/happa - UI design",
-	"plusgiant5 - Tasability creator",
-	"9kwr - Tasability UI design",
+	"Happy_Liam/happa - Creator of HappaTAS",
+	"9kwr - Creator of Tasability",
 	"TestMicrowaveDinner - Scripting Help",
 	"Skittlesuna - Playtester",
 }

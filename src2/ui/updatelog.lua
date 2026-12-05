@@ -21,6 +21,7 @@ UpdateLog.ENTRIES = {
 		"   -   Tasability: the search bar fits, magnifier on the left",
 		"   -   Phones: More's Speed button switches the speed hack",
 		"   -   Phones: button icons load from files, no wait",
+		"   -   Credits updated",
 		"   -   Trajectory: shows in Test too (Show Trajectory In)",
 		"   -   Show TAS Path: the whole run's path, jumps marked",
 		"   -   Mobile thumbstick: its ring follows the finger in Test",

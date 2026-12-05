@@ -3,8 +3,8 @@
 -- HappaTAS 3, V3.1: the pages
 --  * an About window in the Dock (after Help): the version, the credits and the update log, each list in a
 --    rounded panel
---  * the credits: one list (Help text's CREDITS) for the About window and Classic's More page; Happy_Liam/happa
---    is "UI design", 9kwr "Tasability UI design" is new
+--  * the credits: one list (Help text's CREDITS) for the About window and Classic's More page: Happy_Liam/happa
+--    created HappaTAS, 9kwr Tasability
 --  * credits and what's new leave Help (New and Classic, which lists Help's topics)
 --  * Classic's update log is rounded like the credits box above it
 --  * Help reworked: short lines (bullets / steps), nothing removed that a V2 topic needs
@@ -18,15 +18,16 @@ local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 
 local CREDITS = {
-	"Happy_Liam/happa - UI design",
-	"plusgiant5 - Tasability creator",
-	"9kwr - Tasability UI design",
+	"Happy_Liam/happa - Creator of HappaTAS",
+	"9kwr - Creator of Tasability",
 	"TestMicrowaveDinner - Scripting Help",
 	"Skittlesuna - Playtester",
 }
 
 section("the credits list")
-eq(#HelpText.CREDITS, #CREDITS, "five names")
+eq(#HelpText.CREDITS, #CREDITS, "four names")
+for _, line in ipairs(HelpText.CREDITS) do check(not line:find("plusgiant5", 1, true), "no plusgiant5: " .. line) end
+for _, line in ipairs(HelpText.CREDITS) do check(not line:find("Rilon", 1, true), "no Rilon: " .. line) end
 for i, line in ipairs(CREDITS) do eq(HelpText.CREDITS[i], line, "line " .. i) end
 
 section("the About window (Tasability's ABOUT tab)")
