@@ -195,7 +195,8 @@ local TOPICS = {
 		.. "characters." },
 	{ "classiclook", "HappaTAS interface",
 		"Settings > Interface switches between the HappaTAS and the Tasability interface. HappaTAS is the menu with "
-		.. "Controls, Settings, Saves, Help and More tabs, the stats panels, and V2's mobile buttons on phones.\n\n"
+		.. "Controls, Settings, Saves, Help and More tabs, the stats panels, and V2's mobile buttons on phones. "
+		.. "On a phone, More shows Delete, Optimize and Speed (it switches the speed hack on and off, at Speed Hack Speed).\n\n"
 		.. "HappaTAS Look (in its Settings tab) sets its colours and background.\n\n"
 		.. "Main Colour: every colour set to Auto follows it.\n\n"
 		.. "Each of the 23 colours has its own row: type #RRGGBB or r, g, b, clear the box for Auto, or click the "
