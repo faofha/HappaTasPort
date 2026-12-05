@@ -116,6 +116,19 @@ do
 	check(TR.gui ~= nil and TR.gui.Parent ~= nil, "its ScreenGui is placed (" .. tostring(TR.gui and TR.gui.Parent) .. ")")
 	check(TR.gui ~= nil and TR.gui.Enabled, "and switched on")
 	check(TR.draw ~= nil and (TR.draw.shown.green or 0) > 0, "segments drawn")
+	-- (on a phone LineHandleAdornments aren't rendered (dzr's phone, live: only the box bars showed); boxes are)
+	local seg = TR.draw and TR.draw.pools.green and TR.draw.pools.green[1]
+	eq(seg and seg.ClassName, "BoxHandleAdornment", "as boxes")
+	if seg and seg.ClassName == "BoxHandleAdornment" then
+		local th = E.settings:get("trajectoryThickness")
+		check(math.abs(seg.Size.X - th * 0.03) < 1e-6 and math.abs(seg.Size.Y - th * 0.03) < 1e-6, "Trajectory Thickness x 0.03 studs thick (" .. tostring(seg.Size) .. ")")
+		local p = TR.lines.green
+		local len = (p[2] - p[1]).Magnitude
+		check(math.abs(seg.Size.Z - len) < 1e-4, "as long as the segment")
+		check((seg.CFrame.Position - (p[1] + p[2]) / 2).Magnitude < 1e-4, "centred on it")
+		check(seg.AlwaysOnTop and seg.Adornee == workspace.Terrain, "over everything, in the world")
+		eq(seg.Color3, Color3.fromRGB(0, 255, 0), "in the line's colour")
+	end
 	hum:Move(Vector3.zero)
 	E.settings:set("showTrajectory", 0)
 	M.steps(2)

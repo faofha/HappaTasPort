@@ -860,7 +860,8 @@ function Trajectory:paint()
 		if self.draw then self.draw:destroy() end
 		self.draw = nil
 	end
-	self.draw = self.draw or Draw.new(self.gui)
+	-- (a phone draws boxes: its renderer showed no line adornments)
+	self.draw = self.draw or Draw.new(self.gui, { boxes = self.touchOnly })
 	local th = E.settings:get("trajectoryThickness")
 	self.draw:line("green", self.lines.green or {}, colorOf(E.settings, "trajectoryColor", GREEN), th, false)
 	self.draw:line("red", self.lines.red or {}, colorOf(E.settings, "trajectoryJumpColor", RED), th, false)
