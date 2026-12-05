@@ -18,6 +18,7 @@ UpdateLog.ENTRIES = {
 		"   -   Trajectory: shift lock keeps the facing, trusses need it",
 		"   -   Trajectory: a fast truss grab pulls you in, as live",
 		"   -   Trajectory: a truss under a ceiling acts as live",
+		"   -   Tasability: the search bar fits, magnifier on the left",
 		"   -   Trajectory: shows in Test too (Show Trajectory In)",
 		"   -   Show TAS Path: the whole run's path, jumps marked",
 		"   -   Mobile thumbstick: its ring follows the finger in Test",

@@ -262,7 +262,8 @@ The whole log, every version since 2.01, is on HappaTAS's More page and on Tasab
   landing within 0.06; a truss jump's flight within 0.2 and its grab on the way back); the body turns as Roblox
   turns it and only a truss it faces is climbed; a truss under a ceiling: the climb stops 2.03 under it and the body
   is pushed in, a jump there does nothing until the body has slid down far enough (checked live, the climb within
-  0.04 on average); no client-object data saved where there are no client objects.
+  0.04 on average); no client-object data saved where there are no client objects; Tasability's search bar is laid
+  out from its own height, the magnifier on the left and inside the frame.
 - **HappaTAS V3.12**: Classic is now called HappaTAS and is the default; the New interface is gone (HappaTAS and
   Tasability are left); Help and the update log speak of the two interfaces only; settings saved with New or
   Classic load as HappaTAS; Tasability's own buttons, switches and tabs click.

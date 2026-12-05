@@ -103,6 +103,7 @@ ui/compact/square
 ui/compact/parts
 ui/compact/settings
 ui/compact/keys
+ui/compact/search
 ui/compact/host
 ui/compact/controls
 ui/compact/compact
