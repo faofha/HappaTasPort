@@ -11445,6 +11445,8 @@ __mods["world/trajectory/sim"] = function(import)
 	Sim.CLEAR = nil
 	local CLIMB_MIN_OUT, CLIMB_MIN_OUT_FLOOR = 0.1, 0.45
 	local CLIMB_BOUNCE_SPEED, CLIMB_BOUNCE_OUT = 27, 0.75
+	local CEIL_ROOT, CEIL_PUSH_REST, CEIL_PUSH_RATE, CEIL_SINK = 2.03, 0.33, 0.05, 0.08
+	Sim.JUMP_CEIL = 2.85
 	local AHEAD_LEAD = 0.6
 	local UP = Vector3.yAxis
 	Sim.TURN_A, Sim.TURN_B, Sim.TURN_AIR = 0.58312, 10 / 3, 1
@@ -11519,6 +11521,7 @@ __mods["world/trajectory/sim"] = function(import)
 		local grabAfterJump = JUMP_GRAB_WAIT + 2 * (math.max(1, math.floor(spf + 0.5)) - 1) * h
 		local ground, box = st.ground or 3, st.box or Vector3.new(2, 2, 1)
 		local top = st.top or (box.Y / 2 + 1)
+		local CEIL_HEAD = math.max(0, CEIL_ROOT - top)
 		local rot = st.cf and (st.cf - st.cf.Position) or CFrame.new()
 		local turning = st.autoRotate ~= false and st.cf ~= nil
 		local spin, turnE = turning and (st.spin or 0) or 0, 0
@@ -11561,6 +11564,14 @@ __mods["world/trajectory/sim"] = function(import)
 			if c then return math.max(0, (c.dist or 0) - BACK), c end
 			return nil
 		end
+		local function headBlocked(t)
+			local hx, hz = box.X * 0.4, box.Z * 0.4
+			for _, o in ipairs({ Vector3.zero, Vector3.new(hx, 0, hz), Vector3.new(-hx, 0, hz), Vector3.new(hx, 0, -hz), Vector3.new(-hx, 0, -hz) }) do
+				local from = pos + rot:VectorToWorldSpace(o)
+				if world.ray(from, UP * Sim.JUMP_CEIL, t) then return true end
+			end
+			return false
+		end
 		local ctrl = Control.frame(hs.state, f, { move = move }, st, world.effect)
 		local jumpDir, curJv, pushDone = UP, jv, hs.state == "Jumping" and vel.Y >= jv - 1e-3
 		local ladderCountdown = st.ladderCountdown or 0
@@ -11602,9 +11613,11 @@ __mods["world/trajectory/sim"] = function(import)
 					info.jumped, airJumped, pushDone = true, true, false
 					if climb then
 						local d = ((climb.face or climb.n) + UP).Unit
-						local room = ceiling(math.max(0, cjv) * h, t0)
-						if room and room < 0.05 then
-							hs.state, vel, pushDone = "Climbing", Vector3.zero, true
+						if headBlocked(t0) then
+							local fr = climb.p and { pos = climb.p } or Sense.ladder(world, pos, climb.n, LADDER_REACH + 1, t0)
+							trussFace = fr and { n = climb.n, top = climb.top, p = fr.pos } or nil
+							pushDone, vel, climb = true, Vector3.zero, nil
+							grabWait = math.max(2 * n * h, 5 * h) - 1e-9
 						else
 							local fr = climb.p and { pos = climb.p } or Sense.ladder(world, pos, climb.n, LADDER_REACH + 1, t0)
 							trussFace = fr and { n = climb.n, top = climb.top, p = fr.pos } or nil
@@ -11661,10 +11674,15 @@ __mods["world/trajectory/sim"] = function(import)
 						if move.Magnitude > 1e-6 then dir = (move.Unit:Dot(-climb.n) < -CLIMB_AWAY) and -1 or 1 end
 						local vy = Sim.CLIMB_K * ws * dir
 						local ny = pos.Y + vy * h
+						local pressedNow = false
 						if vy > 0 then
-							local room = ceiling(vy * h, t)
-							if room then ny, vy = math.min(ny, pos.Y + room), 0 end
-						elseif vy < 0 then
+							local room = ceiling(vy * h + CEIL_HEAD, t)
+							if room then ny, vy, pressedNow = math.min(ny, pos.Y + math.max(0, room - CEIL_HEAD)), 0, true end
+						elseif dir == 0 then
+							local room = ceiling(CEIL_HEAD + CEIL_SINK, t)
+							if room and room < CEIL_HEAD + CEIL_SINK - 1e-4 then ny = ny - math.min(0.01, CEIL_HEAD + CEIL_SINK - room) end
+						end
+						if vy < 0 then
 							local hit = world.ray(pos + UP, -UP * (ground + 1 - vy * h + 0.05), t)
 							if hit and hit.pos.Y + ground >= ny then
 								ny, climb, vy = hit.pos.Y + ground, nil, 0
@@ -11676,9 +11694,17 @@ __mods["world/trajectory/sim"] = function(import)
 						local mC = hvC.Magnitude
 						if mC > 1e-9 then hvC = hvC * (math.max(0, mC - (f.found and Force.CAP_FLOOR or Force.CAP_AIR) * h) / mC) end
 						local np = pos + hvC * h
+						if climb and not climb.p then
+							local fr0 = Sense.ladder(world, pos, climb.n, LADDER_REACH + 1, t)
+							climb.p = fr0 and fr0.pos or nil
+						end
+						if climb and climb.p and pressedNow then
+							local o = (np - climb.p):Dot(climb.n)
+							if o > CEIL_PUSH_REST then np = np - climb.n * ((o - CEIL_PUSH_REST) * CEIL_PUSH_RATE) end
+						end
 						if climb and climb.p then
 							local outC = (np - climb.p):Dot(climb.n)
-							local limit = math.min(climb.fromFloor and CLIMB_MIN_OUT_FLOOR or CLIMB_MIN_OUT, math.max(0, (pos - climb.p):Dot(climb.n)))
+							local limit = math.min(climb.fromFloor and not pressedNow and CLIMB_MIN_OUT_FLOOR or CLIMB_MIN_OUT, math.max(0, (pos - climb.p):Dot(climb.n)))
 							if outC < limit then
 								local inSpeed = -hvC:Dot(climb.n)
 								np, hvC = np + climb.n * (limit - outC), hvC - climb.n * math.min(0, hvC:Dot(climb.n))
@@ -18850,6 +18876,7 @@ __mods["ui/updatelog"] = function(import)
 			"   -   Trajectory: the body turns as in the game",
 			"   -   Trajectory: shift lock keeps the facing, trusses need it",
 			"   -   Trajectory: a fast truss grab pulls you in, as live",
+			"   -   Trajectory: a truss under a ceiling acts as live",
 			"   -   Trajectory: shows in Test too (Show Trajectory In)",
 			"   -   Show TAS Path: the whole run's path, jumps marked",
 			"   -   Mobile thumbstick: its ring follows the finger in Test",

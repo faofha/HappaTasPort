@@ -76,6 +76,14 @@ local CLIMB_MIN_OUT, CLIMB_MIN_OUT_FLOOR = 0.1, 0.45
 -- face: live 0.55 - 0.94 after WalkSpeed 50 on the ground (~41 stud/s at the stop) and a jump at 32 (~28); WalkSpeed 32
 -- on the ground (~23) none)
 local CLIMB_BOUNCE_SPEED, CLIMB_BOUNCE_OUT = 27, 0.75
+-- (a truss with a ceiling, live 2026-12-06 on a 12-stud truss: the climb stops with the root CEIL_ROOT under the
+-- ceiling, whatever the head's measured top (1.97 live); pressed against the ceiling with forward held the body moves
+-- in toward 0.33 out, about 5 % of the gap a step; let go it settles 0.08 lower. A jump while the ceiling is within JUMP_CEIL of the root does nothing (Roblox's
+-- ceiling sensor ends the jump at once, as Eternal Obbying's replica does: _Controllers jumpingComputeForce): Jumping
+-- with no push, a fall, the truss grabbed again; the loop slides the body down until the ceiling is out of reach, then
+-- the jump works: live after 0.35 - 0.45 s at 60 FPS, 0.51 - 0.56 s at 240)
+local CEIL_ROOT, CEIL_PUSH_REST, CEIL_PUSH_RATE, CEIL_SINK = 2.03, 0.33, 0.05, 0.08
+Sim.JUMP_CEIL = 2.85
 local AHEAD_LEAD = 0.6 -- (a wall is seen at least this far ahead: a truss walked at is grabbed 1.05 out, before touching it)
 local UP = Vector3.yAxis
 -- (Roblox's AutoRotate, measured live for V2.38.17's speed hack: every step spin = TURN_A x spin + TURN_B x the angle
@@ -170,6 +178,7 @@ function Sim.run(st, input, world, opts)
 	local grabAfterJump = JUMP_GRAB_WAIT + 2 * (math.max(1, math.floor(spf + 0.5)) - 1) * h
 	local ground, box = st.ground or 3, st.box or Vector3.new(2, 2, 1)
 	local top = st.top or (box.Y / 2 + 1)
+	local CEIL_HEAD = math.max(0, CEIL_ROOT - top) -- (the gap left over the head's top)
 	local rot = st.cf and (st.cf - st.cf.Position) or CFrame.new()
 	-- (the body turns to face where it walks, Roblox's AutoRotate, a step at a time (see Sim.TURN_A); shift lock and
 	-- first person (autoRotate false) keep the camera's facing. With no facing given it faces the walk at once)
@@ -217,6 +226,16 @@ function Sim.run(st, input, world, opts)
 		local c = world.cast(rot + (pos + UP * (top - 0.05 - BACK)), Vector3.new(math.max(0.1, box.X - WALL_SHRINK), 0.1, math.max(0.1, box.Z - WALL_SHRINK)), UP * (rise + BACK), t)
 		if c then return math.max(0, (c.dist or 0) - BACK), c end
 		return nil
+	end
+	-- is a ceiling within Sim.JUMP_CEIL over the root: rays straight up from the root's centre and the torso's corners
+	-- (Eternal Obbying's replica: _Floor findCeiling); they start inside the body, under any ceiling the head touches
+	local function headBlocked(t)
+		local hx, hz = box.X * 0.4, box.Z * 0.4
+		for _, o in ipairs({ Vector3.zero, Vector3.new(hx, 0, hz), Vector3.new(-hx, 0, hz), Vector3.new(hx, 0, -hz), Vector3.new(-hx, 0, -hz) }) do
+			local from = pos + rot:VectorToWorldSpace(o)
+			if world.ray(from, UP * Sim.JUMP_CEIL, t) then return true end
+		end
+		return false
 	end
 	-- the humanoid's controller and the jump in progress
 	local ctrl = Control.frame(hs.state, f, { move = move }, st, world.effect)
@@ -266,10 +285,13 @@ function Sim.run(st, input, world, opts)
 				if climb then
 					-- (a jump off a truss: along (out + up) / sqrt 2 at the measured truss jump speed, the speed across kept)
 					local d = ((climb.face or climb.n) + UP).Unit
-					local room = ceiling(math.max(0, cjv) * h, t0)
-					if room and room < 0.05 then
-						-- (the head already against a block over the truss: live nothing moves, the truss is grabbed again)
-						hs.state, vel, pushDone = "Climbing", Vector3.zero, true
+					if headBlocked(t0) then
+						-- (a ceiling over the head: the jump does nothing, the body falls until the truss is grabbed again:
+						-- live 2 frames in the air at 60 FPS, about 5 steps at 240)
+						local fr = climb.p and { pos = climb.p } or Sense.ladder(world, pos, climb.n, LADDER_REACH + 1, t0)
+						trussFace = fr and { n = climb.n, top = climb.top, p = fr.pos } or nil
+						pushDone, vel, climb = true, Vector3.zero, nil
+						grabWait = math.max(2 * n * h, 5 * h) - 1e-9
 					else
 						local fr = climb.p and { pos = climb.p } or Sense.ladder(world, pos, climb.n, LADDER_REACH + 1, t0)
 						trussFace = fr and { n = climb.n, top = climb.top, p = fr.pos } or nil
@@ -339,10 +361,16 @@ function Sim.run(st, input, world, opts)
 					if move.Magnitude > 1e-6 then dir = (move.Unit:Dot(-climb.n) < -CLIMB_AWAY) and -1 or 1 end
 					local vy = Sim.CLIMB_K * ws * dir
 					local ny = pos.Y + vy * h
+					local pressedNow = false
 					if vy > 0 then
-						local room = ceiling(vy * h, t)
-						if room then ny, vy = math.min(ny, pos.Y + room), 0 end
-					elseif vy < 0 then
+						local room = ceiling(vy * h + CEIL_HEAD, t)
+						if room then ny, vy, pressedNow = math.min(ny, pos.Y + math.max(0, room - CEIL_HEAD)), 0, true end
+					elseif dir == 0 then
+						-- (let go with the head on a ceiling: it settles CEIL_SINK lower)
+						local room = ceiling(CEIL_HEAD + CEIL_SINK, t)
+						if room and room < CEIL_HEAD + CEIL_SINK - 1e-4 then ny = ny - math.min(0.01, CEIL_HEAD + CEIL_SINK - room) end
+					end
+					if vy < 0 then
 						local hit = world.ray(pos + UP, -UP * (ground + 1 - vy * h + 0.05), t)
 						if hit and hit.pos.Y + ground >= ny then
 							ny, climb, vy = hit.pos.Y + ground, nil, 0
@@ -357,10 +385,19 @@ function Sim.run(st, input, world, opts)
 					-- (on a floor at the floor's rate: live a grab walking at 16 went 0.17 further in, 16^2 / (2 x 741.6))
 					if mC > 1e-9 then hvC = hvC * (math.max(0, mC - (f.found and Force.CAP_FLOOR or Force.CAP_AIR) * h) / mC) end
 					local np = pos + hvC * h
+					if climb and not climb.p then
+						local fr0 = Sense.ladder(world, pos, climb.n, LADDER_REACH + 1, t)
+						climb.p = fr0 and fr0.pos or nil
+					end
+					if climb and climb.p and pressedNow then
+						-- (pressed against the ceiling: in toward CEIL_PUSH_REST)
+						local o = (np - climb.p):Dot(climb.n)
+						if o > CEIL_PUSH_REST then np = np - climb.n * ((o - CEIL_PUSH_REST) * CEIL_PUSH_RATE) end
+					end
 					if climb and climb.p then
 						local outC = (np - climb.p):Dot(climb.n)
 						-- (no further in than the stop, or than it already is when it grabbed closer)
-						local limit = math.min(climb.fromFloor and CLIMB_MIN_OUT_FLOOR or CLIMB_MIN_OUT, math.max(0, (pos - climb.p):Dot(climb.n)))
+						local limit = math.min(climb.fromFloor and not pressedNow and CLIMB_MIN_OUT_FLOOR or CLIMB_MIN_OUT, math.max(0, (pos - climb.p):Dot(climb.n)))
 						if outC < limit then
 							local inSpeed = -hvC:Dot(climb.n)
 							np, hvC = np + climb.n * (limit - outC), hvC - climb.n * math.min(0, hvC:Dot(climb.n))
