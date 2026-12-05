@@ -7,15 +7,22 @@
 --  Test the mobile buttons hide (V2) and ui/touch's double-tap ends playback.
 -- ================================================================================================
 local Touch = import("ui/touch")
+local Icons = import("ui/classic/icons")
 
 local ClassicMobile = {}
-
-local PAUSED_ICON, PLAYING_ICON = "rbxassetid://10392248278", "rbxassetid://4458862490"
 
 function ClassicMobile.wire(classic)
 	local E, ui = classic.E, classic.ui
 	local life, b = ui.life, classic.byPath
 	local wanted = Touch.wanted(classic.uis)
+	-- (the icons from HappaTAS's own files on a phone (ui/classic/icons); on a PC the buttons never show: the Roblox ids)
+	local PAUSED_ICON, PLAYING_ICON = "rbxassetid://10392248278", "rbxassetid://4458862490"
+	if wanted then
+		PAUSED_ICON, PLAYING_ICON = Icons.asset("paused"), Icons.asset("playing")
+		for path, name in pairs({ ["Mobile.MobileCreate.Return.Icon"] = "return", ["Mobile.MobileCreate.LookAround.Icon"] = "lookAround" }) do
+			if b[path] then b[path].Image = Icons.asset(name) end
+		end
+	end
 	local function setPause(paused)
 		local icon = b["Mobile.MobileCreate.Pause.Icon"]
 		if not icon then return end

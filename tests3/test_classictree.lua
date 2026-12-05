@@ -127,4 +127,11 @@ local hNew = handlers()
 E.settings:set("interface", "HappaTAS")
 M.steps(2)
 check(handlers() <= hNew, "Classic adds no pipeline handler (" .. handlers() .. " vs " .. hNew .. ")")
+section("a PC: the phone icons are not written (their buttons never show)")
+do
+	local n = 0
+	for p in pairs(M.fs) do if p:find("HappaTasPort/Images/", 1, true) then n = n + 1 end end
+	eq(n, 0, "no files in HappaTasPort/Images")
+end
+
 finish()
