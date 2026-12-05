@@ -254,7 +254,8 @@ of V2's size. Versions 1 - 5 are V2's (v5: kit events and the speed hack factor,
 
 ## Version history (short)
 
-The whole log, every version since 2.01, is on HappaTAS's More page and on Tasability's ABOUT tab.
+The update log in the script (HappaTAS's More page, Tasability's ABOUT tab) just says "Release"; the history is
+below.
 
 - **HappaTAS V3.13**: Show Trajectory rebuilt on Roblox's frame structure: the humanoid's state, its floor sensor
   and targets once a frame, the push every physics step, at the player's own frame rate; checked live at 60 and 240
@@ -265,7 +266,7 @@ The whole log, every version since 2.01, is on HappaTAS's More page and on Tasab
   0.04 on average); no client-object data saved where there are no client objects; Tasability's search bar is laid
   out from its own height, the magnifier on the left and inside the frame; on phones More's Profiler button is now Speed (the speed hack
   on and off, showing the speed); the phone buttons' icons are files in HappaTasPort/Images (about 35 ms to show
-  instead of half a second the first time); credits updated.
+  instead of half a second the first time); credits updated; the in-game update log just says Release.
 - **HappaTAS V3.12**: Classic is now called HappaTAS and is the default; the New interface is gone (HappaTAS and
   Tasability are left); Help and the update log speak of the two interfaces only; settings saved with New or
   Classic load as HappaTAS; Tasability's own buttons, switches and tabs click.

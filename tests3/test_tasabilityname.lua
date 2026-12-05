@@ -45,7 +45,5 @@ for _, t in ipairs(HelpText.topics(E)) do
 	if t.title:find("Compact", 1, true) or t.body:find("Compact", 1, true) then bad[#bad + 1] = t.id end
 end
 eq(#bad, 0, "Help (" .. table.concat(bad, ", ") .. ")")
-local function logEntry(v) for _, e in ipairs(__T3("ui/updatelog").ENTRIES) do if e.heading:sub(-#v - 3) == " - " .. v then return e end end end
-for _, b in ipairs(logEntry("V3.1").bullets) do check(not b:find("Compact", 1, true), "V3.1 log: " .. b) end
 check(not Settings.byKey.interface.desc:find("Compact", 1, true), "the setting's description")
 finish()
