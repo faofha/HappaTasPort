@@ -610,6 +610,93 @@ do
 	check(out > 0.4 and out < 1.06, "and climbs within reach of the face (" .. string.format("%.2f", out) .. ")")
 end
 
+-- the truss with a ceiling: a 6 x 1 x 6 part 0.5 over its top (x 9 .. 15, z -3 .. 3, bottom y 20.5), as the live rig
+local CEIL_Y = 20.5
+local function ceilWorld()
+	local w = trussWorld()
+	local ray0, cast0 = w.ray, w.cast
+	local function under(x, z) return x >= 9 and x <= 15 and z >= -3 and z <= 3 end
+	w.ray = function(o, d)
+		if d.Y > 0 and o.Y < CEIL_Y and o.Y + d.Y >= CEIL_Y then
+			local t = (CEIL_Y - o.Y) / d.Y
+			local p = o + d * t
+			if under(p.X, p.Z) then return { pos = p, normal = -Vector3.yAxis, part = FLOOR, dist = d.Magnitude * t } end
+		end
+		return ray0(o, d)
+	end
+	w.cast = function(cf, size, d)
+		if d.Y > 0 then
+			local o = cf.Position
+			local topY = o.Y + size.Y / 2
+			if topY <= CEIL_Y and topY + d.Y >= CEIL_Y and o.X + size.X / 2 >= 9 and o.X - size.X / 2 <= 15 then
+				local t = (CEIL_Y - topY) / d.Y
+				return { pos = o + d * t, normal = -Vector3.yAxis, part = FLOOR, dist = d.Magnitude * t }
+			end
+			return nil
+		end
+		return cast0(cf, size, d)
+	end
+	return w
+end
+
+section("truss with a ceiling: climbing stops with the head on it, then the body is pushed in (live)")
+-- (live 2026-12-06, practice game rig, a ceiling 0.5 over a 12-stud truss: the climb stopped with the root 2.03 under
+-- the ceiling, then with forward held the body slid in from 0.59 to 0.33 out within ~0.5 s and stayed; let go, it
+-- settled 0.08 lower)
+do
+	local look = CFrame.lookAt(Vector3.zero, Vector3.new(1, 0, 0))
+	local st = base({ pos = Vector3.new(10.41, 16, 0), onFloor = false, offTime = 1, cf = look, frameSteps = { 4 },
+		climb = { n = Vector3.new(-1, 0, 0), top = 20 } })
+	local pts = Sim.run(st, { move = Vector3.new(1, 0, 0) }, ceilWorld(), { time = 1.5, every = 1 / 240 })
+	local stopAt
+	for i = 2, #pts do if not stopAt and pts[i].Y > 18 and math.abs(pts[i].Y - pts[i - 1].Y) < 1e-6 then stopAt = i end end
+	check(stopAt ~= nil, "the climb stops under the ceiling")
+	if stopAt then
+		near(pts[stopAt].Y, CEIL_Y - 2.03, 0.01, "the root 2.03 under it (the head on it)")
+		local outAfter = 11 - pts[math.min(#pts, stopAt + 100)].X
+		check(outAfter < 0.42 and outAfter > 0.3, string.format("100 steps later pushed in to about 0.33 (%.3f)", outAfter))
+		local last = 11 - pts[#pts].X
+		check(last > 0.3 and last < 0.37, string.format("and stays there (%.3f)", last))
+	end
+	-- (grabbed from the floor it climbs 0.45 out, live it is still pushed in to about 0.33 under the ceiling)
+	local stF = base({ pos = Vector3.new(8, 3, 0), vel = Vector3.zero, onFloor = true, offTime = 0, cf = look, frameSteps = { 4 } })
+	local pF = Sim.run(stF, { move = Vector3.new(1, 0, 0) }, ceilWorld(), { time = 3.5, every = 1 / 240 })
+	check(pF[#pF].Y > CEIL_Y - 2.2, "grabbed from the floor, it climbed to the ceiling (" .. tostring(pF[#pF]) .. ")")
+	local lastF = 11 - pF[#pF].X
+	check(lastF > 0.3 and lastF < 0.37, string.format("grabbed from the floor: pushed in to about 0.33 too (%.3f)", lastF))
+	-- (live the head's measured top is 1.97 over the root: the stop is still 2.03 under the ceiling)
+	local st97 = base({ pos = Vector3.new(10.41, 16, 0), onFloor = false, offTime = 1, cf = look, frameSteps = { 4 }, top = 1.97,
+		climb = { n = Vector3.new(-1, 0, 0), top = 20 } })
+	local p97 = Sim.run(st97, { move = Vector3.new(1, 0, 0) }, ceilWorld(), { time = 1.5, every = 1 / 240 })
+	near(p97[#p97].Y, CEIL_Y - 2.03, 0.01, "with the head's top at 1.97 it stops 2.03 under the ceiling too")
+	local pressed = base({ pos = Vector3.new(10.67, CEIL_Y - 2.03, 0), onFloor = false, offTime = 1, cf = look, frameSteps = { 4 },
+		climb = { n = Vector3.new(-1, 0, 0), top = 20 } })
+	local idle = Sim.run(pressed, { move = Vector3.zero }, ceilWorld(), { time = 0.5, every = 1 / 240 })
+	near(idle[#idle].Y, CEIL_Y - 2.03 - 0.08, 0.02, "let go under the ceiling: it settles 0.08 lower")
+end
+
+section("truss with a ceiling: a jump with the head on it does nothing, it slides down, then jumps off (live)")
+-- (live: Climbing -> Jumping (no push) -> Freefall -> Climbing, a 3-frame loop sliding ~0.1 stud a loop at 60 FPS; the
+-- jump that works came after 0.35 - 0.45 s at 60 FPS. Forward held too: the climbing frames pull it back up, it loops
+-- under the ceiling)
+do
+	local look = CFrame.lookAt(Vector3.zero, Vector3.new(1, 0, 0))
+	local function start() return base({ pos = Vector3.new(10.41, CEIL_Y - 2.03, 0), onFloor = false, offTime = 1, cf = look,
+		frameSteps = { 4 }, climb = { n = Vector3.new(-1, 0, 0), top = 20 } }) end
+	local pts = Sim.run(start(), { move = Vector3.zero, jump = true }, ceilWorld(), { time = 1.2, every = 1 / 240 })
+	local p30 = pts[math.floor(0.3 * 240) + 1]
+	check(p30 and 11 - p30.X < 1.2, "0.3 s in: still at the truss (" .. tostring(p30) .. ")")
+	check(p30 and p30.Y < CEIL_Y - 2.03 - 0.15, "and slid down (" .. tostring(p30 and p30.Y) .. ")")
+	local off
+	for i, p in ipairs(pts) do if not off and 11 - p.X > 2 then off = (i - 1) / 240 end end
+	check(off ~= nil and off > 0.3 and off < 0.65, "then it jumps off, 0.3 - 0.65 s in (" .. tostring(off) .. ")")
+	local both = Sim.run(start(), { move = Vector3.new(1, 0, 0), jump = true }, ceilWorld(), { time = 1.2, every = 1 / 240 })
+	local far, low = 0, math.huge
+	for _, p in ipairs(both) do far = math.max(far, 11 - p.X); low = math.min(low, p.Y) end
+	check(far < 1.0, "jump and forward held: it stays at the truss (" .. string.format("%.2f", far) .. " out at most)")
+	check(low > CEIL_Y - 2.03 - 0.6, "looping just under the ceiling (" .. string.format("%.2f", low) .. ")")
+end
+
 section("truss: grabbed again flying in, the body keeps going in, slowed at 143 (live)")
 -- (live 2026-11-30, 240 FPS: a jump off the rig's truss with forward held came back at 16 stud/s and grabbed it 0.98
 -- out; the speed into it went 16 -> 12.4 in 5 steps (143 stud/s^2) and the body stopped 0.18 out, 0.54 further in:
@@ -1111,7 +1198,9 @@ do
 	end
 	local st = base({ pos = Vector3.new(10.4, 10, 0), onFloor = false, offTime = 1, climb = { n = Vector3.new(-1, 0, 0), top = 20 } })
 	local pts = Sim.run(st, { move = Vector3.zero, tap = true }, w, { time = 0.3, every = 1 / 30 })
-	check((pts[#pts] - pts[1]).Magnitude < 1e-6, "it stays on the truss (" .. tostring(pts[#pts]) .. ")")
+	-- (2026-12-06: measured again on the ceiling rig: the jump does nothing, the body falls a little and grabs the truss
+	-- again, so it slides down slowly while jump is held; with a tap only the first loop)
+	check(math.abs(pts[#pts].X - 10.4) < 0.3 and pts[#pts].Y <= 10 + 1e-6 and pts[#pts].Y > 9.5, "it stays on the truss, a little lower (" .. tostring(pts[#pts]) .. ")")
 	check(top(pts) <= 10 + 1e-6, "never into the block")
 end
 
