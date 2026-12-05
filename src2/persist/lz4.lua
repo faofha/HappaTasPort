@@ -1,5 +1,5 @@
 -- ================================================================================================
---  LZ4  (HappaTAS 3 persist): LZ4 blocks through the executor's lz4compress / lz4decompress. Without
+--  LZ4  (TASpectrum persist): LZ4 blocks through the executor's lz4compress / lz4decompress. Without
 --  lz4compress a file is saved uncompressed; without lz4decompress (or when it fails) a block is read by
 --  a Lua decoder (V2.38.16's lz4Fallback, p07_codec.lua:123-162, writing into a buffer). A block that
 --  doesn't give exactly the expected size is a damaged file.

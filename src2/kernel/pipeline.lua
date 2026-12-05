@@ -1,5 +1,5 @@
 -- ================================================================================================
---  PIPELINE  (HappaTAS 3 kernel): the one place that decides what runs in each Roblox event, in what
+--  PIPELINE  (TASpectrum kernel): the one place that decides what runs in each Roblox event, in what
 --  order. Stages, in the order measured in the client: PreRender, PreSimulation, physics,
 --  PostSimulation, Heartbeat, then LateRender (BindToRenderStep at Last + 1). A frame without a physics
 --  step has no PreSimulation / PostSimulation (Roblox steps physics at 240 Hz), so those handlers aren't
@@ -15,7 +15,7 @@ local Pipeline = {}
 Pipeline.__index = Pipeline
 local STAGES = { "PreRender", "PreSimulation", "PostSimulation", "Heartbeat", "LateRender" }
 local MAX_FAILS = 5
-local LATE_BIND = "HappaTAS3Late"
+local LATE_BIND = "TASpectrumLate"
 
 function Pipeline.new(life, errs, bus)
 	local stages = {}
@@ -37,7 +37,7 @@ end
 -- module: the module the handler belongs to (defaults to its name); switched off together
 function Pipeline:add(stage, order, name, fn, module)
 	local list = self.stages[stage]
-	if not list then error("HappaTAS3: unknown pipeline stage " .. tostring(stage), 2) end
+	if not list then error("TASpectrum: unknown pipeline stage " .. tostring(stage), 2) end
 	self.seq = self.seq + 1
 	local e = { order = order, seq = self.seq, name = name, fn = fn, fails = 0, on = true, module = module or name }
 	local at = #list + 1

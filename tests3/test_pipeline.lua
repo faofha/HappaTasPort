@@ -1,5 +1,5 @@
 -- ================================================================================================
--- HappaTAS 3, phase 1: the frame pipeline (ordered, protected handlers per Roblox event)
+-- TASpectrum, phase 1: the frame pipeline (ordered, protected handlers per Roblox event)
 -- ================================================================================================
 -- (counts every coroutine.create: the pipeline must not make a new thread per handler call)
 local realCo = coroutine
@@ -157,7 +157,7 @@ eq(RS.PreRender:Count(), before[1], "PreRender connections back to before")
 eq(RS.PreSimulation:Count(), before[2], "PreSimulation connections back to before")
 eq(RS.PostSimulation:Count(), before[3], "PostSimulation connections back to before")
 local bound = false
-for _, b in ipairs(M.binds) do if b.name == "HappaTAS3Late" then bound = true end end
+for _, b in ipairs(M.binds) do if b.name == "TASpectrumLate" then bound = true end end
 check(not bound, "the late render-step bind is gone")
 section("phase 6: the profiler hook sees each stage and entry once, and nothing when unset")
 do

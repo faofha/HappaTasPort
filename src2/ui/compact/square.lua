@@ -1,17 +1,17 @@
 -- ================================================================================================
---  SQUARE  (HappaTAS 3 ui, V3.1): while the Tasability interface is live, every rounded corner in the interface's
+--  SQUARE  (TASpectrum ui, V3.1): while the Tasability interface is live, every rounded corner in the interface's
 --  layer is square (the hosted New windows' rows, the timeline bar's buttons, popovers...), like the rest of
---  Tasability; a corner marked HappaRound (a round dot, the search magnifier) stays round. Each corner's own
+--  Tasability; a corner marked TASpectrumRound (a round dot, the search magnifier) stays round. Each corner's own
 --  radius is kept in an attribute and put back when the interface changes; corners made while Tasability is live
 --  are squared as they appear. Kit controls whose radius follows the theme get 0 from the theme too.
 -- ================================================================================================
 local Square = {}
 Square.__index = Square
 
-local KEPT = "HappaRadius"
+local KEPT = "TASpectrumRadius"
 
 local function squareOne(c)
-	if not c:IsA("UICorner") or c:GetAttribute("HappaRound") then return end
+	if not c:IsA("UICorner") or c:GetAttribute("TASpectrumRound") then return end
 	if c:GetAttribute(KEPT) == nil then
 		local r = c.CornerRadius
 		c:SetAttribute(KEPT, r.Offset)

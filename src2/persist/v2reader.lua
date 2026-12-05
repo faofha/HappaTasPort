@@ -1,5 +1,5 @@
 -- ================================================================================================
---  V2READER  (HappaTAS 3 persist): every file HappaTAS V2 could open, read the way V2.38.16 read it:
+--  V2READER  (TASpectrum persist): every file TASpectrum V2 could open, read the way V2.38.16 read it:
 --  binary v1-v5 ("HTAS", p07_codec.lua Codec.Decode and its helpers), the V2.34 wrap ("\0LZ4\1" + size
 --  around a whole file, p08_store.lua LoadSlot) and legacy JSON slots (p08_store.lua unpackFrame,
 --  validFrame, loadLegacyJson). A port of commit b1569bd: the same frames, the same refusals; only the
@@ -80,7 +80,7 @@ local function isCompact(data)
 end
 
 local function decode(data, progress)
-	if not isCompact(data) then error("not a HappaTAS binary file", 0) end
+	if not isCompact(data) then error("not a TASpectrum binary file", 0) end
 	if #data > CONFIG.MaxFileBytes then error("file is too big", 0) end
 	local version, flags = byte(data, 5), byte(data, 6)
 	if version < 1 or version > 5 then error("unsupported file version " .. tostring(version), 0) end
@@ -416,7 +416,7 @@ local function loadLegacyJson(raw, progress)
 	end
 
 	local okD, decoded = pcall(HttpService.JSONDecode, HttpService, raw)
-	if not okD or type(decoded) ~= "table" then return false, "This is not a HappaTAS slot file" end
+	if not okD or type(decoded) ~= "table" then return false, "This is not a TASpectrum slot file" end
 	local lists
 	if type(decoded.batches) == "table" then
 		lists = decoded.batches
@@ -435,7 +435,7 @@ end
 
 -- the frames (and tables) of a V2 file; errors with V2's reason when it isn't one or is damaged
 function V2Reader.read(data, progress)
-	if type(data) ~= "string" then error("not a HappaTAS file", 0) end
+	if type(data) ~= "string" then error("not a TASpectrum file", 0) end
 	if #data > CONFIG.MaxFileBytes then error("The slot file is too big", 0) end
 	local raw = data
 	if sub(raw, 1, 5) == LEGACY_WRAP and #raw >= 9 then

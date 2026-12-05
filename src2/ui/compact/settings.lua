@@ -1,5 +1,5 @@
 -- ================================================================================================
---  TASABILITY SETTINGS  (HappaTAS 3 ui, V3.1): the Tasability interface's own SETTINGS page (docs/superpowers/
+--  TASABILITY SETTINGS  (TASpectrum ui, V3.1): the Tasability interface's own SETTINGS page (docs/superpowers/
 --  specs/2026-11-22-tasability-settings-design.md). The rows the New Settings window shows (minus the New
 --  interface's own look rows, newOnly), from the schema, drawn with the Tasability parts (ui/compact/parts): a
 --  checkbox per switch, a value box per number, a dropdown per choice, a colour box per colour, a checkbox per

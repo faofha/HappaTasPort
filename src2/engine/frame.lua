@@ -1,5 +1,5 @@
 -- ================================================================================================
---  FRAME  (HappaTAS 3 engine): what HappaTAS does in each part of a Roblox frame (V2.38.16 p18_core.lua
+--  FRAME  (TASpectrum engine): what TASpectrum does in each part of a Roblox frame (V2.38.16 p18_core.lua
 --  1043-1433, same order of effects), registered in the kernel pipeline as module "engine":
 --    PreRender 0        deferred steps of a transition (Modes.resumeDeferred)
 --    PreRender 50       recording: a new frame (time, velocities, camera, inputs); Test: the pose to draw
@@ -326,7 +326,7 @@ function Frame.start(E)
 	end)
 	E.life:connect(uis.InputBegan, function(inp, proc)
 		if E.typing:active(inp) then return end -- typing in chat / a text box, the Roblox menu, binding a key
-		if E.inputs:isOverOwnUI(inp) then return end -- a click on a HappaTAS window is for the window
+		if E.inputs:isOverOwnUI(inp) then return end -- a click on a TASpectrum window is for the window
 		if proc and not E.settings:on("ignoreGameProcessed") then return end
 		if not E.char.hum then return end
 		-- the first control this key is bound to whose transition is allowed now (V2.38.16's order)

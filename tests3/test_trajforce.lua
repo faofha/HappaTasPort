@@ -1,5 +1,5 @@
 -- ================================================================================================
--- HappaTAS 3, V3.13: the trajectory's controller (world/trajectory/control: once a frame, the targets) and forces
+-- TASpectrum, V3.13: the trajectory's controller (world/trajectory/control: once a frame, the targets) and forces
 -- (world/trajectory/force: every 1/240 s step), Roblox's rules as measured live and read in Eternal Obbying's Mid2026
 -- era: walking closes 62.5 % of the gap a step within 741.6 (floor) / 143 (air); the target follows the floor, a too
 -- steep one cancels the part up it; Jumping pushes the speed along the jump to the jump speed and steers nothing; the

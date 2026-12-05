@@ -1,5 +1,5 @@
 -- ================================================================================================
--- HappaTAS 3: Frame Step and Roblox's physics stepping (world/time/control.lua).
+-- TASpectrum: Frame Step and Roblox's physics stepping (world/time/control.lua).
 -- Live (2026-11-29, truss practice game, 240 FPS): with Workspace.PhysicsSteppingMethod Default (adaptive),
 -- Roblox steps a character walking on the floor two physics steps at a time (its position moves on every 2nd
 -- step at 1x). Frame Step holds single steps, so a frame with 2 steps right after a held one moved 3 steps'
@@ -12,7 +12,7 @@
 -- (headless mock, not a real game: the mock's physics has no adaptive stepping)
 -- ================================================================================================
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local s = E.settings
 local guard = 0
 while not (E.char.hrp and E.char.hum and E.char:loaded()) and guard < 200 do M.step(1 / 60); guard = guard + 1 end
@@ -76,14 +76,14 @@ section("Unload while Frame Step is on")
 s:set("speedHack", 1)
 steps(10)
 eq(method(), FIXED, "Fixed before Unload")
-getgenv().__HappaTAS3.Unload()
+getgenv().__TASpectrum.Unload()
 steps(5)
 eq(method(), DEFAULT, "Default after Unload")
 
 section("no hidden property functions")
 M.noHidden = true -- (the saved settings start the next run with the speed hack on)
 check(boot(30), "boots again")
-E = getgenv().__HappaTAS3_T.engine
+E = getgenv().__TASpectrum_T.engine
 s = E.settings
 guard = 0
 while not (E.char.hrp and E.char.hum and E.char:loaded()) and guard < 200 do M.step(1 / 60); guard = guard + 1 end

@@ -1,5 +1,5 @@
 -- ================================================================================================
---  TASABILITY PARTS  (HappaTAS 3 ui, V3.1): the Tasability interface's own controls, in the theme's compact shades
+--  TASABILITY PARTS  (TASpectrum ui, V3.1): the Tasability interface's own controls, in the theme's compact shades
 --  (docs/superpowers/specs/2026-11-22-tasability-settings-design.md): checkbox, value box, dropdown, colour box,
 --  button, key box, slider. Square, layered borders, the accent from accentColor, dim labels in the secondary text
 --  colour, Gotham with a 1 px black text outline; hover: the hover shade and accent text. Each part has gui,

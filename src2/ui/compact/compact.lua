@@ -1,7 +1,7 @@
 -- ================================================================================================
---  COMPACT  (HappaTAS 3 ui, V3.1): the third interface (docs/superpowers/specs/2026-11-22-third-interface-
+--  COMPACT  (TASpectrum ui, V3.1): the third interface (docs/superpowers/specs/2026-11-22-third-interface-
 --  design.md): one main window in the theme's compact look (ui/theme compact mode, ui/compact/kit): a title bar
---  (HAPPATAS, the version, LIBRARY and INSPECTOR chips that open the docked side panels, a search box, the
+--  (TASPECTRUM, the version, LIBRARY and INSPECTOR chips that open the docked side panels, a search box, the
 --  status chip, minimise), capital tabs (CONTROLS, SETTINGS, HELP, ABOUT) over scrolling pages, a corner grip.
 --  Drag it by the title bar; minimise folds it to the title bar (the panels close with it). Its rect, tab, the
 --  Library panel and the fold are saved in the settings file's ui.compact. Kept on screen at load and when the
@@ -39,7 +39,7 @@ function Compact.new(ui)
 	self.ctx = { E = ui.E, ui = ui, theme = th, tween = ui.tween, typing = ui.E.typing,
 		-- (controls sit above the window's own rects: the title bar's drag, the grip)
 		pointer = { add = function(r, z) return self:addRect(r, 10 + (z or 0)) end, remove = function(r) self:removeRect(r) end } }
-	local gui = K.frame("HappaTASCompact", ui.root.layer, Color3.new(0, 0, 0))
+	local gui = K.frame("TASpectrumCompact", ui.root.layer, Color3.new(0, 0, 0))
 	gui.Visible = false
 	gui.ZIndex = 0
 	gui.Active = true
@@ -120,7 +120,7 @@ function Compact:buildTitleBar()
 	sep.Size = UDim2.new(1, 0, 0, 1)
 	self.sep = sep
 	local name = K.text("TextLabel", "Name", bar)
-	name.Text = "HAPPATAS"
+	name.Text = "TASPECTRUM"
 	name.Position = UDim2.new(0, 8, 0, 0)
 	name.Size = UDim2.new(0, 78, 1, 0)
 	name.TextXAlignment = Enum.TextXAlignment.Left

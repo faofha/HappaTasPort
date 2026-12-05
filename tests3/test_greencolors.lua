@@ -1,13 +1,13 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, V3.1: green defaults for the shared kit (Tasability's windows)
+-- TASpectrum, V3.1: green defaults for the shared kit (Tasability's windows)
 --  * accent #3FB950 (was #3F7CF0), glass #232B26 (was #242A38), the switch knob's shine #ECFFF2 (was #ECF2FF)
 --  * a settings file with the old default blue (exactly #3F7CF0 / #242A38) counts as never customised: it loads
 --    as the new default; any other saved colour stays
 --  * Classic keeps V2's blue
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local Settings = __T3("engine/settings")
@@ -47,10 +47,10 @@ eq(ui.theme.c.accent, Color3.fromHex("3FB950"), "the theme's accent")
 
 section("an old file with the old default blue loads green")
 local files = Files.new(Env)
-local V3_PATH = "HappaTasPort/Settings3.json"
+local V3_PATH = "TASpectrum/Settings3.json"
 local saved = files:read(V3_PATH)
 local function load(t)
-	files:write(V3_PATH, HttpService:JSONEncode({ format = "HappaTAS3 settings", version = 1, settings = t, controls = {} }))
+	files:write(V3_PATH, HttpService:JSONEncode({ format = "TASpectrum settings", version = 1, settings = t, controls = {} }))
 	local st = Settings.new(Errors.new(function() end))
 	SettingsFile.new(files, st, Controls.new(), Lifecycle.new("green test")):load()
 	return st

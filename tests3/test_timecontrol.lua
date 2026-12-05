@@ -1,11 +1,11 @@
 -- ================================================================================================
--- HappaTAS 3: time control's settings: off by default, the speed 0.1 - 1 (slow motion only: fast motion was
+-- TASpectrum: time control's settings: off by default, the speed 0.1 - 1 (slow motion only: fast motion was
 -- taken out), the Toggle Speed Hack key (never recorded). Slow motion itself (Frame Step) and the coyote timer:
 -- tests3/test_humanoidclock.lua, tests3/test_smoothview.lua.
 -- (headless mock with a small humanoid model, not a real game)
 -- ================================================================================================
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local SettingsMod = __T3("engine/settings")
 local S = {
 	Set = function(name, v) return E.settings:set(SettingsMod.byV2[name].key, v) end,

@@ -10,7 +10,7 @@
 -- Runs are recorded every physics step (PostSimulation); the line has a point every step.
 -- ================================================================================================
 local C = {}
-local T = assert(getgenv().__HappaTAS3_T, "a HappaTAS 3 debug build first")
+local T = assert(getgenv().__TASpectrum_T, "a HappaTAS 3 debug build first")
 local E = T.engine
 local TR = E.trajectory
 local Sim = T.import("world/trajectory/sim")

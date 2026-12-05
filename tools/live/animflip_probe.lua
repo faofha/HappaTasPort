@@ -9,7 +9,7 @@ return function(build, fps, speed, pressSecs, walk)
 	local P = loadfile("HappaTasTest/phys3.lua")()
 	setfpscap(fps)
 	P.use("h3", "HappaTasTest/h3_" .. build .. ".lua")
-	local E = getgenv().__HappaTAS3_T.engine
+	local E = getgenv().__TASpectrum_T.engine
 	E.settings:set("speedHackFrameStep", 0)
 	E.settings:set("speedHackSpeed", speed)
 	E.settings:set("speedHack", speed == 1 and 0 or 1)

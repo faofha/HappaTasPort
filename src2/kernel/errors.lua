@@ -1,5 +1,5 @@
 -- ================================================================================================
---  ERRORS  (HappaTAS 3 kernel): an error is printed once per distinct message (a frame handler failing
+--  ERRORS  (TASpectrum kernel): an error is printed once per distinct message (a frame handler failing
 --  every frame would flood the console otherwise), at most 25 messages per session; every report is
 --  still counted per source.
 -- ================================================================================================
@@ -15,7 +15,7 @@ end
 function Errors:report(source, err)
 	source = tostring(source)
 	self.counts[source] = (self.counts[source] or 0) + 1
-	local msg = "[HappaTAS3] " .. source .. ": " .. tostring(err)
+	local msg = "[TASpectrum] " .. source .. ": " .. tostring(err)
 	if self.seen[msg] then return end
 	self.seen[msg] = true
 	if #self.last >= MAX_LAST then table.remove(self.last, 1) end

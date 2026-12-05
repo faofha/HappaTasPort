@@ -1,5 +1,5 @@
 -- ================================================================================================
--- HappaTAS 3, phase 1: lifecycle (everything HappaTAS owns is undone on Unload) and error reporting
+-- TASpectrum, phase 1: lifecycle (everything TASpectrum owns is undone on Unload) and error reporting
 -- ================================================================================================
 check(boot(3), "boots")
 local Lifecycle = __T3("kernel/lifecycle")
@@ -49,7 +49,7 @@ do
 	eq(part.Transparency, 0.5, "setProp writes")
 	life:setProp(part, "Transparency", 0.7)
 	life:cleanup()
-	eq(part.Transparency, 0, "cleanup restores the value from before HappaTAS's first write")
+	eq(part.Transparency, 0, "cleanup restores the value from before TASpectrum's first write")
 
 	local life2 = Lifecycle.new()
 	local part2 = Instance.new("Part")
@@ -123,7 +123,7 @@ do
 	errs:report("Pipeline", "boom")
 	errs:report("Pipeline", "boom")
 	eq(#printed, 1, "the same message prints once")
-	check(printed[1]:find("[HappaTAS3] Pipeline: boom", 1, true) ~= nil, "message format (" .. tostring(printed[1]) .. ")")
+	check(printed[1]:find("[TASpectrum] Pipeline: boom", 1, true) ~= nil, "message format (" .. tostring(printed[1]) .. ")")
 	for i = 1, 29 do errs:report("Pipeline", "error " .. i) end
 	eq(#printed, 25, "at most 25 distinct messages printed")
 	eq(errs:count("Pipeline"), 31, "every report is counted")

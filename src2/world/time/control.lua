@@ -1,5 +1,5 @@
 -- ================================================================================================
---  TIME CONTROL  (HappaTAS 3 world plugin, order 57): the speed hack, slow / fast motion while recording in
+--  TIME CONTROL  (TASpectrum world plugin, order 57): the speed hack, slow / fast motion while recording in
 --  Create mode (V2.38.17 p16_speedhack.lua, both blocks function by function; the other systems are reached
 --  through the engine: E.co, E.kitClock, E.anim, E.settings).
 --  While a TAS is recorded (Create mode, unpaused) the game runs at s times its normal speed (s = "Speed Hack
@@ -28,7 +28,7 @@ do
 	local SH = SpeedHack
 	SH.scale = 1 -- the factor the physics is scaled by (always 1: nothing is scaled since fast motion went)
 	SH.anim = 1  -- how fast the TAS clock runs against real time (animations, the camera's zoom spring)
-	-- the parts to look at: HappaTAS's client objects, or the EToH kit's ClientParts folder without them
+	-- the parts to look at: TASpectrum's client objects, or the EToH kit's ClientParts folder without them
 	local function eachWorldPart(fn)
 		if engine.co:isReady() then
 			engine.co:eachPart(fn)
@@ -119,7 +119,7 @@ do
 	-- What is drawn there: the character's root, the loose parts that moved in the last steps, and the camera (by
 	-- what the root's picture is off its real place).
 	-- Only the picture: the camera goes there in PreRender before the interface's Frost places its panes by it, the
-	-- parts at the very end of PreRender, after everything of HappaTAS read the real poses, and at PreAnimation, the
+	-- parts at the very end of PreRender, after everything of TASpectrum read the real poses, and at PreAnimation, the
 	-- first thing after the picture was drawn, everything is back. Roblox works the humanoid out after that and
 	-- the physics step comes after that; nothing was simulated in between, and a frame is recorded from the real
 	-- poses. (A frame without a physics step has no PreAnimation, live: there everything is back at Heartbeat, and

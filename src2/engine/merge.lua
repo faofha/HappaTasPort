@@ -1,5 +1,5 @@
 -- ================================================================================================
---  MERGE  (HappaTAS 3 engine, plugin order 95): joins two runs (V2.38.16 p18_core: SetTAS with a merge,
+--  MERGE  (TASpectrum engine, plugin order 95): joins two runs (V2.38.16 p18_core: SetTAS with a merge,
 --  the merge hitboxes, the Merge Stats button). The run before keeps its last frame as the start of a new
 --  recording; the player records from there to the other run's first frame (red box = where the run
 --  before ends, green box = where the run after starts). Close enough (16 x the mean of the two frame

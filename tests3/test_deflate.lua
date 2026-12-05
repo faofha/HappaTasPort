@@ -1,5 +1,5 @@
 -- ================================================================================================
--- HappaTAS 3: persist/deflate (raw DEFLATE in pure Luau, the .tas body since 3.0.1): round trips of every
+-- TASpectrum: persist/deflate (raw DEFLATE in pure Luau, the .tas body since 3.0.1): round trips of every
 -- kind of data, matches at the window's edge, streams Python's zlib wrote (stored, fixed, dynamic blocks),
 -- damaged streams (headless mock)
 -- ================================================================================================

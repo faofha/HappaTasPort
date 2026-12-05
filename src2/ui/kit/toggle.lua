@@ -1,5 +1,5 @@
 -- ================================================================================================
---  TOGGLE  (HappaTAS 3 ui kit): the mockup's switch: 44 x 26, accent when on, a clear bright glass knob
+--  TOGGLE  (TASpectrum ui kit): the mockup's switch: 44 x 26, accent when on, a clear bright glass knob
 --  (22 px, white with a crisp rim). value = true / false; set(v) shows a value, onChange(v) on a click.
 -- ================================================================================================
 local W = import("ui/write")

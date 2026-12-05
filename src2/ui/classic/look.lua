@@ -1,12 +1,12 @@
 -- ================================================================================================
---  CLASSIC LOOK  (HappaTAS 3 ui, Classic Look): paints the Classic interface in the Classic Look settings.
+--  CLASSIC LOOK  (TASpectrum ui, Classic Look): paints the Classic interface in the Classic Look settings.
 --  Every part of Classic's ScreenGui is looked at once, when it is added (the tree at the start, rows built
 --  later through DescendantAdded): each colour property holding a palette colour (ui/classic/palette) is
 --  registered under the setting that owns it and painted in that setting's colour. A settings change
 --  rewrites only the registered properties whose colour changed. Colours Classic's own code paints while
 --  running (switch knobs, merge buttons, merge stats, section titles) are `own`ed by that code and never
 --  repainted here; it reads look:color(key) and repaints on look:changed. Parts with the attribute
---  HappaTASNoLook (and everything under them) are left alone. Nothing runs per frame.
+--  TASpectrumNoLook (and everything under them) are left alone. Nothing runs per frame.
 -- ================================================================================================
 local Palette = import("ui/classic/palette")
 
@@ -27,7 +27,7 @@ end
 local function skipped(inst, root)
 	local p = inst
 	while p and p ~= root do
-		if p:GetAttribute("HappaTASNoLook") then return true end
+		if p:GetAttribute("TASpectrumNoLook") then return true end
 		p = p.Parent
 	end
 	return false

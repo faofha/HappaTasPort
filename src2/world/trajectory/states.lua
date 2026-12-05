@@ -1,14 +1,14 @@
 -- ================================================================================================
---  TRAJECTORY STATES  (HappaTAS 3 world, V3.13): the trajectory's copy of Roblox's humanoid state table, for the
+--  TRAJECTORY STATES  (TASpectrum world, V3.13): the trajectory's copy of Roblox's humanoid state table, for the
 --  states a line follows (Running, Jumping, Freefall, Landed, Climbing). Roblox works the humanoid out once a
 --  rendered frame: if its floor sensor found a floor, timeOffFloor = 0; the state's timer goes down by the frame's
 --  dt and timeOffFloor up by it; then the events in Roblox's order, and the first true one that leads somewhere
 --  changes the state: at most one change a frame. A change seeds the new state's timer (Jumping 0.5, Landed 0.05),
 --  whole (live), and moves timeOffFloor on once more with the same dt (Roblox runs its sensors again after a change).
---  The rules, read in Eternal Obbying's Mid2026 era (a replica of Roblox's humanoid) and matching HappaTAS's own live
+--  The rules, read in Eternal Obbying's Mid2026 era (a replica of Roblox's humanoid) and matching TASpectrum's own live
 --  measurements: a jump from Running only while timeOffFloor <= 0.13 and not on a floor steeper than MaxSlopeAngle;
 --  Running falls (Freefall) once timeOffFloor > 0.125; no jump from Landed; Freefall lands only when not moving up.
---  Written for HappaTAS from those rules; no code of theirs.
+--  Written for TASpectrum from those rules; no code of theirs.
 --  States.new(state, timer?, timeOffFloor?) -> hs { state, timer, timeOffFloor }
 --  States.tick(hs, dt, floor)        the timers (the frame's first part)
 --  States.frame(hs, dt, ev) -> event? ev = { floor, ladder, jump (key down and a jump speed > 0), jumpFinished,

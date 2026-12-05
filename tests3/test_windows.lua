@@ -1,11 +1,11 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, phase 5a: glass windows and the window manager: open / close / focus, drag by the title,
+-- TASpectrum, phase 5a: glass windows and the window manager: open / close / focus, drag by the title,
 -- resize from the edges and the grip, minimise, layout per screen size (Review Focus 3), Reset layout,
 -- sheets on touch-only devices, restyled by the theme, no per-frame work (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local ui = E.ui
 local wm = ui.wm
 check(wm ~= nil, "the window manager")
@@ -207,7 +207,7 @@ do
 end
 
 section("Unload")
-getgenv().__HappaTAS3.Unload()
+getgenv().__TASpectrum.Unload()
 M.steps(2)
 eq(A.holder.Parent, nil, "windows gone")
 finish()

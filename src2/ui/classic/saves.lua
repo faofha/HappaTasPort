@@ -1,5 +1,5 @@
 -- ================================================================================================
---  CLASSIC SAVES  (HappaTAS 3 ui, spec 8.5): V2.38.17's Saves tab, merge dialog and Merge Stats on HappaTAS 3's
+--  CLASSIC SAVES  (TASpectrum ui, spec 8.5): V2.38.17's Saves tab, merge dialog and Merge Stats on TASpectrum's
 --  engine. A slot is a run at the top of the place folder (runs in folders show only in the new Library).
 --  "Add Slot" adds a row ("Slot N") that becomes a file on its first Save; Save over a slot that holds a run
 --  and Delete ask "Sure?" for 3 s (V2's delete question); a name typed in a slot renames its file

@@ -1,10 +1,10 @@
 -- ================================================================================================
---  CO RECORDER  (HappaTAS 3, client objects): what each recorded frame stores for the client objects
+--  CO RECORDER  (TASpectrum, client objects): what each recorded frame stores for the client objects
 --  (V2.38.17 p13_clientobjects.lua 521-587, 674-1110, function by function; the bytes are V2's).
 --  KEYFRAME + VELOCITY: a part is written when the velocity model stops explaining it, so spinners /
 --  sliders cost a record every few frames and static parts cost nothing. Everything is measured on the
 --  clocks playback rebuilds: 0 = TAS clock (TotalTime), 1 = simulation time without the pauses (physics
---  parts, HappaTAS holds them while paused), 2 = wall clock, 3 = simulation time with the pauses.
+--  parts, TASpectrum holds them while paused), 2 = wall clock, 3 = simulation time with the pauses.
 --  Start states (V2.38.15): a part skipped while on its registration state gets that state written into
 --  the full snapshots recorded before its first change (this session only), so playback shows it there.
 -- ================================================================================================
@@ -372,7 +372,7 @@ function Recorder:recordObject(out, id, part, s)
 				if K[i] ~= kp[i] then rotChanged = true break end
 			end
 		end
-		-- physics parts move on the simulation clock (without the pauses: HappaTAS holds them) and report
+		-- physics parts move on the simulation clock (without the pauses: TASpectrum holds them) and report
 		-- their velocity: the one at the part's position (an assembly's own velocity is its centre of
 		-- mass's). Scripted parts: measured over the last frames on the clock their motion follows
 		local L, W

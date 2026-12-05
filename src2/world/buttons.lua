@@ -1,10 +1,10 @@
 -- ================================================================================================
---  BUTTONS  (HappaTAS 3 world plugin, order 55, "Sync Button Timers"): the EToH kit v6.1.3's timed buttons
+--  BUTTONS  (TASpectrum world plugin, order 55, "Sync Button Timers"): the EToH kit v6.1.3's timed buttons
 --  on the TAS clock (V2.38.17 p14_buttons.lua 12-1811, function by function; only the frame access is new).
 --  How the kit works (Repository/Interactables/Button): every button gets a BoolValue "Pressed" and a
 --  NumberValue "TimerStart" next to its "ButtonPart". Pressing sets Pressed = true and TimerStart =
 --  os.clock(); a Heartbeat loop releases the button when Timer - (os.clock() - TimerStart) <= 0.
---  HappaTAS saves every press / release with the frame it happened on (column v2BT: { { id, 1 / 0, time
+--  TASpectrum saves every press / release with the frame it happened on (column v2BT: { { id, 1 / 0, time
 --  already run } }), and while a TAS is active it writes TimerStart so the kit's timer follows the TAS
 --  clock: frozen while paused, exact when scrubbing, on the TAS clock while testing. It also keeps the kit's
 --  own timer labels and the button's look right meanwhile. Ids are saved with their workspace paths
@@ -24,7 +24,7 @@ local pending = {}
 local recording = false
 local pressAt = {}          -- id -> TAS time the current press started
 local control = "none"      -- none | record | paused | test
-local suppress = {}         -- id -> value HappaTAS just wrote (not a player action)
+local suppress = {}         -- id -> value TASpectrum just wrote (not a player action)
 local suppressTimerStart = {}
 local sharedRealTemplate = nil
 local cachedContainers = nil
@@ -475,13 +475,13 @@ local function stripScripts(inst)
 end
 local function cacheTemplateFromLabel(b, lbl, isLiveForThisButton)
 	if not (lbl and lbl:IsA("TextLabel")) then return end
-	if lbl:GetAttribute("HappaTASFake") then return end
+	if lbl:GetAttribute("TASpectrumFake") then return end
 	if b.realTemplate and (b.realTemplateFromLive or not isLiveForThisButton) then return end
 	pcall(function()
 		local cl = lbl:Clone()
 		stripScripts(cl)
-		cl:SetAttribute("HappaTASButton", nil)
-		cl:SetAttribute("HappaTASFake", nil)
+		cl:SetAttribute("TASpectrumButton", nil)
+		cl:SetAttribute("TASpectrumFake", nil)
 		b.realTemplate = cl
 		b.realTemplateFromLive = isLiveForThisButton and true or false
 		if not sharedRealTemplate then
@@ -533,7 +533,7 @@ local function getAllTimerContainers()
 	end
 	if #containers == 0 then
 		for _, ch in ipairs(pg:GetChildren()) do
-			if ch:IsA("ScreenGui") and ch.Name ~= "TASUserInterface" and ch.Name ~= "HappaProfiler" and ch.Name ~= "HappaCursor" then
+			if ch:IsA("ScreenGui") and ch.Name ~= "TASUserInterface" and ch.Name ~= "TASpectrumProfiler" and ch.Name ~= "TASpectrumCursor" then
 				checkGuiDirect(ch)
 				if #containers == 0 then
 					local tl = ch:FindFirstChild("TimerList", true) or ch:FindFirstChild("Timers", true)
@@ -583,7 +583,7 @@ local function findTemplateForButton(b)
 		for _, ch in ipairs(bp:GetChildren()) do
 			if ch:IsA("SurfaceGui") or ch:IsA("BillboardGui") then
 				local gtl = ch:FindFirstChildWhichIsA("TextLabel")
-				if gtl and not gtl:GetAttribute("HappaTASFake") then
+				if gtl and not gtl:GetAttribute("TASpectrumFake") then
 					cacheTemplateFromLabel(b, gtl, true)
 					return b.realTemplate or gtl, true
 				end
@@ -614,7 +614,7 @@ local function matchesOtherActiveButton(b, lblColor, candidateLbl)
 				local oc = otherB.unpressedColor or (otherB.bp and otherB.bp.Color)
 				if oc and colorClose(lblColor, oc, 0.08) then
 					local oLbl = otherB.screenLabel
-					if not (oLbl and oLbl.Parent and oLbl ~= candidateLbl and not oLbl:GetAttribute("HappaTASFake")) then
+					if not (oLbl and oLbl.Parent and oLbl ~= candidateLbl and not oLbl:GetAttribute("TASpectrumFake")) then
 						return true
 					end
 				end
@@ -652,8 +652,8 @@ local function getScreenLabel(b, createIfMissing)
 	local otherTimerInList = nil
 	local function scoreLabel(lbl, containerEntry)
 		if not (lbl and lbl:IsA("TextLabel") and lbl.Parent) then return end
-		local isFake = lbl:GetAttribute("HappaTASFake") == true
-		local attrId = lbl:GetAttribute("HappaTASButton") or (containerEntry and containerEntry:GetAttribute("HappaTASButton"))
+		local isFake = lbl:GetAttribute("TASpectrumFake") == true
+		local attrId = lbl:GetAttribute("TASpectrumButton") or (containerEntry and containerEntry:GetAttribute("TASpectrumButton"))
 		if attrId ~= nil and attrId ~= b.id then
 			if not isFake then otherTimerInList = otherTimerInList or lbl end
 			return
@@ -732,11 +732,11 @@ local function getScreenLabel(b, createIfMissing)
 		if (b.currentPressed or (b.pressed and b.pressed.Value)) and bestReal.Text ~= "" and bestReal.Text ~= b.lastFormatted then
 			learnFormatFromGameText(b, bestReal.Text)
 		end
-		if bestReal:GetAttribute("HappaTASButton") ~= b.id then
+		if bestReal:GetAttribute("TASpectrumButton") ~= b.id then
 			pcall(function()
-				bestReal:SetAttribute("HappaTASButton", b.id)
+				bestReal:SetAttribute("TASpectrumButton", b.id)
 				if bestReal.Parent and bestReal.Parent:IsA("GuiObject") and bestReal.Parent.Name ~= "TimerList" and bestReal.Parent.Name ~= "Timers" then
-					bestReal.Parent:SetAttribute("HappaTASButton", b.id)
+					bestReal.Parent:SetAttribute("TASpectrumButton", b.id)
 				end
 			end)
 		end
@@ -785,8 +785,8 @@ local function getScreenLabel(b, createIfMissing)
 		newLabel.TextStrokeTransparency = 0
 		applyRealButtonColors(newLabel, bpColor, false)
 	end
-	newLabel:SetAttribute("HappaTASButton", b.id)
-	newLabel:SetAttribute("HappaTASFake", true)
+	newLabel:SetAttribute("TASpectrumButton", b.id)
+	newLabel:SetAttribute("TASpectrumFake", true)
 	newLabel.Parent = tList
 	b.screenLabel = newLabel
 	b.ourScreenLabel = newLabel
@@ -810,13 +810,13 @@ local function syncPartLabelVisual(lbl, formatted)
 end
 local function hookLabelText(b, lbl)
 	if not lbl or labelTextConns[lbl] then return end
-	if not lbl:GetAttribute("HappaTASFake") and (b.currentPressed or (b.pressed and b.pressed.Value)) and lbl.Text ~= "" and lbl.Text ~= b.lastFormatted then
+	if not lbl:GetAttribute("TASpectrumFake") and (b.currentPressed or (b.pressed and b.pressed.Value)) and lbl.Text ~= "" and lbl.Text ~= b.lastFormatted then
 		learnFormatFromGameText(b, lbl.Text)
 	end
 	labelTextConns[lbl] = lbl:GetPropertyChangedSignal("Text"):Connect(function()
 		if suppressLabelText[lbl] then return end
 		local gameTxt = lbl.Text
-		if not lbl:GetAttribute("HappaTASFake") and (b.currentPressed or (b.pressed and b.pressed.Value) or control == "none") then
+		if not lbl:GetAttribute("TASpectrumFake") and (b.currentPressed or (b.pressed and b.pressed.Value) or control == "none") then
 			if learnFormatFromGameText(b, gameTxt) and control ~= "none" and b.currentPressed and pressAt[b.id] ~= nil then
 				local dur = getButtonDuration(b)
 				if dur > 0 then
@@ -908,7 +908,7 @@ local function getPartLabels(b, createIfMissing)
 	end
 	local function addLabel(lbl)
 		if lbl and lbl:IsA("TextLabel") and not seen[lbl] and lbl.Parent then
-			if lbl:GetAttribute("HappaTASFake") or isConfigTemplate(lbl) then return end
+			if lbl:GetAttribute("TASpectrumFake") or isConfigTemplate(lbl) then return end
 			seen[lbl] = true
 			list[#list + 1] = lbl
 			hookLabelText(b, lbl)
@@ -917,7 +917,7 @@ local function getPartLabels(b, createIfMissing)
 	end
 	local function addGui(gui)
 		if not (gui and (gui:IsA("SurfaceGui") or gui:IsA("BillboardGui")) and gui.Parent) then return end
-		if gui:GetAttribute("HappaTASFake") or seenGuis[gui] or isConfigTemplate(gui) then return end
+		if gui:GetAttribute("TASpectrumFake") or seenGuis[gui] or isConfigTemplate(gui) then return end
 		seenGuis[gui] = true
 		realGuis[#realGuis + 1] = gui
 		if not b.realPartGuiTemplate then
@@ -993,14 +993,14 @@ local function getPartLabels(b, createIfMissing)
 			local sgui = b.realPartGuiTemplate:Clone()
 			stripScripts(sgui)
 			sgui.Enabled = true
-			sgui:SetAttribute("HappaTASFake", true)
-			sgui:SetAttribute("HappaTASButton", b.id)
+			sgui:SetAttribute("TASpectrumFake", true)
+			sgui:SetAttribute("TASpectrumButton", b.id)
 			local fakeLabels = {}
 			for _, d in ipairs(sgui:GetDescendants()) do
 				if d:IsA("TextLabel") then
 					d.Visible = true
-					d:SetAttribute("HappaTASFake", true)
-					d:SetAttribute("HappaTASButton", b.id)
+					d:SetAttribute("TASpectrumFake", true)
+					d:SetAttribute("TASpectrumButton", b.id)
 					hookLabelText(b, d)
 					fakeLabels[#fakeLabels + 1] = d
 				end
@@ -1056,14 +1056,14 @@ local function hideTimerUI(b)
 	local containers = getAllTimerContainers()
 	for _, c in ipairs(containers) do
 		for _, ch in ipairs(c:GetChildren()) do
-			if ch:GetAttribute("HappaTASFake") and (ch:GetAttribute("HappaTASButton") == b.id or (bpColor and colorClose(ch.TextColor3, bpColor, 0.08))) then
+			if ch:GetAttribute("TASpectrumFake") and (ch:GetAttribute("TASpectrumButton") == b.id or (bpColor and colorClose(ch.TextColor3, bpColor, 0.08))) then
 				pcall(function() ch:Destroy() end)
-			elseif ch:GetAttribute("HappaTASButton") == b.id or ch == b.screenLabel or (ch:IsA("TextLabel") and bpColor and colorClose(ch.TextColor3, bpColor, 0.08) and not matchesOtherActiveButton(b, ch.TextColor3)) then
+			elseif ch:GetAttribute("TASpectrumButton") == b.id or ch == b.screenLabel or (ch:IsA("TextLabel") and bpColor and colorClose(ch.TextColor3, bpColor, 0.08) and not matchesOtherActiveButton(b, ch.TextColor3)) then
 				if ch.Visible then pcall(function() ch.Visible = false end) end
 			elseif ch:IsA("GuiObject") then
 				local lbl = ch:FindFirstChildWhichIsA("TextLabel")
-				if lbl and (lbl:GetAttribute("HappaTASButton") == b.id or (bpColor and colorClose(lbl.TextColor3, bpColor, 0.08) and not matchesOtherActiveButton(b, lbl.TextColor3))) then
-					if lbl:GetAttribute("HappaTASFake") then
+				if lbl and (lbl:GetAttribute("TASpectrumButton") == b.id or (bpColor and colorClose(lbl.TextColor3, bpColor, 0.08) and not matchesOtherActiveButton(b, lbl.TextColor3))) then
+					if lbl:GetAttribute("TASpectrumFake") then
 						pcall(function() ch:Destroy() end)
 					elseif lbl.Visible then
 						pcall(function() lbl.Visible = false end)
@@ -1085,7 +1085,7 @@ local function hideTimerUI(b)
 	if bp and bp.Parent then
 		for _, ch in ipairs(bp:GetChildren()) do
 			if ch:IsA("SurfaceGui") or ch:IsA("BillboardGui") then
-				if ch:GetAttribute("HappaTASFake") then
+				if ch:GetAttribute("TASpectrumFake") then
 					pcall(function() ch:Destroy() end)
 				else
 					for _, gch in ipairs(ch:GetChildren()) do

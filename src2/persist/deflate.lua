@@ -1,5 +1,5 @@
 -- ================================================================================================
---  DEFLATE  (HappaTAS 3 persist): raw DEFLATE streams (RFC 1951) in pure Luau, for .tas bodies. The
+--  DEFLATE  (TASpectrum persist): raw DEFLATE streams (RFC 1951) in pure Luau, for .tas bodies. The
 --  executor only offers LZ4; deflate's Huffman stage makes a TAS about a third smaller than LZ4 does.
 --  compress: greedy LZ77 over a 32 KiB window (hash chains, at most MAX_CHAIN tries), one dynamic Huffman
 --  block per BLOCK tokens (code lengths limited to 15 / 7, always complete codes).

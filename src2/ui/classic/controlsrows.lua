@@ -1,5 +1,5 @@
 -- ================================================================================================
---  CLASSIC CONTROLS ROWS  (HappaTAS 3 ui, spec 8.5): the classic Controls tab, one V2.38.17 row (the tree's
+--  CLASSIC CONTROLS ROWS  (TASpectrum ui, spec 8.5): the classic Controls tab, one V2.38.17 row (the tree's
 --  "Control" template) per control. A click on a key waits for the next key or mouse button ("Press Any
 --  Key"): the engine's keys are off meanwhile (Typing.rebinding), the press that binds never runs a control
 --  (Typing.boundInput), Esc cancels. The rows follow E.controls, so a key bound in the new interface shows

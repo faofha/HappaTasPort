@@ -1,11 +1,11 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, phase 5a: the theme (colours, transparencies, fonts, sizes from the Appearance settings, a
+-- TASpectrum, phase 5a: the theme (colours, transparencies, fonts, sizes from the Appearance settings, a
 -- font preview) and the interface's tweens (Roblox easing, the custom cubic bezier, the Animations presets)
 -- (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local Theme = __T3("ui/theme")
 local Tween = __T3("ui/tween")
 local ui = E.ui
@@ -113,7 +113,7 @@ eq(fr.Position, UDim2.new(0, 100, 0, 50), "position on the goal")
 eq(tw:running(), 0, "none running")
 local function tweenHandlers()
 	local n = 0
-	for _, e in ipairs(getgenv().__HappaTAS3_T.pipe.stages.PreRender) do if e.name == "ui.tween" then n = n + 1 end end
+	for _, e in ipairs(getgenv().__TASpectrum_T.pipe.stages.PreRender) do if e.name == "ui.tween" then n = n + 1 end end
 	return n
 end
 eq(tweenHandlers(), 0, "no tween handler in the pipeline while idle (an idle handler costs a resume a frame)")

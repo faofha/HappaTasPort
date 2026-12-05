@@ -1,5 +1,5 @@
 -- ================================================================================================
---  LIBRARY  (HappaTAS 3 persist): the runs of one place, HappaTasPort/<PlaceId>/ and its folders (real
+--  LIBRARY  (TASpectrum persist): the runs of one place, TASpectrum/<PlaceId>/ and its folders (real
 --  subfolders, at most 3 levels). Each run's header info is cached in <root>/library.cache, so listing
 --  reads only files it hasn't seen (Library:refresh reads every header again). Names follow V2's rules
 --  (Files.cleanName) and never clash on Windows: "run" and "Run" are the same name.

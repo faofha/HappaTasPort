@@ -1,11 +1,11 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, phase 5a: the interface's root (where its ScreenGui goes, V2's rules), changed-only writes,
+-- TASpectrum, phase 5a: the interface's root (where its ScreenGui goes, V2's rules), changed-only writes,
 -- its own pointer (click = release within 3 px, a press keeps its rect), the Menu key, Unload
 -- (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local W = __T3("ui/write")
 local Root = __T3("ui/root")
@@ -172,7 +172,7 @@ do
 end
 
 section("Unload leaves nothing")
-getgenv().__HappaTAS3.Unload()
+getgenv().__TASpectrum.Unload()
 M.steps(2)
 eq(#all("TASUserInterface"), 0, "no TASUserInterface anywhere")
 eq(gui.Parent, nil, "the root destroyed")

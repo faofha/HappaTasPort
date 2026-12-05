@@ -1,17 +1,17 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3: interface sounds (the Tasability interface only): HappaTAS writes its built-in click / open / close /
--- status sounds as .wav files into HappaTasPort/Sounds once (a file already there is kept: yours), loads them with
+-- TASpectrum: interface sounds (the Tasability interface only): TASpectrum writes its built-in click / open / close /
+-- status sounds as .wav files into TASpectrum/Sounds once (a file already there is kept: yours), loads them with
 -- getcustomasset and plays them on a click of a button / switch / tab / dropdown pick (V3.12: Tasability's own
--- parts too), a window opening or closing and a status message; Interface sounds off, Sound volume, the HappaTAS
+-- parts too), a window opening or closing and a status message; Interface sounds off, Sound volume, the TASpectrum
 -- interface: silent (headless mock)
 -- ================================================================================================
 local mine = "my own sound"
-if not isfolder("HappaTasPort") then makefolder("HappaTasPort") end
-if not isfolder("HappaTasPort/Sounds") then makefolder("HappaTasPort/Sounds") end
-writefile("HappaTasPort/Sounds/status.wav", mine) -- (a file you put there before: never overwritten)
+if not isfolder("TASpectrum") then makefolder("TASpectrum") end
+if not isfolder("TASpectrum/Sounds") then makefolder("TASpectrum/Sounds") end
+writefile("TASpectrum/Sounds/status.wav", mine) -- (a file you put there before: never overwritten)
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local s = E.settings
@@ -20,17 +20,17 @@ while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 e
 
 section("the files and the assets")
 for _, name in ipairs({ "click", "open", "close" }) do
-	local path = "HappaTasPort/Sounds/" .. name .. ".wav"
+	local path = "TASpectrum/Sounds/" .. name .. ".wav"
 	check(isfile(path), name .. ".wav written")
 	local data = isfile(path) and readfile(path) or ""
 	eq(data:sub(1, 4), "RIFF", name .. ": a RIFF file")
 	eq(data:sub(9, 12), "WAVE", name .. ": WAVE")
 	check(#data > 400 and #data < 20000, name .. ": a short sound (" .. #data .. " bytes)")
 end
-eq(readfile("HappaTasPort/Sounds/status.wav"), mine, "a file already there is kept")
+eq(readfile("TASpectrum/Sounds/status.wav"), mine, "a file already there is kept")
 local snd = ui.sounds
 check(snd ~= nil, "ui.sounds")
-eq(snd and snd.sounds.click and snd.sounds.click.SoundId, "rbxasset://custom/HappaTasPort/Sounds/click.wav", "loaded with getcustomasset")
+eq(snd and snd.sounds.click and snd.sounds.click.SoundId, "rbxasset://custom/TASpectrum/Sounds/click.wav", "loaded with getcustomasset")
 eq(s:get("uiSounds"), 1, "Interface sounds on by default")
 eq(s:get("uiSoundVolume"), 50, "Sound volume 50 by default")
 
@@ -95,7 +95,7 @@ eq(n, 1, "Tasability again: it plays")
 
 section("Unload")
 local gui = snd.sounds.click
-getgenv().__HappaTAS3.Unload()
+getgenv().__TASpectrum.Unload()
 M.steps(2)
 eq(gui.Parent, nil, "the sounds are gone")
 finish()

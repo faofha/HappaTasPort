@@ -1,8 +1,8 @@
 -- ================================================================================================
--- HappaTAS 3, phase 2: the mode machine (Idle / Create paused or recording / Test) and the frame loop
+-- TASpectrum, phase 2: the mode machine (Idle / Create paused or recording / Test) and the frame loop
 -- ================================================================================================
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 check(E.char:loaded(), "character loaded")

@@ -1,5 +1,5 @@
 -- ================================================================================================
--- HappaTAS 3, phase 2: the camera plugin (recorded camera, zoom, shift lock; the camera held while paused,
+-- TASpectrum, phase 2: the camera plugin (recorded camera, zoom, shift lock; the camera held while paused,
 -- Look Around, Test's scriptable camera, the mouse rules)
 -- ================================================================================================
 -- a shift lock controller the camera script finds in the garbage collector
@@ -9,7 +9,7 @@ function mlc:OnMouseLockToggled() self.isMouseLocked = not self.isMouseLocked en
 M.gcTables = { { activeMouseLockController = mlc }, mlc }
 
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 local UIS = M.services.UserInputService
@@ -48,7 +48,7 @@ section("paused (Lock Camera (Paused)): the camera stays on the frame")
 click()
 M.step(1 / 60)
 local want = camAt(tl:count())
--- (the game writes the camera after HappaTAS each frame; what a frame draws is seen in PreSimulation)
+-- (the game writes the camera after TASpectrum each frame; what a frame draws is seen in PreSimulation)
 local seen
 local conn = M.services.RunService.Heartbeat:Connect(function() cam.CFrame = CFrame.new(100, 100, 100) end)
 local probe = M.services.RunService.PreSimulation:Connect(function() seen = cam.CFrame end)
@@ -98,7 +98,7 @@ E.settings:set("lockCameraTest", 1)
 
 section("unpausing: a camera pulled in although nothing is in the way goes back to its zoom")
 -- (the user's file: on 4 of 7 unpauses the camera went to ~3.3 studs and sprang back out to 7.3 over ~10
--- frames, the saved zoom 7.16 all along. Here the pull-in is a camera write after HappaTAS's; the mock's
+-- frames, the saved zoom 7.16 all along. Here the pull-in is a camera write after TASpectrum's; the mock's
 -- raycasts hit nothing)
 E.modes:setRun({})
 M.steps(1)

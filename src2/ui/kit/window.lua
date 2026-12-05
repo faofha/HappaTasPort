@@ -1,5 +1,5 @@
 -- ================================================================================================
---  WINDOW  (HappaTAS 3 ui kit): what one window is made of (the mockup's look): a glass panel, a title bar
+--  WINDOW  (TASpectrum ui kit): what one window is made of (the mockup's look): a glass panel, a title bar
 --  (bold title on the left, the close and minimise dots on the right, a thin line under it), the body, a
 --  corner grip, and four 6 px edge bands for resizing. The window manager (ui/windows.lua) gives it its
 --  behaviour; this file only builds and restyles it.

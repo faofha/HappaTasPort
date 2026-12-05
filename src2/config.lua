@@ -1,5 +1,5 @@
 -- ================================================================================================
---  CONFIG  (HappaTAS 3)
+--  CONFIG  (TASpectrum)
 -- ================================================================================================
 -- (VERSION is the number saved in .tas headers and the handle; LABEL is how it is shown: "V3.12")
 return {

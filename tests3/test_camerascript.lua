@@ -1,5 +1,5 @@
 -- ================================================================================================
--- HappaTAS 3, phase 2: the game's camera script (zoom, shift lock, mouse lock, ghost, patches)
+-- TASpectrum, phase 2: the game's camera script (zoom, shift lock, mouse lock, ghost, patches)
 -- Fixtures from V2.38.16's tests (test_realinput, test_live, test_security): a PlayerModule whose camera
 -- script has BaseCamera and ZoomController, controllers in the garbage collector, calls that log their thread.
 -- ================================================================================================
@@ -107,7 +107,7 @@ eq(cs:getZoom(), 20, "getZoom reads the controller")
 
 section("a zoom set at once snaps on the camera's own next update (not one of ours with an old focus)")
 -- (the user's file: on 4 of 7 unpauses the camera went in to ~3.3 studs and sprang back out to 7.3 while the
--- saved zoom stayed 7.16. HappaTAS ran the zoom update itself with the camera's focus from before the pause)
+-- saved zoom stayed 7.16. TASpectrum ran the zoom update itself with the camera's focus from before the pause)
 callLog = {}
 local coZ = coroutine.create(function() cs:setZoom(15, true) end)
 coroutine.resume(coZ)

@@ -1,10 +1,10 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, V3.1 Compact (Task 2): the theme's compact mode (Gotham, square, solid shades tinted from the
+-- TASpectrum, V3.1 Compact (Task 2): the theme's compact mode (Gotham, square, solid shades tinted from the
 -- accent, no shadows) and the plain kit look back exactly when it ends (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local th = ui.theme
@@ -89,7 +89,7 @@ M.steps(2)
 eq(th.compact, true, "Tasability: compact mode")
 E.settings:set("interface", "HappaTAS")
 M.steps(2)
-eq(th.compact, false, "HappaTAS: not (its own look; nothing drawn in the shared one)")
+eq(th.compact, false, "TASpectrum: not (its own look; nothing drawn in the shared one)")
 off()
 g:destroy()
 holder:Destroy()

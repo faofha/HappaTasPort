@@ -1,10 +1,10 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, phase 5c: the classic interface's tree: every V2.38.17 frame by name and class, V2's look,
+-- TASpectrum, phase 5c: the classic interface's tree: every V2.38.17 frame by name and class, V2's look,
 -- the lists left for the menu to fill, no auto-translation, nothing per frame (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local guard = 0
@@ -130,8 +130,8 @@ check(handlers() <= hNew, "Classic adds no pipeline handler (" .. handlers() .. 
 section("a PC: the phone icons are not written (their buttons never show)")
 do
 	local n = 0
-	for p in pairs(M.fs) do if p:find("HappaTasPort/Images/", 1, true) then n = n + 1 end end
-	eq(n, 0, "no files in HappaTasPort/Images")
+	for p in pairs(M.fs) do if p:find("TASpectrum/Images/", 1, true) then n = n + 1 end end
+	eq(n, 0, "no files in TASpectrum/Images")
 end
 
 finish()

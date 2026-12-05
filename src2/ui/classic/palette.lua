@@ -1,5 +1,5 @@
 -- ================================================================================================
---  CLASSIC PALETTE  (HappaTAS 3 ui, Classic Look): every colour V2.38.17's Classic interface draws, the
+--  CLASSIC PALETTE  (TASpectrum ui, Classic Look): every colour V2.38.17's Classic interface draws, the
 --  setting that owns it, and how its "Auto" value follows the Main Colour. Tinted colours (V2's blues) keep
 --  their hue offset from V2's button blue and scale their saturation / brightness by the Main Colour's
 --  (a part brighter than the buttons that would go past white turns paler instead), so the default Main

@@ -1,5 +1,5 @@
 -- ================================================================================================
---  CHARACTER  (HappaTAS 3 world plugin, order 10): the root part's pose, velocities and humanoid state,
+--  CHARACTER  (TASpectrum world plugin, order 10): the root part's pose, velocities and humanoid state,
 --  death and respawn (V2.38.16 p18_core: SyncCharacter, anchor, CharLoad, fillFrame).
 --  Columns: Cframe (12), Lin (3), Ang (3) as V2 Velocity.Linear / Angular, State (u8), Died (list).
 --  Velocities are taken when a frame starts (PreRender), the pose and state when it is filled (before

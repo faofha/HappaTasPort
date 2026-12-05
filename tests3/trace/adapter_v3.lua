@@ -1,17 +1,17 @@
--- Trace adapter for HappaTAS 3: the scenario's view of the script, through the debug handle.
+-- Trace adapter for TASpectrum: the scenario's view of the script, through the debug handle.
 A = {}
 local E
 local Settings
 function A.boot()
 	local ok = boot(30)
-	E = getgenv().__HappaTAS3_T.engine
+	E = getgenv().__TASpectrum_T.engine
 	Settings = __T3("engine/settings")
 	local guard = 0
 	while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 	return ok and E.char.hrp ~= nil
 end
 function A.mode() return E.mode end
--- (phase 5a bench) a menu open: HappaTAS's own (V2's main menu on the new engine, V3.12), transitions without a click
+-- (phase 5a bench) a menu open: TASpectrum's own (V2's main menu on the new engine, V3.12), transitions without a click
 local function menu(on)
 	local c = E.ui.classic
 	if c and c.menu.Visible ~= on then c:toggle() end
@@ -45,7 +45,7 @@ function A.request(action) E.modes:request(action) end
 function A.frame() return E.frame end
 function A.paused() return E.paused end
 function A.count() return E.tl:count() end
--- (the animation track's own time, Anim.Time, is HappaTAS 3's: V2 has no such field, the trace leaves it out)
+-- (the animation track's own time, Anim.Time, is TASpectrum's: V2 has no such field, the trace leaves it out)
 local function noTime(fr)
 	if fr and fr.Anim then fr.Anim.Time = nil end
 	return fr
@@ -56,7 +56,7 @@ function A.frames()
 	for i = 1, #all do noTime(all[i]) end
 	return all
 end
--- (HappaTAS 3 has no Speed Hack Frame Step setting: below 1x it always runs Frame Step)
+-- (TASpectrum has no Speed Hack Frame Step setting: below 1x it always runs Frame Step)
 function A.setSetting(name, v)
 	if name == "Speed Hack Frame Step" then return end
 	E.settings:set(Settings.byV2[name].key, v)
@@ -72,7 +72,7 @@ function A.optimizeTwice()
 end
 function A.merge(frames, where) E.mergeRun:startMerge(frames, where) end
 function A.mergeClick() E.mergeRun:finishMerge() end
--- saving and loading (HappaTAS 3's persist; the work runs on its thread over the next frames, which the
+-- saving and loading (TASpectrum's persist; the work runs on its thread over the next frames, which the
 -- scenario steps on both sides); part C loads the file the V2 side saved (V2FILE_DATA, tools/trace3.sh)
 function A.save(name) assert(E.persist:save(name)) end
 function A.clearRun() E.modes:setRun({}) end

@@ -17,7 +17,7 @@ local RS = game:GetService("RunService")
 local http = game:GetService("HttpService")
 local vim = game:GetService("VirtualInputManager")
 local clock = os.clock
-local SETTINGS2, SETTINGS3 = "HappaTasPort/Settings.json", "HappaTasPort/Settings3.json"
+local SETTINGS2, SETTINGS3 = "HappaTasPort/Settings.json", "TASpectrum/Settings3.json"
 
 local function key(kc)
 	vim:SendKeyEvent(true, kc, false, game)
@@ -64,9 +64,9 @@ end
 
 local function unloadAll()
 	local g = getgenv()
-	if g.__HappaTAS3 then pcall(g.__HappaTAS3.Unload) end
+	if g.__TASpectrum then pcall(g.__TASpectrum.Unload) end
 	if g.__HappaTAS then pcall(g.__HappaTAS.Unload) end
-	g.__HappaTAS3_T, g.__V2T = nil, nil
+	g.__TASpectrum_T, g.__V2T = nil, nil
 	task.wait(1.5)
 end
 
@@ -259,7 +259,7 @@ function Meter.sections(path, specsOf, seconds, extra)
 		st.home()
 		return runModes(path, window, seconds or 3, st.hum, function()
 			local g = getgenv()
-			local env = { engine = g.__HappaTAS3_T and g.__HappaTAS3_T.engine, v2 = g.__V2T }
+			local env = { engine = g.__TASpectrum_T and g.__TASpectrum_T.engine, v2 = g.__V2T }
 			for _, s in ipairs(specsOf(env)) do
 				local t, k, label = s[1], s[2], s[3]
 				if type(t) == "table" and type(rawget(t, k) or t[k]) == "function" then rawset(t, k, wrapFn(t[k], label)) end
@@ -309,7 +309,7 @@ function Meter.engineSpecs(env)
 			end
 		end
 	end
-	local pipe = getgenv().__HappaTAS3_T.pipe
+	local pipe = getgenv().__TASpectrum_T.pipe
 	for stage, list in pairs(pipe.stages) do
 		for _, e in ipairs(list) do specs[#specs + 1] = { e, "fn", "[" .. stage .. "] " .. tostring(e.name) } end
 	end

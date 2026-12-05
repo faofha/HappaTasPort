@@ -1,5 +1,5 @@
 -- ================================================================================================
---  LIGHTING  (HappaTAS 3 world plugin, order 56, "Sync Lighting"): the game's Lighting and its effects as
+--  LIGHTING  (TASpectrum world plugin, order 56, "Sync Lighting"): the game's Lighting and its effects as
 --  the run had them (V2.38.17 p14_buttons.lua 1812-2052, function by function).
 --  While recording, a snapshot (Lighting's numbers / colours, each effect's properties) is kept on the frame
 --  where the lighting changed (column LT, in memory only: V2 never saved it either). Paused, scrubbing and
@@ -289,7 +289,7 @@ function Lighting:onLoaded(tl)
 	self:loadFrom(tl)
 end
 
--- Idle (key 1) and the end of a test: HappaTAS stops controlling the lighting and leaves it exactly as it is
+-- Idle (key 1) and the end of a test: TASpectrum stops controlling the lighting and leaves it exactly as it is
 -- (V2.38.14). Turning Sync Lighting off / unloading still puts the lighting from before the TAS back
 function Lighting:onRelease()
 	self.control = "none"

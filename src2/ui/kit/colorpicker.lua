@@ -1,5 +1,5 @@
 -- ================================================================================================
---  COLORPICKER  (HappaTAS 3 ui kit, V3.1): the colour picker. A saturation / value square and a hue bar
+--  COLORPICKER  (TASpectrum ui kit, V3.1): the colour picker. A saturation / value square and a hue bar
 --  (press and drag), the old and new colour side by side, one HEX box (it takes "#RRGGBB", "RRGGBB" or
 --  "r, g, b"; anything else is refused), 8 quick colours, the recent colours, Reset to default, Cancel and
 --  Apply. While picking, opts.onPreview(hex) shows the colour live; Cancel, Esc or a press outside put the

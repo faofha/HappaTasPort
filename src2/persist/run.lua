@@ -1,7 +1,7 @@
 -- ================================================================================================
---  RUN  (HappaTAS 3 persist): any file into a timeline, and a timeline into a v6 file.
+--  RUN  (TASpectrum persist): any file into a timeline, and a timeline into a v6 file.
 --  V2 files (v1-v5, the V2.34 wrap, legacy JSON) go through V2Reader and the timeline's V2 conversion.
---  Their data that no HappaTAS 3 plugin records yet (client objects CO, button events BT, kit events
+--  Their data that no TASpectrum plugin records yet (client objects CO, button events BT, kit events
 --  KE, speed factors SK, mobile thumbsticks Mobile) stays in carry columns ("v2CO", ...), and the
 --  files' tables in tl.meta (v2objects, v2buttons, v2kit, kitVersion), so saving keeps them all; phase
 --  4's plugins take them over (a plugin that registers the V2 key itself replaces its carry column).
@@ -31,7 +31,7 @@ end
 
 -- replaces tl's frames with the file's; returns its header (V2 files: frames, length, kit, version)
 function Run.load(tl, data, progress)
-	if type(data) ~= "string" then error("not a HappaTAS file", 0) end
+	if type(data) ~= "string" then error("not a TASpectrum file", 0) end
 	if isV6(data) then return Codec6.decode(data, tl, progress) end
 	local res = V2Reader.read(data, progress)
 	tl:replaceFromV2(res.frames)
@@ -55,7 +55,7 @@ function Run.build(tl, name, progress)
 		end
 	end
 	local length = (n > 0 and tl.cols.TotalTime) and tl:get("TotalTime", n, 1) or 0
-	return Codec6.encode(tl, { frames = n, length = length, created = tl.meta.created, saved = now, script = CONFIG.VERSION,
+	return Codec6.encode(tl, { frames = n, length = length, created = tl.meta.created, saved = now, script = CONFIG.VERSION, tool = "TASpectrum",
 		place = game.PlaceId, kit = tl.meta.kitVersion or 0, speedHack = speedHack, name = name }, progress)
 end
 

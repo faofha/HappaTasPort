@@ -1,5 +1,5 @@
 -- ================================================================================================
---  CLASSIC BUILD  (HappaTAS 3 ui): makes instances from ui/classic/tree's data, as V2.38.17's builder did
+--  CLASSIC BUILD  (TASpectrum ui): makes instances from ui/classic/tree's data, as V2.38.17's builder did
 --  (src/parts/p04_ui.lua at aaa21b6): a style's properties first, then the node's own; numbers for enum
 --  properties become EnumItems, four equal UICorner radii become CornerRadius, and a property this Roblox
 --  version doesn't have is skipped. Built once (nothing per frame).

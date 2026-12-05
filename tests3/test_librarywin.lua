@@ -1,11 +1,11 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, phase 5b: the Library window: folders, sort / search, attempts nested, save and load through
+-- TASpectrum, phase 5b: the Library window: folders, sort / search, attempts nested, save and load through
 -- the window, refusals (recording, Test, busy), names, delete asks twice, rename / move, typing in its
 -- fields never runs a control (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local wm = UIH.panelWm(E) -- (V3.12: the Library is Tasability's side panel)

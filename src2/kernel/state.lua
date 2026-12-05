@@ -1,5 +1,5 @@
 -- ================================================================================================
---  STATE  (HappaTAS 3 kernel): one store for what the rest of HappaTAS shows or decides on (mode,
+--  STATE  (TASpectrum kernel): one store for what the rest of TASpectrum shows or decides on (mode,
 --  frame, paused, speed...). A value that really changed calls that key's watchers in the order they
 --  were added; the interface only listens to it, it never asks.
 -- ================================================================================================

@@ -1,5 +1,5 @@
 -- ================================================================================================
--- HappaTAS 3, phase 2: the column timeline (buffers for numbers, sparse lists), V2 frame conversion,
+-- TASpectrum, phase 2: the column timeline (buffers for numbers, sparse lists), V2 frame conversion,
 -- optimize
 -- ================================================================================================
 check(boot(3), "boots")

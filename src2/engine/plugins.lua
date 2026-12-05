@@ -1,5 +1,5 @@
 -- ================================================================================================
---  PLUGINS  (HappaTAS 3 engine): the world plugins (character, camera, inputs, animation, tools, and in
+--  PLUGINS  (TASpectrum engine): the world plugins (character, camera, inputs, animation, tools, and in
 --  later phases client objects, buttons, lighting, the EToH kit, time control), called in a fixed order.
 --  A plugin is a table { name, order, ... hooks }; every hook is optional:
 --    attach(char)              a new character

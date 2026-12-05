@@ -1,5 +1,5 @@
 -- ================================================================================================
---  BUTTON  (HappaTAS 3 ui kit): a pill button. kind "primary" (accent, the mockup's .bt.pri), "plain" (calm
+--  BUTTON  (TASpectrum ui kit): a pill button. kind "primary" (accent, the mockup's .bt.pri), "plain" (calm
 --  glass) or "reset" (the 24 px amber ← shown next to a setting that isn't its default). onClick().
 -- ================================================================================================
 local W = import("ui/write")

@@ -1,11 +1,11 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3: Classic Look: the Classic interface's own colours (a Main Colour that every colour follows on
+-- TASpectrum: Classic Look: the Classic interface's own colours (a Main Colour that every colour follows on
 -- Auto, one setting per colour V2's Classic draws), the Classic colour picker; shown only in Classic's
 -- Settings tab (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local ui = E.ui
 local Settings = __T3("engine/settings")
 local guard = 0
@@ -40,7 +40,7 @@ if byKey.classicBackground then
 end
 eq(Settings.sanitize(byKey.theme, string.rep("a", 41)), nil, "other text rows keep their 40")
 
-section("HappaTAS shows them, Tasability's SETTINGS page doesn't")
+section("TASpectrum shows them, Tasability's SETTINGS page doesn't")
 E.settings:set("interface", "Tasability")
 M.steps(2)
 ui.compact:showTab("settings")
@@ -320,7 +320,7 @@ E.settings:set("interface", "Tasability")
 M.steps(1)
 local left = 0
 for _, g in ipairs({ c.gui }) do
-	for _, d in ipairs(g:GetDescendants()) do if d.Name == "HappaTASColorPicker" then left = left + 1 end end
+	for _, d in ipairs(g:GetDescendants()) do if d.Name == "TASpectrumColorPicker" then left = left + 1 end end
 end
 eq(left, 0, "switching to the New interface closes it")
 E.settings:set("interface", "HappaTAS")

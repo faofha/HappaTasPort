@@ -1,10 +1,10 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, V3.1 Tasability (Task 5): the KEYS list: a key box per control, a click waits for a key, × clears,
+-- TASpectrum, V3.1 Tasability (Task 5): the KEYS list: a key box per control, a click waits for a key, × clears,
 -- Reset all, conflicts marked with "Also: ..." in its hover line (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local Controls = __T3("engine/controls")
@@ -99,7 +99,7 @@ cp.pages.controls.CanvasPosition = Vector2.new(0, 0)
 M.steps(1)
 UIH.click(back.gui.AbsolutePosition + Vector2.new(10, 11))
 M.steps(1)
-getgenv().__HappaTAS3.Unload()
+getgenv().__TASpectrum.Unload()
 M.steps(3)
 eq(E.typing.rebinding, false, "Unload ends the wait")
 finish()

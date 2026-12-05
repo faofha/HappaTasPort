@@ -1,5 +1,5 @@
 -- ================================================================================================
---  FILES  (HappaTAS 3 platform): the executor's file functions, each call protected. A failure comes
+--  FILES  (TASpectrum platform): the executor's file functions, each call protected. A failure comes
 --  back as nil / false and a message, never as an error. Paths use "/". Names follow V2's rules
 --  (Store.CleanName): a name can never leave its folder.
 -- ================================================================================================

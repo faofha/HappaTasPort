@@ -1,6 +1,6 @@
 -- ================================================================================================
---  MAIN  (HappaTAS 3): starts the kernel, and undoes everything on Unload.
---  Running the script again (or over HappaTAS V2.38.x) unloads the older copy first. Only the version
+--  MAIN  (TASpectrum): starts the kernel, and undoes everything on Unload.
+--  Running the script again (or over TASpectrum V2.38.x) unloads the older copy first. Only the version
 --  and Unload are shared through getgenv(); with CONFIG.Debug the kernel is shared too (for tests).
 -- ================================================================================================
 local CONFIG = import("config")
@@ -40,6 +40,7 @@ local Library = import("persist/library")
 local Run = import("persist/run")
 local Persist = import("persist/persist")
 local SettingsFile = import("persist/settingsfile")
+local Migrate = import("persist/migrate")
 local UIApp = import("ui/app")
 local ProfilerApp = import("profiler/app")
 
@@ -64,6 +65,9 @@ local function startEngine(k)
 	E.controls = Controls.new()
 	-- (saved settings and keys before any plugin reads them)
 	E.files = Files.new(Env)
+	-- (HappaTAS's old folder moves to TASpectrum first: its settings and runs are read from there)
+	local moved = Migrate.run(E.files)
+	if moved and moved.error then k.errs:report("migrate", "HappaTasPort was not moved: " .. moved.error) end
 	E.settingsFile = SettingsFile.new(E.files, E.settings, E.controls, life)
 	E.settingsFile:load()
 	E.typing = Typing.new(life)
@@ -94,7 +98,7 @@ local function startEngine(k)
 	E.kitObjects = guard(E.plugins:add(KitObjectsPlugin.new(E)), "kitObjects")
 	-- (data no plugin records yet, from V2 files: kept for phase 4; the library of this place's runs)
 	Run.registerCarry(E.tl)
-	E.library = Library.new(E.files, "HappaTasPort/" .. tostring(game.PlaceId))
+	E.library = Library.new(E.files, "TASpectrum/" .. tostring(game.PlaceId))
 	E.persist = Persist.new(E)
 	E.modes = Modes.new(E)
 	k.pipe:keep("engine") -- (one failing call is reported; the engine's frame always goes on)
@@ -122,7 +126,7 @@ local UNAVAILABLE = "Saving is unavailable on this executor"
 local function addSaveApi(handle, k)
 	local function engine()
 		local E = k.engine
-		if not E then return nil, "HappaTAS isn't running" end
+		if not E then return nil, "TASpectrum isn't running" end
 		if not E.files.available then return nil, UNAVAILABLE end
 		return E
 	end
@@ -154,7 +158,7 @@ end
 
 local function unloadOlder()
 	local genv = Env.genv
-	for _, key in ipairs({ "__HappaTAS", "__HappaTAS3" }) do
+	for _, key in ipairs({ "__TASpectrum", "__HappaTAS", "__HappaTAS3" }) do
 		local old = genv[key]
 		if type(old) == "table" and type(old.Unload) == "function" then
 			task.spawn(pcall, old.Unload)
@@ -167,15 +171,15 @@ end
 function Main.Start()
 	unloadOlder()
 	local errs = Errors.new()
-	local life = Lifecycle.new("HappaTAS3")
+	local life = Lifecycle.new("TASpectrum")
 	local handle = { Version = CONFIG.VERSION, Unload = Main.Unload }
 	local k = { errs = errs, life = life, handle = handle }
 	addSaveApi(handle, k)
 	kernel = k
-	share("__HappaTAS3", handle, errs)
+	share("__TASpectrum", handle, errs)
 	-- (also under V2's name: V2 run later in the same client unloads this copy instead of running beside it with
 	-- its interface deleted, V2's UI.RemoveStale removes ScreenGuis by these names; a global table that can't
-	-- be written was already reported for __HappaTAS3)
+	-- be written was already reported for __TASpectrum)
 	share("__HappaTAS", handle)
 	local ok, err = pcall(function()
 		k.state = State.new({ mode = "Idle", frame = 0, paused = true }, errs)
@@ -185,8 +189,8 @@ function Main.Start()
 		k.engine = startEngine(k)
 		if CONFIG.Debug then
 			k.debug = { errs = errs, life = life, state = k.state, bus = k.bus, pipe = k.pipe, Env = Env, engine = k.engine }
-			share("__HappaTAS3_T", k.debug, errs)
-			print("[HappaTAS3] loaded " .. CONFIG.LABEL .. " (" .. Env.executor .. ")")
+			share("__TASpectrum_T", k.debug, errs)
+			print("[TASpectrum] loaded " .. CONFIG.LABEL .. " (" .. Env.executor .. ")")
 		end
 	end)
 	if not ok then
@@ -204,9 +208,9 @@ function Main.Unload()
 	if k.pipe then k.pipe:stop() end
 	k.life:cleanup()
 	local genv = Env.genv
-	if genv.__HappaTAS3 == k.handle then share("__HappaTAS3", nil) end
+	if genv.__TASpectrum == k.handle then share("__TASpectrum", nil) end
 	if genv.__HappaTAS == k.handle then share("__HappaTAS", nil) end
-	if k.debug and genv.__HappaTAS3_T == k.debug then share("__HappaTAS3_T", nil) end
+	if k.debug and genv.__TASpectrum_T == k.debug then share("__TASpectrum_T", nil) end
 end
 
 return Main

@@ -1,11 +1,11 @@
 -- ================================================================================================
---  MODES  (HappaTAS 3 engine): the mode machine. 1 = Idle, 2 = Create (paused or recording),
+--  MODES  (TASpectrum engine): the mode machine. 1 = Idle, 2 = Create (paused or recording),
 --  3 = Test (playback). Every transition is one function here (V2.38.16 p18_core.lua 583-843, same
 --  order of effects); keys, buttons and the timeline request them, nothing else changes the mode.
 --  The published state `mode` is "Idle" / "Paused" / "Recording" / "Testing".
 --  V2's transitions that waited for frames (no jump on the first recorded frame, Unpause 1 Frame) are
 --  deferred steps here: they continue at the start of a later PreRender (Frame runs them), which is
---  where V2's waiting threads resumed relative to HappaTAS's own handlers. Handlers never yield.
+--  where V2's waiting threads resumed relative to TASpectrum's own handlers. Handlers never yield.
 --  E (the engine context) holds the run state shared with Frame and the plugins.
 -- ================================================================================================
 local Env = import("platform/env")

@@ -1,8 +1,8 @@
 -- ================================================================================================
---  CLASSIC TREE  (HappaTAS 3 ui, spec 8.5): V2.38.17's interface as data, ported from src/parts/p04_ui.lua
+--  CLASSIC TREE  (TASpectrum ui, spec 8.5): V2.38.17's interface as data, ported from src/parts/p04_ui.lua
 --  (commit aaa21b6): STYLES (a style = every property of its class: a base + what differs), TREE (node =
 --  { class, name, style, properties, children }) and TEMPLATES (a control row, a save slot). Changes from
---  V2.38.17: the titles carry HappaTAS 3's version; the update log holds this version's What's new list
+--  V2.38.17: the titles carry TASpectrum's version; the update log holds this version's What's new list
 --  and the credits come from ui/win/helptext (V2's rows are in the README's version history); the Help
 --  list is empty (the classic menu fills it from ui/win/helptext); the Settings list is empty (filled from
 --  the settings schema). Built by ui/classic/build.
@@ -147,7 +147,7 @@ do -- (the style / tree helpers are locals of this block, as in V2)
 	local UI_TREE = {
 		{"Frame","JoinMessage",1,{Position=u(0,10,1,150),Size=u(0,280,0,75),AnchorPoint=v2(0,1)},{
 			{"TextLabel","M",2,{Position=u(0,15,0,40),Size=u(0,200,0,30),Text="M - Main Menu",TextSize=20}},
-			{"TextLabel","Title",3,{Position=u(0,15,0,5),Size=u(0,220,0,30),Text="HappaTAS " .. CONFIG.LABEL .. " Loaded",TextSize=20}},
+			{"TextLabel","Title",3,{Position=u(0,15,0,5),Size=u(0,220,0,30),Text="TASpectrum " .. CONFIG.LABEL .. " Loaded",TextSize=20}},
 			{"TextButton","Close",4,{Position=u(1,-5,0,5),Size=u(0,30,0,30),AnchorPoint=v2(1,0),ZIndex=2,Text="X",TextSize=14},{ UC, ST(6) }},
 			UC,
 			{"TextLabel","FailureMessage",2,{Position=u(0,15,0,65),Size=u(0,250,0,40),Visible=false,Text="Note: your executor has no file functions, so saving to disk is disabled (recording and testing still work).",TextSize=12}},
@@ -234,7 +234,7 @@ do -- (the style / tree helpers are locals of this block, as in V2)
 			R("1", " Current Distance: ")
 		}},
 		{"Frame","MainMenu",8,{Position=u(0.5,0,0.5,0),Size=u(0,400,0,400),AnchorPoint=v2(0.5,0.5),Visible=false},{
-			{"TextLabel","Title",16,{Position=u(0,15,0,5),Size=u(0,370,0,30),Text="HappaTAS " .. CONFIG.LABEL,TextSize=20}},
+			{"TextLabel","Title",16,{Position=u(0,15,0,5),Size=u(0,370,0,30),Text="TASpectrum " .. CONFIG.LABEL,TextSize=20}},
 			{"TextButton","ModalFree",27,{Position=u(0,0,0,0),Size=u(0,1,0,1),Text="",Modal=true}},
 			UC,
 			{"Frame","Line",26,{Position=u(0,0,0,40),Size=u(0,400,0,1)}},
@@ -292,7 +292,7 @@ do -- (the style / tree helpers are locals of this block, as in V2)
 					end)(),
 					HD("0ModelN", HelpText.PORT, 14),
 					{"TextButton","ToggleMicroProfiler",20,{Position=u(0.25,0,0.5,0),Size=u(1,0,0,30),AnchorPoint=v2(0.5,0.5),Text="Toggle MicroProfiler",TextSize=16},{ K(21), ST(48) }},
-					{"TextButton","1Model",20,{Position=u(0.25,0,0.5,0),Size=u(1,0,0,30),AnchorPoint=v2(0.5,0.5),Text="Unload HappaTAS",TextSize=16},{ K(21), ST(48) }}
+					{"TextButton","1Model",20,{Position=u(0.25,0,0.5,0),Size=u(1,0,0,30),AnchorPoint=v2(0.5,0.5),Text="Unload TASpectrum",TextSize=16},{ K(21), ST(48) }}
 				}}
 			}},
 			{"ScrollingFrame","HelpFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),Visible=false,CanvasSize=u(0,0,4,0)},{

@@ -1,12 +1,12 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3: the classic interface is V2.38.17's (Part E2): only the settings V2.38.17 has (with its names
+-- TASpectrum: the classic interface is V2.38.17's (Part E2): only the settings V2.38.17 has (with its names
 -- and sections) plus the Classic interface switch, its own fonts and colours (the New interface's Appearance
 -- never reaches it), nothing of the New interface left on screen, and switching back and forth changes
 -- nothing saved (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local Settings = __T3("engine/settings")
@@ -90,12 +90,12 @@ ui.wm:open("settings")
 M.steps(3)
 E.settings:set("interface", "HappaTAS")
 M.steps(3)
-eq(M.services.Lighting:FindFirstChild("HappaTASFrost"), nil, "no Frost blur")
-eq(workspace.CurrentCamera:FindFirstChild("HappaTASFrost"), nil, "no Frost glass")
+eq(M.services.Lighting:FindFirstChild("TASpectrumFrost"), nil, "no Frost blur")
+eq(workspace.CurrentCamera:FindFirstChild("TASpectrumFrost"), nil, "no Frost glass")
 
 section("switching back and forth changes nothing saved")
 M.steps(60, 1 / 60) -- (the settings file saved)
-local path = "HappaTasPort/Settings3.json"
+local path = "TASpectrum/Settings3.json"
 local before = readfile(path)
 for _ = 1, 10 do
 	E.settings:set("interface", "Tasability")

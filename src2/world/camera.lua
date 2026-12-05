@@ -1,5 +1,5 @@
 -- ================================================================================================
---  CAMERA  (HappaTAS 3 world plugin, order 20): the camera of each frame and how the camera and the
+--  CAMERA  (TASpectrum world plugin, order 20): the camera of each frame and how the camera and the
 --  mouse behave while paused and in Test (V2.38.16 p18_core: UpdateCamera, holdPausedCamera,
 --  updateMouseMode). Columns: CamCframe (12), Zoom, ShiftLock (u8), taken when a frame starts.
 --  The camera is only posed while it is locked: Lock Camera (Paused) in Create, Lock Camera (Test) in
@@ -149,7 +149,7 @@ function Camera:pointerFree()
 end
 
 -- mouse rules: free while paused with a locked camera / testing with a scriptable camera. For a short time
--- after HappaTAS hands the camera back, the camera's mouse lock is checked every frame (stale first person
+-- after TASpectrum hands the camera back, the camera's mouse lock is checked every frame (stale first person
 -- state from older camera scripts), never longer.
 function Camera:updateMouseMode()
 	local E = self.E
@@ -157,7 +157,7 @@ function Camera:updateMouseMode()
 	local modal = E.modal == true -- (kept by the interface: read every frame, no call)
 	local camFreeze = (E.mode == 2 and E.paused and not E.firstFrame and tl:count() > 0 and E.modes:setCam() and not E.lookAround)
 	-- (an open window frees the mouse, except while the game wants it locked: shift lock, first person, or a held
-	-- frame that has them; then the mouse locks as without HappaTAS, and Ctrl held frees it to use the windows,
+	-- frame that has them; then the mouse locks as without TASpectrum, and Ctrl held frees it to use the windows,
 	-- V3.1: the Tasability window is open all the time)
 	if modal and E.mode ~= 3 then
 		local wants
@@ -180,7 +180,7 @@ function Camera:updateMouseMode()
 			lockedView = cs:isFirstPerson() or cs:isShiftlocked()
 		end
 	end
-	-- (a locked frame leaves the mouse free while it is on HappaTAS's interface (or a press there isn't released:
+	-- (a locked frame leaves the mouse free while it is on TASpectrum's interface (or a press there isn't released:
 	-- dragging the timeline across shift lock / first person frames), or Ctrl is held. Asked only on such frames.)
 	if camFreeze and lockedView and not modal and self:pointerFree() then lockedView = false end
 	local forceLock = camFreeze and lockedView

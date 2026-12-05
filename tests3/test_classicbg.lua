@@ -1,11 +1,11 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3: Classic Look's background: a picture link (downloaded once into HappaTasPort/Backgrounds, then
+-- TASpectrum: Classic Look's background: a picture link (downloaded once into TASpectrum/Backgrounds, then
 -- loaded with getcustomasset), a Roblox image id, or a Roblox video id, behind Classic's main menu. Video files
 -- from links are refused (Roblox didn't play any, measured live). (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local ui = E.ui
 local s = E.settings
 local guard = 0
@@ -33,7 +33,7 @@ local function lastStatus() return statuses[#statuses] or "" end
 local function wait(n) for _ = 1, n or 3 do M.step(1 / 60) end end
 local function files()
 	local n = 0
-	for p in pairs(M.fs) do if p:find("^HappaTasPort/Backgrounds/") then n = n + 1 end end
+	for p in pairs(M.fs) do if p:find("^TASpectrum/Backgrounds/") then n = n + 1 end end
 	return n
 end
 local function near(a, b) return math.abs(a - b) < 1e-6 end
@@ -49,13 +49,13 @@ M.http[URL] = "\137PNG\r\n\26\n" .. string.rep("x", 64)
 s:set("classicBackground", URL)
 wait()
 eq(#M.httpLog, 1, "downloaded once")
-eq(files(), 1, "saved in HappaTasPort/Backgrounds")
+eq(files(), 1, "saved in TASpectrum/Backgrounds")
 eq(bg.kind, "image", "shown as a picture")
 local path
-for p in pairs(M.fs) do if p:find("^HappaTasPort/Backgrounds/") then path = p end end
-check(path ~= nil and path:match("^HappaTasPort/Backgrounds/%x%x%x%x%x%x%x%x%.png$") ~= nil, "named by the link's hash, .png (" .. tostring(path) .. ")")
+for p in pairs(M.fs) do if p:find("^TASpectrum/Backgrounds/") then path = p end end
+check(path ~= nil and path:match("^TASpectrum/Backgrounds/%x%x%x%x%x%x%x%x%.png$") ~= nil, "named by the link's hash, .png (" .. tostring(path) .. ")")
 eq(bg.view and bg.view.Image, "rbxasset://custom/" .. tostring(path), "loaded with getcustomasset")
-eq(bg.view and bg.view.Name, "HappaTASBackground", "its name")
+eq(bg.view and bg.view.Name, "TASpectrumBackground", "its name")
 check(bg.view and bg.view.ZIndex < menu.ZIndex, "behind the menu")
 check(near(menu.BackgroundTransparency, 0.6), "the window colour over it at 40 %")
 s:set("classicBackground", "")
@@ -225,10 +225,10 @@ eq(c.gui.Enabled, false, "hidden with Classic")
 s:set("interface", "HappaTAS")
 M.steps(1)
 eq(bg.view and bg.view.Image, "rbxassetid://321", "back with it")
-getgenv().__HappaTAS3.Unload()
+getgenv().__TASpectrum.Unload()
 M.steps(3)
 local left = 0
-for _, d in ipairs(game:GetDescendants()) do if d.Name == "HappaTASBackground" then left = left + 1 end end
+for _, d in ipairs(game:GetDescendants()) do if d.Name == "TASpectrumBackground" then left = left + 1 end end
 eq(left, 0, "Unload leaves no background")
 
 finish()

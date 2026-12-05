@@ -1,5 +1,5 @@
 -- ================================================================================================
---  KEYS  (HappaTAS 3 engine): key names shown to the player <-> Roblox enums (V2.38.16 p03_keys).
+--  KEYS  (TASpectrum engine): key names shown to the player <-> Roblox enums (V2.38.16 p03_keys).
 --  toKey["2"] = Enum.KeyCode.Two, fromKey[Enum.KeyCode.Two] = "2"; mouse buttons are UserInputTypes.
 -- ================================================================================================
 local Keys = { toKey = {}, fromKey = {} }

@@ -1,17 +1,17 @@
 -- ================================================================================================
---  KIT CLOCK  (HappaTAS 3 world plugin, order 60, "Kit Scripts On TAS Clock"): the EToH kit's own scripts on
+--  KIT CLOCK  (TASpectrum world plugin, order 60, "Kit Scripts On TAS Clock"): the EToH kit's own scripts on
 --  the TAS clock (V2.38.17 p16_kit.lua 1-506, function by function; the speed hack is reached through E.time).
 --  The kit's client objects time themselves with task.wait, task.delay, os.clock and the kit's tween helper
 --  (Utility.Functions.tween). Every kit ModuleScript runs in a global environment table of its own, so
---  HappaTAS puts its own task (wait, delay) and os (clock) into the environments of the kit's modules, and its
+--  TASpectrum puts its own task (wait, delay) and os (clock) into the environments of the kit's modules, and its
 --  own tween into Utility.Functions. Their clock: Idle: real time. Create: the TAS clock (stopped while paused,
 --  x s with the speed hack). Test: the playback speed.
 --  Frame events: kit scripts that move things by the dt of RunService.Heartbeat / PostSimulation get the kit
 --  clock's time for the frame too (their listeners, found with getconnections, are disabled and called by
---  HappaTAS while the clock doesn't run at 1x). The kit's Button script keeps the real os.clock (Sync Button
+--  TASpectrum while the clock doesn't run at 1x). The kit's Button script keeps the real os.clock (Sync Button
 --  Timers moves its timers). Undone on Unload: the environments get their own task / os back, waiting kit
 --  threads finish their wait in real time, running tweens jump to their end.
---  The environments come from Env.envOf (a computed-name lookup: HappaTAS 3's own code never names it, see
+--  The environments come from Env.envOf (a computed-name lookup: TASpectrum's own code never names it, see
 --  platform/env).
 -- ================================================================================================
 local Env = import("platform/env")
@@ -322,7 +322,7 @@ do
 	end
 
 	-- the kit's modules the game already loaded (getloadedmodules: requiring a module the game never ran
-	-- would run it a second time in HappaTAS's thread)
+	-- would run it a second time in TASpectrum's thread)
 	local function scan()
 		if not (Env.getloadedmodules and Env.envOf) then
 			Env.debugNote("getloadedmodules unavailable; the Kit Clock is off (the kit's scripts keep real time)")
@@ -498,7 +498,7 @@ do
 			local ok, err = pcall(runFrame, "PostSimulation", dt)
 			if not ok then engine.errs:report("kit clock", err) end
 		end, "kitclock")
-		-- the kit may still be loading when HappaTAS starts (and towers can add repository modules later):
+		-- the kit may still be loading when TASpectrum starts (and towers can add repository modules later):
 		-- look again now and then for modules that aren't on the clock yet
 		task.spawn(function()
 			local waitFor = 2

@@ -1,10 +1,10 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, Tasability's title-bar search: laid out from its real height (18 px), the magnifier on the left and
+-- TASpectrum, Tasability's title-bar search: laid out from its real height (18 px), the magnifier on the left and
 -- fully inside, the text between it and the right padding at a size that fits (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local guard = 0

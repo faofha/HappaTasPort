@@ -1,5 +1,5 @@
 -- ================================================================================================
---  DROPDOWN  (HappaTAS 3 ui kit): a pill with the value and ▾; a click opens a plain list in a popover
+--  DROPDOWN  (TASpectrum ui kit): a pill with the value and ▾; a click opens a plain list in a popover
 --  (closed by a pick, Esc or a press outside). With fontPreview each name is drawn in its own font, and
 --  hovering one shows it on the whole interface (theme:preview); moving away or closing ends the preview,
 --  a click keeps it (onChange: the owner stores it). With multi the value is "A,B" (some of the options, in their
