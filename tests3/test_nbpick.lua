@@ -281,4 +281,62 @@ check(ov.bgImage ~= nil and ov.bgImage.Image ~= "", "the background picture too"
 
 M.customAssetMax = nil
 s:set("showNohBoard", 0)
+
+section("the green screen removed (on by default)")
+-- (NohBoard's pictures and some styles' backgrounds are pure green for OBS's chroma key: a keyed copy of each
+-- picture is made in the background, TASpectrum/nb/<8 hex>.png, and loaded on the next rebuild; a file that isn't
+-- a PNG this reads is used as it is)
+local Png = __T3("ui/nohboard/png")
+eq(s:get("nohboardRemoveGreen"), 1, "on by default")
+local GREEN_WHITE = Png.encode(2, 1, string.char(0, 255, 0, 255, 255, 255, 255, 255))
+M.fs[ROOT .. "/Pics/images/one.png"] = GREEN_WHITE
+M.fs[ROOT .. "/Pics/two/green.style"] = '{ "BackgroundColor": { "Red": 0, "Green": 255, "Blue": 0 }, '
+	.. '"DefaultKeyStyle": { "Loose": { "BackgroundImageFileName": "up.png" } }, '
+	.. '"ElementStyles": [ { "Key": 1, "Value": { "Loose": { "BackgroundImageFileName": "one.png" } } } ] }'
+E.nohboard.assets = {}
+s:set("nohboardStyle", "green")
+s:set("showNohBoard", 1)
+M.steps(3)
+for _ = 1, 60 do M.steps(1) end -- (the keyed copy is made in the background)
+ov = E.nohboard.overlay
+byId = {}
+for _, k in ipairs(ov and ov.keys or {}) do byId[k.el.id] = k end
+local function pic(id)
+	local k = byId[id]
+	return k and k.img.Visible and k.img.Image:gsub("^rbxasset://custom/", "") or "colour"
+end
+local keyed = pic(1)
+check(keyed:match("^TASpectrum/nb/%x+%.png$") ~= nil, "key 1: a keyed copy (" .. keyed .. ")")
+local got = M.fs[keyed] and Png.decode(M.fs[keyed])
+check(got ~= nil, "the copy is a PNG")
+if got then
+	eq(got.rgba:byte(4), 0, "its green pixel is see-through")
+	eq(got.rgba:sub(5, 8), string.char(255, 255, 255, 255), "its white pixel stays white")
+end
+eq(M.fs[ROOT .. "/Pics/images/one.png"], GREEN_WHITE, "NohBoard's own file is untouched")
+eq(pic(3):match("([^/]+)$"), "up.png", "a file that isn't a PNG this reads: used as it is")
+eq(ov and ov.root.BackgroundTransparency, 1, "a pure green background: see-through")
+s:set("nohboardBackgroundTransparency", 40)
+M.steps(2)
+eq(ov.root.BackgroundTransparency, 1, "still see-through with Background Transparency set")
+s:set("nohboardBackgroundTransparency", 0)
+s:set("nohboardOwnColors", 1)
+M.steps(2)
+eq(ov.root.BackgroundTransparency, 0, "Own Colours: its own background colour, solid")
+s:set("nohboardOwnColors", 0)
+s:set("nohboardRemoveGreen", 0)
+M.steps(3)
+ov = E.nohboard.overlay
+byId = {}
+for _, k in ipairs(ov and ov.keys or {}) do byId[k.el.id] = k end
+eq(pic(1):match("([^/]+)$"), "one.png", "off: NohBoard's own picture")
+eq(ov and ov.root.BackgroundTransparency, 0, "off: the green background")
+eq(ov and ov.root.BackgroundColor3, Color3.fromRGB(0, 255, 0), "in its own colour")
+s:set("nohboardRemoveGreen", 1)
+M.steps(3)
+ov = E.nohboard.overlay
+byId = {}
+for _, k in ipairs(ov and ov.keys or {}) do byId[k.el.id] = k end
+eq(pic(1), keyed, "on again: the copy made before, at once")
+s:set("showNohBoard", 0)
 finish()

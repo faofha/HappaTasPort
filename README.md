@@ -162,7 +162,10 @@ buttons.
   pick a style the same way under NohBoard Style. As in NohBoard, the list has the global styles first (`global: name`),
   then the layout's own; a new layout keeps the style if it has one of that name, else takes the list's first. Key
   pictures (textures) come with styles, for example `joao7yt/fps`'s own styles. Real loads pictures only from short
-  paths (about 50 characters), so a picture whose path is longer is copied once to `TASpectrum/nb` and loaded from there. Live it shows the keys you hold, the mouse wheel and the mouse speed; while testing
+  paths (about 50 characters), so a picture whose path is longer is copied once to `TASpectrum/nb` and loaded from there. NohBoard draws its pictures
+  and some backgrounds on pure green for OBS's chroma key; NohBoard Remove Green Screen (on by default) makes that green
+  see-through: each picture is cleaned once in the background (a copy in `TASpectrum/nb`, NohBoard's own files stay as
+  they are) and the key shows its colour until the copy is ready. Live it shows the keys you hold, the mouse wheel and the mouse speed; while testing
   or paused it shows the frame's keys. Keys of other shapes than a rectangle (the L-shaped Enter) are drawn without
   their outline. It sits in the bottom-left corner; turn on Move NohBoard to drag it somewhere else or drag its
   bottom-right corner to resize it (clicks on it aren't recorded while Move NohBoard is on), or set NohBoard X / Y

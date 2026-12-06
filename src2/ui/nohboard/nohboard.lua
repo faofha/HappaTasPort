@@ -17,6 +17,7 @@
 -- ================================================================================================
 local Env = import("platform/env")
 local NbFiles = import("ui/nohboard/files")
+local Png = import("ui/nohboard/png")
 local Overlay = import("ui/nohboard/overlay")
 local Touch = import("ui/touch")
 local Inputs = import("world/inputs")
@@ -39,13 +40,13 @@ function NohBoard.new(E)
 	local self = setmetatable({ E = E, files = NbFiles.new(E.files), uis = Env.svc("UserInputService"),
 		http = Env.svc("HttpService"), overlay = nil, sg = nil, dirty = false, said = nil, wheel = nil, wheelAt = -1,
 		cache = nil, lastMouse = nil, assets = {}, holder = nil, model = nil, placeDirty = false, moveDirty = false,
-		lookDirty = false, drag = nil }, NohBoard)
+		lookDirty = false, drag = nil, keying = {}, keyingN = 0, unkeyable = {} }, NohBoard)
 	self.phone = Touch.wanted(self.uis)
 	if self.phone then return self end
 	-- (rebuilt on the next frame after one of its settings changes)
 	self.dirty = true
 	E.nohboardOn = true
-	for _, key in ipairs({ "showNohBoard", "nohboardLayout", "nohboardStyle" }) do
+	for _, key in ipairs({ "showNohBoard", "nohboardLayout", "nohboardStyle", "nohboardRemoveGreen" }) do
 		E.life:own(E.settings:changed(key, function() self.dirty = true; E.nohboardOn = true end))
 	end
 	-- (a new layout picks its style as NohBoard does)
@@ -304,20 +305,64 @@ end
 -- (TASpectrum/NohBoard/keyboards/joao7yt/images/keyb.png = 53): such a picture is copied to TASpectrum/nb/<8 hex>
 -- (named by its path) and the copy is loaded
 local SHORT = "TASpectrum/nb"
-local function shortName(path)
+local function shortName(path, ext)
 	local h = 5381
 	for i = 1, #path do h = bit32.band(h * 33 + path:byte(i), 0xFFFFFFFF) end
-	return SHORT .. "/" .. string.format("%08x", h) .. (path:match("(%.[%w]+)$") or "")
+	return SHORT .. "/" .. string.format("%08x", h) .. (ext or path:match("(%.[%w]+)$") or "")
+end
+
+-- Remove Green Screen: a PNG picture is keyed (ui/nohboard/png) in a thread of its own into TASpectrum/nb/<8 hex>.png
+-- (named by its path, size and KEY_VERSION, so a changed file gets a new copy); the key shows its colour until the
+-- copy is written, then the keyboard is rebuilt with it. A picture png can't read is used as it is.
+local KEY_VERSION = "green1"
+function NohBoard:keyed(path)
+	local files = self.E.files
+	local data = files:read(path)
+	if type(data) ~= "string" or data:sub(1, 8) ~= Png.SIG then return nil, false end
+	local out = shortName(path .. "#" .. KEY_VERSION .. "#" .. #data, ".png")
+	if self.unkeyable[out] then return nil, false end
+	if files:exists(out) then return out, false end
+	if not self.keying[out] then
+		self.keying[out] = true
+		self.keyingN = self.keyingN + 1
+		task.spawn(function()
+			local ok, made = pcall(function()
+				local p = Png.decode(data)
+				if not p then return false end
+				local png = Png.encode(p.width, p.height, Png.keyGreen(p.rgba))
+				return (files:isFolder(SHORT) or files:makeFolder(SHORT)) and files:write(out, png) and true or false
+			end)
+			if not (ok and made) then self.unkeyable[out] = true end
+			self.keying[out] = nil
+			self.keyingN = self.keyingN - 1
+			if self.keyingN == 0 then
+				self.dirty = true
+				self.E.nohboardOn = true
+			end
+		end)
+	end
+	return nil, true
 end
 
 -- a style's picture as an asset (getcustomasset), remembered
 function NohBoard:image(layout, file, style)
-	local key = layout .. "|" .. tostring(style) .. "|" .. file
+	local green = self.E.settings:on("nohboardRemoveGreen")
+	local key = layout .. "|" .. tostring(style) .. "|" .. file .. (green and "|g" or "")
 	local a = self.assets[key]
 	if a == nil then
 		a = false
 		local path = self.files:imagePath(layout, file, style)
 		if path and Env.getcustomasset and self.E.files:exists(path) then
+			if green then
+				local copy, waiting = self:keyed(path)
+				if waiting then return nil end -- (not remembered: asked again on the rebuild after the copy)
+				if copy then
+					local ok, res = pcall(Env.getcustomasset, copy)
+					a = ok and type(res) == "string" and res or false
+					self.assets[key] = a
+					return a or nil
+				end
+			end
 			local ok, res = pcall(Env.getcustomasset, path)
 			if not (ok and type(res) == "string") then
 				local files, data = self.E.files, self.E.files:read(path)
@@ -343,7 +388,8 @@ end
 function NohBoard:look()
 	local s = self.E.settings
 	local function pct(key) return math.clamp((tonumber(s:get(key)) or 0) / 100, 0, 1) end
-	local look = { bgT = pct("nohboardBackgroundTransparency"), keyT = pct("nohboardKeyTransparency") }
+	local look = { bgT = pct("nohboardBackgroundTransparency"), keyT = pct("nohboardKeyTransparency"),
+		removeGreen = s:on("nohboardRemoveGreen") }
 	if s:on("nohboardOwnColors") then
 		look.colors = { bg = color(s:get("nohboardBackgroundColor")), key = color(s:get("nohboardKeyColor")),
 			pressed = color(s:get("nohboardPressedColor")), text = color(s:get("nohboardTextColor")),

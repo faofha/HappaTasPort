@@ -7,9 +7,11 @@
 --  the keys whose state changed. The mouse speed indicator: a circle and a dot that moves towards where the
 --  mouse goes, further the faster (SPEED_FULL px/s = the edge).
 --  opts.look (setLook to change it, no rebuild): { bgT, keyT = 0..1 see-through for the background and the keys
---  (the text stays solid), colors = nil (the style's) or { bg, key, pressed, text, pressedText } (Color3) }.
+--  (the text stays solid), colors = nil (the style's) or { bg, key, pressed, text, pressedText } (Color3),
+--  removeGreen = the style's background colour with its green screen taken away (pure green: see-through) }.
 -- ================================================================================================
 local Layout = import("ui/nohboard/layout")
+local Png = import("ui/nohboard/png")
 
 local Overlay = {}
 Overlay.__index = Overlay
@@ -184,8 +186,14 @@ end
 function Overlay:paintBackground()
 	local look = self.look
 	local col = look.colors
-	self.root.BackgroundColor3 = col and col.bg or self.model.background
-	self.root.BackgroundTransparency = look.bgT or 0
+	local bg, keep = col and col.bg or self.model.background, 1
+	if look.removeGreen and not col then
+		local r, g, b
+		r, g, b, keep = Png.keyColor(math.floor(bg.R * 255 + 0.5), math.floor(bg.G * 255 + 0.5), math.floor(bg.B * 255 + 0.5))
+		bg = Color3.fromRGB(r, g, b)
+	end
+	self.root.BackgroundColor3 = bg
+	self.root.BackgroundTransparency = 1 - (1 - (look.bgT or 0)) * keep
 	if self.bgImage then self.bgImage.ImageTransparency = look.bgT or 0 end
 end
 

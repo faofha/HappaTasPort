@@ -109,6 +109,7 @@ ui/compact/settings
 ui/compact/keys
 ui/nohboard/layout
 ui/nohboard/files
+ui/nohboard/png
 ui/nohboard/overlay
 ui/nohboard/nohboard
 ui/compact/search
