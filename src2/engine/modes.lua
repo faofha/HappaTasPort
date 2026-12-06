@@ -357,11 +357,22 @@ function Modes:resumeDeferred()
 			E.paused = false
 			E.cs:setFreeMouse(false)
 			E.firstFrame = false
+			d.last, d.waited = E.tl:count(), 0
 			self:publish()
 			return
 		end
-		d.frames = d.frames - 1
-		if d.frames > 0 then return end
+		if E.time:stepping() then
+			-- (Frame Step: a new frame is made only on a frame whose physics step runs, at 0.25x one frame in four:
+			-- counted in recorded frames, not real ones; at most 64 real frames, so it always pauses again)
+			local c = E.tl:count()
+			d.frames = d.frames - (c - d.last)
+			d.last = c
+			d.waited = d.waited + 1
+			if d.frames > 0 and d.waited < 64 then return end
+		else
+			d.frames = d.frames - 1
+			if d.frames > 0 then return end
+		end
 		E.deferred = nil
 		E.anim:lock(true)
 		E.paused = true
