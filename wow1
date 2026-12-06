@@ -14781,7 +14781,9 @@ __mods["world/kit/mountables"] = function(import)
 	local NEAR = 1.5
 	local RESCAN = 2
 	local PLATFORM_STANDING = Enum.HumanoidStateType.PlatformStanding.Value
+	local CHAR
 	function Mountables.new(E)
+		CHAR = E.char
 		E.tl:addColumn("Mount", "list", 1, { key = "Mount" })
 		return setmetatable({ E = E, list = nil, scanned = -math.huge }, Mountables)
 	end
@@ -14791,6 +14793,8 @@ __mods["world/kit/mountables"] = function(import)
 		if h and top and h:IsA("BasePart") and top:IsA("BasePart") then return "swing" end
 		local v, ap, vc = m:FindFirstChild("VinePart"), m:FindFirstChild("AttachmentPart"), m:FindFirstChild("VineConstraint")
 		if v and ap and vc and v:IsA("BasePart") and ap:IsA("BasePart") then return "vine" end
+		local d = m:FindFirstChild("Dispenser")
+		if d and d:IsA("BasePart") and m:FindFirstChild("BalloonConfiguration") then return "balloon" end
 		return nil
 	end
 	Mountables.kindOf = kindOf
@@ -14808,6 +14812,7 @@ __mods["world/kit/mountables"] = function(import)
 						local okG, gl = pcall(ups, g)
 						if okG and type(gl) == "table" then
 							local hasModel, flag, rest, weld, lib = false, nil, nil, nil, nil
+							local plain = {}
 							local n = 0
 							for k in pairs(gl) do if type(k) == "number" and k > n then n = k end end
 							for k = 1, n do
@@ -14816,12 +14821,24 @@ __mods["world/kit/mountables"] = function(import)
 								if type(u) == "boolean" and not flag then flag = k end
 								if typeof(u) == "CFrame" and not rest then rest = u end
 								if typeof(u) == "Instance" and u:IsA("WeldConstraint") and not weld then weld = u end
+								if type(u) == "table" and getmetatable(u) == nil and rawget(u, "Character") == nil
+									and rawget(u, "__instance") == nil and rawget(u, "JumpButton") == nil then
+									plain[#plain + 1] = u
+								end
 							end
-							if hasModel and flag then
+							local balloon = o.kind == "balloon" and plain[2] ~= nil
+							if hasModel and (flag or balloon) then
 								for _, u in pairs(list) do
 									if type(u) == "table" and type(rawget(u, "Character")) == "table" then lib = u end
 								end
 								o.mount, o.flag, o.rest, o.weld, o.lib = g, flag, rest, weld, lib
+								if balloon then
+									o.flag, o.debounce, o.mounted = nil, plain[1], plain[2]
+									for k = 1, n do
+										local u = gl[k]
+										if typeof(u) == "Instance" and u:IsA("Model") and u.Parent == nil then o.template = u break end
+									end
+								end
 								return
 							end
 						end
@@ -14831,6 +14848,10 @@ __mods["world/kit/mountables"] = function(import)
 		end
 	end
 	local function flagOf(o)
+		if o.debounce then
+			local hrp = CHAR and CHAR.hrp
+			return hrp ~= nil and o.debounce[hrp] == true
+		end
 		local get = Env.getupvalue
 		if not get then return nil end
 		local ok, v = pcall(get, o.mount, o.flag)
@@ -14838,6 +14859,12 @@ __mods["world/kit/mountables"] = function(import)
 		return nil
 	end
 	local function setFlag(o, v)
+		if o.debounce then
+			local hrp = CHAR and CHAR.hrp
+			if hrp then o.debounce[hrp] = v or nil end
+			return
+		end
+		if not o.flag then return end
 		local set = Env.setupvalue
 		if set and o.mount then pcall(set, o.mount, o.flag, v) end
 	end
@@ -14866,6 +14893,7 @@ __mods["world/kit/mountables"] = function(import)
 					local o = old[d] or { model = d, kind = kind }
 					o.path = d:GetFullName()
 					o.part = kind == "swing" and d:FindFirstChild("Handle") or d:FindFirstChild("VinePart")
+					if kind == "balloon" then o.part = d:FindFirstChild("Dispenser") end
 					o.top = kind == "swing" and d:FindFirstChild("Top") or d:FindFirstChild("AttachmentPart")
 					o.mount = nil
 					resolve(o)
@@ -14951,6 +14979,11 @@ __mods["world/kit/mountables"] = function(import)
 				end
 			end
 		end
+		local hrp = self.E.char.hrp
+		if o.kind == "balloon" and o.mounted and hrp and self:live(o) then
+			local m = o.mounted[hrp]
+			if type(m) == "table" then m[o.model] = nil end
+		end
 		if self:live(o) then return end
 		setFlag(o, false)
 		toRest(o)
@@ -14967,7 +15000,15 @@ __mods["world/kit/mountables"] = function(import)
 		local hrp = self.E.char.hrp
 		if not (hrp and o.mount) then return false end
 		setFlag(o, false)
+		local inflate = {}
+		if o.template then
+			for _, d in ipairs(o.template:GetDescendants()) do
+				local v = d:GetAttribute("Inflate")
+				if v ~= nil then inflate[d] = v; d:SetAttribute("Inflate", nil) end
+			end
+		end
 		task.spawn(pcall, o.mount, hrp, true)
+		for d, v in pairs(inflate) do d:SetAttribute("Inflate", v) end
 		return self:live(o)
 	end
 	function Mountables:guard()
@@ -14984,7 +15025,7 @@ __mods["world/kit/mountables"] = function(import)
 							o.part.AssemblyLinearVelocity = s[2]
 							o.part.AssemblyAngularVelocity = s[3]
 						end
-					else
+					elseif o.kind == "vine" then
 						stopFade(o)
 						o.part.Transparency = 1
 					end
@@ -15025,6 +15066,26 @@ __mods["world/kit/mountables"] = function(import)
 		hrp.CFrame = cf
 		hrp.AssemblyLinearVelocity = ch:linAt(tl, n)
 		hrp.AssemblyAngularVelocity = ch:angAt(tl, n)
+		if o.kind == "balloon" then self:lift(o) end
+	end
+	function Mountables:lift(o)
+		local hrp = self.E.char.hrp
+		if not hrp then return end
+		for _, w in ipairs(hrp:GetChildren()) do
+			local bar = w:IsA("WeldConstraint") and w.Part1
+			if bar and bar:IsDescendantOf(o.model) then
+				local rope = bar:FindFirstChildOfClass("RopeConstraint")
+				local a0, a1 = rope and rope.Attachment0, rope and rope.Attachment1
+				local main = a1 and a1.Parent
+				local model = main and main.Parent
+				if a0 and main and main:IsA("BasePart") and model and model:IsA("Model") then
+					local d = a0.WorldPosition + Vector3.new(0, rope.Length, 0) - a1.WorldPosition
+					model:PivotTo(model:GetPivot() + d)
+					main.AssemblyLinearVelocity = hrp.AssemblyLinearVelocity
+				end
+				return
+			end
+		end
 	end
 	function Mountables:onBeginRecording(tl, n) self:follow(tl, n) end
 	function Mountables:onPlayTo(tl, f) self:follow(tl, f, true) end
@@ -19723,9 +19784,11 @@ __mods["ui/win/helptext"] = function(import)
 			.. "effects play again in Test.\n\n"
 			.. "Older kit ziplines: go back into a ride and unpause, and the ride starts again where it was. Go to a "
 			.. "frame off the zipline (or start Test) and a ride going ends. This works with Sync Client Objects off too.\n\n"
-			.. "Kit swings and vines: the one you ride is saved with each frame. Go back before the grab and the ride "
-			.. "ends the kit's way (the swing hangs where it rests, the vine shows again, no cooldown left); unpause in "
-			.. "the middle of a ride and it starts again there. Test grabs and lets go on the saved frames.\n\n"
+			.. "Kit swings, vines and balloons: the one you ride is saved with each frame. Go back before the grab and the ride "
+			.. "ends the kit's way (the swing hangs where it rests, the vine shows again, the balloon is gone, no cooldown "
+			.. "left).\n\n"
+			.. "Unpause in the middle of a swing, vine or balloon ride and it starts again there (a balloon full size above "
+			.. "you). Test grabs and lets go on the saved frames.\n\n"
 			.. "Lighting changes are kept with your TAS too.\n\n"
 			.. "Death & Respawn Recording (Record Death & Respawn): your TAS can go through deaths, and playback carries "
 			.. "on with the new character.\n\n"
