@@ -19195,10 +19195,8 @@ __mods["ui/win/helptext"] = function(import)
 	HelpText.CREDITS = {
 		"Happy_Liam/happa - Creator of HappaTAS",
 		"9kwr - Creator of Tasability",
-		"TestMicrowaveDinner - Scripting Help",
-		"Skittlesuna - Playtester",
 	}
-	HelpText.PORT = "Executor port - client side script"
+	HelpText.PORT = "HappaTAS fork - client side script"
 	local TOPICS = {
 		{ "start", "Getting started",
 			"The controls in this tool let you create a TAS and replay it in game. Start at the top of the topics and "
@@ -19411,7 +19409,7 @@ __mods["ui/win/helptext"] = function(import)
 			.. "puts every key back. Two actions on one key are marked; hover one to see the other.\n\n"
 			.. "It uses your accent colour, text colours and text size. Move through your TAS with the keys (Back / "
 			.. "Forward, Return)." },
-		{ "settings", "Executor Port Settings",
+		{ "settings", "HappaTAS Fork Settings",
 			"Ignore Game Processed: TASpectrum's keys work even when Roblox says the game already used the key. The Menu "
 			.. "key always works.\n\n"
 			.. "No TASpectrum key does anything while you are typing.\n\n"
@@ -20021,8 +20019,8 @@ __mods["ui/classic/tree"] = function(import)
 						(function()
 							local kids = {}
 							for i, e in ipairs(UpdateLog.ENTRIES) do
-								kids[#kids + 1] = LV(string.format("%03d", i), e.heading)
-								for j, b in ipairs(e.bullets) do kids[#kids + 1] = LI(string.format("%03d_%03d", i, j), b) end
+								kids[#kids + 1] = LV(string.format("%03d", i), " " .. e.heading)
+								for j, b in ipairs(e.bullets) do kids[#kids + 1] = LI(string.format("%03d_%03d", i, j), " " .. b) end
 							end
 							kids[#kids + 1] = UL9
 							kids[#kids + 1] = UC
