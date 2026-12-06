@@ -114,6 +114,14 @@ function Files:delete(path)
 	return true
 end
 
+-- renames a file or a whole folder (false when the executor has no renamefile)
+function Files:rename(from, to)
+	if not self.Env.renamefile then return false, "this executor has no renamefile" end
+	local ok, err = call(self.Env.renamefile, from, to)
+	if not ok then return false, err end
+	return true
+end
+
 function Files:deleteFolder(path)
 	local ok, err = call(self.Env.delfolder, path)
 	if not ok then return false, err end

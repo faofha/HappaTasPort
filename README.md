@@ -185,9 +185,9 @@ buttons.
 | Appearance (Tasability) | Theme (saved looks), Accent / Text / Secondary Text / Recording colours, text size, interface scale |
 | HappaTAS look (HappaTAS only) | Main Colour, 23 colours (Window, Panel, Button, Shade, Scroll Bar, Light Fill, Text, Dark Text, Label Text, Placeholder Text, Section Title, Outline, Field Outline, Divider, Line, Light Outline, Cancel, Warning, Merge OK, Toggle Off, Icon Button, Switch On, Switch Off), Background, Background Transparency, Background Fit |
 
-Files, in `<executor workspace>/TASpectrum/` (the first start moves the old `HappaTasPort/` folder there, every
-file checked after copying; the old folder is deleted only when all of them match, and `TASpectrum/.migrated` is
-written):
+Files, in `<executor workspace>/TASpectrum/` (the first start renames the old `HappaTasPort/` folder to it with the
+executor's `renamefile`; without it, or when `TASpectrum/` already exists, every file is copied and checked and the
+old folder is deleted only when all of them match; then `TASpectrum/.migrated` is written):
 
 - `Settings3.json`: TASpectrum's settings, keys and windows. The first start converts V2's `Settings.json`
   (every setting and key binding; V2's old sound settings are dropped). `Settings.json` itself is never
