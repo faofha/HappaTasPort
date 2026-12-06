@@ -86,7 +86,7 @@ eq(rows("MainMenu.HelpFrame.List"), 1 + #HelpText.topics(E), "Help: V2's spacer 
 local log = c.byPath["MainMenu.MoreFrame.List.3UpdateLog"]
 check(log ~= nil, "Classic's More tab has an update log again (phase 7)")
 local UL = __T3("ui/updatelog").ENTRIES
-eq(log and c.byPath["MainMenu.MoreFrame.List.3UpdateLog.001"].Text, "Release", "it reads Release")
+eq(log and c.byPath["MainMenu.MoreFrame.List.3UpdateLog.001"].Text, " Release", "it reads Release (one space in)")
 local nLines = 0
 for _, e in ipairs(UL) do nLines = nLines + 1 + #e.bullets end
 eq(log and rows("MainMenu.MoreFrame.List.3UpdateLog"), nLines, "one row per line of the whole log (ui/updatelog)")
@@ -113,7 +113,7 @@ do
 			end
 		end
 	end
-	check(n > 3, "log and credit lines (" .. n .. ")")
+	check(n >= 3, "log and credit lines (" .. n .. ")")
 	eq(wrapped, n, "every line wraps")
 	eq(grows, n, "and is as tall as its text")
 end

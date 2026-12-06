@@ -20,12 +20,11 @@ while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 e
 local CREDITS = {
 	"Happy_Liam/happa - Creator of HappaTAS",
 	"9kwr - Creator of Tasability",
-	"TestMicrowaveDinner - Scripting Help",
-	"Skittlesuna - Playtester",
 }
 
 section("the credits list")
-eq(#HelpText.CREDITS, #CREDITS, "four names")
+eq(#HelpText.CREDITS, #CREDITS, "two names")
+eq(HelpText.PORT, "HappaTAS fork - client side script", "the title line says fork")
 for _, line in ipairs(HelpText.CREDITS) do check(not line:find("plusgiant5", 1, true), "no plusgiant5: " .. line) end
 for _, line in ipairs(HelpText.CREDITS) do check(not line:find("Rilon", 1, true), "no Rilon: " .. line) end
 for i, line in ipairs(CREDITS) do eq(HelpText.CREDITS[i], line, "line " .. i) end
@@ -77,6 +76,14 @@ eq(#rows, #CREDITS, "a row per name")
 for i, r in ipairs(rows) do eq(r.Text, " " .. CREDITS[i], "row " .. i .. " in the list's order") end
 check(c.byPath["MainMenu.MoreFrame.List.3UpdateLog"]:FindFirstChildOfClass("UICorner") ~= nil, "the update log is rounded")
 check(box:FindFirstChildOfClass("UICorner") ~= nil, "like the credits box")
+do -- (the update log's lines start one space in, like the credits, so the rounded box doesn't cut them)
+	local logRows = {}
+	for _, ch in ipairs(c.byPath["MainMenu.MoreFrame.List.3UpdateLog"]:GetChildren()) do
+		if ch:IsA("TextLabel") then logRows[#logRows + 1] = ch end
+	end
+	check(#logRows > 0, "the update log has lines")
+	for _, r in ipairs(logRows) do check(r.Text:sub(1, 1) == " ", "log line spaced from the edge: " .. r.Text) end
+end
 eq(c.byPath["MainMenu.MoreFrame.List.0ModelN"].Text, HelpText.PORT, "the More page's title line")
 local helpTitles = {}
 for _, r in ipairs(c.helpRows) do helpTitles[#helpTitles + 1] = r.button.N.Text end

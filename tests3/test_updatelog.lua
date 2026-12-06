@@ -39,7 +39,7 @@ local log = c.byPath["MainMenu.MoreFrame.List.3UpdateLog"]
 local rows = {}
 for _, ch in ipairs(log:GetChildren()) do if ch:IsA("TextLabel") then rows[#rows + 1] = ch end end
 eq(#rows, 1, "one row")
-eq(rows[1] and rows[1].Text, "Release", "it reads Release")
+eq(rows[1] and rows[1].Text, " Release", "it reads Release (one space in)")
 local join
 for _, d in ipairs(c.gui:GetDescendants()) do if d:IsA("TextLabel") and d.Name == "Title" and d.Text:find("Loaded", 1, true) then join = d end end
 check(join == nil or join.Text == "TASpectrum V3.13 Loaded", "the join message")
