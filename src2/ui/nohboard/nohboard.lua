@@ -8,8 +8,11 @@
 --  bottom-right corner (CORNER px) resizes it from its top-left corner; the result is saved in those settings.
 --  NohBoard Background / Key Transparency and, with NohBoard Own Colours on, its five colours repaint the keyboard
 --  (look(): no rebuild). A NohBoard zip put in TASpectrum/NohBoard is unpacked first (ui/nohboard/files).
---   * Live (Idle, recording): the keys held, as Inputs records them; the wheel for WHEEL_TIME s after a notch;
---     the mouse speed from the mouse's movement (its delta while the camera has it locked).
+--   * Live (Idle, recording): the keys held, as Inputs records them; while the player types (chat, a text box,
+--     the Roblox menu: Inputs records nothing then) or with NohBoard Show All Keys on, every key and mouse button
+--     really held (its own InputBegan / InputEnded, TASpectrum's control keys too); the wheel for WHEEL_TIME s
+--     after a notch; the mouse speed from the mouse's movement (its delta while the camera has it locked),
+--     averaged over NohBoard Mouse Smoothing ms.
 --   * Testing, or paused in Create with the frame shown (the frame the NohBoard cursor shows, frame.lua): that
 --     frame's keys (Inputs:heldAt, kept between frames: one frame's events per frame while playing), its
 --     wheel notches (WHEEL_FRAMES frames back) and the speed between its mouse position and the one before.
@@ -44,7 +47,7 @@ function NohBoard.new(E)
 		http = Env.svc("HttpService"), overlay = nil, sg = nil, dirty = false, said = nil, wheel = nil, wheelAt = -1,
 		cache = nil, lastMouse = nil, assets = {}, holder = nil, model = nil, placeDirty = false, moveDirty = false,
 		lookDirty = false, drag = nil, keying = {}, keyingN = 0, unkeyable = {}, live = Overlay.sampler(), sp = nil,
-		capsOn = false, cp = nil,
+		capsOn = false, cp = nil, raw = {},
 		wedgeAsset = nil }, NohBoard)
 	self.phone = Touch.wanted(self.uis)
 	if self.phone then return self end
@@ -67,10 +70,18 @@ function NohBoard.new(E)
 	E.life:connect(self.uis.InputBegan, function(inp)
 		-- (live Caps Lock: every press switches it; Roblox can't tell whether it was on before TASpectrum started)
 		if inp.KeyCode == Enum.KeyCode.CapsLock then self.capsOn = not self.capsOn end
+		-- (every key really held: shown while typing or with Show All Keys)
+		local id = Inputs.idOf(inp)
+		if id then self.raw[id] = true end
 		self:dragBegin(inp)
 	end)
 	E.life:connect(self.uis.InputEnded, function(inp)
+		local id = Inputs.idOf(inp)
+		if id then self.raw[id] = nil end
 		if self.drag and inp.UserInputType == Enum.UserInputType.MouseButton1 then self:dragEnd() end
+	end)
+	pcall(function()
+		E.life:connect(self.uis.WindowFocusReleased, function() self.raw = {} end)
 	end)
 	E.life:connect(self.uis.InputChanged, function(inp)
 		if inp.UserInputType == Enum.UserInputType.MouseWheel then
@@ -412,7 +423,10 @@ end
 -- With the mouse locked (shift lock, first person, right click held) Roblox keeps the cursor still and the mouse
 -- turns the camera: the mouse's way is the recorded camera turn in pixels (Roblox: 0.002 pi rad a pixel sideways,
 -- 0.0015 pi up / down, x the mouse sensitivity; as the cursor's hidden mouse in Test)
-local BACK = Overlay.SAMPLE * (Overlay.SAMPLES + 1)
+-- the smoothing NohBoard Mouse Smoothing asks for (s)
+function NohBoard:window()
+	return math.clamp((tonumber(self.E.settings:get("nohboardMouseSmoothing")) or Overlay.WINDOW * 1000) / 1000, 0, 1)
+end
 local ID_M2 = 97 -- (the right mouse button's id, world/inputs)
 local FIRST_PERSON = 0.55
 local function rmbAfter(rmb, tl, i)
@@ -462,7 +476,8 @@ function NohBoard:speedAt(tl, f)
 	local c = self.sp
 	local sens = 1
 	pcall(function() sens = self.E.cursor:sensitivity() end)
-	if c and c.tl == tl and c.version == tl.version then
+	local win = self:window()
+	if c and c.tl == tl and c.version == tl.version and c.win == win then
 		if c.f == f then return c.vx, c.vy end
 		if f == c.f + 1 then
 			c.rmb = rmbAfter(c.rmb, tl, f)
@@ -472,11 +487,12 @@ function NohBoard:speedAt(tl, f)
 			return c.vx, c.vy
 		end
 	end
-	c = c or { sm = Overlay.sampler() }
-	c.tl, c.version, c.f = tl, tl.version, f
+	c = c or { sm = Overlay.sampler(win) }
+	c.tl, c.version, c.f, c.win = tl, tl.version, f, win
+	c.sm:setWindow(win)
 	c.sm:reset()
 	local first, t = f, 0
-	while first > 1 and t < BACK and f - first < 5000 do
+	while first > 1 and t < win + 0.05 and f - first < 5000 do
 		t = t + (tl:get("FrameTime", first, 1) or 0)
 		first = first - 1
 	end
@@ -640,14 +656,17 @@ function NohBoard:update(tl, f)
 		self.live:reset()
 	else
 		self.cache = nil
-		held = self.E.inputs.held
+		local E = self.E
+		if E.settings:on("nohboardAllKeys") or (E.typing and E.typing:active(nil)) then held = self.raw
+		else held = E.inputs.held end
 		caps = self.capsOn
 		wheel = (os.clock() - self.wheelAt <= WHEEL_TIME) and self.wheel or nil
 		local now = os.clock()
 		local uis = self.uis
 		local locked = uis.MouseBehavior ~= Enum.MouseBehavior.Default
 		local lm = self.lastMouse
-		-- (the way the mouse moved since the last frame, fed to NohBoard's smoothing)
+		self.live:setWindow(self:window())
+		-- (the way the mouse moved since the last frame, fed to the smoothing)
 		if locked then
 			local d = uis:GetMouseDelta()
 			if lm then self.live:add(d.X, d.Y, now - lm.t) end

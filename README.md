@@ -172,8 +172,10 @@ buttons.
   paths (about 50 characters), so a picture whose path is longer is copied once to `TASpectrum/nb` and loaded from there. NohBoard draws its pictures
   and some backgrounds on pure green for OBS's chroma key; NohBoard Remove Green Screen (on by default) makes that green
   see-through: each picture is cleaned once in the background (a copy in `TASpectrum/nb`, NohBoard's own files stay as
-  they are) and the key shows its colour until the copy is ready. Live it shows the keys you hold, the mouse wheel and the mouse speed (drawn and smoothed as NohBoard does: a ring, and a pointer towards where the mouse goes); while testing
-  or paused it shows the frame's keys. NohBoard Font draws the keys' text in another font (Layout = the style's own).
+  they are) and the key shows its colour until the copy is ready. Live it shows the keys you hold, the mouse wheel and the mouse speed (drawn as NohBoard does: a ring, and a pointer towards where the mouse goes); while testing
+  or paused it shows the frame's keys. While you type in chat or a text box it shows the keys you type (they are not
+  recorded); NohBoard Show All Keys shows TASpectrum's own control keys too. The mouse speed arrow averages the mouse over
+  NohBoard Mouse Smoothing (ms, 50 by default, updated every frame; 165 is about NohBoard's own, 0 = each frame alone). NohBoard Font draws the keys' text in another font (Layout = the style's own).
   Caps Lock works as in NohBoard: while it is on, letter keys show capitals (a -> A; Shift with it shows small
   letters again). Live every Caps Lock press switches it (Roblox can't tell whether it was already on when
   TASpectrum started); testing or paused, the Caps Lock presses recorded up to the frame shown. Keys of other shapes than a rectangle (the L-shaped Enter) are drawn without
@@ -196,7 +198,7 @@ buttons.
 | Glide | Glide Manipulation, Glide Chance (%) |
 | Trajectory | Show Trajectory, Trajectory Time, Show Trajectory In, Show TAS Path, Trajectory Thickness, Trajectory Colour, Jump Line Colour, TAS Path Colour, TAS Path Jump Colour |
 | Inputs | Replay Keyboard, Replay Mouse Clicks, Replay Mouse Movement, NohBoard Cursor, Keep Mouse Position (Paused), NohBoard Mouse Speed (at most 1), Window Guarding |
-| NohBoard | Show NohBoard, NohBoard Layout, NohBoard Style, NohBoard Font, Move NohBoard, NohBoard X (%), NohBoard Y (%), NohBoard Size (%), NohBoard Background / Key Transparency (%), NohBoard Own Colours, NohBoard Background / Key / Pressed Key / Text / Pressed Text Colour |
+| NohBoard | Show NohBoard, NohBoard Layout, NohBoard Style, NohBoard Font, NohBoard Show All Keys, NohBoard Mouse Smoothing (ms), Move NohBoard, NohBoard X (%), NohBoard Y (%), NohBoard Size (%), NohBoard Background / Key Transparency (%), NohBoard Own Colours, NohBoard Background / Key / Pressed Key / Text / Pressed Text Colour |
 | World sync | Sync Client Objects (client objects, timed buttons, lighting and the EToH kit; on by default) |
 | Interface | Interface (HappaTAS / Tasability), Show Stats (Idle / Create / Test), Stats Text Size, Show MicroProfiler, MicroProfiler Scale, Interface sounds, Sound volume |
 | Appearance (Tasability) | Theme (saved looks), Accent / Text / Secondary Text / Recording colours, text size, interface scale |

@@ -8,8 +8,9 @@
 --  .Render): a ring and a centre dot (a fifth of the radius) in the inner colour; while the mouse moves, a 20-degree
 --  pointer from the middle (opts.wedge: a wedge picture, else a plain bar) and a dot on the ring, both towards the
 --  mouse's way, the pointer SENSITIVITY x speed (px / ms) x radius long (at most the radius) and fading from the
---  inner colour to one mixed towards the outer colour by how far it reaches. Overlay.sampler() smooths the speed as
---  NohBoard's MouseState does (a sample every SAMPLE s, the last SAMPLES averaged).
+--  inner colour to one mixed towards the outer colour by how far it reaches. Overlay.sampler(window) smooths the
+--  speed: the way moved over the last `window` seconds of frames, every frame (NohBoard's own MouseState takes a
+--  sample every 33 ms and averages the last 5: a flick reached its full length ~165 ms late and faded as slowly).
 --  opts.look (setLook to change it, no rebuild): { bgT, keyT = 0..1 see-through for the background and the keys
 --  (the text stays solid), colors = nil (the style's) or { bg, key, pressed, text, pressedText } (Color3),
 --  removeGreen = the style's background colour with its green screen taken away (pure green: see-through) }.
@@ -23,7 +24,7 @@ Overlay.__index = Overlay
 local MAX_STRIPS = 120
 local STEP = 2
 local SENSITIVITY = 0.5 -- (NohBoard's MouseSensitivity 50 / 100)
-local SAMPLE, SAMPLES = 0.033, 5 -- (NohBoard's MouseState updateInterval 33 ms, mouseSmooth 5)
+local WINDOW = 0.05 -- (the default smoothing: NohBoard Mouse Smoothing, ms / 1000)
 local HALF_WEDGE = math.rad(10)
 local SHIFT_IDS = { 41, 42 }
 
@@ -319,33 +320,49 @@ function Overlay:update(held, wheel, vx, vy, caps)
 	end
 end
 
--- NohBoard's mouse speed smoothing (MouseState): the way moved over each SAMPLE s is one sample (px / s), the speed
--- shown is the average of the last SAMPLES (so one jump fades out over SAMPLES samples)
+-- the mouse speed (px / s): the way moved over the frames of the last `window` seconds (the newest frame always
+-- counts; window 0 = that frame only), worked out on every frame added
 local Sampler = {}
 Sampler.__index = Sampler
-Overlay.SAMPLE, Overlay.SAMPLES = SAMPLE, SAMPLES
-function Overlay.sampler()
-	local s = setmetatable({}, Sampler)
+Overlay.WINDOW = WINDOW
+function Overlay.sampler(window)
+	local s = setmetatable({ window = window or WINDOW }, Sampler)
 	s:reset()
 	return s
 end
 function Sampler:reset()
-	self.dx, self.dy, self.t, self.ring, self.at = 0, 0, 0, {}, 0
-	for i = 1, SAMPLES do self.ring[i] = { 0, 0 } end
+	self.q, self.head, self.tail, self.sx, self.sy, self.st = {}, 1, 0, 0, 0, 0
+end
+function Sampler:setWindow(window)
+	if window ~= self.window then self.window = window; self:reset() end
 end
 function Sampler:add(dx, dy, dt)
 	if not (dt and dt > 0) then return end
-	self.dx, self.dy, self.t = self.dx + (dx or 0), self.dy + (dy or 0), self.t + dt
-	if self.t >= SAMPLE - 1e-9 then
-		self.at = self.at % SAMPLES + 1
-		self.ring[self.at] = { self.dx / self.t, self.dy / self.t }
-		self.dx, self.dy, self.t = 0, 0, 0
+	dx, dy = dx or 0, dy or 0
+	local q = self.q
+	self.tail = self.tail + 1
+	q[self.tail] = { dx, dy, dt }
+	self.sx, self.sy, self.st = self.sx + dx, self.sy + dy, self.st + dt
+	-- (the oldest frames out while the rest still cover the window)
+	while self.tail > self.head and self.st - q[self.head][3] >= self.window - 1e-9 do
+		local e = q[self.head]
+		q[self.head] = nil
+		self.head = self.head + 1
+		self.sx, self.sy, self.st = self.sx - e[1], self.sy - e[2], self.st - e[3]
+	end
+	if self.head > 64 then
+		-- (moved down to 1 now and then; the sums worked out again so rounding never builds up)
+		local nq, sx, sy, st = {}, 0, 0, 0
+		for i = self.head, self.tail do local e = q[i]; nq[#nq + 1] = e; sx, sy, st = sx + e[1], sy + e[2], st + e[3] end
+		self.q, self.head, self.tail, self.sx, self.sy, self.st = nq, 1, #nq, sx, sy, st
 	end
 end
 function Sampler:value()
-	local x, y = 0, 0
-	for _, s in ipairs(self.ring) do x, y = x + s[1], y + s[2] end
-	return x / SAMPLES, y / SAMPLES
+	if self.st <= 0 then return 0, 0 end
+	local x, y = self.sx / self.st, self.sy / self.st
+	if math.abs(x) < 1e-6 then x = 0 end
+	if math.abs(y) < 1e-6 then y = 0 end
+	return x, y
 end
 
 function Overlay:destroy()

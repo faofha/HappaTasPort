@@ -58,14 +58,16 @@ local order = {}
 for _, name in ipairs(SECTIONS) do if page.sections[name] then order[#order + 1] = name end end
 local lastY = { left = -1, right = -1 }
 local heights = { left = 0, right = 0 }
+local tallest = 0
 for _, name in ipairs(order) do
 	local sec = page.sections[name]
 	check(sec.column == "left" or sec.column == "right", name .. " in a column")
 	check(sec.gui.Position.Y.Offset > lastY[sec.column], name .. " below the one before it in its column")
 	lastY[sec.column] = sec.gui.Position.Y.Offset
 	heights[sec.column] = heights[sec.column] + sec.gui.Size.Y.Offset
+	tallest = math.max(tallest, sec.gui.Size.Y.Offset)
 end
-check(math.abs(heights.left - heights.right) <= 260, "the columns about as tall (" .. heights.left .. " / " .. heights.right .. ")")
+check(math.abs(heights.left - heights.right) <= tallest, "the columns about as tall: apart by at most one section (" .. heights.left .. " / " .. heights.right .. ", tallest " .. tallest .. ")")
 eq(page.sections.Appearance.column, "left", "the first section on the left")
 eq(page.sections.Appearance.title.Text, "APPEARANCE", "capital titles")
 

@@ -1503,6 +1503,8 @@ __mods["engine/settings"] = function(import)
 		row("nohboardLayout", nil, "NohBoard", "", { kind = "text", pick = true, maxLength = 200, classicToo = true, desc = "Click to pick a keyboard (put NohBoard's zip in TASpectrum/NohBoard first)" }),
 		row("nohboardStyle", nil, "NohBoard", "", { kind = "text", pick = true, maxLength = 200, classicToo = true, desc = "Click to pick a style for the layout (or NohBoard's default)" }),
 		row("nohboardFont", nil, "NohBoard", "Layout", { kind = "choice", options = { "Layout", table.unpack(Settings.FONTS) }, classicToo = true, desc = "The keys' font: Layout = the style's own" }),
+		row("nohboardAllKeys", nil, "NohBoard", 0, { classicToo = true, desc = "Live: shows every key you hold, TASpectrum's own control keys too" }),
+		row("nohboardMouseSmoothing", nil, "NohBoard", 50, { kind = NUM, min = 0, max = 500, integer = true, classicToo = true, desc = "Mouse speed arrow averaging (ms): lower reacts faster, 165 = about NohBoard's own" }),
 		row("nohboardMove", nil, "NohBoard", 0, { classicToo = true, desc = "Drag it to move it, its bottom-right corner to resize it (clicks on it aren't recorded)" }),
 		row("nohboardX", nil, "NohBoard", 0, { kind = NUM, min = 0, max = 100, classicToo = true, desc = "Where it sits across the screen (%): 0 = left edge, 100 = right edge" }),
 		row("nohboardY", nil, "NohBoard", 100, { kind = NUM, min = 0, max = 100, classicToo = true, desc = "Where it sits down the screen (%): 0 = top edge, 100 = bottom edge" }),
@@ -1573,7 +1575,7 @@ __mods["engine/settings"] = function(import)
 		easingDirection = "Easing direction", bezierX1 = "Curve x1", bezierY1 = "Curve y1", bezierX2 = "Curve x2", bezierY2 = "Curve y2",
 		interface = "Interface", speedHackModes = "Speed Hack In", uiSounds = "Interface sounds", uiSoundVolume = "Sound volume",
 		pausedMouse = "Keep Mouse Position (Paused)", replayChat = "Replay Chat", showTrajectory = "Show Trajectory", trajectoryTime = "Trajectory Time", trajectoryThickness = "Trajectory Thickness", trajectoryColor = "Trajectory Colour", trajectoryJumpColor = "Jump Line Colour", showTrajectoryIn = "Show Trajectory In", showTasPath = "Show TAS Path", tasPathColor = "TAS Path Colour", tasPathJumpColor = "TAS Path Jump Colour", smoothSlowMotion = "Smooth Slow Motion", invisibleMouseSpeed = "NohBoard Mouse Speed",
-		showNohBoard = "Show NohBoard", nohboardLayout = "NohBoard Layout", nohboardStyle = "NohBoard Style", nohboardFont = "NohBoard Font", nohboardMove = "Move NohBoard",
+		showNohBoard = "Show NohBoard", nohboardLayout = "NohBoard Layout", nohboardStyle = "NohBoard Style", nohboardFont = "NohBoard Font", nohboardAllKeys = "NohBoard Show All Keys", nohboardMouseSmoothing = "NohBoard Mouse Smoothing (ms)", nohboardMove = "Move NohBoard",
 		nohboardX = "NohBoard X (%)", nohboardY = "NohBoard Y (%)", nohboardSize = "NohBoard Size (%)", nohboardBackgroundTransparency = "NohBoard Background Transparency (%)", nohboardKeyTransparency = "NohBoard Key Transparency (%)", nohboardRemoveGreen = "NohBoard Remove Green Screen", nohboardOwnColors = "NohBoard Own Colours", nohboardBackgroundColor = "NohBoard Background Colour", nohboardKeyColor = "NohBoard Key Colour", nohboardPressedColor = "NohBoard Pressed Key Colour", nohboardTextColor = "NohBoard Text Colour", nohboardPressedTextColor = "NohBoard Pressed Text Colour",
 		glideManipulation = "Glide Manipulation", glideChance = "Glide Chance (%)",
 		classicMainColor = "Main Colour", classicWindow = "Window", classicPanel = "Panel", classicButton = "Button", classicShade = "Shade", classicScrollBar = "Scroll Bar", classicLight = "Light Fill", classicText = "Text", classicDarkText = "Dark Text", classicLabelText = "Label Text", classicPlaceholder = "Placeholder Text", classicSectionTitle = "Section Title", classicOutline = "Outline", classicFieldOutline = "Field Outline", classicDivider = "Divider", classicLine = "Line", classicLightOutline = "Light Outline", classicCancel = "Cancel", classicWarning = "Warning", classicMergeOk = "Merge OK", classicToggleOff = "Toggle Off", classicIconButton = "Icon Button", classicSwitchOn = "Switch On", classicSwitchOff = "Switch Off", classicBackground = "Background", classicBackgroundTransparency = "Background Transparency", classicBackgroundFit = "Background Fit",
@@ -19694,6 +19696,9 @@ __mods["ui/win/helptext"] = function(import)
 			.. "executor can't rename it to .bin, do it by hand), turn on Show NohBoard, click NohBoard "
 			.. "Layout and pick a keyboard (and a style under NohBoard Style if you like). It shows the keys you hold, or the frame's keys while testing or "
 			.. "paused.\n\n"
+			.. "While you type in chat or a text box it shows the keys you type (they are not recorded). NohBoard Show All Keys "
+			.. "also shows TASpectrum's own control keys. NohBoard Mouse Smoothing (ms) sets how long the mouse speed "
+			.. "arrow averages the mouse: lower reacts faster, 165 is about NohBoard's own.\n\n"
 			.. "Turn on Move NohBoard to drag the keyboard (its bottom-right corner resizes it); clicks on it aren't "
 			.. "recorded while that is on.\n\n"
 			.. "NohBoard Font changes the keys' font (Layout = the style's own). With Caps Lock on, letter keys show capitals, "
@@ -23720,7 +23725,7 @@ __mods["ui/nohboard/overlay"] = function(import)
 	local MAX_STRIPS = 120
 	local STEP = 2
 	local SENSITIVITY = 0.5
-	local SAMPLE, SAMPLES = 0.033, 5
+	local WINDOW = 0.05
 	local HALF_WEDGE = math.rad(10)
 	local SHIFT_IDS = { 41, 42 }
 	local function spans(pts, y)
@@ -23996,29 +24001,43 @@ __mods["ui/nohboard/overlay"] = function(import)
 	end
 	local Sampler = {}
 	Sampler.__index = Sampler
-	Overlay.SAMPLE, Overlay.SAMPLES = SAMPLE, SAMPLES
-	function Overlay.sampler()
-		local s = setmetatable({}, Sampler)
+	Overlay.WINDOW = WINDOW
+	function Overlay.sampler(window)
+		local s = setmetatable({ window = window or WINDOW }, Sampler)
 		s:reset()
 		return s
 	end
 	function Sampler:reset()
-		self.dx, self.dy, self.t, self.ring, self.at = 0, 0, 0, {}, 0
-		for i = 1, SAMPLES do self.ring[i] = { 0, 0 } end
+		self.q, self.head, self.tail, self.sx, self.sy, self.st = {}, 1, 0, 0, 0, 0
+	end
+	function Sampler:setWindow(window)
+		if window ~= self.window then self.window = window; self:reset() end
 	end
 	function Sampler:add(dx, dy, dt)
 		if not (dt and dt > 0) then return end
-		self.dx, self.dy, self.t = self.dx + (dx or 0), self.dy + (dy or 0), self.t + dt
-		if self.t >= SAMPLE - 1e-9 then
-			self.at = self.at % SAMPLES + 1
-			self.ring[self.at] = { self.dx / self.t, self.dy / self.t }
-			self.dx, self.dy, self.t = 0, 0, 0
+		dx, dy = dx or 0, dy or 0
+		local q = self.q
+		self.tail = self.tail + 1
+		q[self.tail] = { dx, dy, dt }
+		self.sx, self.sy, self.st = self.sx + dx, self.sy + dy, self.st + dt
+		while self.tail > self.head and self.st - q[self.head][3] >= self.window - 1e-9 do
+			local e = q[self.head]
+			q[self.head] = nil
+			self.head = self.head + 1
+			self.sx, self.sy, self.st = self.sx - e[1], self.sy - e[2], self.st - e[3]
+		end
+		if self.head > 64 then
+			local nq, sx, sy, st = {}, 0, 0, 0
+			for i = self.head, self.tail do local e = q[i]; nq[#nq + 1] = e; sx, sy, st = sx + e[1], sy + e[2], st + e[3] end
+			self.q, self.head, self.tail, self.sx, self.sy, self.st = nq, 1, #nq, sx, sy, st
 		end
 	end
 	function Sampler:value()
-		local x, y = 0, 0
-		for _, s in ipairs(self.ring) do x, y = x + s[1], y + s[2] end
-		return x / SAMPLES, y / SAMPLES
+		if self.st <= 0 then return 0, 0 end
+		local x, y = self.sx / self.st, self.sy / self.st
+		if math.abs(x) < 1e-6 then x = 0 end
+		if math.abs(y) < 1e-6 then y = 0 end
+		return x, y
 	end
 	function Overlay:destroy()
 		if self.root then self.root:Destroy() end
@@ -24052,7 +24071,7 @@ __mods["ui/nohboard/nohboard"] = function(import)
 			http = Env.svc("HttpService"), overlay = nil, sg = nil, dirty = false, said = nil, wheel = nil, wheelAt = -1,
 			cache = nil, lastMouse = nil, assets = {}, holder = nil, model = nil, placeDirty = false, moveDirty = false,
 			lookDirty = false, drag = nil, keying = {}, keyingN = 0, unkeyable = {}, live = Overlay.sampler(), sp = nil,
-			capsOn = false, cp = nil,
+			capsOn = false, cp = nil, raw = {},
 			wedgeAsset = nil }, NohBoard)
 		self.phone = Touch.wanted(self.uis)
 		if self.phone then return self end
@@ -24071,10 +24090,17 @@ __mods["ui/nohboard/nohboard"] = function(import)
 		end
 		E.life:connect(self.uis.InputBegan, function(inp)
 			if inp.KeyCode == Enum.KeyCode.CapsLock then self.capsOn = not self.capsOn end
+			local id = Inputs.idOf(inp)
+			if id then self.raw[id] = true end
 			self:dragBegin(inp)
 		end)
 		E.life:connect(self.uis.InputEnded, function(inp)
+			local id = Inputs.idOf(inp)
+			if id then self.raw[id] = nil end
 			if self.drag and inp.UserInputType == Enum.UserInputType.MouseButton1 then self:dragEnd() end
+		end)
+		pcall(function()
+			E.life:connect(self.uis.WindowFocusReleased, function() self.raw = {} end)
 		end)
 		E.life:connect(self.uis.InputChanged, function(inp)
 			if inp.UserInputType == Enum.UserInputType.MouseWheel then
@@ -24365,7 +24391,9 @@ __mods["ui/nohboard/nohboard"] = function(import)
 		end
 		return self.wedgeAsset or nil
 	end
-	local BACK = Overlay.SAMPLE * (Overlay.SAMPLES + 1)
+	function NohBoard:window()
+		return math.clamp((tonumber(self.E.settings:get("nohboardMouseSmoothing")) or Overlay.WINDOW * 1000) / 1000, 0, 1)
+	end
 	local ID_M2 = 97
 	local FIRST_PERSON = 0.55
 	local function rmbAfter(rmb, tl, i)
@@ -24414,7 +24442,8 @@ __mods["ui/nohboard/nohboard"] = function(import)
 		local c = self.sp
 		local sens = 1
 		pcall(function() sens = self.E.cursor:sensitivity() end)
-		if c and c.tl == tl and c.version == tl.version then
+		local win = self:window()
+		if c and c.tl == tl and c.version == tl.version and c.win == win then
 			if c.f == f then return c.vx, c.vy end
 			if f == c.f + 1 then
 				c.rmb = rmbAfter(c.rmb, tl, f)
@@ -24424,11 +24453,12 @@ __mods["ui/nohboard/nohboard"] = function(import)
 				return c.vx, c.vy
 			end
 		end
-		c = c or { sm = Overlay.sampler() }
-		c.tl, c.version, c.f = tl, tl.version, f
+		c = c or { sm = Overlay.sampler(win) }
+		c.tl, c.version, c.f, c.win = tl, tl.version, f, win
+		c.sm:setWindow(win)
 		c.sm:reset()
 		local first, t = f, 0
-		while first > 1 and t < BACK and f - first < 5000 do
+		while first > 1 and t < win + 0.05 and f - first < 5000 do
 			t = t + (tl:get("FrameTime", first, 1) or 0)
 			first = first - 1
 		end
@@ -24578,13 +24608,16 @@ __mods["ui/nohboard/nohboard"] = function(import)
 			self.live:reset()
 		else
 			self.cache = nil
-			held = self.E.inputs.held
+			local E = self.E
+			if E.settings:on("nohboardAllKeys") or (E.typing and E.typing:active(nil)) then held = self.raw
+			else held = E.inputs.held end
 			caps = self.capsOn
 			wheel = (os.clock() - self.wheelAt <= WHEEL_TIME) and self.wheel or nil
 			local now = os.clock()
 			local uis = self.uis
 			local locked = uis.MouseBehavior ~= Enum.MouseBehavior.Default
 			local lm = self.lastMouse
+			self.live:setWindow(self:window())
 			if locked then
 				local d = uis:GetMouseDelta()
 				if lm then self.live:add(d.X, d.Y, now - lm.t) end
