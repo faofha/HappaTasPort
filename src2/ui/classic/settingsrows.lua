@@ -85,6 +85,76 @@ local function cycleRow(def, order)
 	} }
 end
 
+-- a picked text (NohBoard Layout / Style): a box like the cycle box that shows the choice; a click opens a list
+-- under it (8 entries seen, it scrolls past that), a click on an entry picks it
+local function pickRow(def, order)
+	local label = LABELS[def.key] or def.name
+	return { "Frame", def.key, 34, { Size = u(1, 0, 0, ROW_H), LayoutOrder = order }, {
+		{ "UICorner", "UICorner", 5, {} },
+		{ "TextButton", "Pick", 20, { Position = u(0.79, 0, 0.5, 0), Size = u(0.37, 0, 0.7, 0), AnchorPoint = v2(0.5, 0.5), Text = "", TextSize = 13, TextTruncate = Enum.TextTruncate.AtEnd }, {
+			{ "UICorner", "UICorner", 5, {} },
+			{ "UIStroke", "UIStroke", 41, {} },
+		} },
+		{ "TextLabel", "N", 35, { Position = u(0, 10, 0, 0), Size = u(0.55, 0, 1, 0), Text = label, TextSize = (#label > 24) and 13 or 16 } },
+		{ "Frame", "Border", 39, { Position = u(0, 0, 1, 0), Size = u(1, 0, 0, 1), AnchorPoint = v2(0, 1) } },
+	} }
+end
+
+local PICK_ROWS, PICK_H = 8, 22
+
+-- the open list of a picked row: under MainMenu (the settings list would clip it), at the box, in the box's colours
+local function openPick(classic, r, key, options, labelOf)
+	local s, life = classic.E.settings, classic.ui.life
+	local main = classic.byPath["MainMenu"] or r.frame
+	local btn = r.pick
+	local n = #options
+	local holder = Instance.new("Frame")
+	holder.Name = "PickList"
+	holder.BorderSizePixel = 0
+	holder.BackgroundColor3 = btn.BackgroundColor3
+	holder.ZIndex = 60
+	local at = btn.AbsolutePosition - main.AbsolutePosition
+	holder.Position = u(0, at.X, 0, at.Y + btn.AbsoluteSize.Y + 2)
+	holder.Size = u(0, math.max(btn.AbsoluteSize.X, 160), 0, PICK_H * math.min(math.max(n, 1), PICK_ROWS) + 4)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 5)
+	corner.Parent = holder
+	local sf = Instance.new("ScrollingFrame")
+	sf.Name = "Scroll"
+	sf.BackgroundTransparency = 1
+	sf.BorderSizePixel = 0
+	sf.ScrollBarThickness = 4
+	sf.ZIndex = 61
+	sf.Position = u(0, 0, 0, 2)
+	sf.Size = u(1, 0, 1, -4)
+	sf.CanvasSize = u(0, 0, 0, PICK_H * n)
+	sf.Parent = holder
+	for i, v in ipairs(options) do
+		local b = Instance.new("TextButton")
+		b.Name = "Option"
+		b.BorderSizePixel = 0
+		b.BackgroundTransparency = 1
+		b.AutoButtonColor = false
+		b.Size = u(1, -6, 0, PICK_H)
+		b.Position = u(0, 3, 0, PICK_H * (i - 1))
+		b.TextSize, b.TextColor3 = 13, btn.TextColor3
+		pcall(function() b.FontFace = btn.FontFace end)
+		b.TextTruncate = Enum.TextTruncate.AtEnd
+		b.Text = labelOf(v)
+		b.ZIndex = 62
+		b.Parent = sf
+		life:connect(b.MouseEnter, function() b.BackgroundTransparency = 0.85 end)
+		life:connect(b.MouseLeave, function() b.BackgroundTransparency = 1 end)
+		life:connect(b.MouseButton1Click, function()
+			s:set(key, v)
+			if r.list == holder then r.list = nil end
+			holder:Destroy()
+		end)
+	end
+	holder.Parent = main
+	return holder
+end
+
 -- every row into classic's Settings list; returns { [key] = row } (row: frame, label, and switch / knob / on,
 -- or input, or cycle)
 function SettingsRows.build(classic)
@@ -160,7 +230,29 @@ function SettingsRows.build(classic)
 		order = order + 1
 		local key = def.key
 		local r
-		if def.kind == "choice" then
+		if def.kind == "text" and def.pick then
+			local f = ClassicBuild.node(pickRow(def, order), ClassicTree.STYLES)
+			f.Parent = list
+			r = { frame = f, label = f.N, pick = f.Pick }
+			local function labelOf(v)
+				return E.nohboard and E.nohboard:label(key, v) or tostring(v or "")
+			end
+			local row = r
+			local function closeList()
+				if row.list then pcall(function() row.list:Destroy() end) end
+				row.list = nil
+			end
+			row.pick.Text = labelOf(s:get(key))
+			life:connect(row.pick.MouseButton1Click, function()
+				-- (a second click on the box closes the list; the list is made fresh each time, so a zip put in
+				-- TASpectrum/NohBoard while the menu was open shows up)
+				if row.list then closeList() return end
+				row.list = openPick(classic, row, key, E.nohboard and E.nohboard:options(key) or {}, labelOf)
+			end)
+			life:connect(scroller:GetPropertyChangedSignal("CanvasPosition"), closeList)
+			classic.offs[#classic.offs + 1] = function() closeList() end
+			classic.offs[#classic.offs + 1] = s:changed(key, function(v) row.pick.Text = labelOf(v) end)
+		elseif def.kind == "choice" then
 			local f = ClassicBuild.node(cycleRow(def, order), ClassicTree.STYLES)
 			f.Parent = list
 			r = { frame = f, label = f.N, cycle = f.Cycle }

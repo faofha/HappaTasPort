@@ -141,6 +141,9 @@ function P.valueBox(ctx, parent, label, opts)
 end
 
 -- ------------------------------------------------------------------------------------------------ dropdown
+-- options: a list, or a function giving it each time the list opens; opts.label(v): how a value is shown;
+-- past MAX_ROWS entries the list scrolls
+local MAX_ROWS = 8
 function P.dropdown(ctx, parent, label, options, opts)
 	opts = opts or {}
 	local self = K.new(ctx, Part)
@@ -164,26 +167,44 @@ function P.dropdown(ctx, parent, label, options, opts)
 		paintText(arrow, th, 9, th.c.text2)
 	end
 	K.style(self, paint)
+	local function shown(val) return opts.label and opts.label(val) or tostring(val or "") end
 	function self.set(_, val)
 		self.value = val
-		W.set(v, "Text", tostring(val or ""))
+		W.set(v, "Text", shown(val))
 	end
 	function self.close()
 		if self.pop then self.pop:close() end
 	end
 	local function open()
-		local n = #self.options
-		local pop = Popover.open(ctx, button, button.AbsoluteSize.X / uiScale(ctx), 20 * math.min(n, 8) + 4)
+		local list = type(self.options) == "function" and self.options() or self.options
+		local n = #list
+		local pop = Popover.open(ctx, button, button.AbsoluteSize.X / uiScale(ctx), 20 * math.min(n, MAX_ROWS) + 4)
 		self.pop, self.list = pop, pop.frame
-		for i, opt in ipairs(self.options) do
-			local item = K.frame("Item", pop.frame, Color3.new(1, 1, 1))
+		local into, clip = pop.frame, nil
+		if n > MAX_ROWS then
+			-- (a long list scrolls; rows scrolled out of view take no click)
+			local sf = Instance.new("ScrollingFrame")
+			sf.Name = "Scroll"
+			sf.BackgroundTransparency = 1
+			sf.BorderSizePixel = 0
+			sf.ScrollBarThickness = 3
+			sf.Size = UDim2.new(1, 0, 1, 0)
+			sf.CanvasSize = UDim2.new(0, 0, 0, 20 * n + 4)
+			sf.ZIndex = 3
+			sf.Parent = pop.frame
+			into, clip = sf, sf
+			local conn = ctx.ui.life:connect(sf:GetPropertyChangedSignal("CanvasPosition"), function() W.bump() end)
+			pop.conns[#pop.conns + 1] = conn
+		end
+		for i, opt in ipairs(list) do
+			local item = K.frame("Item", into, Color3.new(1, 1, 1))
 			item.BackgroundTransparency = 1
 			item.Position, item.Size = UDim2.new(0, 2, 0, 2 + (i - 1) * 20), UDim2.new(1, -4, 0, 20)
 			item.ZIndex = 3
-			local l = text(item, "Label", tostring(opt))
+			local l = text(item, "Label", shown(opt))
 			l.Position, l.Size, l.ZIndex = UDim2.new(0, 6, 0, 0), UDim2.new(1, -8, 1, 0), 3
 			paintText(l, ctx.theme, 11, ctx.theme.c.text2)
-			pop:add({ gui = item,
+			pop:add({ gui = item, clip = clip,
 				onHover = function(on)
 					W.set(item, "BackgroundTransparency", on and 0.85 or 1)
 					W.set(l, "TextColor3", on and ctx.theme.c.accent or ctx.theme.c.text2)

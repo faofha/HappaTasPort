@@ -246,6 +246,29 @@ function NohBoard:say(why)
 	self.said = why
 end
 
+-- the values a picked row offers (NohBoard Layout / Style), for the settings lists: the layouts found (a zip
+-- in TASpectrum/NohBoard is unpacked first), or NohBoard's default ("") and the current layout's styles
+function NohBoard:options(key)
+	if self.phone then return {} end
+	if key == "nohboardLayout" then
+		self.files:importZips()
+		return self.files:layouts()
+	elseif key == "nohboardStyle" then
+		local layout = tostring(self.E.settings:get("nohboardLayout") or "")
+		local out = { "" }
+		for _, st in ipairs(self.files:styles(layout)) do out[#out + 1] = st end
+		return out
+	end
+	return {}
+end
+
+-- how a picked value is shown
+function NohBoard:label(key, v)
+	v = tostring(v or "")
+	if v ~= "" then return v end
+	return key == "nohboardStyle" and "NohBoard's default" or "None"
+end
+
 -- a style's picture as an asset (getcustomasset), remembered
 function NohBoard:image(layout, file)
 	local key = layout .. "|" .. file
