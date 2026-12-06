@@ -1,5 +1,5 @@
 -- ================================================================================================
---  TRAJECTORY SIM  (HappaTAS 3 world, V3.1 Show Trajectory; V3.13: Roblox's frame structure): a copy of the
+--  TRAJECTORY SIM  (TASpectrum world, V3.1 Show Trajectory; V3.13: Roblox's frame structure): a copy of the
 --  character's movement, run ahead from a start state the way Roblox runs it. Roblox works the humanoid out once a
 --  rendered frame, on the frame's first physics step: the floor and ladder sensors (world/trajectory/sense), the
 --  timers and the state table (world/trajectory/states), the targets (world/trajectory/control). Every 1/240 s step

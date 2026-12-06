@@ -1,5 +1,5 @@
 -- ================================================================================================
--- HappaTAS 3, phase 2: Unload leaves nothing behind, in every mode (recording, paused, Test), and a second
+-- TASpectrum, phase 2: Unload leaves nothing behind, in every mode (recording, paused, Test), and a second
 -- copy started while the first records takes over cleanly
 -- ================================================================================================
 -- a camera script to patch (it must be unpatched on Unload)
@@ -26,7 +26,7 @@ local autoJumpBefore = M.player.AutoJumpEnabled
 
 check(boot(30), "boots")
 local function engine()
-	local T = genv.__HappaTAS3_T
+	local T = genv.__TASpectrum_T
 	return T and T.engine
 end
 local function waitLoaded()
@@ -70,7 +70,7 @@ local function nothingLeft(tag)
 	local head = M.player.Character:FindFirstChild("Head")
 	eq(head.LocalTransparencyModifier, 0, tag .. ": character not see-through")
 	eq(M.player.AutoJumpEnabled, autoJumpBefore, tag .. ": AutoJumpEnabled back")
-	eq(genv.__HappaTAS3, nil, tag .. ": handle removed")
+	eq(genv.__TASpectrum, nil, tag .. ": handle removed")
 	local animate = M.player.Character:FindFirstChild("Animate")
 	eq(animate and animate.Disabled, false, tag .. ": the game's Animate back")
 end
@@ -85,7 +85,7 @@ M.steps(2)
 click()
 M.steps(5)
 eq(E.state:get("mode"), "Recording", "recording")
-genv.__HappaTAS3.Unload()
+genv.__TASpectrum.Unload()
 M.steps(2)
 nothingLeft("recording")
 
@@ -99,7 +99,7 @@ click()
 M.steps(2)
 eq(E.state:get("mode"), "Paused", "paused")
 E.char.hrp.Anchored = true
-genv.__HappaTAS3.Unload()
+genv.__TASpectrum.Unload()
 M.steps(2)
 nothingLeft("paused")
 
@@ -118,7 +118,7 @@ key(Enum.KeyCode.Three)
 M.steps(4)
 eq(E.state:get("mode"), "Testing", "testing")
 check(heldByReplay(), "the replay holds W")
-genv.__HappaTAS3.Unload()
+genv.__TASpectrum.Unload()
 M.steps(2)
 nothingLeft("testing")
 
@@ -127,7 +127,7 @@ E = restart()
 key(Enum.KeyCode.Two)
 M.steps(2)
 click()
-genv.__HappaTAS3.Unload()
+genv.__TASpectrum.Unload()
 M.steps(3)
 nothingLeft("right after an unpause")
 
@@ -148,7 +148,7 @@ M.steps(2)
 click()
 M.steps(4)
 check(E2.tl:count() > 0, "the new copy records")
-genv.__HappaTAS3.Unload()
+genv.__TASpectrum.Unload()
 M.steps(2)
 nothingLeft("after a re-run")
 finish()

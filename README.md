@@ -1,11 +1,11 @@
-# HappaTasPort
+# TASpectrum
 
-HappaTAS as **one client-side Luau script** for Roblox executors. It records and replays TAS
+TASpectrum (formerly HappaTAS) as **one client-side Luau script** for Roblox executors. It records and replays TAS
 (tool-assisted speedrun) runs frame by frame and saves them as compact `.tas` files in
-`<executor workspace>/HappaTasPort/<PlaceId>/`.
+`<executor workspace>/TASpectrum/<PlaceId>/`.
 
-**Latest version: HappaTAS V3.13**: two interfaces, HappaTAS (V2's menu, the default) and Tasability, with a
-Show Trajectory line that follows Roblox's own character rules at your frame rate, an exact slow-motion speed hack and Glide Manipulation, on top of HappaTAS 3.0, a rewrite
+**Latest version: TASpectrum V3.13**: two interfaces, HappaTAS (V2's menu, the default) and Tasability, with a
+Show Trajectory line that follows Roblox's own character rules at your frame rate, an exact slow-motion speed hack and Glide Manipulation, on top of TASpectrum 3.0 (then called TASpectrum), a rewrite
 from scratch of HappaTAS V2.38.17 with a library for your runs and smaller files that save faster. Every V2
 feature stays, and your old runs and settings carry over.
 No network code (one exception: a HappaTAS Look background picture you link).
@@ -45,7 +45,7 @@ Run `wow` (or `wow1`, the same file) in your executor.
 | MicroProfiler | F6 |
 | Toggle Speed Hack | none |
 
-Forward / Back are held; Ctrl+P pauses the MicroProfiler. No HappaTAS key does anything while you type in
+Forward / Back are held; Ctrl+P pauses the MicroProfiler. No TASpectrum key does anything while you type in
 chat or a text box.
 
 ## Two interfaces
@@ -53,8 +53,8 @@ chat or a text box.
 - **HappaTAS** (the default; called Classic before V3.12): V2.38.17's interface on the new engine, the menu on
   `M` with Controls, Settings, Saves, Help and More, and V2's stats panels. Its own **HappaTAS Look** (in its
   Settings tab): a Main Colour that every colour on Auto follows, a row (and a colour picker) for each of the 23
-  colours it draws, and a background: a picture link (downloaded once into `HappaTasPort/Backgrounds`,
-  HappaTAS's only network use), a Roblox image id or a Roblox video id (`video:123`; video files from links
+  colours it draws, and a background: a picture link (downloaded once into `TASpectrum/Backgrounds`,
+  TASpectrum's only network use), a Roblox image id or a Roblox video id (`video:123`; video files from links
   don't play in Roblox).
 - **Tasability** (in Tasability's style; no code or assets taken from it): one main window with a title bar
   (version, the mode, a settings search, minimise to the title bar), tabs CONTROLS / SETTINGS / HELP / ABOUT and
@@ -120,7 +120,7 @@ buttons.
   stops or slows, the character is thrown outward and tilts. Which steps start that deep depends on the frame rate
   and the parts' exact positions, so it is normally luck. Glide Chance 0 % never glides (the torso is kept at most
   0.05 deep, a glide that happens anyway is undone), 100 % always glides (the torso is put 0.15 deep; when Roblox
-  doesn't glide, HappaTAS makes the glide: the fall cut to 9 %, thrown outward at 17 % of the fall speed,
+  doesn't glide, TASpectrum makes the glide: the fall cut to 9 %, thrown outward at 17 % of the fall speed,
   tilted), in between is one roll per part hugged. After a glide, sinking into the wall again (the fall fast
   again, or off the wall and back) is a new glide or roll, in the same hug too. Exact part shapes (blocks,
   cylinders, wedges, balls). Idle and recording, R6 only.
@@ -154,9 +154,27 @@ buttons.
   frame shown (it follows Back / Forward) and unpausing puts the real mouse back there, so the recorded mouse
   doesn't jump (Keep Mouse Position (Paused)). Holding right (or middle) click while paused keeps the cursor
   locked, as in the game, so unpausing with it held doesn't turn the camera.
-- **Unload** (HappaTAS: More > Unload HappaTAS; Tasability: Help > Unload HappaTAS, below the topics) undoes everything: no
+- **NohBoard** (PC): NohBoard's keyboards drawn inside Roblox. Put NohBoard's zip (from its GitHub releases) in
+  `TASpectrum/NohBoard` as it is (Real can't read files named .zip, so TASpectrum renames it to .bin itself; if your
+  executor can't rename files, rename it by hand, for example to `NohBoard.bin`, or copy the zip's `keyboards` folder
+  there instead); every layout in it shows up in the NohBoard Layout list. TASpectrum unpacks its layouts, styles and pictures once (never its program files). Turn on
+  Show NohBoard, click NohBoard Layout and pick a keyboard from the list (for example `Normal/us_intl`) and, if you like,
+  pick a style the same way under NohBoard Style. As in NohBoard, the list has the global styles first (`global: name`),
+  then the layout's own; a new layout keeps the style if it has one of that name, else takes the list's first. Key
+  pictures (textures) come with styles, for example `joao7yt/fps`'s own styles. Real loads pictures only from short
+  paths (about 50 characters), so a picture whose path is longer is copied once to `TASpectrum/nb` and loaded from there. NohBoard draws its pictures
+  and some backgrounds on pure green for OBS's chroma key; NohBoard Remove Green Screen (on by default) makes that green
+  see-through: each picture is cleaned once in the background (a copy in `TASpectrum/nb`, NohBoard's own files stay as
+  they are) and the key shows its colour until the copy is ready. Live it shows the keys you hold, the mouse wheel and the mouse speed; while testing
+  or paused it shows the frame's keys. Keys of other shapes than a rectangle (the L-shaped Enter) are drawn without
+  their outline. It sits in the bottom-left corner; turn on Move NohBoard to drag it somewhere else or drag its
+  bottom-right corner to resize it (clicks on it aren't recorded while Move NohBoard is on), or set NohBoard X / Y
+  (% of the screen) and NohBoard Size (% of the layout, 0 = fits the corner). NohBoard Background Transparency and NohBoard Key
+  Transparency make it see-through (the text stays solid); turn on NohBoard Own Colours to pick the background, key,
+  pressed key, text and pressed text colours yourself instead of the style's.
+- **Unload** (HappaTAS: More > Unload TASpectrum; Tasability: Help > Unload TASpectrum, below the topics) undoes everything: no
   interface, connection, hook or changed property is left. Running the script again unloads the copy already
-  running, V2 too, and running V2 (from the history) unloads HappaTAS 3.
+  running, V2 too, and running V2 (from the history) unloads TASpectrum.
 
 ## Settings and files
 
@@ -168,19 +186,22 @@ buttons.
 | Glide | Glide Manipulation, Glide Chance (%) |
 | Trajectory | Show Trajectory, Trajectory Time, Show Trajectory In, Show TAS Path, Trajectory Thickness, Trajectory Colour, Jump Line Colour, TAS Path Colour, TAS Path Jump Colour |
 | Inputs | Replay Keyboard, Replay Mouse Clicks, Replay Mouse Movement, NohBoard Cursor, Keep Mouse Position (Paused), NohBoard Mouse Speed (at most 1), Window Guarding |
+| NohBoard | Show NohBoard, NohBoard Layout, NohBoard Style, Move NohBoard, NohBoard X (%), NohBoard Y (%), NohBoard Size (%), NohBoard Background / Key Transparency (%), NohBoard Own Colours, NohBoard Background / Key / Pressed Key / Text / Pressed Text Colour |
 | World sync | Sync Client Objects (client objects, timed buttons, lighting and the EToH kit; on by default) |
 | Interface | Interface (HappaTAS / Tasability), Show Stats (Idle / Create / Test), Stats Text Size, Show MicroProfiler, MicroProfiler Scale, Interface sounds, Sound volume |
 | Appearance (Tasability) | Theme (saved looks), Accent / Text / Secondary Text / Recording colours, text size, interface scale |
 | HappaTAS look (HappaTAS only) | Main Colour, 23 colours (Window, Panel, Button, Shade, Scroll Bar, Light Fill, Text, Dark Text, Label Text, Placeholder Text, Section Title, Outline, Field Outline, Divider, Line, Light Outline, Cancel, Warning, Merge OK, Toggle Off, Icon Button, Switch On, Switch Off), Background, Background Transparency, Background Fit |
 
-Files, in `<executor workspace>/HappaTasPort/`:
+Files, in `<executor workspace>/TASpectrum/` (the first start renames the old `HappaTasPort/` folder to it with the
+executor's `renamefile`; without it, or when `TASpectrum/` already exists, every file is copied and checked and the
+old folder is deleted only when all of them match; then `TASpectrum/.migrated` is written):
 
-- `Settings3.json`: HappaTAS 3's settings, keys and windows. The first start converts V2's `Settings.json`
+- `Settings3.json`: TASpectrum's settings, keys and windows. The first start converts V2's `Settings.json`
   (every setting and key binding; V2's old sound settings are dropped). `Settings.json` itself is never
   written, so V2 keeps its own settings. To convert V2's settings again (say you kept using V2 after trying a
-  HappaTAS 3 test build), unload HappaTAS first (Help > Unload HappaTAS, or rejoin; while it runs it writes
+  TASpectrum test build), unload TASpectrum first (Help > Unload TASpectrum, or rejoin; while it runs it writes
   `Settings3.json` again within a moment), then delete `Settings3.json`, then run the script. That also resets
-  what only HappaTAS 3 has: the look, the windows and the interface choice.
+  what only TASpectrum has: the look, the windows and the interface choice.
 - `<PlaceId>/`: the runs of that game (`.tas`), folders as real subfolders, and `library.cache` (the runs'
   details, rebuilt when it's missing or out of date).
 - Every `.tas` file V2 saved (file versions 1 - 5, and V2's old `.json` slots) opens and plays. A run is saved
@@ -191,17 +212,17 @@ Files, in `<executor workspace>/HappaTasPort/`:
 
 ## Files in this repository
 
-- `wow`, `wow1`: the latest script, HappaTAS 3 (release build: `src2/` without comments and blank lines).
-- `src2/`: HappaTAS 3's commented source, one module per file, built in the order of `src2/modules.txt`:
+- `wow`, `wow1`: the latest script, TASpectrum (release build: `src2/` without comments and blank lines).
+- `src2/`: TASpectrum's commented source, one module per file, built in the order of `src2/modules.txt`:
   `platform/` (executor functions), `kernel/` (lifecycle, pipeline, state, events), `engine/` (modes,
   timeline, settings, controls, plugins, merge), `world/` (character, camera, inputs, animations, tools,
   client objects, buttons, lighting, the EToH kit, time control), `persist/` (file format v6, the v1 - v5
   readers, library, settings file), `ui/` (both interfaces), `profiler/` (the MicroProfiler).
-- `tests3/`: HappaTAS 3's test suites (headless), `tests3/trace/` the frame-by-frame comparisons with V2.
+- `tests3/`: TASpectrum's test suites (headless), `tests3/trace/` the frame-by-frame comparisons with V2.
 - `tools/`: build and test scripts.
 - `src/parts/` and `tests/`: V2.38.17's source and tests, kept as the reference the traces compare against
   (commit aaa21b6) and for the mock of the Roblox API (`tests/mock/`) both test sets use.
-- `docs/superpowers/`: HappaTAS 3's design (spec) and the plan of each phase.
+- `docs/superpowers/`: TASpectrum's design (spec) and the plan of each phase.
 - Older scripts: `works` (a V2.38.16 copy), `true`, `true real`, `nohboard` (V2.33),
   `HappaTAS_Executor-2.lua` (V2.32). Every version is also in the git history.
 
@@ -218,14 +239,14 @@ timeout 3600 bash tools/test_all3.sh   # every suite, the traces against V2, the
 BENCH=1 bash tools/test_all3.sh        # ... plus the 10-minute save / load bench against V2
 bash tools/build_test3.sh kit && (cd tests3 && luau run_kit.lua)       # one suite
 bash tools/build_test3.sh main wow && (cd tests3 && luau run_main.lua) # one suite on the release build
-bash tools/trace3.sh                   # one scripted session on V2.38.17 and HappaTAS 3, compared line by line
+bash tools/trace3.sh                   # one scripted session on V2.38.17 and TASpectrum, compared line by line
 bash tools/bench3.sh                   # cost per frame in every mode against V2
 bash tools/savebench3.sh               # save / load time and size of a 10-minute run against V2
 python3 tools/check_readme3.py         # this README matches the code (commands, controls)
 ```
 
 Passing tests do not prove it works in a real game: the mock is not Roblox. Each phase was also checked in a
-real Roblox client (spec section 13 has the numbers). `tools/live/meter3.lua` times V2 and HappaTAS 3 in a real
+real Roblox client (spec section 13 has the numbers). `tools/live/meter3.lua` times V2 and TASpectrum in a real
 client (development only, never released).
 
 ## Making changes
@@ -245,7 +266,7 @@ there stay on your own computer and are never pushed to GitHub.
 
 ## File format
 
-`.tas` files start with `HTAS` and a version byte. Version 6 (HappaTAS 3) has a small uncompressed header
+`.tas` files start with `HTAS` and a version byte. Version 6 (TASpectrum) has a small uncompressed header
 (frame count, length, created / saved time, script version, PlaceId, kit and speed hack use) so the library
 never unpacks a whole file, then the frames column by column, deflate compressed (pure Luau: about a
 third smaller than LZ4; LZ4 files from older versions still load): numbers are stored as changes of
@@ -254,7 +275,8 @@ of V2's size. Versions 1 - 5 are V2's (v5: kit events and the speed hack factor,
 
 ## Version history (short)
 
-The whole log, every version since 2.01, is on HappaTAS's More page and on Tasability's ABOUT tab.
+The update log in the script (HappaTAS's More page, Tasability's ABOUT tab) just says "Release"; the history is
+below.
 
 - **HappaTAS V3.13**: Show Trajectory rebuilt on Roblox's frame structure: the humanoid's state, its floor sensor
   and targets once a frame, the push every physics step, at the player's own frame rate; checked live at 60 and 240
@@ -262,7 +284,10 @@ The whole log, every version since 2.01, is on HappaTAS's More page and on Tasab
   landing within 0.06; a truss jump's flight within 0.2 and its grab on the way back); the body turns as Roblox
   turns it and only a truss it faces is climbed; a truss under a ceiling: the climb stops 2.03 under it and the body
   is pushed in, a jump there does nothing until the body has slid down far enough (checked live, the climb within
-  0.04 on average); no client-object data saved where there are no client objects.
+  0.04 on average); no client-object data saved where there are no client objects; Tasability's search bar is laid
+  out from its own height, the magnifier on the left and inside the frame; on phones More's Profiler button is now Speed (the speed hack
+  on and off, showing the speed); the phone buttons' icons are files in HappaTasPort/Images (about 35 ms to show
+  instead of half a second the first time); credits updated; the in-game update log just says Release; renamed TASpectrum (the folder moves from HappaTasPort by itself).
 - **HappaTAS V3.12**: Classic is now called HappaTAS and is the default; the New interface is gone (HappaTAS and
   Tasability are left); Help and the update log speak of the two interfaces only; settings saved with New or
   Classic load as HappaTAS; Tasability's own buttons, switches and tabs click.
@@ -301,5 +326,5 @@ The whole log, every version since 2.01, is on HappaTAS's More page and on Tasab
 - **V2.37 - V2.37.2**: faster and smaller, no keys while typing, bugs found in a real client fixed.
 - **V2.36**: MicroProfiler like Roblox's. **V2.35**: rebuilt into modules.
 
-Credits (HappaTAS: More; Tasability: ABOUT): Happy_Liam/happa (UI design), plusgiant5 (Tasability creator), 9kwr
-(Tasability UI design), TestMicrowaveDinner (scripting help), Skittlesuna (playtester).
+Credits (HappaTAS: More; Tasability: ABOUT): Happy_Liam/happa (creator of HappaTAS), 9kwr (creator of
+Tasability), TestMicrowaveDinner (scripting help), Skittlesuna (playtester).

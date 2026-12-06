@@ -1,5 +1,5 @@
 -- ================================================================================================
---  TASABILITY SETTINGS  (HappaTAS 3 ui, V3.1): the Tasability interface's own SETTINGS page (docs/superpowers/
+--  TASABILITY SETTINGS  (TASpectrum ui, V3.1): the Tasability interface's own SETTINGS page (docs/superpowers/
 --  specs/2026-11-22-tasability-settings-design.md). The rows the New Settings window shows (minus the New
 --  interface's own look rows, newOnly), from the schema, drawn with the Tasability parts (ui/compact/parts): a
 --  checkbox per switch, a value box per number, a dropdown per choice, a colour box per colour, a checkbox per
@@ -18,7 +18,7 @@ local SettingsWin = import("ui/looks")
 local TSettings = {}
 TSettings.__index = TSettings
 
-local SECTIONS = { "Appearance", "Playback", "Create", "Speed hack", "Glide", "Trajectory", "Inputs", "World sync", "Interface" }
+local SECTIONS = { "Appearance", "Playback", "Create", "Speed hack", "Glide", "Trajectory", "Inputs", "World sync", "Interface", "NohBoard" }
 local BEZIER = { bezierX1 = true, bezierY1 = true, bezierX2 = true, bezierY2 = true }
 local TITLE, PADT, PADB, GAP, SEC_GAP, STRIP = 22, 4, 6, 5, 7, 18
 
@@ -135,6 +135,22 @@ function TSettings.build(cp)
 			save.gui.Position = UDim2.new(0, 0, 0, 22 + GAP)
 			follow(key, function(v) p.options = SettingsWin.lookNames(E); p:set(v) end)
 			r.part, r.save, r.gui = p, save, f
+		elseif def.kind == "text" and def.pick then
+			-- (NohBoard Layout / Style: picked from the list NohBoard gives, made when the list opens)
+			local p = keep(P.dropdown(ctx, body, def.name, function() return E.nohboard and E.nohboard:options(key) or {} end, { onHover = onHover,
+				label = function(v) return E.nohboard and E.nohboard:label(key, v) or tostring(v or "") end,
+				onChange = function(v) s:set(key, v) end }))
+			p:set(s:get(key))
+			follow(key, function(v) p:set(v) end)
+			self.dropdowns[#self.dropdowns + 1] = p
+			r.part, r.gui, r.h = p, p.gui, 22
+		elseif def.kind == "text" then
+			local p = keep(P.valueBox(ctx, body, def.name, { onHover = onHover,
+				current = function() return tostring(s:get(key)) end,
+				commit = function(t) return s:set(key, t) ~= false end }))
+			p:set(tostring(s:get(key)))
+			follow(key, function(v) p:set(tostring(v)) end)
+			r.part, r.gui, r.h = p, p.gui, 22
 		else
 			return nil
 		end

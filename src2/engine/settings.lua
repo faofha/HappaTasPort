@@ -1,9 +1,10 @@
 -- ================================================================================================
---  SETTINGS  (HappaTAS 3 engine): one schema of every setting and an in-memory store with change
+--  SETTINGS  (TASpectrum engine): one schema of every setting and an in-memory store with change
 --  listeners. Each row keeps its V2.38.16 name (`v2`) so Settings.json from V2 can be converted (phase 3).
 --  kind "toggle" = 0 / 1, "number" = clamped to min / max (integer: rounded; nonzero: 0 refused),
 --  "choice" = one of `options` (matched without case, stored as written there), "color" = "#RRGGBB",
 --  "autocolor" = "Auto" or "#RRGGBB" (colours also typed as "r, g, b"),
+--  (a text row with pick = true is chosen from a list both interfaces get from E.nohboard:options / :label),
 --  "text" = a string of at most 40 characters (or the row's maxLength), "multi" = some of `options`, stored "A,B" in their order ("" for
 --  none; Settings:has(key, option) reads one). Every row has a `desc` (the line under its name in the
 --  Settings window). Defaults are V2.38.16's; the Appearance rows (phase 5a, no V2 name) come from the mockup.
@@ -108,6 +109,24 @@ Settings.SCHEMA = {
 	row("invisibleMouseSpeed", "Invisible Mouse Speed Multiplier", "Inputs", 1, { kind = NUM, min = 0.01, max = 1, desc = "How fast the hidden mouse moves when the camera is locked" }),
 	row("windowGuarding", "Window Guarding", "Inputs", 1, { desc = "Stops replayed input when the Roblox window isn't focused" }),
 
+	-- (NohBoard inside Roblox, PC only: NohBoard's own keyboards, from its zip put in TASpectrum/NohBoard)
+	row("showNohBoard", nil, "NohBoard", 0, { classicToo = true, desc = "Shows a NohBoard keyboard with the keys held (the frame's keys while testing or paused)" }),
+	row("nohboardLayout", nil, "NohBoard", "", { kind = "text", pick = true, maxLength = 200, classicToo = true, desc = "Click to pick a keyboard (put NohBoard's zip in TASpectrum/NohBoard first)" }),
+	row("nohboardStyle", nil, "NohBoard", "", { kind = "text", pick = true, maxLength = 200, classicToo = true, desc = "Click to pick a style for the layout (or NohBoard's default)" }),
+	row("nohboardMove", nil, "NohBoard", 0, { classicToo = true, desc = "Drag it to move it, its bottom-right corner to resize it (clicks on it aren't recorded)" }),
+	row("nohboardX", nil, "NohBoard", 0, { kind = NUM, min = 0, max = 100, classicToo = true, desc = "Where it sits across the screen (%): 0 = left edge, 100 = right edge" }),
+	row("nohboardY", nil, "NohBoard", 100, { kind = NUM, min = 0, max = 100, classicToo = true, desc = "Where it sits down the screen (%): 0 = top edge, 100 = bottom edge" }),
+	row("nohboardSize", nil, "NohBoard", 0, { kind = NUM, min = 0, max = 400, classicToo = true, desc = "% of the layout's own size; 0 = fits the screen's corner" }),
+	row("nohboardBackgroundTransparency", nil, "NohBoard", 0, { kind = NUM, min = 0, max = 100, integer = true, classicToo = true, desc = "How see-through the background is (%); 0 = as the style has it" }),
+	row("nohboardKeyTransparency", nil, "NohBoard", 0, { kind = NUM, min = 0, max = 100, integer = true, classicToo = true, desc = "How see-through the keys are (%); the text stays solid" }),
+	row("nohboardRemoveGreen", nil, "NohBoard", 1, { classicToo = true, desc = "Makes NohBoard's green screen (the pure green in its pictures and backgrounds) see-through" }),
+	row("nohboardOwnColors", nil, "NohBoard", 0, { classicToo = true, desc = "Use the five colours below instead of the style's" }),
+	row("nohboardBackgroundColor", nil, "NohBoard", "#000000", { kind = "color", classicToo = true, desc = "The background (with Own Colours on)" }),
+	row("nohboardKeyColor", nil, "NohBoard", "#3C3C3C", { kind = "color", classicToo = true, desc = "A key that isn't held (with Own Colours on)" }),
+	row("nohboardPressedColor", nil, "NohBoard", "#FFFFFF", { kind = "color", classicToo = true, desc = "A held key (with Own Colours on)" }),
+	row("nohboardTextColor", nil, "NohBoard", "#FFFFFF", { kind = "color", classicToo = true, desc = "The text on a key that isn't held (with Own Colours on)" }),
+	row("nohboardPressedTextColor", nil, "NohBoard", "#000000", { kind = "color", classicToo = true, desc = "The text on a held key (with Own Colours on)" }),
+
 	row("syncClientObjects", "Sync Client Objects", "World sync", 1, { desc = "Client objects, button timers, lighting and the EToH kit follow the TAS" }),
 	row("smoothClientObjects", "Smooth Client Objects", "World sync", 1, { follows = "syncClientObjects", desc = "Fills the gaps between client object frames smoothly" }),
 	row("frustumCullingCO", "Frustum Culling CO", "World sync", 1, { follows = "syncClientObjects", desc = "Only records client objects on screen or close by" }),
@@ -117,14 +136,14 @@ Settings.SCHEMA = {
 	row("syncKitObjects", "Sync Kit Objects", "World sync", 1, { follows = "syncClientObjects", desc = "Beat blocks, turrets and other kit objects follow TAS time" }),
 
 	-- (in HappaTAS's Settings tab a box that goes to the next choice when it is clicked. V3.12: the New interface is
-	-- gone and Classic is called HappaTAS; a saved "New" or "Classic" loads as HappaTAS)
+	-- gone and Classic is called TASpectrum; a saved "New" or "Classic" loads as TASpectrum)
 	row("interface", nil, "Interface", "HappaTAS", { kind = "choice", options = { "HappaTAS", "Tasability" },
 		aliases = { new = "HappaTAS", classic = "HappaTAS" },
 		desc = "HappaTAS: a menu, stats and save slots. Tasability: one window with tabs" }),
 	row("showStatsIdle", "Show Stats (Idle)", "Interface", 1, { desc = "Shows the stats in Idle" }),
 	row("showStatsCreate", "Show Stats (Create)", "Interface", 1, { desc = "Shows the stats in Create" }),
 	row("showStatsTest", "Show Stats (Test)", "Interface", 1, { desc = "Shows the stats while testing" }),
-	-- (the Tasability interface's sounds: no V2 name, not in HappaTAS)
+	-- (the Tasability interface's sounds: no V2 name, not in TASpectrum)
 	row("uiSounds", nil, "Interface", 1, { desc = "Clicks, windows opening / closing and status messages make a sound" }),
 	row("uiSoundVolume", nil, "Interface", 50, { kind = NUM, min = 0, max = 100, integer = true, desc = "How loud the interface sounds are" }),
 	row("statsTextSize", "Stats Text Size", "Interface", 11, { kind = NUM, min = 6, max = 30, integer = true, desc = "The size of the stats text" }),
@@ -173,6 +192,8 @@ local NAMES = {
 	easingDirection = "Easing direction", bezierX1 = "Curve x1", bezierY1 = "Curve y1", bezierX2 = "Curve x2", bezierY2 = "Curve y2",
 	interface = "Interface", speedHackModes = "Speed Hack In", uiSounds = "Interface sounds", uiSoundVolume = "Sound volume",
 	pausedMouse = "Keep Mouse Position (Paused)", replayChat = "Replay Chat", showTrajectory = "Show Trajectory", trajectoryTime = "Trajectory Time", trajectoryThickness = "Trajectory Thickness", trajectoryColor = "Trajectory Colour", trajectoryJumpColor = "Jump Line Colour", showTrajectoryIn = "Show Trajectory In", showTasPath = "Show TAS Path", tasPathColor = "TAS Path Colour", tasPathJumpColor = "TAS Path Jump Colour", smoothSlowMotion = "Smooth Slow Motion", invisibleMouseSpeed = "NohBoard Mouse Speed",
+	showNohBoard = "Show NohBoard", nohboardLayout = "NohBoard Layout", nohboardStyle = "NohBoard Style", nohboardMove = "Move NohBoard",
+	nohboardX = "NohBoard X (%)", nohboardY = "NohBoard Y (%)", nohboardSize = "NohBoard Size (%)", nohboardBackgroundTransparency = "NohBoard Background Transparency (%)", nohboardKeyTransparency = "NohBoard Key Transparency (%)", nohboardRemoveGreen = "NohBoard Remove Green Screen", nohboardOwnColors = "NohBoard Own Colours", nohboardBackgroundColor = "NohBoard Background Colour", nohboardKeyColor = "NohBoard Key Colour", nohboardPressedColor = "NohBoard Pressed Key Colour", nohboardTextColor = "NohBoard Text Colour", nohboardPressedTextColor = "NohBoard Pressed Text Colour",
 	glideManipulation = "Glide Manipulation", glideChance = "Glide Chance (%)",
 	classicMainColor = "Main Colour", classicWindow = "Window", classicPanel = "Panel", classicButton = "Button", classicShade = "Shade", classicScrollBar = "Scroll Bar", classicLight = "Light Fill", classicText = "Text", classicDarkText = "Dark Text", classicLabelText = "Label Text", classicPlaceholder = "Placeholder Text", classicSectionTitle = "Section Title", classicOutline = "Outline", classicFieldOutline = "Field Outline", classicDivider = "Divider", classicLine = "Line", classicLightOutline = "Light Outline", classicCancel = "Cancel", classicWarning = "Warning", classicMergeOk = "Merge OK", classicToggleOff = "Toggle Off", classicIconButton = "Icon Button", classicSwitchOn = "Switch On", classicSwitchOff = "Switch Off", classicBackground = "Background", classicBackgroundTransparency = "Background Transparency", classicBackgroundFit = "Background Fit",
 }

@@ -1,6 +1,6 @@
 -- needs: v2fixtures
 -- ================================================================================================
--- HappaTAS 3, phase 4: the world plugins together. Unload in every state puts the world back (client objects,
+-- TASpectrum, phase 4: the world plugins together. Unload in every state puts the world back (client objects,
 -- time control, the kit clock, kit objects, buttons, lighting); every world setting can be switched off and on
 -- mid-run (recording, paused, Test) without touching the run; a V2 file with client object, button and kit
 -- data plays and comes back the same after a v6 save and load.
@@ -135,7 +135,7 @@ local G0 = workspace.Gravity
 -- ------------------------------------------------------------------------------------------------ helpers
 check(boot(30), "boots")
 local function engine()
-	local T = genv.__HappaTAS3_T
+	local T = genv.__TASpectrum_T
 	return T and T.engine
 end
 local function waitLoaded()
@@ -198,17 +198,17 @@ local function worldBack(tag)
 	eq(rawget(timerEnv, "task"), nil, tag .. ": the kit's module has its own task again")
 	eq(rawget(timerEnv, "os"), nil, tag .. ": and its own os")
 	eq(Functions.tween, origTween, tag .. ": the tween helper is the kit's")
-	eq(workspace.CurrentCamera:FindFirstChild("HappaTASKit"), nil, tag .. ": no HappaTAS bullets left")
+	eq(workspace.CurrentCamera:FindFirstChild("TASpectrumKit"), nil, tag .. ": no TASpectrum bullets left")
 	near(ding.Volume, 0.5, 1e-9, tag .. ": the kit's ding not muted")
 	near(fireSnd.Volume, 0.6, 1e-9, tag .. ": the turret's sound not muted")
-	eq(genv.__HappaTAS3, nil, tag .. ": handle removed")
+	eq(genv.__TASpectrum, nil, tag .. ": handle removed")
 	-- the kit's button timer runs on os.clock again
 	press()
 	M.steps(70)
 	eq(bPressed.Value, false, tag .. ": a button pressed now is released by the kit after its 1 s")
 end
 local function unload(E)
-	genv.__HappaTAS3.Unload()
+	genv.__TASpectrum.Unload()
 	M.steps(3)
 end
 
@@ -290,7 +290,7 @@ do
 	key(Enum.KeyCode.Three)
 	M.steps(80)
 	eq(E.mode, 3, "testing")
-	local hf = workspace.CurrentCamera:FindFirstChild("HappaTASKit")
+	local hf = workspace.CurrentCamera:FindFirstChild("TASpectrumKit")
 	check(hf and #hf:GetChildren() >= 1, "bullets in the air (" .. tostring(hf and #hf:GetChildren()) .. ")")
 	unload(E)
 	stopKit()

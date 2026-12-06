@@ -1,5 +1,5 @@
 -- ================================================================================================
---  FIELD  (HappaTAS 3 ui kit): a text box in a dark pill (the mockup's .field), with an accent ring while
+--  FIELD  (TASpectrum ui kit): a text box in a dark pill (the mockup's .field), with an accent ring while
 --  typing. onCommit(text) -> accepted runs on Enter and when the box loses focus (Esc keeps the old text);
 --  a refused text shows the old one again. The search variant (opts.search) is 32 px high with its text
 --  vertically centred and a magnifier on the right, and reports onInput(text) as you type.
@@ -39,7 +39,7 @@ function Field.new(ctx, parent, opts)
 		icon.Size = UDim2.new(0, 14, 0, 14)
 		local lens = K.frame("Lens", icon)
 		lens.Size = UDim2.new(0, 10, 0, 10)
-		K.corner(lens, 999):SetAttribute("HappaRound", true)
+		K.corner(lens, 999):SetAttribute("TASpectrumRound", true)
 		local rim = K.stroke(lens, Color3.new(1, 1, 1), 0, 1.5)
 		local handle = K.frame("Handle", icon, Color3.new(1, 1, 1))
 		handle.BackgroundTransparency = 0

@@ -1,10 +1,10 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, V3.1 Tasability (Task 2): the Tasability parts: checkbox, value box, dropdown, colour box, button,
+-- TASpectrum, V3.1 Tasability (Task 2): the Tasability parts: checkbox, value box, dropdown, colour box, button,
 -- key box, slider (square, compact shades, accent) (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local th = ui.theme

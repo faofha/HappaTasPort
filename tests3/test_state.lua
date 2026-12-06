@@ -1,5 +1,5 @@
 -- ================================================================================================
--- HappaTAS 3, phase 1: the state store (mode, frame, ... with change watchers) and the event bus
+-- TASpectrum, phase 1: the state store (mode, frame, ... with change watchers) and the event bus
 -- ================================================================================================
 check(boot(3), "boots")
 local State = __T3("kernel/state")

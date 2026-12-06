@@ -1,11 +1,11 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, V3.1 Compact (Task 5): Compact hosts the New interface's pages (Settings, Help, About, Controls)
+-- TASpectrum, V3.1 Compact (Task 5): Compact hosts the New interface's pages (Settings, Help, About, Controls)
 -- and side panels (Library, Inspector) through ui/compact/host, never writing ui.<x>Win; the title-bar search
 -- (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local Settings = __T3("engine/settings")
@@ -52,7 +52,7 @@ M.steps(1)
 eq(cp.tab, "settings", "typing shows SETTINGS")
 eq(sw.rows.accentColor.gui.Visible, true, "the accent row matches")
 eq(sw.rows.textSize.gui.Visible, false, "Text size doesn't")
--- (Review Focus 2: typing never fires a HappaTAS key)
+-- (Review Focus 2: typing never fires a TASpectrum key)
 cp.search.box:CaptureFocus()
 M.steps(1)
 UIH.key(Enum.KeyCode.Two)
@@ -118,7 +118,7 @@ M.steps(2)
 eq(E.typing.rebinding == true, false, "the switch ends the wait for a key")
 eq(cp.keys.rebind.waiting, nil, "and the key list stops waiting")
 
-section("Tasability -> HappaTAS -> Tasability (Review Focus 4)")
+section("Tasability -> TASpectrum -> Tasability (Review Focus 4)")
 local rowsBefore = 0
 for _ in pairs(sw.rows) do rowsBefore = rowsBefore + 1 end
 E.settings:set("interface", "Tasability")

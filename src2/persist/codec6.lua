@@ -1,9 +1,9 @@
 -- ================================================================================================
---  CODEC6  (HappaTAS 3 persist): file format v6, the timeline's columns written directly.
+--  CODEC6  (TASpectrum persist): file format v6, the timeline's columns written directly.
 --
 --  "HTAS"  u8 6  u8 packing (0: the body as it is, 1: LZ4, 2: deflate, persist/deflate: what is saved now,
 --      about a third smaller than LZ4; LZ4 and unpacked files still load)
---  varint headerLen, header (Value table: frames, length, created, saved, script, place, kit,
+--  varint headerLen, header (Value table: frames, length, created, saved, script, tool, place, kit,
 --      speedHack, name): readable without unpacking the body (the library only reads this)
 --  varint rawLen, body (rawLen bytes, packed as the packing byte says)
 --  body = varint columnCount, per column: str name, u8 kind (1 f64, 2 u8, 3 list), u8 width,
@@ -253,10 +253,10 @@ end
 -- ------------------------------------------------------------------------------------------------ decode
 -- the header and a reader at the body (errors on anything else)
 local function prefix(data)
-	if type(data) ~= "string" then error("not a HappaTAS file", 0) end
+	if type(data) ~= "string" then error("not a TASpectrum file", 0) end
 	if #data > CONFIG.MaxFileBytes then error("the file is too big", 0) end
 	local r = Bytes.reader(data)
-	if #data < 6 or r:raw(4) ~= "HTAS" then error("not a HappaTAS file", 0) end
+	if #data < 6 or r:raw(4) ~= "HTAS" then error("not a TASpectrum file", 0) end
 	local version = r:u8()
 	if version ~= VERSION then error("unsupported file version " .. tostring(version), 0) end
 	local flags = r:u8()

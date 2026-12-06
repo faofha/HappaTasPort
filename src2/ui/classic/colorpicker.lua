@@ -1,5 +1,5 @@
 -- ================================================================================================
---  CLASSIC COLOUR PICKER  (HappaTAS 3 ui, Classic Look; V3.1 layout): a small window in Classic's own look for
+--  CLASSIC COLOUR PICKER  (TASpectrum ui, Classic Look; V3.1 layout): a small window in Classic's own look for
 --  one colour setting, the same design as the New interface's picker (ui/kit/colorpicker): a saturation /
 --  brightness square and a hue bar (press and drag), the old and new colour side by side, one box for "#RRGGBB"
 --  or "r, g, b", the quick colours, the recent colours, Reset (to the default: Auto on a colour that can follow
@@ -15,7 +15,7 @@ local KitPicker = import("ui/kit/colorpicker")
 local ClassicPicker = {}
 ClassicPicker.__index = ClassicPicker
 
-local NAME = "HappaTASColorPicker"
+local NAME = "TASpectrumColorPicker"
 local W, H, SQ, BAR, SW, STEP = 300, 344, 180, 22, 24, 28
 local Z = 40
 local u, rgb = UDim2.new, Color3.fromRGB
@@ -26,7 +26,7 @@ local function frame(name, parent, color, pos, size, z, noLook)
 	local f = Instance.new("Frame")
 	f.Name, f.BorderSizePixel, f.BackgroundColor3 = name, 0, color
 	f.Position, f.Size, f.ZIndex = pos, size, z or Z + 1
-	if noLook then f:SetAttribute("HappaTASNoLook", true) end
+	if noLook then f:SetAttribute("TASpectrumNoLook", true) end
 	f.Parent = parent
 	return f
 end
@@ -125,7 +125,7 @@ function ClassicPicker.open(classic, key)
 		for i, hex in ipairs(list) do
 			local b = Instance.new("TextButton")
 			b.Name, b.Text, b.BorderSizePixel, b.AutoButtonColor = title, "", 0, false
-			b:SetAttribute("HappaTASNoLook", true)
+			b:SetAttribute("TASpectrumNoLook", true)
 			b.BackgroundColor3 = Color3.fromHex(hex:sub(2))
 			b.Position, b.Size, b.ZIndex = u(0, 64 + (i - 1) * STEP, 0, ry), u(0, SW, 0, SW), Z + 1
 			b.Parent = f

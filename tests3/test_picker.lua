@@ -1,11 +1,11 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, phase 5a: dropdowns, the colour picker (V3.1: square, hue, one HEX
+-- TASpectrum, phase 5a: dropdowns, the colour picker (V3.1: square, hue, one HEX
 -- box, quick and recent colours, live preview, Reset / Cancel / Apply)
 -- (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local ui = E.ui
 local wm = ui.wm
 UIH.sharedRoot(E) -- (the shared windows live while Tasability is up, V3.12)

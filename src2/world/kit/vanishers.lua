@@ -1,9 +1,9 @@
 -- ================================================================================================
---  VANISHERS  (HappaTAS 3, part of Kit Objects, "Sync Kit Objects"): the EToH kit's vanishers (fading parts,
+--  VANISHERS  (TASpectrum, part of Kit Objects, "Sync Kit Objects"): the EToH kit's vanishers (fading parts,
 --  Interactables/Vanisher.lua) as functions of TAS time. The kit keeps its own state (the running tween, the
---  vanish / respawn timer, an "active" flag); HappaTAS put back only Transparency and CanCollide, so after going
+--  vanish / respawn timer, an "active" flag); TASpectrum put back only Transparency and CanCollide, so after going
 --  back the fade never went on and in Test the kit's leftover timer jumped the part to vanished (measured live).
---  While recording, HappaTAS sees your character touch a vanisher (the kit's own rule: a box 0.1 bigger than
+--  While recording, TASpectrum sees your character touch a vanisher (the kit's own rule: a box 0.1 bigger than
 --  the part) and saves it as a kit event { 5, id, kind } on that frame (kind 1 = touched: Fade / Blink;
 --  2 / 3 = contact on / off: Constant). Each frame (recording, paused on any frame, Test) the vanisher's
 --  Transparency, CanCollide, CanTouch and outline come from those events and its configuration, and are

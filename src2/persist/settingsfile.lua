@@ -1,10 +1,10 @@
 -- ================================================================================================
---  SETTINGSFILE  (HappaTAS 3 persist): HappaTasPort/Settings3.json, HappaTAS 3's settings and keys
---    { format = "HappaTAS3 settings", version = 1, settings = { [key] = value }, controls = { [control] = key },
+--  SETTINGSFILE  (TASpectrum persist): TASpectrum/Settings3.json, TASpectrum's settings and keys
+--    { format = "TASpectrum settings", version = 1, settings = { [key] = value }, controls = { [control] = key },
 --      profiler = table? (the MicroProfiler's own data, kept for phase 6),
 --      ui = { themes = { [name] = { [key] = value } }, layout = { ["WxH"] = { [window] = rect } },
 --             recentColors = { "#RRGGBB", ... } } (the interface's own data, phase 5a) }
---  The first start converts V2's HappaTasPort/Settings.json (V2 names -> keys; names HappaTAS 3 doesn't
+--  The first start converts V2's TASpectrum/Settings.json (V2 names -> keys; names TASpectrum doesn't
 --  have, the old sound settings too, are left out; values sanitised like V2) and writes Settings3.json.
 --  Settings.json itself is never written: V2 (wow) still uses it until the switch-over.
 --  A Settings3.json that can't be read is kept as Settings3.damaged.json. Changes are saved together 0.4 s
@@ -18,11 +18,12 @@ local Keys = import("engine/keys")
 local SettingsFile = {}
 SettingsFile.__index = SettingsFile
 
-local ROOT = "HappaTasPort"
+local ROOT = "TASpectrum"
 local V3_PATH = ROOT .. "/Settings3.json"
 local V2_PATH = ROOT .. "/Settings.json"
 local DAMAGED = ROOT .. "/Settings3.damaged.json"
-local FORMAT = "HappaTAS3 settings"
+local FORMAT = "TASpectrum settings"
+local OLD_FORMAT = "HappaTAS3 settings" -- (written before the rename)
 local DELAY = 0.4
 
 function SettingsFile.new(files, settings, controls, life)
@@ -143,7 +144,7 @@ function SettingsFile:load()
 	local source = "defaults"
 	local raw3 = files:read(V3_PATH)
 	local t3 = decode(self, raw3)
-	if t3 and t3.format == FORMAT then
+	if t3 and (t3.format == FORMAT or t3.format == OLD_FORMAT) then
 		loadSettings(settings, type(t3.settings) == "table" and t3.settings or {})
 		for control, keyName in pairs(type(t3.controls) == "table" and t3.controls or {}) do setKey(controls, control, keyName) end
 		self.profiler = type(t3.profiler) == "table" and t3.profiler or nil

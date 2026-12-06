@@ -1,6 +1,6 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, V3.1: the Tasability window doesn't unlock the mouse while the
+-- TASpectrum, V3.1: the Tasability window doesn't unlock the mouse while the
 -- game wants it locked (shift lock, first person); holding Ctrl frees it to use the windows (headless mock)
 -- ================================================================================================
 local mlc = { isMouseLocked = false }
@@ -9,7 +9,7 @@ function mlc:OnMouseLockToggled() self.isMouseLocked = not self.isMouseLocked en
 M.gcTables = { { activeMouseLockController = mlc }, mlc }
 
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local ui = E.ui
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end

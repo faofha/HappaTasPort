@@ -1,5 +1,5 @@
 -- ================================================================================================
---  THUMBSTICK  (HappaTAS 3 world plugin, order 55; spec 2 "thumbstick replay"): Roblox's touch controls
+--  THUMBSTICK  (TASpectrum world plugin, order 55; spec 2 "thumbstick replay"): Roblox's touch controls
 --  recorded per frame and put back while testing, on touch devices only (V2.38.17 p18_core.lua ReadMobile /
 --  ReplayMobile). PlayerGui.TouchGui.TouchControlFrame: the jump button's look (pressed or not), the static
 --  thumbstick's stick, and the dynamic thumbstick's start, end and middle images (position, transparency,

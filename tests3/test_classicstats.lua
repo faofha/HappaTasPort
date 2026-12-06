@@ -1,11 +1,11 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, phase 5c: V2's stats panels in the classic interface: the Inspector's values in V2's lines,
+-- TASpectrum, phase 5c: V2's stats panels in the classic interface: the Inspector's values in V2's lines,
 -- one panel by mode, Show Stats, Test at another speed, Stats Text Size, no writes while nothing changes,
 -- nothing while New is live (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local IV = __T3("ui/win/inspectorvalues")

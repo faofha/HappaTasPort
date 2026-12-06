@@ -1,9 +1,9 @@
 -- ================================================================================================
--- HappaTAS 3: the speed hack is slow motion only: Speed Hack Speed 0.1 - 1 (no fast motion above 1x).
+-- TASpectrum: the speed hack is slow motion only: Speed Hack Speed 0.1 - 1 (no fast motion above 1x).
 -- (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local s = E.settings
 local Settings = __T3("engine/settings")
 local guard = 0

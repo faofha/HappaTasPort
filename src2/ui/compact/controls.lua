@@ -1,8 +1,8 @@
 -- ================================================================================================
---  COMPACT CONTROLS  (HappaTAS 3 ui, V3.1): the Compact interface's CONTROLS page, two columns:
+--  COMPACT CONTROLS  (TASpectrum ui, V3.1): the Compact interface's CONTROLS page, two columns:
 --  left RUN (mode, frame / count, time, the file saved or loaded last; Idle / Create / Test) and SPEED HACK (its
 --  switch and speed), right KEYS (the Controls window's list, hosted by ui/compact/compact) and TOOLS
---  (MicroProfiler, Unload HappaTAS). The title bar's status chip says the mode, and paused / recording.
+--  (MicroProfiler, Unload TASpectrum). The title bar's status chip says the mode, and paused / recording.
 --  Values are written 10 times a second, and only when they change, by one handler that runs only while
 --  Compact is live (pipeline "ui.compact"). Sections and rows have fixed places and heights (no list layouts:
 --  the page reads the same in every client and in the headless tests).
@@ -138,8 +138,8 @@ function Controls.build(cp)
 		s:set("showMicroProfiler", s:on("showMicroProfiler") and 0 or 1)
 	end)
 	self.buttons.profiler.gui.Size = UDim2.new(0.5, -2, 0, 22)
-	button("unload", "Unload HappaTAS", trow, 0.5, nil, function()
-		local h = Env.genv.__HappaTAS3
+	button("unload", "Unload TASpectrum", trow, 0.5, nil, function()
+		local h = Env.genv.__TASpectrum
 		if h and h.Unload then task.spawn(h.Unload) end
 	end)
 	self.buttons.unload.gui.Size = UDim2.new(0.5, -2, 0, 22)

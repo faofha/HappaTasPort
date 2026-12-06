@@ -18,7 +18,7 @@ local function setup(build, fps, suffix)
 	local P = loadfile("HappaTasTest/phys3.lua")()
 	setfpscap(fps)
 	P.use("h3", "HappaTasTest/h3_" .. build .. ".lua")
-	local E = getgenv().__HappaTAS3_T.engine
+	local E = getgenv().__TASpectrum_T.engine
 	assert(loadfile("HappaTasTest/speedlog.lua"))(build .. "_" .. fps .. (suffix or ""))
 	return P, E, getgenv().SpeedLog
 end

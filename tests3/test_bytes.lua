@@ -1,6 +1,6 @@
 -- needs: fsfail
 -- ================================================================================================
--- HappaTAS 3, phase 3: files, the byte writer / reader and plain values (the pieces every save uses)
+-- TASpectrum, phase 3: files, the byte writer / reader and plain values (the pieces every save uses)
 -- ================================================================================================
 check(boot(3), "boots")
 local Bytes, Value, Files = __T3("persist/bytes"), __T3("persist/value"), __T3("platform/files")
@@ -98,34 +98,34 @@ do
 	eq(Files.cleanName("CON"), "_CON", "reserved name")
 	eq(Files.cleanName(string.rep("é", 70)), string.rep("é", 60), "60 characters")
 	eq(Files.cleanName("   "), nil, "nothing left")
-	eq(Files.join("HappaTasPort", "1", "a.tas"), "HappaTasPort/1/a.tas", "join")
+	eq(Files.join("TASpectrum", "1", "a.tas"), "TASpectrum/1/a.tas", "join")
 
 	local F = Files.new(Env)
 	check(F.available, "available in the mock")
-	check(F:makeFolder("HappaTasPort/x/y"), "makeFolder with missing parents")
-	check(F:isFolder("HappaTasPort/x/y"), "the folder exists")
-	check(F:write("HappaTasPort/x/a.tas", "abc"), "write")
-	eq(F:read("HappaTasPort/x/a.tas"), "abc", "read")
-	check(F:exists("HappaTasPort/x/a.tas"), "exists")
-	local files = F:listFiles("HappaTasPort/x")
+	check(F:makeFolder("TASpectrum/x/y"), "makeFolder with missing parents")
+	check(F:isFolder("TASpectrum/x/y"), "the folder exists")
+	check(F:write("TASpectrum/x/a.tas", "abc"), "write")
+	eq(F:read("TASpectrum/x/a.tas"), "abc", "read")
+	check(F:exists("TASpectrum/x/a.tas"), "exists")
+	local files = F:listFiles("TASpectrum/x")
 	eq(#files, 1, "one file listed")
 	eq(files[1], "a.tas", "by its name")
-	local folders = F:listFolders("HappaTasPort/x")
+	local folders = F:listFolders("TASpectrum/x")
 	eq(#folders, 1, "one folder")
 	eq(folders[1], "y", "the folder's name")
-	check(F:delete("HappaTasPort/x/a.tas"), "delete")
-	check(not F:exists("HappaTasPort/x/a.tas"), "gone")
+	check(F:delete("TASpectrum/x/a.tas"), "delete")
+	check(not F:exists("TASpectrum/x/a.tas"), "gone")
 
 	FSFAIL.write = "fail%.txt"
-	local ok, err = F:write("HappaTasPort/fail.txt", "x")
+	local ok, err = F:write("TASpectrum/fail.txt", "x")
 	check(not ok and type(err) == "string", "a failing write returns false, message")
 	FSFAIL.write = nil
 	FSFAIL.read = "a%.tas$"
-	F:write("HappaTasPort/x/a.tas", "abc")
-	local s, errR = F:read("HappaTasPort/x/a.tas")
+	F:write("TASpectrum/x/a.tas", "abc")
+	local s, errR = F:read("TASpectrum/x/a.tas")
 	check(s == nil and type(errR) == "string", "a failing read returns nil, message")
 	FSFAIL.read = nil
-	local s2 = F:read("HappaTasPort/x/missing.tas")
+	local s2 = F:read("TASpectrum/x/missing.tas")
 	eq(s2, nil, "a missing file reads as nil")
 end
 finish()

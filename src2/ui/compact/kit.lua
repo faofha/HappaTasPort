@@ -1,5 +1,5 @@
 -- ================================================================================================
---  COMPACT KIT  (HappaTAS 3 ui, V3.1): the Compact interface's own pieces, drawn in the theme's compact shades
+--  COMPACT KIT  (TASpectrum ui, V3.1): the Compact interface's own pieces, drawn in the theme's compact shades
 --  (ui/theme compactShades): the layered border (a dark inner edge and an outline stroke), the accent line,
 --  sections (an accent line, a small capital title, a body that lists its rows), chips (small boxed labels or
 --  buttons) and tabs (capital, accent text and underline when active). Each repaints on a theme change and

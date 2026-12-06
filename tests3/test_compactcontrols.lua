@@ -1,10 +1,10 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, V3.1 Compact (Task 6): the CONTROLS page (RUN, SPEED HACK, KEYS, TOOLS in two columns) and the
+-- TASpectrum, V3.1 Compact (Task 6): the CONTROLS page (RUN, SPEED HACK, KEYS, TOOLS in two columns) and the
 -- title bar's status chip (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local guard = 0
@@ -114,7 +114,7 @@ end
 eq(handlers(), 1, "one Compact handler while live")
 s:set("interface", "HappaTAS")
 M.steps(2)
-eq(handlers(), 0, "none in HappaTAS")
+eq(handlers(), 0, "none in TASpectrum")
 s:set("interface", "Tasability")
 M.steps(2)
 cp:showTab("controls")
@@ -122,5 +122,5 @@ M.steps(1)
 scrollTo(c.buttons.unload.gui)
 UIH.click(c.buttons.unload.gui)
 M.steps(5)
-eq(getgenv().__HappaTAS3, nil, "Unload HappaTAS unloads")
+eq(getgenv().__TASpectrum, nil, "Unload TASpectrum unloads")
 finish()

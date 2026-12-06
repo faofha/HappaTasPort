@@ -1,11 +1,11 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3: Interface: HappaTAS / Tasability (V3.12: the New interface is gone, Classic is called HappaTAS).
+-- TASpectrum: Interface: TASpectrum / Tasability (V3.12: the New interface is gone, Classic is called TASpectrum).
 -- One interface is live, the other hidden and idle; the switch takes effect in the same frame, keeps recording /
 -- merging / typing / rebinding sane, and the Menu key shows / hides the live one (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local wm = ui.wm
@@ -15,7 +15,7 @@ local function classicGui()
 	for _, root in ipairs({ gethui and gethui(), game:GetService("CoreGui") }) do
 		if root then
 			for _, d in ipairs(root:GetDescendants()) do
-				if d.Name == "HappaTASClassic" and d:IsA("ScreenGui") then return d end
+				if d.Name == "TASpectrumClassic" and d:IsA("ScreenGui") then return d end
 			end
 		end
 	end
@@ -31,9 +31,9 @@ local function uiHandlers()
 	return n
 end
 
-section("default HappaTAS")
+section("default TASpectrum")
 eq(E.settings:get("interface"), "HappaTAS", "the setting")
-eq(ui.live, "HappaTAS", "HappaTAS is live")
+eq(ui.live, "HappaTAS", "TASpectrum is live")
 local cg = classicGui()
 check(cg ~= nil and cg.Enabled, "its ScreenGui shown")
 eq(cg and cg.AutoLocalize, false, "no auto-translation")
@@ -44,11 +44,11 @@ local classic = ui.classic
 E.settings:set("interface", "Tasability")
 eq(ui.live, "Tasability", "Tasability live")
 eq(ui.root.gui.Enabled, true, "Tasability shown in the same frame")
-eq(cg.Enabled, false, "HappaTAS hidden in the same frame")
+eq(cg.Enabled, false, "TASpectrum hidden in the same frame")
 E.settings:set("interface", "HappaTAS")
 eq(ui.root.gui.Enabled, false, "back: Tasability hidden")
-eq(cg.Enabled, true, "HappaTAS shown")
-eq(ui.classic, classic, "HappaTAS isn't built again")
+eq(cg.Enabled, true, "TASpectrum shown")
+eq(ui.classic, classic, "TASpectrum isn't built again")
 eq(classicGui(), cg, "the same ScreenGui")
 
 section("a hidden interface does nothing")
@@ -56,7 +56,7 @@ E.modes:request("create")
 M.steps(3)
 E.modes:request("unpause")
 M.steps(5)
-eq(uiHandlers(), 0, "HappaTAS live: no Tasability or Inspector handler")
+eq(uiHandlers(), 0, "TASpectrum live: no Tasability or Inspector handler")
 M.writeLog = {}
 M.steps(60, 1 / 60)
 local writes = 0
@@ -90,7 +90,7 @@ check(E.mergeRun:startMerge(frames, "after"), "a merge started")
 E.settings:set("interface", "HappaTAS")
 M.steps(3)
 eq(E.merge, true, "still merging")
-eq(ui.classic.byPath.MergeStats.Visible, true, "HappaTAS shows Merge Stats for a merge started elsewhere (review)")
+eq(ui.classic.byPath.MergeStats.Visible, true, "TASpectrum shows Merge Stats for a merge started elsewhere (review)")
 E.settings:set("interface", "Tasability")
 M.steps(2)
 eq(wm:isOpen("merge"), true, "Tasability shows its Merge window (review)")
@@ -121,16 +121,16 @@ E.settings:set("interface", "HappaTAS")
 M.steps(1)
 eq(E.typing.rebinding, false, "the switch ended the wait")
 eq(E.controls:get("pause"), "Left Click", "the key unchanged")
--- (Tasability's window frees the mouse; HappaTAS with its menu closed doesn't)
+-- (Tasability's window frees the mouse; TASpectrum with its menu closed doesn't)
 E.settings:set("interface", "Tasability")
 M.steps(1)
 eq(E.modal, true, "Tasability's window open: the mouse is free")
 E.settings:set("interface", "HappaTAS")
 M.steps(1)
-eq(E.modal, false, "HappaTAS, its menu closed: the mouse isn't")
+eq(E.modal, false, "TASpectrum, its menu closed: the mouse isn't")
 eq(E.modalOpen(), false, "E.modalOpen agrees")
 
-section("the Menu key: in HappaTAS it opens / closes V2's menu (V2's rule), Tasability stays hidden")
+section("the Menu key: in TASpectrum it opens / closes V2's menu (V2's rule), Tasability stays hidden")
 eq(ui.classic.menu.Visible, false, "the menu closed")
 UIH.key(Enum.KeyCode.M)
 M.steps(1)

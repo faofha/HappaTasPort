@@ -1,10 +1,10 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, V3.1 Compact (Task 3): the compact kit: layered borders, the accent line, sections, chips, tabs
+-- TASpectrum, V3.1 Compact (Task 3): the compact kit: layered borders, the accent line, sections, chips, tabs
 -- (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local th = ui.theme

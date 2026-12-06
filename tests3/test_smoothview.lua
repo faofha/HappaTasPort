@@ -1,5 +1,5 @@
 -- ================================================================================================
--- HappaTAS 3: the smooth view of slow motion (world/time/control.lua, "smooth view").
+-- TASpectrum: the smooth view of slow motion (world/time/control.lua, "smooth view").
 -- Frame Step holds the world on the frames between two physics steps, so the picture only changes when a step
 -- runs. With "Smooth Slow Motion" the picture shows the character (its root), the loose parts that moved and
 -- the camera where they were a short, fixed game time ago, on the way between the real poses of the last steps.
@@ -16,10 +16,10 @@
 -- (headless mock, not a real game: "the picture" = the poses after PreRender, before PreAnimation)
 -- ================================================================================================
 check(boot(30), "boots")
--- (these checks are about the speed hack / a registry of their own: HappaTAS's own client objects, on by default
+-- (these checks are about the speed hack / a registry of their own: TASpectrum's own client objects, on by default
 -- since V3.1, would hold the same test parts while paused)
-getgenv().__HappaTAS3_T.engine.settings:set("syncClientObjects", 0)
-local E = getgenv().__HappaTAS3_T.engine
+getgenv().__TASpectrum_T.engine.settings:set("syncClientObjects", 0)
+local E = getgenv().__TASpectrum_T.engine
 local SettingsMod = __T3("engine/settings")
 local S = {
 	Set = function(name, v) return E.settings:set(SettingsMod.byV2[name].key, v) end,
@@ -386,7 +386,7 @@ end
 
 section("a pose somebody else wrote while the picture was up is kept")
 do
-	-- (a game script that moves the character after HappaTAS drew its picture, in the same render step)
+	-- (a game script that moves the character after TASpectrum drew its picture, in the same render step)
 	local THERE = CFrame.new(-300, 3, 0)
 	local fire, wrote = nil, nil
 	RS:BindToRenderStep("SmoothViewMover", 8000, function()
@@ -538,7 +538,7 @@ do
 	-- is drawn went to the picture and was thrown away with it: the body turned only slowly, as without shift lock)
 	local UGS = UserSettings():GetService("UserGameSettings")
 	local was = UGS.RotationType
-	-- (shift lock as HappaTAS sees it without a mouse lock controller: the locked cursor's icon; it then keeps the
+	-- (shift lock as TASpectrum sees it without a mouse lock controller: the locked cursor's icon; it then keeps the
 	-- rotation type CameraRelative itself, as the game's camera script does)
 	M.mouseIcon = "rbxasset://textures/MouseLockedCursor.png"
 	M.shiftLockSnap = true

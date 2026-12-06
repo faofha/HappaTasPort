@@ -1,5 +1,5 @@
 -- ================================================================================================
---  BASE  (HappaTAS 3 ui kit): what every control shares. A control is { ctx, gui, rects, offs } with
+--  BASE  (TASpectrum ui kit): what every control shares. A control is { ctx, gui, rects, offs } with
 --  K.rect (a pointer rect in its window's layer), K.style (a function run now and whenever the theme
 --  changes) and K.destroy (rects out of the pointer, theme listeners off, the gui destroyed).
 --  ctx (from the window manager) = { E, theme, tween, typing, pointer = { add(rect, z), remove(rect) } }.

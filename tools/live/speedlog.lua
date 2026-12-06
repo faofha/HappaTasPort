@@ -6,7 +6,7 @@
 --  or was held) returns exactly what the original returned. Nothing is saved to disk until you press F8 or
 --  call SpeedLog.Save() (a file write can cost a frame, so it never happens on its own while you test).
 --
---  Needs a DEBUG copy of HappaTAS 3 (CONFIG Debug = true shares the engine as getgenv().__HappaTAS3_T; nothing
+--  Needs a DEBUG copy of HappaTAS 3 (CONFIG Debug = true shares the engine as getgenv().__TASpectrum_T; nothing
 --  else changes). Run, in this order, in the executor:
 --      loadfile("HappaTasTest/h3_<commit>.lua")()
 --      loadfile("HappaTasTest/speedlog.lua")("<commit>")
@@ -25,7 +25,7 @@ local ST = Enum.HumanoidStateType
 local AIR = Enum.Material.Air
 local clock = os.clock
 
-local T = genv.__HappaTAS3_T
+local T = genv.__TASpectrum_T
 local E = T and T.engine
 local conns = {}
 local function on(sig, f) conns[#conns + 1] = sig:Connect(f) end

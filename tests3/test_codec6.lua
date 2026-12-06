@@ -1,5 +1,5 @@
 -- ================================================================================================
--- HappaTAS 3, phase 3: file format v6 (header, columns, meta), LZ4 with and without the executor's
+-- TASpectrum, phase 3: file format v6 (header, columns, meta), LZ4 with and without the executor's
 -- functions (run once per line of tests3/codec6.variants)
 -- ================================================================================================
 check(boot(3), "boots")

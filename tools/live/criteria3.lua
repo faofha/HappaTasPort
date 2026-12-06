@@ -4,7 +4,7 @@
 --      local Crit = loadfile("HappaTasTest/criteria3.lua")()
 --  Crit.opened(kind, path, name): the run as the script opened it: { n, len, pos = { Vector3 per frame },
 --      ft = { FrameTime per frame } }. kind "v2" needs a V2 build with getgenv().__V2T (tools/live/v2expose.sh,
---      Core and Store included); "h3" a HappaTAS 3 build with CONFIG.Debug on (getgenv().__HappaTAS3_T).
+--      Core and Store included); "h3" a HappaTAS 3 build with CONFIG.Debug on (getgenv().__TASpectrum_T).
 --  Crit.tested(kind, path, name): the same, then Test: { seconds, last = root position when it ended, frames
 --      = the frames the script passed }.
 --  Crit.compare(a, b): frame count, length, worst root distance and worst FrameTime difference of two opened runs.
@@ -18,9 +18,9 @@ local StarterGui = game:GetService("StarterGui")
 
 local function unloadAll()
 	local g = getgenv()
-	if g.__HappaTAS3 then pcall(g.__HappaTAS3.Unload) end
+	if g.__TASpectrum then pcall(g.__TASpectrum.Unload) end
 	if g.__HappaTAS then pcall(g.__HappaTAS.Unload) end
-	g.__HappaTAS3_T, g.__V2T = nil, nil
+	g.__TASpectrum_T, g.__V2T = nil, nil
 	task.wait(1.5)
 end
 
@@ -49,7 +49,7 @@ local function open(kind, path, name)
 			if m == "test" then T.C.inputs.Test() else T.C.inputs.Idle() end
 		end
 	end
-	local E = assert(getgenv().__HappaTAS3_T, "no __HappaTAS3_T: the HappaTAS 3 copy needs CONFIG.Debug on").engine
+	local E = assert(getgenv().__TASpectrum_T, "no __TASpectrum_T: the HappaTAS 3 copy needs CONFIG.Debug on").engine
 	local ok, why = E.persist:load(name .. ".tas")
 	assert(ok, "HappaTAS 3 could not open " .. name .. ": " .. tostring(why))
 	local t0 = os.clock()

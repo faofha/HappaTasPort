@@ -1,5 +1,5 @@
 -- ================================================================================================
--- Trace scenario: one fixed session run on V2.38.16 and on HappaTAS 3 (through adapter_v2.lua /
+-- Trace scenario: one fixed session run on V2.38.16 and on TASpectrum (through adapter_v2.lua /
 -- adapter_v3.lua, which define the global A). Every observable result is printed as a "T|group|..." line;
 -- tools/trace3.sh keeps the groups and frame fields being compared and diffs the two runs.
 --   T|mode|tag|mode|frame|paused|count
@@ -294,7 +294,7 @@ A.clearRun()
 step("cleared", 2)
 A.load("traced")
 step("loaded", 3)
--- (V2's codec puts the viewport size on every frame after the one that recorded it; HappaTAS 3's v6 gives
+-- (V2's codec puts the viewport size on every frame after the one that recorded it; TASpectrum's v6 gives
 -- the recording back as it was: the viewport stays on the frames that had it. Playback is the same.)
 frames("loaded", { VX = true, VY = true })
 key(Enum.KeyCode.Three)
@@ -304,7 +304,7 @@ while A.mode() == 3 and n < 900 do n = n + 1; step("playLoaded" .. n) end
 key(Enum.KeyCode.One)
 step("idleLoaded", 3)
 
--- ------------------------------------------------------------------ the file V2 saved (HappaTAS 3 reads V2's bytes)
+-- ------------------------------------------------------------------ the file V2 saved (TASpectrum reads V2's bytes)
 A.clearRun()
 step("clearedV2", 2)
 A.loadV2File()

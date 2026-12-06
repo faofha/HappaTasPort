@@ -1,16 +1,16 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, V3.1: the pages
+-- TASpectrum, V3.1: the pages
 --  * an About window in the Dock (after Help): the version, the credits and the update log, each list in a
 --    rounded panel
---  * the credits: one list (Help text's CREDITS) for the About window and Classic's More page; Happy_Liam/happa
---    is "UI design", 9kwr "Tasability UI design" is new
+--  * the credits: one list (Help text's CREDITS) for the About window and Classic's More page: Happy_Liam/happa
+--    created TASpectrum, 9kwr Tasability
 --  * credits and what's new leave Help (New and Classic, which lists Help's topics)
 --  * Classic's update log is rounded like the credits box above it
 --  * Help reworked: short lines (bullets / steps), nothing removed that a V2 topic needs
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local HelpText = __T3("ui/win/helptext")
@@ -18,21 +18,22 @@ local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 
 local CREDITS = {
-	"Happy_Liam/happa - UI design",
-	"plusgiant5 - Tasability creator",
-	"9kwr - Tasability UI design",
+	"Happy_Liam/happa - Creator of HappaTAS",
+	"9kwr - Creator of Tasability",
 	"TestMicrowaveDinner - Scripting Help",
 	"Skittlesuna - Playtester",
 }
 
 section("the credits list")
-eq(#HelpText.CREDITS, #CREDITS, "five names")
+eq(#HelpText.CREDITS, #CREDITS, "four names")
+for _, line in ipairs(HelpText.CREDITS) do check(not line:find("plusgiant5", 1, true), "no plusgiant5: " .. line) end
+for _, line in ipairs(HelpText.CREDITS) do check(not line:find("Rilon", 1, true), "no Rilon: " .. line) end
 for i, line in ipairs(CREDITS) do eq(HelpText.CREDITS[i], line, "line " .. i) end
 
 section("the About window (Tasability's ABOUT tab)")
 local aw = UIH.hosted(E, "about")
 check(aw ~= nil, "built")
-eq(aw.title.Text, "HappaTAS " .. __T3("config").LABEL, "the version")
+eq(aw.title.Text, "TASpectrum " .. __T3("config").LABEL, "the version")
 eq(aw.creditsText.Text, table.concat(CREDITS, "\n"), "the credits, word for word")
 local log = aw.logAll()
 local UL = __T3("ui/updatelog").ENTRIES
@@ -64,7 +65,7 @@ local start
 for _, t in ipairs(topics) do if t.id == "start" then start = t end end
 check(start ~= nil and start.body:find("1. Press [2] for Create", 1, true) ~= nil, "Getting started: numbered steps, the keys bound now")
 
-section("HappaTAS: credits from the same list, a rounded update log, Help without credits")
+section("TASpectrum: credits from the same list, a rounded update log, Help without credits")
 E.settings:set("interface", "HappaTAS")
 M.steps(2)
 local c = ui.classic
@@ -80,7 +81,7 @@ eq(c.byPath["MainMenu.MoreFrame.List.0ModelN"].Text, HelpText.PORT, "the More pa
 local helpTitles = {}
 for _, r in ipairs(c.helpRows) do helpTitles[#helpTitles + 1] = r.button.N.Text end
 eq(#c.helpRows, #topics, "HappaTAS's Help: a row per Help topic")
-for _, title in ipairs(helpTitles) do check(title ~= "Credits" and title ~= "What's new", "HappaTAS Help row: " .. title) end
+for _, title in ipairs(helpTitles) do check(title ~= "Credits" and title ~= "What's new", "TASpectrum Help row: " .. title) end
 E.settings:set("interface", "Tasability")
 M.steps(2)
 finish()

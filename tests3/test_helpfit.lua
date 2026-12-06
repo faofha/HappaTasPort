@@ -1,11 +1,11 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, V3.1: a long Help topic is shown whole. Live, a self-sizing text in a scrolling page stopped growing
+-- TASpectrum, V3.1: a long Help topic is shown whole. Live, a self-sizing text in a scrolling page stopped growing
 -- at about the page's height (431 px for "Moving through your TAS": its end was cut off). The text is far taller
 -- than any topic and the page scrolls as far as its measured text, for every topic and text size (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local guard = 0

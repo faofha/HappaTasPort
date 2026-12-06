@@ -1,14 +1,14 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3: the interface together (V3.12: HappaTAS and Tasability; the New interface is gone): HappaTAS at
+-- TASpectrum: the interface together (V3.12: TASpectrum and Tasability; the New interface is gone): TASpectrum at
 -- the start, record / save / load / Test with its menu open; Tasability: every page and panel open while recording
 -- (no click reaches the engine), save / load / merge through its Library panel, an accent change restyles it in one
--- frame; the MicroProfiler over both; then Unload leaves nothing and a re-run opens HappaTAS (headless mock)
+-- frame; the MicroProfiler over both; then Unload leaves nothing and a re-run opens TASpectrum (headless mock)
 -- ================================================================================================
 local UIS0 = game:GetService("UserInputService")
 local before = { began = UIS0.InputBegan:Count(), changed = UIS0.InputChanged:Count(), ended = UIS0.InputEnded:Count() }
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local wm = ui.wm
@@ -45,15 +45,15 @@ local function fontBad(root)
 	return bad
 end
 
-section("start: HappaTAS")
-eq(ui.live, "HappaTAS", "HappaTAS is live")
-eq(guis("HappaTASClassic"), 1, "its ScreenGui")
+section("start: TASpectrum")
+eq(ui.live, "HappaTAS", "TASpectrum is live")
+eq(guis("TASpectrumClassic"), 1, "its ScreenGui")
 local c = ui.classic
 eq(c.menu.Visible, false, "its menu closed")
 eq(E.modalOpen(), false, "the mouse isn't freed")
 eq(ui.root.gui.Enabled, false, "the shared windows hidden")
 
-section("HappaTAS: record, save, load and Test with its menu open")
+section("TASpectrum: record, save, load and Test with its menu open")
 UIH.key(Enum.KeyCode.M) -- (the Menu key opens V2's menu)
 M.steps(1)
 eq(c.menu.Visible, true, "V2's menu open")
@@ -89,12 +89,12 @@ check(waitIdle(), "loaded from it")
 eq(E.tl:count(), cn, "the run as saved")
 E.modes:request("test")
 M.steps(30)
-eq(E.mode, 3, "Test with HappaTAS live")
+eq(E.mode, 3, "Test with TASpectrum live")
 E.modes:request("idle")
 M.steps(3)
 eq(E.mode, 1, "Idle")
 local badC = fontBad(c.gui)
-eq(#badC, 0, "HappaTAS: no character a font lacks (" .. table.concat(badC, ", ") .. ")")
+eq(#badC, 0, "TASpectrum: no character a font lacks (" .. table.concat(badC, ", ") .. ")")
 UIH.key(Enum.KeyCode.M)
 M.steps(1)
 eq(c.menu.Visible, false, "the Menu key closes it")
@@ -193,13 +193,13 @@ section("the MicroProfiler over both interfaces (phase 6)")
 E.settings:set("showMicroProfiler", 1)
 M.steps(3)
 local prof = E.profiler
-local pg = CoreGui:FindFirstChild("HappaProfiler")
+local pg = CoreGui:FindFirstChild("TASpectrumProfiler")
 check(prof.active and pg ~= nil and pg.Enabled, "open, in CoreGui")
 check(T.pipe.profiler ~= nil and __T3("engine/plugins").prof ~= nil, "the kernel feeds it")
 check(prof.active and pg.DisplayOrder > ui.root.gui.DisplayOrder, "above Tasability")
 E.settings:set("interface", "HappaTAS")
 M.steps(3)
-check(prof.active and pg.Parent ~= nil and pg.DisplayOrder > ui.classic.gui.DisplayOrder, "still open above HappaTAS")
+check(prof.active and pg.Parent ~= nil and pg.DisplayOrder > ui.classic.gui.DisplayOrder, "still open above TASpectrum")
 local p0n = prof.Snapshot().recorded
 M.steps(5, 16 / 1000)
 check(prof.Snapshot().recorded > p0n, "still counting after the switch")
@@ -230,14 +230,14 @@ do -- (review: the pointer hit-tests its own rects, so a press on the profiler a
 	M.steps(3)
 	eq(cp.tab, "help", "with the profiler's bar out of the way the tab works")
 end
-E.settings:set("interface", "HappaTAS") -- (HappaTAS again for the re-run below)
+E.settings:set("interface", "HappaTAS") -- (TASpectrum again for the re-run below)
 M.steps(60, 1 / 60) -- (the settings file is written a moment later)
 
 section("Unload leaves nothing")
-getgenv().__HappaTAS3.Unload()
+getgenv().__TASpectrum.Unload()
 M.steps(2)
 eq(guis("TASUserInterface"), 0, "no shared interface")
-eq(guis("HappaTASClassic"), 0, "no HappaTAS interface")
+eq(guis("TASpectrumClassic"), 0, "no HappaTAS interface")
 eq(E.inputs.mouseOverOwn, nil, "the engine's pointer hook cleared")
 eq(E.modalOpen, nil, "E.modalOpen cleared")
 eq(E.modal, nil, "E.modal cleared")
@@ -246,7 +246,7 @@ eq(UIS0.InputBegan:Count(), before.began, "no InputBegan connection left")
 eq(UIS0.InputChanged:Count(), before.changed, "no InputChanged connection left")
 eq(UIS0.InputEnded:Count(), before.ended, "no InputEnded connection left")
 eq(T.pipe.timing, false, "the pipeline isn't timed")
-eq(guis("HappaProfiler"), 0, "no MicroProfiler")
+eq(guis("TASpectrumProfiler"), 0, "no MicroProfiler")
 eq(T.pipe.profiler, nil, "the pipeline doesn't feed a profiler")
 eq(__T3("engine/plugins").prof, nil, "nor do the plugins and guards")
 local boxes = 0
@@ -257,11 +257,11 @@ eq(boxes, 0, "no merge boxes")
 UIH.key(Enum.KeyCode.M)
 eq(ui.root.gui.Parent, nil, "the Menu key does nothing any more")
 
-section("a re-run opens HappaTAS")
+section("a re-run opens TASpectrum")
 check(boot(30), "the script runs again")
-local ui2 = getgenv().__HappaTAS3_T.engine.ui
+local ui2 = getgenv().__TASpectrum_T.engine.ui
 M.steps(2)
-eq(ui2.live, "HappaTAS", "HappaTAS is live")
+eq(ui2.live, "HappaTAS", "TASpectrum is live")
 check(ui2.classic ~= nil and ui2.classic.gui.Parent ~= nil, "its interface built")
-eq(guis("HappaTASClassic"), 1, "one HappaTAS ScreenGui")
+eq(guis("TASpectrumClassic"), 1, "one TASpectrum ScreenGui")
 finish()

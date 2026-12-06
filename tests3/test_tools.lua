@@ -1,8 +1,8 @@
 -- ================================================================================================
--- HappaTAS 3, phase 2: the tools plugin (tool events recorded per frame; state-based replay)
+-- TASpectrum, phase 2: the tools plugin (tool events recorded per frame; state-based replay)
 -- ================================================================================================
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 local UIS = M.services.UserInputService
@@ -65,7 +65,7 @@ while E.mode == 3 and g < 300 do
 	if not fixedAt and equipped() == "Sword" then fixedAt = E.frame end
 	if E.frame > fUnequip - 1 then break end
 end
-check(fixedAt ~= nil, "equipped by HappaTAS")
+check(fixedAt ~= nil, "equipped by TASpectrum")
 check(fixedAt and fixedAt >= fEquip + 3, "only after 4 frames of mismatch (frame " .. tostring(fixedAt) .. ", equip frame " .. fEquip .. ")")
 g = 0
 while E.mode == 3 and g < 300 do M.step(1 / 60); g = g + 1 end

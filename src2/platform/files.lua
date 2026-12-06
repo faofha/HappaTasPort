@@ -1,5 +1,5 @@
 -- ================================================================================================
---  FILES  (HappaTAS 3 platform): the executor's file functions, each call protected. A failure comes
+--  FILES  (TASpectrum platform): the executor's file functions, each call protected. A failure comes
 --  back as nil / false and a message, never as an error. Paths use "/". Names follow V2's rules
 --  (Store.CleanName): a name can never leave its folder.
 -- ================================================================================================
@@ -110,6 +110,14 @@ function Files:listFolders(folder) return list(self, folder, true) end
 
 function Files:delete(path)
 	local ok, err = call(self.Env.delfile, path)
+	if not ok then return false, err end
+	return true
+end
+
+-- renames a file or a whole folder (false when the executor has no renamefile)
+function Files:rename(from, to)
+	if not self.Env.renamefile then return false, "this executor has no renamefile" end
+	local ok, err = call(self.Env.renamefile, from, to)
 	if not ok then return false, err end
 	return true
 end

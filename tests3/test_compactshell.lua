@@ -1,10 +1,10 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, V3.1 Compact (Task 4): the main window: title bar, tabs, pages, panels, drag, resize, fold,
+-- TASpectrum, V3.1 Compact (Task 4): the main window: title bar, tabs, pages, panels, drag, resize, fold,
 -- saving, kept on screen (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local CONFIG = __T3("config")
@@ -22,7 +22,7 @@ section("the window")
 check(cp.gui ~= nil and cp.gui.Visible, "shown")
 eq(cp.w .. "x" .. cp.h, "700x500", "700 x 500")
 near(cp.x + cp.w / 2, sw / 2, 1, "centred across")
-check(UIH.find(cp.titleBar, "HAPPATAS") ~= nil, "HAPPATAS in the title bar")
+check(UIH.find(cp.titleBar, "TASPECTRUM") ~= nil, "TASPECTRUM in the title bar")
 check(UIH.find(cp.titleBar, "V" .. CONFIG.VERSION) ~= nil, "the version chip")
 check(UIH.find(cp.titleBar, "LIBRARY") ~= nil and UIH.find(cp.titleBar, "INSPECTOR") ~= nil, "the panel chips")
 check(cp.search ~= nil and cp.search.box:IsDescendantOf(cp.titleBar), "the search box")
@@ -101,16 +101,16 @@ M.steps(60)
 local saved = E.settingsFile:getUi().compact
 check(saved ~= nil and saved.w == cp.w and saved.tab == "help" and saved.library == true, "saved rect, tab, panel")
 E.settingsFile:write()
-local raw = Files.new(Env):read("HappaTasPort/Settings3.json")
+local raw = Files.new(Env):read("TASpectrum/Settings3.json")
 local j = HttpService:JSONDecode(raw)
 eq(j.ui.compact and j.ui.compact.tab, "help", "in the file")
 -- (Review Focus 3: a rect saved off screen comes back on screen)
 j.ui.compact.x = 5000
 j.ui.compact.y = -300
 j.ui.compact.folded = false
-Files.new(Env):write("HappaTasPort/Settings3.json", HttpService:JSONEncode(j))
+Files.new(Env):write("TASpectrum/Settings3.json", HttpService:JSONEncode(j))
 check(boot(30), "boots again")
-E = getgenv().__HappaTAS3_T.engine
+E = getgenv().__TASpectrum_T.engine
 ui = E.ui
 M.steps(2)
 cp = ui.compact
@@ -134,5 +134,5 @@ UIH.key(Enum.KeyCode.M)
 eq(ui.root.gui.Enabled, true, "shown")
 E.settings:set("interface", "HappaTAS")
 M.steps(2)
-eq(cp.gui.Visible, false, "HappaTAS: the Tasability window hidden")
+eq(cp.gui.Visible, false, "TASpectrum: the Tasability window hidden")
 finish()

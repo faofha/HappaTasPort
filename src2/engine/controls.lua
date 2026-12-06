@@ -1,5 +1,5 @@
 -- ================================================================================================
---  CONTROLS  (HappaTAS 3 engine): every action with its key. Defaults are V2.38.16's; each row keeps
+--  CONTROLS  (TASpectrum engine): every action with its key. Defaults are V2.38.16's; each row keeps
 --  its V2 name for the Settings.json conversion (phase 3). "None" = no key.
 -- ================================================================================================
 local Keys = import("engine/keys")

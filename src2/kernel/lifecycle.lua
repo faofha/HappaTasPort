@@ -1,7 +1,7 @@
 -- ================================================================================================
---  LIFECYCLE  (HappaTAS 3 kernel): everything a module creates or changes is owned here and undone on
+--  LIFECYCLE  (TASpectrum kernel): everything a module creates or changes is owned here and undone on
 --  Unload, newest first: connections are disconnected, instances destroyed, cleanup functions called,
---  and properties HappaTAS wrote get their old value back (unless the game wrote its own since).
+--  and properties TASpectrum wrote get their old value back (unless the game wrote its own since).
 --  Each module works in a scope of its own (life:scope(name)), so its things can be undone alone (a
 --  module switched off after errors). Short-lived things are undone early with drop / forgetProps, so
 --  nothing piles up over a session. Anything owned after cleanup (a late callback) is undone at once.
@@ -59,8 +59,8 @@ function Lifecycle:drop(x)
 	return true
 end
 
--- writes inst[prop] = value; the value from before HappaTAS's first write is put back on cleanup if the
--- property still holds what HappaTAS wrote last
+-- writes inst[prop] = value; the value from before TASpectrum's first write is put back on cleanup if the
+-- property still holds what TASpectrum wrote last
 function Lifecycle:setProp(inst, prop, value)
 	local byInst = self.props[inst]
 	if not byInst then

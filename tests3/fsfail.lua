@@ -1,5 +1,5 @@
 -- ================================================================================================
--- HappaTAS 3 tests: file failures on demand (prepended with PRE before the script boots, so the
+-- TASpectrum tests: file failures on demand (prepended with PRE before the script boots, so the
 -- script's own file functions are these wrappers around the mock's)
 --   FSFAIL.write = pattern   a write to a matching path errors
 --   FSFAIL.read = pattern    a read of a matching path errors

@@ -1,5 +1,5 @@
 -- ================================================================================================
---  WINDOWS  (HappaTAS 3 ui): the window manager (spec 8.2). Windows are defined once (id, title, default
+--  WINDOWS  (TASpectrum ui): the window manager (spec 8.2). Windows are defined once (id, title, default
 --  and minimum size, build), built on first open, dragged by the title, resized from any edge or the corner
 --  grip, minimised to their title bar, closed, brought to the front when pressed. Places are remembered per
 --  screen size ("<W>x<H>" of the camera's ViewportSize) in Settings3.json; a screen size with no saved place

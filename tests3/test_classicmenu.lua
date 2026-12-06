@@ -1,11 +1,11 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, phase 5c: the classic menu: every setting on the one store, both ways, in the same frame
+-- TASpectrum, phase 5c: the classic menu: every setting on the one store, both ways, in the same frame
 -- (spec 8.5's test); a refused value; Appearance values Classic doesn't draw are never written; tabs, More,
 -- Help; the menu's own place (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local wm = ui.wm
@@ -41,7 +41,7 @@ local function classicShows(def, v)
 	if def.kind == "toggle" then return r.on == (v ~= 0) end
 	return r.input.Text == tostring(v)
 end
--- (V3.12: the New interface's Settings window is gone: only HappaTAS's rows are checked)
+-- (V3.12: the New interface's Settings window is gone: only TASpectrum's rows are checked)
 local function newShows() return true end
 local SKIP = { theme = true, interface = true } -- (theme loads saved looks; interface switches)
 -- (the New interface's own settings aren't shown in Classic, Part E2: only V2.38.17's are compared)
@@ -148,25 +148,25 @@ eq(c.menu.AbsolutePosition, p0 + Vector2.new(100, 40), "kept over a switch")
 eq(game:GetService("HttpService"):JSONEncode(E.settingsFile:getUi().layout), layoutBefore, "the new interface's saved layout untouched")
 M.steps(60, 1 / 60) -- (the settings file saved)
 check(boot(30), "runs again")
-T = getgenv().__HappaTAS3_T
+T = getgenv().__TASpectrum_T
 E = T.engine
 ui = E.ui
 M.steps(2)
-eq(ui.live, "HappaTAS", "HappaTAS again after a re-run")
+eq(ui.live, "HappaTAS", "TASpectrum again after a re-run")
 eq(ui.classic.menu.AbsolutePosition, p0 + Vector2.new(100, 40), "the menu's place kept")
 
-section("the interface setting: a box to click in HappaTAS (HappaTAS / Tasability, V3.12)")
+section("the interface setting: a box to click in TASpectrum (TASpectrum / Tasability, V3.12)")
 local ir = ui.classic.settingsRows.interface
 check(ir and ir.cycle ~= nil and ir.input == nil and ir.switch == nil, "a box to click, not a text box or a switch")
 eq(ir and ir.label.Text, "Interface", "named Interface")
-eq(ir and ir.cycle.Text, "HappaTAS", "showing HappaTAS")
+eq(ir and ir.cycle.Text, "HappaTAS", "showing TASpectrum")
 ir.cycle.MouseButton1Click:Fire()
 M.steps(2)
 eq(E.settings:get("interface"), "Tasability", "clicked: the next choice, Tasability")
 E.settings:set("interface", "HappaTAS")
 M.steps(2)
-eq(ui.live, "HappaTAS", "HappaTAS is up again")
-eq(ir.cycle.Text, "HappaTAS", "showing HappaTAS again")
+eq(ui.live, "HappaTAS", "TASpectrum is up again")
+eq(ir.cycle.Text, "HappaTAS", "showing TASpectrum again")
 
 section("Speed Hack In: a switch per mode in Classic")
 do

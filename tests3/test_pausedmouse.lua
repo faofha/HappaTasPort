@@ -1,11 +1,11 @@
 -- ================================================================================================
--- HappaTAS 3: the mouse while paused in Create ("Keep Mouse Position (Paused)"): a cursor image shows where the
+-- TASpectrum: the mouse while paused in Create ("Keep Mouse Position (Paused)"): a cursor image shows where the
 -- mouse was on the frame shown and follows Back / Forward (the real mouse stays free for the menus); unpausing
 -- puts the real mouse back on the frame the recording goes on from, so the recorded mouse doesn't jump to
 -- wherever it was left (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 local tl = E.tl

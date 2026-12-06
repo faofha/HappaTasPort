@@ -1,10 +1,10 @@
 -- needs: v2fixtures
 -- ================================================================================================
--- HappaTAS 3, phase 4: plugin plumbing (the new hooks, columns that aren't saved, a plugin column in place
+-- TASpectrum, phase 4: plugin plumbing (the new hooks, columns that aren't saved, a plugin column in place
 -- of phase 3's carry column, the engine slots time control and the kit fill in)
 -- ================================================================================================
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 check(E.char:loaded(), "character loaded")
@@ -88,7 +88,7 @@ do
 	local Files = __T3("platform/files")
 	local Library = __T3("persist/library")
 	local saved = E.library
-	E.library = Library.new(Files.new(__T3("platform/env")), "HappaTasPort/pluginstest")
+	E.library = Library.new(Files.new(__T3("platform/env")), "TASpectrum/pluginstest")
 	check((E.persist:save("hooks")), "save started")
 	local g = 0
 	while E.busy and g < 2000 do M.step(1 / 60); g = g + 1 end

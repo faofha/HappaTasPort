@@ -1,10 +1,10 @@
 -- ================================================================================================
---  CAMERA SCRIPT  (HappaTAS 3 platform): the game's own camera scripts (V2.38.16 p09_bridge).
+--  CAMERA SCRIPT  (TASpectrum platform): the game's own camera scripts (V2.38.16 p09_bridge).
 --  * Zoom is read / written through PlayerModule's active camera controller, plus every controller the
 --    garbage collector scan finds (games that run their own copy of the camera module).
 --  * ZoomController.Update is wrapped so a zoom change can skip the zoom spring for one update, and so
 --    the spring runs on the TAS clock (`timeRate`, set by time control in phase 4).
---  * BaseCamera.UpdateMouseBehavior is wrapped so HappaTAS can free the mouse while paused and the
+--  * BaseCamera.UpdateMouseBehavior is wrapped so TASpectrum can free the mouse while paused and the
 --    character doesn't turn with the camera while it is held still.
 --  * refreshMouse() asks the camera to apply its mouse lock again (older camera scripts only do that on
 --    events: the camera used to need a right click after unpausing in first person).
@@ -310,11 +310,11 @@ function CameraScript.new(life, errs, hooks)
 		if gcDone then return end
 		gcDone = true
 		if not Env.filtergc then
-			if CONFIG.Debug then print("[HappaTAS3] filtergc unavailable; camera scan skipped") end
+			if CONFIG.Debug then print("[TASpectrum] filtergc unavailable; camera scan skipped") end
 			return
 		end
 		local ok, done = pcall(scanFiltered)
-		if CONFIG.Debug and not (ok and done) then print("[HappaTAS3] filtergc camera scan failed") end
+		if CONFIG.Debug and not (ok and done) then print("[TASpectrum] filtergc camera scan failed") end
 	end
 
 	local function resolve()
@@ -425,7 +425,7 @@ function CameraScript.new(life, errs, hooks)
 		snapZoom = true
 	end
 
-	-- the zoom spring's distance and speed (nil when the game's ZoomController has no spring HappaTAS can read)
+	-- the zoom spring's distance and speed (nil when the game's ZoomController has no spring TASpectrum can read)
 	function cs:zoomSpring()
 		local s = zoomSpring
 		if not s then return nil end
@@ -726,7 +726,7 @@ function CameraScript.new(life, errs, hooks)
 		end
 	end
 
-	-- modal: a HappaTAS window is open (its Modal button frees the mouse, don't lock it again)
+	-- modal: a TASpectrum window is open (its Modal button frees the mouse, don't lock it again)
 	function cs:guardMouse(modal, forceLocked)
 		if freeMouse or modal or (GuiService and GuiService.MenuIsOpen) then
 			if freeMouse or modal then setMouseBehavior(Default) end

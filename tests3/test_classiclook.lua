@@ -1,12 +1,12 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3: the classic interface is V2.38.17's (Part E2): only the settings V2.38.17 has (with its names
+-- TASpectrum: the classic interface is V2.38.17's (Part E2): only the settings V2.38.17 has (with its names
 -- and sections) plus the Classic interface switch, its own fonts and colours (the New interface's Appearance
 -- never reaches it), nothing of the New interface left on screen, and switching back and forth changes
 -- nothing saved (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local Settings = __T3("engine/settings")
@@ -30,7 +30,7 @@ for _, def in ipairs(Settings.SCHEMA) do
 		eq(rows[def.key], nil, def.key .. " hidden (the New interface's only)")
 	end
 end
-eq(shown, 63, "V2.38.17's 24 settings left in V3.1 (Frame Step went with Part B), the interface choice, Classic Look's 27, the 2 Glide settings, Replay Chat and Show Trajectory / Trajectory Time / Trajectory Thickness / Show TAS Path and the 4 line colours")
+eq(shown, 79, "V2.38.17's 24 settings left in V3.1 (Frame Step went with Part B), the interface choice, Classic Look's 27, the 2 Glide settings, Replay Chat, Show Trajectory / Trajectory Time / Trajectory Thickness / Show TAS Path and the 4 line colours, and the 16 NohBoard settings")
 eq(rows.speedHack.label.Text, "Speed Hack (slow motion)", "its label")
 eq(rows.speedHackSpeed.label.Text, "Speed (0.1 - 1, 0.5 = half)", "its label")
 eq(rows.invisibleMouseSpeed.label.Text, "NohBoard Mouse Speed", "V3.1's name")
@@ -90,12 +90,12 @@ ui.wm:open("settings")
 M.steps(3)
 E.settings:set("interface", "HappaTAS")
 M.steps(3)
-eq(M.services.Lighting:FindFirstChild("HappaTASFrost"), nil, "no Frost blur")
-eq(workspace.CurrentCamera:FindFirstChild("HappaTASFrost"), nil, "no Frost glass")
+eq(M.services.Lighting:FindFirstChild("TASpectrumFrost"), nil, "no Frost blur")
+eq(workspace.CurrentCamera:FindFirstChild("TASpectrumFrost"), nil, "no Frost glass")
 
 section("switching back and forth changes nothing saved")
 M.steps(60, 1 / 60) -- (the settings file saved)
-local path = "HappaTasPort/Settings3.json"
+local path = "TASpectrum/Settings3.json"
 local before = readfile(path)
 for _ = 1, 10 do
 	E.settings:set("interface", "Tasability")

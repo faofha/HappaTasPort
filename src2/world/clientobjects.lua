@@ -1,5 +1,5 @@
 -- ================================================================================================
---  CLIENT OBJECTS  (HappaTAS 3 world plugin, order 45, "Sync Client Objects"): parts that only exist or
+--  CLIENT OBJECTS  (TASpectrum world plugin, order 45, "Sync Client Objects"): parts that only exist or
 --  move on this client (the EToH kit's spinners, platforms, morphs...) recorded and played back with the
 --  run (V2.38.17 p13_clientobjects.lua). The registry knows the parts, the recorder writes each frame's
 --  record (column v2CO, V2's bytes, so V2 files play as recorded), the player puts the parts where the

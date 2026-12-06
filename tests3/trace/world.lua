@@ -1,6 +1,6 @@
 -- ================================================================================================
 -- Trace scenario "world" (tools/trace3.sh with SCENARIO=world): the world plugins on V2.38.17 and
--- HappaTAS 3, one part per system, each recorded, paused, scrubbed and tested.
+-- TASpectrum, one part per system, each recorded, paused, scrubbed and tested.
 --   part A: an EToH kit timed button (W.bt: Pressed, the timer's TAS time, the button part's look)
 -- ================================================================================================
 M.clockStep = 0
@@ -193,7 +193,7 @@ modeLine("B.end")
 -- ---------------------------------------------------------------------------------------------- part C
 -- time control: walking, a jump, a spinner (hinge motor), a conveyor (anchored part with a
 -- velocity), a free box, a VectorForce and a bounce pad's kit config, recorded at 0.5x and at 2x, tested
--- (below 1x HappaTAS 3 always runs Frame Step, so V2 runs it too from here on; 2x is scaled in both)
+-- (below 1x TASpectrum always runs Frame Step, so V2 runs it too from here on; 2x is scaled in both)
 A.setSetting("Speed Hack Frame Step", 1)
 M.humanoidPhysics = true
 M.robloxController = true
@@ -321,7 +321,7 @@ modeLine("D.end")
 -- ---------------------------------------------------------------------------------------------- part E
 -- the Kit Clock: a kit module (its own environment, like the kit's) moves a platform every 0.25 s with
 -- task.wait, starts a 0.4 s push with task.delay and reads os.clock; recorded at 1x, paused, at 0.5x, tested
--- (from an empty TAS: part D's last run is one HappaTAS 3 records differently on purpose, see test_all3.sh)
+-- (from an empty TAS: part D's last run is one TASpectrum records differently on purpose, see test_all3.sh)
 key(Enum.KeyCode.Backspace); M.steps(2); key(Enum.KeyCode.Backspace); M.steps(2)
 local RSt = M.services.ReplicatedStorage
 local fw = Instance.new("Folder"); fw.Name = "Framework"; fw.Parent = RSt
@@ -470,7 +470,8 @@ local tLoop = task.spawn(TurretKit.Loop, turModel, turPart, 1, 50)
 local function kf(tag)
 	local b = {}
 	for i, p in ipairs(beatParts) do b[i] = string.format("%s:%s:%s:%s", num(p.Transparency), tostring(p.CanCollide), tostring(p.Size.X), tostring(p.Material)) end
-	local hf = workspace.CurrentCamera:FindFirstChild("HappaTASKit")
+	local cam = workspace.CurrentCamera
+	local hf = cam:FindFirstChild("TASpectrumKit") or cam:FindFirstChild("HappaTASKit") -- (V2 keeps its old name)
 	local bl = {}
 	if hf then for _, m in ipairs(hf:GetChildren()) do bl[#bl + 1] = tostring(m:GetPivot().Position) end end
 	table.sort(bl)

@@ -1,5 +1,5 @@
 -- ================================================================================================
--- HappaTAS 3, phase 4: the Kit Clock (V2.38.17's tests/test_kit.lua Kit Clock sections, the same kit
+-- TASpectrum, phase 4: the Kit Clock (V2.38.17's tests/test_kit.lua Kit Clock sections, the same kit
 -- stand-ins and numbers, through a shim for the V2 internals they read): the kit modules' task.wait /
 -- task.delay / os.clock and Utility.Functions.tween run on the TAS clock (real time in Idle, stopped while
 -- paused, x the speed hack while recording); the kit's frame listeners get the kit's dt; a pause gives the
@@ -183,7 +183,7 @@ freeBox.AssemblyLinearVelocity = Vector3.new(0, 0, 8)
 -- ------------------------------------------------------------------------------------------------ boot
 -- ------------------------------------------------------------------------------------------------ boot
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local SettingsMod = __T3("engine/settings")
 local S = {
 	Set = function(name, v) return E.settings:set(SettingsMod.byV2[name].key, v) end,
@@ -215,7 +215,7 @@ local function idle() key(Enum.KeyCode.One); steps(2) end
 local function create() key(Enum.KeyCode.Two); steps(2) end
 local function newTAS() idle(); E.modes:setRun({}); steps(1) end
 
-section("kit clock: the kit's module environments get HappaTAS's task / os, Functions.tween is replaced")
+section("kit clock: the kit's module environments get TASpectrum's task / os, Functions.tween is replaced")
 check(KC.IsEnabled(), "Kit Scripts On TAS Clock is on by default")
 eq(KC.patched, 8, "the 8 kit modules on the clock")
 check(rawget(timerEnv, "task") ~= nil and rawget(timerEnv, "task").wait ~= task.wait, "a repository module's task.wait is the kit clock's")
@@ -265,7 +265,7 @@ steps(30)
 near(Ride.dist, d0, 1e-9, "paused: the ride doesn't move")
 eq(MorphKit.Count() - m0, 30, "paused: the Morpher's listener still runs once a frame, on Roblox's call")
 near(MorphKit.dts[#MorphKit.dts], 1 / 60, 1e-9, "with the real dt (its velocities are distance / real dt)")
-check(next(KC.FrameEvents.Heartbeat) ~= nil, "paused: HappaTAS calls the kit's listener itself")
+check(next(KC.FrameEvents.Heartbeat) ~= nil, "paused: TASpectrum calls the kit's listener itself")
 S.Set("Speed Hack", 1)
 S.Set("Speed Hack Speed", 0.5)
 click()
@@ -399,10 +399,10 @@ near(k1 - k0, 20 / 60, 1e-6, "the kit's clock moved on by the 20 steps that ran 
 S.Set("Speed Hack", 0)
 idle()
 
-section("the frame listeners: only kit functions are looked into (HappaTAS's own code keeps its fast paths)")
+section("the frame listeners: only kit functions are looked into (TASpectrum's own code keeps its fast paths)")
 do
 	-- asking for a function's environment switches Luau's fast paths off for that environment: never for
-	-- HappaTAS's own listeners (or anything that isn't a kit module's)
+	-- TASpectrum's own listeners (or anything that isn't a kit module's)
 	local Env = __T3("platform/env")
 	local realEnvOf = Env.envOf
 	local asked = {}
@@ -448,7 +448,7 @@ local late = nil
 task.spawn(function() Timer.WaitOnce(1); late = M.now end)
 local uStart = M.now
 steps(10)
-local handle = getgenv().__HappaTAS3
+local handle = getgenv().__TASpectrum
 handle.Unload()
 steps(2)
 eq(rawget(timerEnv, "task"), nil, "the module's own task again")

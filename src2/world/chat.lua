@@ -1,5 +1,5 @@
 -- ================================================================================================
---  CHAT  (HappaTAS 3 world plugin, order 56, V3.1): what is typed into Roblox's chat bar while recording is
+--  CHAT  (TASpectrum world plugin, order 56, V3.1): what is typed into Roblox's chat bar while recording is
 --  part of the run, and Test types it again. Column "Chat" (list): per frame the changes seen on it, in order:
 --  { text } the bar's text changed (or the bar opened), { text, 1 } sent (Enter), { text, 2 } closed without
 --  sending. The bar is the new chat's (TextChatService) input TextBox in CoreGui.ExperienceChat (live, EToH kit

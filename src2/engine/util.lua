@@ -1,5 +1,5 @@
 -- ================================================================================================
---  UTIL  (HappaTAS 3 engine): small number helpers shared by the engine and the plugins. Frame values
+--  UTIL  (TASpectrum engine): small number helpers shared by the engine and the plugins. Frame values
 --  are rounded exactly like V2.38.16 (positions / velocities / zoom at 1/1000, times at 1/1000000).
 -- ================================================================================================
 local Util = {}

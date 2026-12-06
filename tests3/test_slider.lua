@@ -1,12 +1,12 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3: the speed hack slider (Tasability's CONTROLS tab since V3.12; the New Settings window is gone)
+-- TASpectrum: the speed hack slider (Tasability's CONTROLS tab since V3.12; the New Settings window is gone)
 -- Before: dragging it showed "Speed Hack: 0.37x ..." on every mouse move (one notification per change).
 -- Now: the speed changes live while dragging, the notification comes once you let the value settle; a press at
 -- the track's ends gives the ends.
 -- ================================================================================================
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local ui = E.ui
 local s = E.settings
 local guard = 0

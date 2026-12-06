@@ -1,7 +1,7 @@
 -- ================================================================================================
---  SOUNDS  (HappaTAS 3 ui): the Tasability interface's sounds: a click (buttons, switches, choices, dropdown picks), a
---  window opening / closing, a status message. HappaTAS writes its own short sounds as .wav files into
---  HappaTasPort/Sounds once (a file already there is kept, so yours replaces one) and loads them with
+--  SOUNDS  (TASpectrum ui): the Tasability interface's sounds: a click (buttons, switches, choices, dropdown picks), a
+--  window opening / closing, a status message. TASpectrum writes its own short sounds as .wav files into
+--  TASpectrum/Sounds once (a file already there is kept, so yours replaces one) and loads them with
 --  getcustomasset; nothing is downloaded. They play from the interface's own ScreenGui, only while
 --  Tasability is up and "Interface sounds" is on, at "Sound volume". Without getcustomasset or the file
 --  functions: silent.
@@ -11,7 +11,7 @@ local Env = import("platform/env")
 local Sounds = {}
 Sounds.__index = Sounds
 
-local FOLDER = "HappaTasPort/Sounds"
+local FOLDER = "TASpectrum/Sounds"
 local RATE = 22050
 
 -- 16-bit mono PCM .wav from samples (-1..1)
@@ -69,7 +69,7 @@ function Sounds.new(ui)
 			local id = asset(path)
 			if type(id) ~= "string" or id == "" then error("no asset id") end
 			local snd = Instance.new("Sound")
-			snd.Name = "HappaTASSound_" .. name
+			snd.Name = "TASpectrumSound_" .. name
 			snd.SoundId = id
 			snd.Volume = 0.5
 			snd.Parent = ui.root.gui

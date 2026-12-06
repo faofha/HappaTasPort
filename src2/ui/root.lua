@@ -1,5 +1,5 @@
 -- ================================================================================================
---  ROOT  (HappaTAS 3 ui): the interface's one ScreenGui, "TASUserInterface". It goes where game scripts
+--  ROOT  (TASpectrum ui): the interface's one ScreenGui, "TASUserInterface". It goes where game scripts
 --  can't read it: gethui(), else CoreGui; PlayerGui (where they can) only with "Allow PlayerGui Interface",
 --  and then under a random name (V2's UI.Attach). An older copy's interface is removed first.
 --  `layer` is the frame every window lives in; its UIScale is Interface scale. AutoLocalize is off: a Text

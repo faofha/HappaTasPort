@@ -1,6 +1,6 @@
 -- ================================================================================================
---  CO REGISTRY  (HappaTAS 3, client objects): which parts are client objects, their ids and per-part
---  record state, the change listeners, and holding / releasing parts HappaTAS anchors (V2.38.17
+--  CO REGISTRY  (TASpectrum, client objects): which parts are client objects, their ids and per-part
+--  record state, the change listeners, and holding / releasing parts TASpectrum anchors (V2.38.17
 --  p13_clientobjects.lua 42-519, function by function).
 --  A part is a candidate when it isn't anchored, belongs to a constraint / body mover, has the kit's
 --  beat / vanisher markers, or sits in one of the kit's folders (or a folder whose name hints at one).
@@ -97,7 +97,7 @@ function Registry.new(onStatus)
 		conParts = setmetatable({}, { __mode = "k" }),
 		watchConns = {}, nWatched = 0, nRegistered = 0,
 		enabled = false, scanDone = false, scanning = false, descConn = nil, remConn = nil,
-		-- held parts: orig[part] = its Anchored before HappaTAS held it, origVel[part] = { lin, ang, cf }
+		-- held parts: orig[part] = its Anchored before TASpectrum held it, origVel[part] = { lin, ang, cf }
 		orig = {}, origVel = {}, frozen = false,
 		shown = {}, -- id -> what the player last wrote (V2 CO.shown)
 		lost = {},  -- held parts a game script let go since the last pass (V2 play.lost)
@@ -168,7 +168,7 @@ end
 -- ------------------------------------------------------------------------------------------------ which parts
 function Registry:isCandidate(part)
 	if not part or not part:IsA("BasePart") then return false end
-	if part == workspace.Terrain or part:GetAttribute("HappaTASIgnore") then return false end
+	if part == workspace.Terrain or part:GetAttribute("TASpectrumIgnore") then return false end
 	if insideCharacter(part) then return false end
 	if not part.Anchored then return true end
 	local groups = self.cfg.Groups
@@ -239,7 +239,7 @@ function Registry:watchProps(part, s)
 	local function dirty() s.pd, s.vd = true, true end
 	local function anchoredChanged()
 		s.an = part.Anchored
-		-- a game script let go of a part HappaTAS holds (the EToH kit's DistanceCulling sets the
+		-- a game script let go of a part TASpectrum holds (the EToH kit's DistanceCulling sets the
 		-- PrimaryPart's Anchored every 0.2 s): anchor it again and write its pose on the next pass
 		if not s.an and self.orig[part] ~= nil then
 			s.lost = true
@@ -396,7 +396,7 @@ function Registry:enable()
 end
 
 -- ------------------------------------------------------------------------------------------------ holding
--- a part HappaTAS anchored goes back to how it was (Anchored + the velocity it had)
+-- a part TASpectrum anchored goes back to how it was (Anchored + the velocity it had)
 function Registry:restorePart(part, was)
 	if not part.Parent then return end
 	local origVel = self.origVel
@@ -449,7 +449,7 @@ end
 function Registry:ensureAnchored(part, s)
 	if self.orig[part] == nil and not s.an then
 		self.orig[part] = false
-		-- (the CFrame it had when HappaTAS took it: where it is held while no recorded pose moves it)
+		-- (the CFrame it had when TASpectrum took it: where it is held while no recorded pose moves it)
 		self.origVel[part] = { part.AssemblyLinearVelocity, part.AssemblyAngularVelocity, part.CFrame }
 		part.Anchored = true
 		return true

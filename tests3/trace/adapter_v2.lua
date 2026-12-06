@@ -42,7 +42,7 @@ end
 function A.merge(frames, where) __T.Core.SetTAS(frames, where) end
 -- the merge stats button: completes when the root is close enough to the other run's start, else cancels
 function A.mergeClick() C.MergeStats.MouseButton1Click:Fire() end
--- saving and loading (V2's Store and codec); the saved file is printed for the HappaTAS 3 side (part C)
+-- saving and loading (V2's Store and codec); the saved file is printed for the TASpectrum side (part C)
 local function hex(s) return (s:gsub(".", function(c) return string.format("%02x", string.byte(c)) end)) end
 function A.save(name)
 	assert(__T.Store.SaveSlot(name, __T.Core.GetTAS()))

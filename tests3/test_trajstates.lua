@@ -1,5 +1,5 @@
 -- ================================================================================================
--- HappaTAS 3, V3.13: the trajectory's copy of Roblox's humanoid state table (world/trajectory/states): once a frame
+-- TASpectrum, V3.13: the trajectory's copy of Roblox's humanoid state table (world/trajectory/states): once a frame
 -- the timers move on, then the events in Roblox's order; the first true one with a target changes the state (one
 -- change a frame), the new state's timer is seeded and the timers move on once more (headless)
 -- ================================================================================================

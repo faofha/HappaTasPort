@@ -1,5 +1,5 @@
 -- ================================================================================================
---  TRAJECTORY CONTROL  (HappaTAS 3 world, V3.13): the targets Roblox's humanoid sets once a frame, which every
+--  TRAJECTORY CONTROL  (TASpectrum world, V3.13): the targets Roblox's humanoid sets once a frame, which every
 --  1/240 s step of that frame then works towards (world/trajectory/force).
 --  * the walk target: the move direction (length up to 1: a thumbstick pushed part way walks slower) x WalkSpeed;
 --  * on a floor (Running, Landed, Climbing): along the floor at the walk speed (live: across a slope that is the walk
@@ -10,7 +10,7 @@
 --    without one; the floor's own speed (a carrying part, a conveyor) is added to the target.
 --  Control.frame(state, f, input, st, effect?) -> { desiredVel (flat), desiredVel3 (along the floor), desiredAlt, maxAccel,
 --    steep, floorVel }
---  Read in Eternal Obbying's Mid2026 era (a replica of Roblox's humanoid); written for HappaTAS, no code of theirs.
+--  Read in Eternal Obbying's Mid2026 era (a replica of Roblox's humanoid); written for TASpectrum, no code of theirs.
 -- ================================================================================================
 local Sense = import("world/trajectory/sense")
 

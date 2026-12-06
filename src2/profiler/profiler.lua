@@ -1,5 +1,5 @@
 -- ================================================================================================
---  MICROPROFILER  (HappaTAS 3 phase 6: V2.38.17's p17_profiler.lua, ported nearly line for line: a copy of
+--  MICROPROFILER  (TASpectrum phase 6: V2.38.17's p17_profiler.lua, ported nearly line for line: a copy of
 --  Roblox's desktop MicroProfiler: menu bar, frame graph, menus, modes)
 --
 --  Layout, menus and numbers follow the microprofile source that Roblox's MicroProfiler is built
@@ -20,7 +20,7 @@
 --                  TAS frames 1 .. the current one, Aggregate[N] = the current TAS frame's number.
 --  Every number comes from a documented Roblox API: frame time = RunService.PreRender delta, render /
 --  GPU / physics = Stats.RenderCPUFrameTime / RenderGPUFrameTime / PhysicsStepTime, memory =
---  Stats:GetTotalMemoryUsageMb() / GetMemoryUsageMbForTag(), HappaTAS's own work = os.clock around
+--  Stats:GetTotalMemoryUsageMb() / GetMemoryUsageMbForTag(), TASpectrum's own work = os.clock around
 --  every system. Everything keeps counting while the graph is hidden (Mode > Hidden).
 --  Frame bar colours (Roblox docs, MicroProfiler): orange = "Jobs Wall Time exceeds the Render Wall
 --  Time", blue = "Render Wall Time exceeds the Jobs Wall Time". Render = Stats.RenderCPUFrameTime; jobs =
@@ -30,10 +30,10 @@
 --  bar): Jobs Wall Time = frame start .. end of the PreRender step, Render Wall Time = Prepare +
 --  Perform. Measured against its dumps: Stats.RenderCPUFrameTime is exactly that Render Wall Time three
 --  frames later and Stats.RenderGPUFrameTime the GPU device time one frame later, so every frame joins
---  the graph three frames after it ran (like Roblox's). Jobs = PreAnimation .. the end of HappaTAS's
+--  the graph three frames after it ran (like Roblox's). Jobs = PreAnimation .. the end of TASpectrum's
 --  PreRender work + FRAME_LEAD + PRERENDER_TAIL. Red bars need "GPU Wait Time", which no API gives, so
 --  there are none. The bars are one EditableImage (508 frames when the client has no EditableImage).
---  Detailed lanes: "Engine" = those RunService phases + the render time, "HappaTAS" = its own scopes.
+--  Detailed lanes: "Engine" = those RunService phases + the render time, "TASpectrum" = its own scopes.
 --
 --  Mouse: GuiBase2d.AbsolutePosition and InputObject.Position are measured from the bottom of the
 --  Roblox top bar, UserInputService:GetMouseLocation() from the top of the screen (Roblox docs), so
@@ -44,7 +44,7 @@
 --  where Roblox's MicroProfiler draws it (Settings > MicroProfiler Text Offset adjusts it by hand).
 -- ================================================================================================
 --
---  HappaTAS 3: V2's profilerModule() body is kept as it was (the same look and numbers); the names it took from
+--  TASpectrum: V2's profilerModule() body is kept as it was (the same look and numbers); the names it took from
 --  V2's script (Settings by V2 name, Core.SetStatus, Store.WriteText, Controls.Get, ClientObjects.Counts,
 --  Buttons.Count, UI.Overlay, Janitor.add, on, reportError, the services, VERSION, log) are module locals bound by
 --  MicroProfiler.new(ctx) from profiler/app (they don't count toward the body's 200 locals, as in V2).
@@ -63,7 +63,7 @@ local VERSION
 local Profiler -- (V2's global table: the P of this run)
 
 local function log(...) -- (V2's debug log: debug builds only)
-	if CONFIG.Debug then print("[HappaTAS3]", ...) end
+	if CONFIG.Debug then print("[TASpectrum]", ...) end
 end
 
 local function clampn(v, lo, hi)
@@ -108,10 +108,10 @@ local function profilerModule()
 	-- Roblox's frame colours (its dump viewer, Roblox LibMP tools.js calculateStatistics, checked bar by
 	-- bar against the client's own graph): Jobs Wall Time = frame start .. end of the "PreRender" step,
 	-- Render Wall Time = the "Prepare" + "Perform" render steps; blue when render is longer. Two parts
-	-- of the jobs can't be timed by a script; their medians, measured in Roblox's dumps with HappaTAS
+	-- of the jobs can't be timed by a script; their medians, measured in Roblox's dumps with TASpectrum
 	-- running (ms). With them 97 % of the bars had Roblox's colour (all of them had its render time).
 	local FRAME_LEAD = 0.22      -- frame start .. RunService.PreAnimation handlers
-	local PRERENDER_TAIL = 0.15  -- end of HappaTAS's PreRender work .. end of the PreRender step
+	local PRERENDER_TAIL = 0.15  -- end of TASpectrum's PreRender work .. end of the PreRender step
 	local RULER_TEXT = hex(0x808080)
 	local FRAME_LINE = hex(0x757575)                -- frame start lines, opaque (measured)
 	-- colours measured in the Roblox client (native window captures), transparency = 1 - alpha
@@ -189,14 +189,14 @@ local function profilerModule()
 		{ "Simulation", "Engine", 70, 195, 170, "Jobs" },
 		{ "Heartbeat", "Engine", 235, 205, 70, "Jobs" },
 		{ "Physics", "Engine", 95, 205, 115 },
-		{ "HappaTAS", "HappaTAS", 185, 125, 255 },
-		{ "Record", "HappaTAS", 255, 95, 95, "HappaTAS" },
-		{ "Playback", "HappaTAS", 90, 225, 125, "HappaTAS" },
-		{ "Client Objects", "HappaTAS", 75, 210, 230, "HappaTAS" },
-		{ "Buttons", "HappaTAS", 240, 220, 85, "HappaTAS" },
-		{ "Cursor", "HappaTAS", 255, 145, 210, "HappaTAS" },
-		{ "Stats UI", "HappaTAS", 175, 175, 175, "HappaTAS" },
-		{ "Profiler", "HappaTAS", 230, 230, 230 },
+		{ "TASpectrum", "TASpectrum", 185, 125, 255 },
+		{ "Record", "TASpectrum", 255, 95, 95, "TASpectrum" },
+		{ "Playback", "TASpectrum", 90, 225, 125, "TASpectrum" },
+		{ "Client Objects", "TASpectrum", 75, 210, 230, "TASpectrum" },
+		{ "Buttons", "TASpectrum", 240, 220, 85, "TASpectrum" },
+		{ "Cursor", "TASpectrum", 255, 145, 210, "TASpectrum" },
+		{ "Stats UI", "TASpectrum", 175, 175, 175, "TASpectrum" },
+		{ "Profiler", "TASpectrum", 230, 230, 230 },
 	}
 	local NT = #TIMERS
 	local TI = {}
@@ -207,10 +207,10 @@ local function profilerModule()
 		t.seq = barSeq(t[3], t[4], t[5])
 	end
 	for _, t in ipairs(TIMERS) do t.pj = t.parent and TI[t.parent] end
-	local GROUPS = { "Engine", "HappaTAS" }
+	local GROUPS = { "Engine", "TASpectrum" }
 	-- a group's frame time (the "Group:" rows of a timer tooltip): the frame for Engine (its timers
-	-- overlap), HappaTAS + the profiler for HappaTAS
-	local GROUP_OF = { Engine = { TI.Frame }, HappaTAS = { TI.HappaTAS, TI.Profiler } }
+	-- overlap), TASpectrum + the profiler for TASpectrum
+	local GROUP_OF = { Engine = { TI.Frame }, TASpectrum = { TI.TASpectrum, TI.Profiler } }
 	local NE = TI.Physics
 	local EV = {} -- engine values of the frame (TIMERS 1 .. NE)
 	for j = 1, NE do EV[j] = 0 end
@@ -249,7 +249,7 @@ local function profilerModule()
 	local BITS = { 1, 2, 4, 8, 16, 32, 64, 128 }
 	local function defaults()
 		return { mode = "Frame", force = false, aggregate = 60, ref = 33.33, bg = 0x40, fg = 0xff, spikes = false,
-			bars = 2 + 4 + 16, all = true, groups = { Engine = true, HappaTAS = true }, network = 1, flame = false,
+			bars = 2 + 4 + 16, all = true, groups = { Engine = true, TASpectrum = true }, network = 1, flame = false,
 			custom = false, dumpIncomplete = false, dumpLegacy = false, dumpBinary = false }
 	end
 	local cfg = defaults()
@@ -263,7 +263,7 @@ local function profilerModule()
 	P.OnScrub = nil -- function(frame) set by the core
 	P.GetTAS = nil  -- function() -> data, frame, dataVersion
 	local paused = false
-	local frameNo = 0          -- frames since HappaTAS started (the number shown in the tooltip)
+	local frameNo = 0          -- frames since TASpectrum started (the number shown in the tooltip)
 	local K = 0                -- frames recorded by the profiler
 	local lastStart = nil      -- os.clock at the start of the frame in progress
 	local lastMs = 0
@@ -325,7 +325,7 @@ local function profilerModule()
 	for _, g in ipairs(GROUPS) do TV.gLast[g], TV.gD[g], TV.gDMax[g] = 0, 0, 0 end
 	clearTimerAcc()
 
-	-- begin / end times of every HappaTAS scope (only kept in Detailed mode)
+	-- begin / end times of every TASpectrum scope (only kept in Detailed mode)
 	local LOG_N = 4096
 	local slog = { name = {}, t0 = {}, t1 = {}, depth = {}, pos = 0, depthNow = 0, on = false, open = {} }
 	function slog.push(name, t0, t1, depth) -- a scope measured elsewhere (the profiler's own frame work)
@@ -410,7 +410,7 @@ local function profilerModule()
 	end
 
 	-- Jobs Wall Time of a raw frame: frame start .. end of the PreRender step, i.e. FRAME_LEAD + our
-	-- PreAnimation .. the end of HappaTAS's PreRender work + PRERENDER_TAIL (0 when unknown)
+	-- PreAnimation .. the end of TASpectrum's PreRender work + PRERENDER_TAIL (0 when unknown)
 	local function rawJob(j)
 		local pa, e = RAW.pa[j], RAW.prEnd[j]
 		if pa and e and e > pa then return FRAME_LEAD + (e - pa) * 1000 + PRERENDER_TAIL end
@@ -439,7 +439,7 @@ local function profilerModule()
 		if ms > RO.max then RO.max = ms end
 	end
 
-	-- called at PreRender, at the start of HappaTAS's PreRender work. Returns true when a frame joined
+	-- called at PreRender, at the start of TASpectrum's PreRender work. Returns true when a frame joined
 	-- the history (the frame three frames back).
 	local function flip(dt, now)
 		local ms = (dt or 0) * 1000
@@ -498,12 +498,12 @@ local function profilerModule()
 			for _, j in ipairs(list) do s = s + TV.last[j] end
 			TV.gLast[g] = s
 		end
-		-- HappaTAS's work since its last PreRender: mostly the last frame's
-		if r >= 2 then RAW.hap[(r - 2) % RAW_N + 1] = TV.gLast.HappaTAS end
+		-- TASpectrum's work since its last PreRender: mostly the last frame's
+		if r >= 2 then RAW.hap[(r - 2) % RAW_N + 1] = TV.gLast.TASpectrum end
 		if not paused then aggregate(ms) end
 		return done
 	end
-	-- called at the end of HappaTAS's PreRender work: the end of this frame's jobs as far as a script can see
+	-- called at the end of TASpectrum's PreRender work: the end of this frame's jobs as far as a script can see
 	function P.FrameEnd()
 		if not P.active or RAW.n < 1 then return end
 		local i = (RAW.n - 1) % RAW_N + 1
@@ -875,7 +875,7 @@ local function profilerModule()
 			item = function(i)
 				if i == 0 then return "Disable", not cfg.flame end
 				if i == 1 then return "--", false end
-				if i == 2 then return "HappaTAS", cfg.flame end
+				if i == 2 then return "TASpectrum", cfg.flame end
 				return nil
 			end,
 			click = function(i)
@@ -1427,7 +1427,7 @@ local function profilerModule()
 			{ "Jobs Wall Time", sfmt("%6.2fms", job), (ren <= job) and SQUARE or nil },
 			{ "", "" },
 			{ "Mem Used", sfmt("%.1fMB", memUsed()) },
-			{ "HappaTAS", sfmt("%6.2fms", HIS.hap[i]) },
+			{ "TASpectrum", sfmt("%6.2fms", HIS.hap[i]) },
 		}
 		if cfg.network >= 2 then
 			rows[#rows + 1] = { "Net Receive", sfmt("%.2fKB/s", statRaw("DataReceiveKbps")) }
@@ -1468,11 +1468,11 @@ local function profilerModule()
 	-- MicroProfileDrawDetailedBars, with the Roblox client's look (measured): frame start lines, the
 	-- time ruler (one column per step, the step written in each), then one lane per "thread": its
 	-- name at x 10 on a box, a band under it, the scopes stacked 12 px per level with their names in
-	-- white. Lanes: Engine (every frame's RunService phases and render time, see flip) and HappaTAS
+	-- white. Lanes: Engine (every frame's RunService phases and render time, see flip) and TASpectrum
 	-- (its own scopes and the profiler's frame work). The panel covers the screen under the graph.
 	local det = { stripes = {}, lines = {}, bars = {}, heads = {}, nStripes = 0, nLines = 0, nBars = 0,
 		hover = nil, hoverPrev = nil, pulse = 155, pulseD = 10, rng = nil,
-		LANES = { "0000:  Engine", "0001:  HappaTAS" } }
+		LANES = { "0000:  Engine", "0001:  TASpectrum" } }
 	do
 		local D = { w0 = 0, w1 = 0, px = 1, y = 0, nb = 0, depth = 0, hoverOK = false, myd = 0, lastLine = {} }
 		local function stripe(n)
@@ -1583,7 +1583,7 @@ local function profilerModule()
 				k = k - 1
 			end
 		end
-		local function happaLane()
+		local function tasLane()
 			local idx, count = slog.pos, 0
 			local now = clock()
 			while count < LOG_N and idx >= 1 do
@@ -1693,7 +1693,7 @@ local function profilerModule()
 			D.y, D.nb = RH, 0
 			for key in pairs(D.lastLine) do D.lastLine[key] = nil end
 			lane(1); engineLane(); laneEnd()
-			lane(2); happaLane(); laneEnd()
+			lane(2); tasLane(); laneEnd()
 			for i = D.nb + 1, det.nBars do show(det.bars[i].b, false); show(det.bars[i].t, false) end
 			det.nBars = D.nb
 			rangeShow(hgt)
@@ -1920,12 +1920,12 @@ local function profilerModule()
 	-- Name / Value / Limit / Graph / Min / Max headers under it, then one 9 px row per counter, nested 4
 	-- characters per level. A left click on a counter's name opens / closes its children; a click right
 	-- of the Limit column shows its graph and min / max (again: a 5 rows tall graph), a right click there
-	-- hides them. Every value comes from a documented API (Stats, collectgarbage) or from HappaTAS.
+	-- hides them. Every value comes from a documented API (Stats, collectgarbage) or from TASpectrum.
 	local cnt = { rows = {}, n = 0, min = {}, max = {}, hist = {}, histPos = 0, closed = {}, detail = {}, big = {},
 		counterW = 8 * CW, list = nil, rowOf = {} }
 	do
 		local HISTORY = 128 -- MICROPROFILE_GRAPH_HISTORY
-		local NOTE = "Roblox's own counters can't be read by scripts. These come from Stats, collectgarbage and HappaTAS."
+		local NOTE = "Roblox's own counters can't be read by scripts. These come from Stats, collectgarbage and TASpectrum."
 		local EXT = { "b", "kb", "mb", "gb", "tb", "pb", "eb", "zb", "yb" }
 		-- MicroProfileFormatCounter: groups of three digits split by spaces, or bytes as "%3.2f" + unit
 		local function fmt(v, bytes)
@@ -2001,7 +2001,7 @@ local function profilerModule()
 				add("physics_receive_per_sec", 1, statRaw("PhysicsReceiveKbps") * 1024, true)
 				add("physics_send_per_sec", 1, statRaw("PhysicsSendKbps") * 1024, true)
 			end
-			add("happatas", 0)
+			add("taspectrum", 0)
 			add("tas_frames", 1, (type(data) == "table") and #data or 0)
 			add("tas_frame", 1, tonumber(f) or 0)
 			if ClientObjects.Counts then
@@ -2216,7 +2216,7 @@ local function profilerModule()
 		function flm.update(hoverAllowed)
 			local fr = mmax(AG.dframes, 1)
 			local function avg(name) return TV.dT[TI[name]] / fr end
-			local hap, prof = avg("HappaTAS"), avg("Profiler")
+			local hap, prof = avg("TASpectrum"), avg("Profiler")
 			local total = hap + prof
 			local frameAvg = AG.dsum / fr
 			local items = {}
@@ -2224,15 +2224,15 @@ local function profilerModule()
 				items[#items + 1] = { name = name, x0 = floor(x0), x1 = floor(x1), depth = depth, ms = ms, seq = seq }
 			end
 			local pct = (frameAvg > 0) and (100 * total / frameAvg) or 0
-			add(sfmt("All HappaTAS code %.3fms (%.2f%% of the frame)", total, pct), 0, W, 0, total, barSeq(150, 150, 150))
+			add(sfmt("All TASpectrum code %.3fms (%.2f%% of the frame)", total, pct), 0, W, 0, total, barSeq(150, 150, 150))
 			if total > 0 then
 				local hx = W * hap / total
-				add(sfmt("HappaTAS %.3fms", hap), 0, hx, 1, hap, TIMERS[TI.HappaTAS].seq)
+				add(sfmt("TASpectrum %.3fms", hap), 0, hx, 1, hap, TIMERS[TI.TASpectrum].seq)
 				add(sfmt("Profiler %.3fms", prof), hx, W, 1, prof, TIMERS[TI.Profiler].seq)
 				local x = 0
 				for j = 1, NT do
 					local t = TIMERS[j]
-					if t.parent == "HappaTAS" and hap > 0 then
+					if t.parent == "TASpectrum" and hap > 0 then
 						local v = TV.dT[j] / fr
 						local w = hx * v / hap
 						if w >= 1 then add(sfmt("%s %.3fms", t.name, v), x, x + w, 2, v, t.seq) end
@@ -2294,7 +2294,7 @@ local function profilerModule()
 	-- -------------------------------------------------------------------------------- build
 	local function build()
 		if U.built then return true end
-		local sg = UI.Overlay("HappaProfiler", 2147482000)
+		local sg = UI.Overlay("TASpectrumProfiler", 2147482000)
 		if not sg then return false end
 		U.built = true
 		U.sg = sg
@@ -2839,15 +2839,15 @@ local function profilerModule()
 			local textOut, ext
 			if cfg.dumpBinary then
 				-- LibMP is Roblox's own binary format; the closest open format is CSV
-				local out = { "frame,cpu_ms,gpu_ms,render_ms,jobs_ms,physics_ms,happatas_ms" }
+				local out = { "frame,cpu_ms,gpu_ms,render_ms,jobs_ms,physics_ms,taspectrum_ms" }
 				for _, r in ipairs(rows) do
 					out[#out + 1] = sfmt("%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f%s", r[1], r[2], r[3], r[4], r[5], r[6], r[7], r.incomplete and ",incomplete" or "")
 				end
 				textOut, ext = table.concat(out, "\n") .. "\n", "csv"
 			elseif cfg.dumpLegacy then
-				local out = { "HappaTAS " .. VERSION .. " " .. title, sfmt("frames %d  avg %.2f ms  max %.2f ms  aggregate %s",
+				local out = { "TASpectrum " .. VERSION .. " " .. title, sfmt("frames %d  avg %.2f ms  max %.2f ms  aggregate %s",
 					#rows, avg, peak, (cfg.aggregate == 0) and "infinite" or tostring(cfg.aggregate)), "",
-					sfmt("%10s %9s %9s %9s %9s %9s %9s", "frame", "cpu", "gpu", "render", "jobs", "physics", "happatas") }
+					sfmt("%10s %9s %9s %9s %9s %9s %9s", "frame", "cpu", "gpu", "render", "jobs", "physics", "taspectrum") }
 				for _, r in ipairs(rows) do
 					out[#out + 1] = sfmt("%10d %9.3f %9.3f %9.3f %9.3f %9.3f %9.3f%s", r[1], r[2], r[3], r[4], r[5], r[6], r[7], r.incomplete and " incomplete" or "")
 				end
@@ -2864,7 +2864,7 @@ local function profilerModule()
 						(i - 1) * bw, 120 - h, bw - 1, h, col, htmlEscape(tostring(r[1])), r[2])
 				end
 				svg[#svg + 1] = "</svg>"
-				local tbl = { "<table><tr><th>frame</th><th>cpu ms</th><th>gpu ms</th><th>render ms</th><th>jobs ms</th><th>physics ms</th><th>HappaTAS ms</th></tr>" }
+				local tbl = { "<table><tr><th>frame</th><th>cpu ms</th><th>gpu ms</th><th>render ms</th><th>jobs ms</th><th>physics ms</th><th>TASpectrum ms</th></tr>" }
 				for _, r in ipairs(rows) do
 					tbl[#tbl + 1] = sfmt("<tr><td>%s</td><td>%.3f</td><td>%.3f</td><td>%.3f</td><td>%.3f</td><td>%.3f</td><td>%.3f</td></tr>",
 						htmlEscape(tostring(r[1]) .. (r.incomplete and " (incomplete)" or "")), r[2], r[3], r[4], r[5], r[6], r[7])
@@ -2875,7 +2875,7 @@ local function profilerModule()
 					"body{background:#313131;color:#fff;font:12px 'Roboto Mono',monospace;margin:16px}",
 					"svg{background:#474747;display:block;margin:12px 0}table{border-collapse:collapse}",
 					"th{background:#474747}td,th{padding:2px 10px;text-align:right;border-bottom:1px solid #474747}",
-					"</style></head><body><h3>HappaTAS ", htmlEscape(VERSION), " - ", htmlEscape(title), "</h3>",
+					"</style></head><body><h3>TASpectrum ", htmlEscape(VERSION), " - ", htmlEscape(title), "</h3>",
 					sfmt("<p>%d frames, Avg %.2f ms, Max %.2f ms, Aggregate %s, Place %s</p>", #rows, avg, peak,
 						(cfg.aggregate == 0) and "Infinite" or tostring(cfg.aggregate), htmlEscape(tostring(game.PlaceId))),
 					table.concat(svg), table.concat(tbl), "</body></html>",
@@ -2931,7 +2931,9 @@ local function profilerModule()
 			end
 			if type(t.groups) == "table" then
 				for _, g in ipairs(GROUPS) do
-					if type(t.groups[g]) == "boolean" then c.groups[g] = t.groups[g] end
+					local v = t.groups[g]
+					if v == nil and g == "TASpectrum" then v = t.groups.HappaTAS end -- (saved before the rename)
+					if type(v) == "boolean" then c.groups[g] = v end
 				end
 			end
 			return c
@@ -2939,7 +2941,7 @@ local function profilerModule()
 		-- what a preset stores (the dump options and the Custom view stay as they are)
 		local function snapshotOf(c)
 			return { mode = c.mode, aggregate = c.aggregate, ref = c.ref, bg = c.bg, fg = c.fg, spikes = c.spikes,
-				bars = c.bars, all = c.all, groups = { Engine = c.groups.Engine, HappaTAS = c.groups.HappaTAS },
+				bars = c.bars, all = c.all, groups = { Engine = c.groups.Engine, TASpectrum = c.groups.TASpectrum },
 				network = c.network, flame = c.flame, force = c.force }
 		end
 		local function snapshot() return snapshotOf(cfg) end
@@ -2999,7 +3001,7 @@ local function profilerModule()
 			for n, p in pairs(presets) do
 				local copy = {}
 				for k, v in pairs(p) do copy[k] = v end
-				copy.groups = { Engine = p.groups.Engine, HappaTAS = p.groups.HappaTAS }
+				copy.groups = { Engine = p.groups.Engine, TASpectrum = p.groups.TASpectrum }
 				ps[n] = copy
 				any = true
 			end

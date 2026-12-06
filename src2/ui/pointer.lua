@@ -1,5 +1,5 @@
 -- ================================================================================================
---  POINTER  (HappaTAS 3 ui): the interface's own mouse / touch handling. GUI button events aren't used:
+--  POINTER  (TASpectrum ui): the interface's own mouse / touch handling. GUI button events aren't used:
 --  Roblox measures GUI positions below the top bar but GetMouseLocation() from the top of the screen, and
 --  mixing the two put clicks one top-bar height off (V2.36). Here every position is in the GUI's space
 --  (InputObject.Position, or GetMouseLocation() minus the inset), and the hit test walks the interface's

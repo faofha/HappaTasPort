@@ -476,7 +476,7 @@ do
 			Up = 273, Down = 274, Right = 275, Left = 276, Insert = 277, Home = 278, End = 279, PageUp = 280, PageDown = 281,
 			F1 = 282, F2 = 283, F3 = 284, F4 = 285, F5 = 286, F6 = 287, F7 = 288, F8 = 289, F9 = 290, F10 = 291, F11 = 292,
 			F12 = 293, CapsLock = 301, RightShift = 303, LeftShift = 304, RightControl = 305, LeftControl = 306,
-			RightAlt = 307, LeftAlt = 308 },
+			RightAlt = 307, LeftAlt = 308, Pause = 19, NumLock = 300, ScrollLock = 302, LeftSuper = 311, RightSuper = 312, Print = 316 },
 		UserInputType = { MouseButton1 = 0, MouseButton2 = 1, MouseButton3 = 2, MouseWheel = 3, MouseMovement = 4, Touch = 7,
 			Keyboard = 8, Focus = 9, Accelerometer = 10, Gyro = 11, Gamepad1 = 12, TextInput = 20, None = 21 },
 		UserInputState = { Begin = 0, Change = 1, End = 2, Cancel = 3, None = 4 },

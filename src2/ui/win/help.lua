@@ -1,8 +1,8 @@
 -- ================================================================================================
---  HELP WINDOW  (HappaTAS 3 ui, spec 8.3): a search field and the topic list on the left, the topic on the
+--  HELP WINDOW  (TASpectrum ui, spec 8.3): a search field and the topic list on the left, the topic on the
 --  right (ui/win/helptext). The search matches titles and text as you type. Keys in the text are the ones
 --  bound now, and "Missing executor functions" lists Env.notes: both are read again whenever a topic shows.
---  Below the topics: Unload HappaTAS (V2's More > Unload; Classic keeps its own).
+--  Below the topics: Unload TASpectrum (V2's More > Unload; Classic keeps its own).
 -- ================================================================================================
 local Env = import("platform/env")
 local W = import("ui/write")
@@ -38,10 +38,10 @@ function HelpWin.build(ui, body, win)
 	local conn = list:GetPropertyChangedSignal("CanvasPosition"):Connect(function() W.bump() end)
 	hw.offs[#hw.offs + 1] = function() conn:Disconnect() end
 
-	hw.unload = Button.new(ctx, body, { text = "Unload HappaTAS", kind = "plain", w = SIDE - PAD })
+	hw.unload = Button.new(ctx, body, { text = "Unload TASpectrum", kind = "plain", w = SIDE - PAD })
 	hw.unload.gui.Position = UDim2.new(0, PAD, 1, -40)
 	hw.unload.onClick = function()
-		local h = Env.genv.__HappaTAS3
+		local h = Env.genv.__TASpectrum
 		if h and h.Unload then task.spawn(h.Unload) end
 	end
 

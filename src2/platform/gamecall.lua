@@ -1,8 +1,8 @@
 -- ================================================================================================
---  GAME CALLS  (HappaTAS 3 platform): game code (the camera module, the EToH kit's functions) only
+--  GAME CALLS  (TASpectrum platform): game code (the camera module, the EToH kit's functions) only
 --  ever runs on a thread of its own. Measured in the Roblox client (V2.37.2 and later): calling the
---  game's code from HappaTAS's own thread can take that thread's access to CoreGui away until it
---  yields ("lacking capability Plugin"), so HappaTAS's interface would stop working.
+--  game's code from TASpectrum's own thread can take that thread's access to CoreGui away until it
+--  yields ("lacking capability Plugin"), so TASpectrum's interface would stop working.
 -- ================================================================================================
 local GameCall = {}
 

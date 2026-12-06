@@ -1,8 +1,8 @@
 -- ================================================================================================
--- HappaTAS 3, phase 2: merging two runs, and the plugin registry's hook names
+-- TASpectrum, phase 2: merging two runs, and the plugin registry's hook names
 -- ================================================================================================
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 local UIS = M.services.UserInputService

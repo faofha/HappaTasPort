@@ -1,5 +1,5 @@
 -- ================================================================================================
---  THEME  (HappaTAS 3 ui): what the interface looks like, read from the Appearance settings (spec 8.1 /
+--  THEME  (TASpectrum ui): what the interface looks like, read from the Appearance settings (spec 8.1 /
 --  8.4, the mockup's numbers as defaults). theme.c = colours, theme.t = transparencies (0 = solid),
 --  theme.font(kind), theme.size(n), theme.corner(kind). changed(f) fires once for each Appearance setting
 --  that changes, and for a font preview (a font shown everywhere while a font list is hovered; the stored

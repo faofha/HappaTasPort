@@ -961,10 +961,40 @@ listfiles = function(p)
 end
 delfile = function(p) M.fs[norm(p)] = nil end
 delfolder = function(p) M.folders[norm(p)] = nil end
+-- renamefile(old, new) like Real's (seen live): a file, or a whole folder with everything in it; a file already
+-- at the new path is replaced. M.renameLog lists the calls; M.renameFail makes it error
+M.renameLog = {}
+renamefile = function(a, b)
+	a, b = norm(a), norm(b)
+	M.renameLog[#M.renameLog + 1] = a .. " -> " .. b
+	if M.renameFail then error("renamefile: " .. tostring(M.renameFail)) end
+	if M.fs[a] ~= nil then
+		M.fs[b], M.fs[a] = M.fs[a], nil
+		return
+	end
+	if not M.folders[a] then error("renamefile: does not exist: " .. a) end
+	local fs, folders = {}, {}
+	for p, c in pairs(M.fs) do
+		if p:sub(1, #a + 1) == a .. "/" then fs[p] = c end
+	end
+	for f in pairs(M.folders) do
+		if f == a or f:sub(1, #a + 1) == a .. "/" then folders[f] = true end
+	end
+	for p, c in pairs(fs) do M.fs[p] = nil; M.fs[b .. p:sub(#a + 1)] = c end
+	for f in pairs(folders) do M.folders[f] = nil; M.folders[b .. f:sub(#a + 1)] = true end
+	makefolder(b)
+end
 appendfile = function(p, c) M.fs[norm(p)] = (M.fs[norm(p)] or "") .. c end
 lz4compress = function(s) return M.LZ4.compress(s) end
 lz4decompress = function(s, n) return M.LZ4.decompress(s, n) end
-getcustomasset = function(p) return "rbxasset://custom/" .. norm(p) end
+-- M.customAssetMax: like Real on dzr's PC (live 2026-12-06), a path longer than this many characters errors
+-- "Failed to create destination directory" (Real copies the file under Roblox's content folder: 51 worked, 52 didn't)
+getcustomasset = function(p)
+	p = norm(p)
+	if M.customAssetMax and #p > M.customAssetMax then error("Failed to create destination directory") end
+	if M.fs[p] == nil then error("getcustomasset: file does not exist: " .. p) end
+	return "rbxasset://custom/" .. p
+end
 local genvT = {}
 getgenv = function() return genvT end
 M.genv = genvT

@@ -1,11 +1,11 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, phase 5b: the Merge window: reading a saved run without touching the one in use, the Running
+-- TASpectrum, phase 5b: the Merge window: reading a saved run without touching the one in use, the Running
 -- rule for Before / After, a completed and a cancelled merge, refusals (an empty run, busy), closing the
 -- window cancels (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local guard = 0
@@ -248,5 +248,5 @@ wm:open("merge")
 M.steps(60, 1 / 60) -- (the settings file is written a moment later)
 eq(wm:isOpen("merge"), true, "open before the re-run")
 check(boot(30), "the script runs again")
-eq(getgenv().__HappaTAS3_T.engine.ui.wm:isOpen("merge"), false, "the Merge window stays closed")
+eq(getgenv().__TASpectrum_T.engine.ui.wm:isOpen("merge"), false, "the Merge window stays closed")
 finish()

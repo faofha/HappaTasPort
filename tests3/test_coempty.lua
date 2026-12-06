@@ -1,12 +1,12 @@
 -- ================================================================================================
--- HappaTAS 3, V3.12: the client object recorder in a world without client objects writes nothing (V2 wrote no
--- record there; HappaTAS 3 wrote an empty full snapshot on the first frame when its scan had already finished, so
+-- TASpectrum, V3.12: the client object recorder in a world without client objects writes nothing (V2 wrote no
+-- record there; TASpectrum wrote an empty full snapshot on the first frame when its scan had already finished, so
 -- the trace against V2 depended on the scan's timing). The full snapshot it owes is kept for the first frame
 -- that has a part: a part added later starts a new chain there, and plays back (headless mock)
 -- ================================================================================================
 M.clockStep = 0
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 local Format = __T3("world/co/format")

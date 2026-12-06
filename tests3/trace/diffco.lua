@@ -1,6 +1,6 @@
 -- ================================================================================================
 -- Trace scenario "diffco" (tools/trace3.sh with SCENARIO=diffco): V2.38.17's client object trace
--- (tests/test_diffco.lua) on V2.38.17 and HappaTAS 3: props changing on odd / even frames, a slider, a
+-- (tests/test_diffco.lua) on V2.38.17 and TASpectrum: props changing on odd / even frames, a slider, a
 -- turner, a falling platform, parts destroyed / added / re-parented while recording and testing, Sync
 -- Client Objects off and on, a save and load. Groups: mode, F (the frames' CO records), W.co (every
 -- part's state after each step).

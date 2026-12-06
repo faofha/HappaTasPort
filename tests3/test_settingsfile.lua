@@ -1,6 +1,6 @@
 -- needs: fsfail
 -- ================================================================================================
--- HappaTAS 3, phase 3: the settings file (Settings3.json; converted once from V2's Settings.json, which is
+-- TASpectrum, phase 3: the settings file (Settings3.json; converted once from V2's Settings.json, which is
 -- never written; autosave 0.4 s after a change; flushed on Unload)
 -- ================================================================================================
 check(boot(3), "boots")
@@ -18,8 +18,8 @@ local V2_JSON = [=[{"controls":{"MicroProfiler":"F6","Forward 1 Frame":"G","Dele
 local V2 = HttpService:JSONDecode(V2_JSON)
 
 local files = Files.new(Env)
-local V2_PATH, V3_PATH, DAMAGED = "HappaTasPort/Settings.json", "HappaTasPort/Settings3.json", "HappaTasPort/Settings3.damaged.json"
-files:makeFolder("HappaTasPort")
+local V2_PATH, V3_PATH, DAMAGED = "TASpectrum/Settings.json", "TASpectrum/Settings3.json", "TASpectrum/Settings3.damaged.json"
+files:makeFolder("TASpectrum")
 
 local printed = {}
 local errs = Errors.new(function(m) printed[#printed + 1] = m end)
@@ -58,7 +58,7 @@ check(sf.profiler and sf.profiler.mode == "Frame" and sf.profiler.presets[1].nam
 eq(#printed, 0, "the sound settings are dropped without an error")
 check(files:exists(V3_PATH), "Settings3.json written at once")
 local v3 = HttpService:JSONDecode(files:read(V3_PATH))
-eq(v3.format, "HappaTAS3 settings", "format")
+eq(v3.format, "TASpectrum settings", "format")
 eq(v3.version, 1, "version")
 eq(v3.settings.playbackSpeed, 1.5, "saved by key")
 eq(v3.controls.optimize, "]", "controls saved by key")
@@ -124,7 +124,7 @@ files:write(V2_PATH, V2_JSON)
 local sf4, s4 = fresh()
 eq(sf4:load(), "v2", "converted again from Settings.json")
 eq(files:read(DAMAGED), "{not json", "the damaged file kept as Settings3.damaged.json")
-eq(HttpService:JSONDecode(files:read(V3_PATH)).format, "HappaTAS3 settings", "a good Settings3.json again")
+eq(HttpService:JSONDecode(files:read(V3_PATH)).format, "TASpectrum settings", "a good Settings3.json again")
 eq(s4:get("playbackSpeed"), 1.5, "values from Settings.json")
 files:write(V3_PATH, '{"format":"something else"}')
 local sf5 = fresh()
@@ -189,13 +189,13 @@ end
 
 section("an older Settings3.json without ui loads (phase 5a)")
 do
-	files:write(V3_PATH, '{"format":"HappaTAS3 settings","version":1,"settings":{"playbackSpeed":2},"controls":{}}')
+	files:write(V3_PATH, '{"format":"TASpectrum settings","version":1,"settings":{"playbackSpeed":2},"controls":{}}')
 	local sf10, s10 = fresh()
 	eq(sf10:load(), "v3", "loaded")
 	eq(s10:get("playbackSpeed"), 2, "its value")
 	local ui = sf10:getUi()
 	check(next(ui.themes) == nil and next(ui.layout) == nil and #ui.recentColors == 0, "an empty ui table")
-	files:write(V3_PATH, '{"format":"HappaTAS3 settings","version":1,"settings":{},"controls":{},"ui":{"themes":"bad","layout":5,"recentColors":["#123456","nope",7]}}')
+	files:write(V3_PATH, '{"format":"TASpectrum settings","version":1,"settings":{},"controls":{},"ui":{"themes":"bad","layout":5,"recentColors":["#123456","nope",7]}}')
 	local sf11 = fresh()
 	sf11:load()
 	local ui11 = sf11:getUi()

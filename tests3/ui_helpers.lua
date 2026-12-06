@@ -1,5 +1,5 @@
 -- ================================================================================================
--- HappaTAS 3 UI suites (-- needs: ui): pointer and keyboard helpers. Positions are in the interface's own
+-- TASpectrum UI suites (-- needs: ui): pointer and keyboard helpers. Positions are in the interface's own
 -- space (GuiObject.AbsolutePosition: the top bar inset taken off); the mock's mouse is in
 -- GetMouseLocation space, so the inset is added back here.
 -- ================================================================================================

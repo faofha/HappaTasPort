@@ -1,12 +1,12 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, V3.1 Compact: the final review's findings (headless mock)
+-- TASpectrum, V3.1 Compact: the final review's findings (headless mock)
 --  C1 the side panels take clicks; I1 the New Inspector keeps timing after Compact; I2 no Frost in Compact;
 --  I3 open side panels stay on screen; I4 the mouse stays with the game while the Merge window is open;
 --  I6 the Dock shows which New windows are open after Compact's hosted pages opened and closed
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local wm = ui.wm

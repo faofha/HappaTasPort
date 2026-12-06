@@ -1,5 +1,5 @@
 -- ================================================================================================
---  CO FORMAT  (HappaTAS 3, client objects): V2.38.17's client object record layout and the maths the
+--  CO FORMAT  (TASpectrum, client objects): V2.38.17's client object record layout and the maths the
 --  recorder and the player share (p13_clientobjects.lua 15-30, 58-69, 589-672, 1112-1166; byte helpers
 --  from p07_codec.lua 53-88).
 --  record layout (v3):  frame byte = 4 (delta) / 5 (full snapshot) + 8 / 16 / 32 when the frame carries

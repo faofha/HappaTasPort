@@ -1,17 +1,17 @@
 -- ================================================================================================
--- HappaTAS 3, phase 4: lighting ("Sync Lighting", V2.38.17 p14_buttons.lua 1812-2052): a snapshot when
+-- TASpectrum, phase 4: lighting ("Sync Lighting", V2.38.17 p14_buttons.lua 1812-2052): a snapshot when
 -- the lighting changes, the frame's lighting while paused / scrubbing / testing, Idle leaves it alone,
 -- Sync Lighting off puts back the lighting from before the TAS, never saved in files (like V2)
 -- ================================================================================================
 M.clockStep = 0
--- (the game's lighting, there before HappaTAS starts)
+-- (the game's lighting, there before TASpectrum starts)
 local lighting = game:GetService("Lighting")
 lighting.ClockTime = 14
 lighting.FogColor = Color3.fromRGB(100, 100, 100)
 local cc = Instance.new("ColorCorrectionEffect"); cc.Name = "CC"; cc.Parent = lighting
 cc.Saturation = 0
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 local tl = E.tl

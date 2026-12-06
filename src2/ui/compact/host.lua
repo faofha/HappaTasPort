@@ -1,5 +1,5 @@
 -- ================================================================================================
---  COMPACT HOST  (HappaTAS 3 ui, V3.1): shows one of the New interface's windows inside a Compact page or side
+--  COMPACT HOST  (TASpectrum ui, V3.1): shows one of the New interface's windows inside a Compact page or side
 --  panel. A window builder (XWin.build(ui, body, win)) is called with a stand-in window: { ctx, body, open, min,
 --  hosted = true, compact = true }, its pointer rects clipped to the frame and grouped with the Compact window.
 --  Hosting never writes ui.<x>Win: the New interface's own copy (if it was built) stays what the rest of the

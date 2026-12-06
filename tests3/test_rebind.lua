@@ -1,10 +1,10 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, V3.1 (Task 3): ui/rebind (waiting for a key to bind, shared by the Controls window and the
+-- TASpectrum, V3.1 (Task 3): ui/rebind (waiting for a key to bind, shared by the Controls window and the
 -- Tasability KEYS list) and the settings helpers ui/looks exports (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local Rebind = __T3("ui/rebind")

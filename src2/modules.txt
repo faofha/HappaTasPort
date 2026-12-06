@@ -18,12 +18,14 @@ persist/bytes
 persist/value
 persist/lz4
 persist/deflate
+persist/zip
 persist/codec6
 persist/v2reader
 persist/library
 persist/run
 persist/persist
 persist/settingsfile
+persist/migrate
 engine/plugins
 world/character
 world/camera
@@ -96,6 +98,8 @@ ui/classic/settingsrows
 ui/classic/controlsrows
 ui/classic/saves
 ui/classic/stats
+ui/classic/icondata
+ui/classic/icons
 ui/classic/mobile
 ui/classic/classic
 ui/compact/kit
@@ -103,6 +107,12 @@ ui/compact/square
 ui/compact/parts
 ui/compact/settings
 ui/compact/keys
+ui/nohboard/layout
+ui/nohboard/files
+ui/nohboard/png
+ui/nohboard/overlay
+ui/nohboard/nohboard
+ui/compact/search
 ui/compact/host
 ui/compact/controls
 ui/compact/compact

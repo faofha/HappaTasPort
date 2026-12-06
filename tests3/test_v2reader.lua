@@ -1,6 +1,6 @@
 -- needs: v2fixtures
 -- ================================================================================================
--- HappaTAS 3, phase 3: the V2 reader (v1-v5, the V2.34 LZ4 wrap, legacy JSON slots), compared with what
+-- TASpectrum, phase 3: the V2 reader (v1-v5, the V2.34 LZ4 wrap, legacy JSON slots), compared with what
 -- V2.38.16's own decoder makes of the same files (tests3/fixtures/v2, tools/make_v2_fixtures3.sh)
 -- ================================================================================================
 check(boot(3), "boots")

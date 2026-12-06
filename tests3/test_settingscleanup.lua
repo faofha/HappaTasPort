@@ -1,6 +1,6 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, V3.1: settings cleanup
+-- TASpectrum, V3.1: settings cleanup
 --  * one "Sync Client Objects" switch (on by default) does what Smooth Client Objects, Frustum Culling CO,
 --    Sync Button Timers, Sync Lighting, Kit Scripts On TAS Clock and Sync Kit Objects did
 --  * MicroProfiler Text Offset (0), Allow PlayerGui Interface (off), Normalize Mouse UV (on) and Smooth Slow
@@ -9,7 +9,7 @@
 --  * no Diagnostics: no button, no per-frame timing, no Diagnostics() command
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local s = E.settings
@@ -53,8 +53,8 @@ s:set("interface", "HappaTAS")
 M.steps(2)
 local c = ui.classic
 local clist = c.byPath["MainMenu.SettingsFrame.List"]
-for k in pairs(HIDDEN) do eq(clist:FindFirstChild(k, true), nil, k .. ": no row in HappaTAS") end
-check(clist:FindFirstChild("syncClientObjects", true) ~= nil, "HappaTAS's Sync Client Objects row")
+for k in pairs(HIDDEN) do eq(clist:FindFirstChild(k, true), nil, k .. ": no row in TASpectrum") end
+check(clist:FindFirstChild("syncClientObjects", true) ~= nil, "TASpectrum's Sync Client Objects row")
 s:set("interface", "Tasability")
 M.steps(2)
 
@@ -69,7 +69,7 @@ s:set("invisibleMouseSpeed", 0.1)
 check(sw.rows.invisibleMouseSpeed ~= nil and UIH.find(sw.rows.invisibleMouseSpeed.gui, "NohBoard Mouse Speed") ~= nil, "Tasability's SETTINGS page shows it")
 
 section("no Diagnostics")
-local h = getgenv().__HappaTAS3
+local h = getgenv().__TASpectrum
 eq(h and h.Diagnostics, nil, "no Diagnostics() command")
 local found = false
 for _, stage in pairs(E.pipe.stages or {}) do
@@ -79,9 +79,9 @@ eq(found, false, "no per-frame diagnostics handler")
 
 section("the settings file")
 local files = Files.new(Env)
-local V3_PATH = "HappaTasPort/Settings3.json"
+local V3_PATH = "TASpectrum/Settings3.json"
 local function load(settingsTable)
-	files:write(V3_PATH, HttpService:JSONEncode({ format = "HappaTAS3 settings", version = 1, settings = settingsTable, controls = {} }))
+	files:write(V3_PATH, HttpService:JSONEncode({ format = "TASpectrum settings", version = 1, settings = settingsTable, controls = {} }))
 	local st = Settings.new(Errors.new(function() end))
 	local sf = SettingsFile.new(files, st, Controls.new(), Lifecycle.new("cleanup test"))
 	sf:load()

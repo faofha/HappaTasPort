@@ -1,5 +1,5 @@
 -- ================================================================================================
---  TRAJECTORY FORCE  (HappaTAS 3 world, V3.13): one 1/240 s step of Roblox's humanoid forces, towards the targets of
+--  TRAJECTORY FORCE  (TASpectrum world, V3.13): one 1/240 s step of Roblox's humanoid forces, towards the targets of
 --  the frame (world/trajectory/control). The new speed; the caller moves the body at it (velocity first, then the
 --  position: Roblox's order, measured live).
 --  * Running / Landed: the horizontal speed closes 62.5 % of the gap to the target a step (MOVE_P 150 x 1/240),
@@ -11,7 +11,7 @@
 --  * Running off a slope's edge (no floor yet, not Freefall): the whole velocity steered toward the last floor's target
 --    along the slope, 62.5 % a step, no gravity (live: a dip at the top edge came back to 8.00 / 11.31 up).
 --  Force.step(state, ctrl, v, pos, h, g, jv, jumpDir) -> v, jumpFinished
---  Read in Eternal Obbying's Mid2026 era (a replica of Roblox's humanoid); written for HappaTAS, no code of theirs.
+--  Read in Eternal Obbying's Mid2026 era (a replica of Roblox's humanoid); written for TASpectrum, no code of theirs.
 -- ================================================================================================
 local Force = {}
 

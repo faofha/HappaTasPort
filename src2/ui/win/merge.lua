@@ -1,5 +1,5 @@
 -- ================================================================================================
---  MERGE WINDOW  (HappaTAS 3 ui, spec 8.3; V2.38.16's merge dialog and Merge Stats): opened by the Library's
+--  MERGE WINDOW  (TASpectrum ui, spec 8.3; V2.38.16's merge dialog and Merge Stats): opened by the Library's
 --  Merge with a saved run. It needs a run in use ("You must have a TAS to merge"), reads the file
 --  (Persist:readFrames: the run in use stays as it is), then offers Before / After: the file's run can go
 --  before the current one only if its last frame is Running, after it only if its first frame is (V2's

@@ -1,5 +1,5 @@
 -- ================================================================================================
---  LAYOUT  (HappaTAS 3 ui): the interface places its children itself (no UIListLayout / AutomaticSize:
+--  LAYOUT  (TASpectrum ui): the interface places its children itself (no UIListLayout / AutomaticSize:
 --  exact positions in the mock, no layout pass in Roblox). vstack / hstack set Positions only, through
 --  W.set; sizes are their owners'. textWidth measures with one hidden TextLabel (cached) that lives at the
 --  interface's top (Layout.probeParent, set by the app), never inside a control.

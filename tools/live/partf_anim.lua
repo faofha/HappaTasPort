@@ -28,7 +28,7 @@ function A.anim(speeds, progress)
 	progress = progress or function() end
 	P.use("h3", "HappaTasTest/h3.lua")
 	task.wait(1)
-	local E = getgenv().__HappaTAS3_T.engine
+	local E = getgenv().__TASpectrum_T.engine
 	local tl = E.tl
 	local function TT(f) if f < 1 or f > tl:count() then return 0 end return tl:get("TotalTime", f, 1) end
 	-- (on phys3's platform, away from the kit's Seat by the spawn: a truss 12 studs ahead)
@@ -145,7 +145,7 @@ end
 function A.camera(cycles)
 	P.use("h3", "HappaTasTest/h3.lua")
 	task.wait(1)
-	local E = getgenv().__HappaTAS3_T.engine
+	local E = getgenv().__TASpectrum_T.engine
 	local tl = E.tl
 	local cam = workspace.CurrentCamera
 	local root0 = E.library.root

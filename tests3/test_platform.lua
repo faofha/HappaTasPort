@@ -1,5 +1,5 @@
 -- ================================================================================================
--- HappaTAS 3, phase 1: the platform layer (executor functions with fallbacks, services, game calls)
+-- TASpectrum, phase 1: the platform layer (executor functions with fallbacks, services, game calls)
 -- Variants (PRE sets VARIANT): plain, cloneref (cloneref counted), signals (only getsignals), bare (no
 -- getgenv / cloneref / hookfunction: the script must still load), indexed (the executor's functions
 -- reached through the environment's metatable, not raw globals: how many executors provide them)
@@ -43,10 +43,10 @@ elseif VARIANT == "indexed" then
 	check(Env.has("hooks"), "hooks found behind the metatable")
 elseif VARIANT == "bare" then
 	eq(Env.genv, _G, "no getgenv: genv is _G")
-	-- (the CLI's _G is read-only: HappaTAS 3 still runs and warns once that it couldn't share its handle)
+	-- (the CLI's _G is read-only: TASpectrum still runs and warns once that it couldn't share its handle)
 	local warned, kept = false, {}
 	for _, l in ipairs(M.logs) do
-		if l:find("could not share __HappaTAS3", 1, true) then warned = true else kept[#kept + 1] = l end
+		if l:find("could not share __TASpectrum", 1, true) then warned = true else kept[#kept + 1] = l end
 	end
 	check(warned, "a read-only global table: warned, not stopped")
 	M.logs = kept

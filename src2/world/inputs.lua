@@ -1,11 +1,13 @@
 -- ================================================================================================
---  INPUTS  (HappaTAS 3 world plugin, order 30): keyboard and mouse recording, and their replay through
+--  INPUTS  (TASpectrum world plugin, order 30): keyboard and mouse recording, and their replay through
 --  the executor's input functions (V2.38.16 p10_inputs).
 --  Key ids are part of the file format (A-Z = 1-26, 0-9 = 27-36, ... LMB 96, RMB 97): never reorder.
+--  98 - 104 (middle button, Pause, Num Lock, Scroll Lock, the Windows keys, Print Screen) are recorded for
+--  NohBoard to show and never replayed.
 --  A frame's Input list holds events: id = pressed, -id = released, 10000 + n = n wheel notches.
 --  Columns: Input (list), Mouse (MX, MY, UVX, UVY), Viewport (list { VX, VY }: only when it changed).
---  Keys bound to HappaTAS controls are never recorded or replayed. Nothing is recorded while the player
---  types or a click lands on a HappaTAS window.
+--  Keys bound to TASpectrum controls are never recorded or replayed. Nothing is recorded while the player
+--  types or a click lands on a TASpectrum window.
 --  Replay: every key through keypress / keyrelease (V2.38.17: no VirtualInputManager); keys held while the Roblox
 --  window wasn't active are pressed when it is again; the real mouse is aimed through a measured fit
 --  (Real's mousemoveabs scales with integer maths) and each move is flushed with a 1 px step.
@@ -24,7 +26,7 @@ local SCROLL_LIMIT = SCROLL_BASE - 5000
 local SCROLL_UNIT = 120
 Inputs.SCROLL_BASE = SCROLL_BASE
 
--- (V2.38.16's list: { KeyCode name, Windows virtual-key code, short name }; the index is the id)
+-- (V2.38.16's list: { KeyCode name, Windows virtual-key code, short name, never replayed }; the index is the id)
 local KEYLIST = {
 	{ "A", 0x41, "A" }, { "B", 0x42, "B" }, { "C", 0x43, "C" }, { "D", 0x44, "D" }, { "E", 0x45, "E" }, { "F", 0x46, "F" },
 	{ "G", 0x47, "G" }, { "H", 0x48, "H" }, { "I", 0x49, "I" }, { "J", 0x4A, "J" }, { "K", 0x4B, "K" }, { "L", 0x4C, "L" },
@@ -51,31 +53,40 @@ local KEYLIST = {
 	{ "KeypadNine", 0x69, "Num9" }, { "KeypadMultiply", 0x6A, "Num*" }, { "KeypadPlus", 0x6B, "Num+" },
 	{ "KeypadMinus", 0x6D, "Num-" }, { "KeypadPeriod", 0x6E, "Num." }, { "KeypadDivide", 0x6F, "Num/" },
 	{ false, false, "LMB" }, { false, false, "RMB" },
+	-- (NohBoard: shown, never replayed)
+	{ false, false, "MMB" }, { "Pause", 0x13, "Pause", true }, { "NumLock", 0x90, "NumLk", true },
+	{ "ScrollLock", 0x91, "ScrLk", true }, { "LeftSuper", 0x5B, "LWin", true }, { "RightSuper", 0x5C, "RWin", true },
+	{ "Print", 0x2C, "PrtSc", true },
 }
-local ID_M1, ID_M2 = 96, 97
-Inputs.ID_M1, Inputs.ID_M2 = ID_M1, ID_M2
+local ID_M1, ID_M2, ID_M3 = 96, 97, 98
+Inputs.ID_M1, Inputs.ID_M2, Inputs.ID_M3 = ID_M1, ID_M2, ID_M3
 
 local KEY_BY_ENUM, KEY_VK, KEY_SHORT = {}, {}, {}
+-- every key id's Windows key code, the never-replayed ones too (NohBoard's layouts name keys by it)
+Inputs.VK = {}
 for id, k in ipairs(KEYLIST) do
 	KEY_SHORT[id] = k[3]
 	if k[1] then
 		local ok, item = pcall(function() return Enum.KeyCode[k[1]] end)
 		if ok and item then
 			KEY_BY_ENUM[item] = id
-			KEY_VK[id] = k[2]
+			Inputs.VK[id] = k[2]
+			if not k[4] then KEY_VK[id] = k[2] end
 		end
 	end
 end
 local MOUSE_BUTTON = { [Enum.UserInputType.MouseButton1] = true, [Enum.UserInputType.MouseButton2] = true,
 	[Enum.UserInputType.MouseButton3] = true }
 local function isMouseId(id) return id == ID_M1 or id == ID_M2 end
+local function isClick(id) return id == ID_M1 or id == ID_M2 or id == ID_M3 end
 local CAM_BUTTON = { [Enum.UserInputType.MouseButton2] = true, [Enum.UserInputType.MouseButton3] = true }
 
 function Inputs.idOf(inp)
 	local t = inp.UserInputType
 	if t == Enum.UserInputType.Keyboard then return KEY_BY_ENUM[inp.KeyCode]
 	elseif t == Enum.UserInputType.MouseButton1 then return ID_M1
-	elseif t == Enum.UserInputType.MouseButton2 then return ID_M2 end
+	elseif t == Enum.UserInputType.MouseButton2 then return ID_M2
+	elseif t == Enum.UserInputType.MouseButton3 then return ID_M3 end
 	return nil
 end
 
@@ -108,7 +119,7 @@ function Inputs:windowActive()
 	return (not ok) or a ~= false
 end
 
--- the key ids of HappaTAS's own controls
+-- the key ids of TASpectrum's own controls
 function Inputs:getControlIds()
 	local controls = self.E.controls
 	local sig = {}
@@ -136,7 +147,7 @@ function Inputs:pushEvent(e)
 	if #q > 256 then table.remove(q, 1) end
 end
 
--- the mouse is over a visible HappaTAS window (the interface sets ownWindows / mouseOverOwn)
+-- the mouse is over a visible TASpectrum window (the interface sets ownWindows / mouseOverOwn)
 function Inputs:overOwnUI()
 	local okM, m = pcall(self.uis.GetMouseLocation, self.uis)
 	if not okM then return false end
@@ -154,7 +165,7 @@ function Inputs:overOwnUI()
 	return self.mouseOverOwn ~= nil and self.mouseOverOwn(m) or false
 end
 
--- a mouse button pressed over a HappaTAS window is meant for that window, never a control
+-- a mouse button pressed over a TASpectrum window is meant for that window, never a control
 function Inputs:isOverOwnUI(inp)
 	return MOUSE_BUTTON[inp.UserInputType] == true and self:overOwnUI()
 end
@@ -166,7 +177,7 @@ function Inputs:start()
 		if proc and not E.settings:on("ignoreGameProcessed") then return end
 		local id = Inputs.idOf(inp)
 		if not id or self:getControlIds()[id] or E.typing:active(inp) then return end
-		if isMouseId(id) and self:overOwnUI() then return end
+		if isClick(id) and self:overOwnUI() then return end
 		if self.held[id] then return end
 		self.held[id] = true
 		self:pushEvent(id)

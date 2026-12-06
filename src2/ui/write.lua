@@ -1,5 +1,5 @@
 -- ================================================================================================
---  WRITE  (HappaTAS 3 ui): every property the interface sets goes through W.set, which writes only a
+--  WRITE  (TASpectrum ui): every property the interface sets goes through W.set, which writes only a
 --  value that changed. Roblox redraws a ScreenGui when anything in it changes and a Text write costs
 --  far more than a read (V2.37.2 / V2.38 live measurements), so an unchanged value is never written.
 --  The last value written is remembered per instance (weakly): only the interface writes its objects.

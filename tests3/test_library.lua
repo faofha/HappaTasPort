@@ -1,6 +1,6 @@
 -- needs: fsfail
 -- ================================================================================================
--- HappaTAS 3, phase 3: the library (listing with library.cache, folders, attempts, sort / search, safe
+-- TASpectrum, phase 3: the library (listing with library.cache, folders, attempts, sort / search, safe
 -- saving, rename / move / delete)
 -- ================================================================================================
 check(boot(3), "boots")
@@ -10,7 +10,7 @@ local Library = __T3("persist/library")
 local Codec6 = __T3("persist/codec6")
 local Timeline = __T3("engine/timeline")
 
-local ROOT = "HappaTasPort/lib"
+local ROOT = "TASpectrum/lib"
 
 -- a v6 file of n frames (encoded on a thread: the codec yields)
 local function v6file(n, saved, length)
@@ -219,7 +219,7 @@ do
 end
 section("folders: every one, empty ones too, sorted")
 do
-	local root2 = "HappaTasPort/lib2"
+	local root2 = "TASpectrum/lib2"
 	files:makeFolder(root2 .. "/A/B")
 	files:makeFolder(root2 .. "/C")
 	files:makeFolder(root2 .. "/A/B/D/E") -- (deeper than 3 levels: not listed)

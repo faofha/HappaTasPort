@@ -1,5 +1,5 @@
 -- ================================================================================================
--- HappaTAS 3, phase 4: time control, Frame Step and the humanoid on the TAS clock (V2.38.17's
+-- TASpectrum, phase 4: time control, Frame Step and the humanoid on the TAS clock (V2.38.17's
 -- tests/test_speedhack.lua sections, the same fixtures, numbers and mock models, through the shim of
 -- tests3/test_timecontrol.lua). Smooth motion and the world: tests3/test_timecontrol.lua.
 --   * a TAS recorded at speed s with real frames dt is the same TAS as one recorded at normal speed with
@@ -10,10 +10,10 @@
 -- (headless mock with a small humanoid model, not a real game)
 -- ================================================================================================
 check(boot(30), "boots")
--- (these checks are about the speed hack / a registry of their own: HappaTAS's own client objects, on by default
+-- (these checks are about the speed hack / a registry of their own: TASpectrum's own client objects, on by default
 -- since V3.1, would hold the same test parts while paused)
-getgenv().__HappaTAS3_T.engine.settings:set("syncClientObjects", 0)
-local E = getgenv().__HappaTAS3_T.engine
+getgenv().__TASpectrum_T.engine.settings:set("syncClientObjects", 0)
+local E = getgenv().__TASpectrum_T.engine
 local SettingsMod = __T3("engine/settings")
 local S = {
 	Set = function(name, v) return E.settings:set(SettingsMod.byV2[name].key, v) end,
@@ -266,7 +266,7 @@ do
 		tops[s] = top
 	end
 	check(tops[1] > 7 and math.abs(tops[1] - tops[0.25]) < 0.002, "a standing jump at 0.25x is as high as at 1x (" .. tops[0.25] .. " / " .. tops[1] .. ")")
-	-- a held step moves no timer of HappaTAS's own: in the air the off-floor timer is the game time since the jump
+	-- a held step moves no timer of TASpectrum's own: in the air the off-floor timer is the game time since the jump
 	S.Set("Speed Hack Speed", 0.25)
 	local seenOff = {}
 	local evJ = jumpAt(20)
@@ -443,7 +443,7 @@ M.floorEdgeX = nil
 hum.Jump = false
 
 section("1x: jump held through a pause in the air, the next jump is Roblox's")
--- (found live: on landing after a pause in the air with the jump held, HappaTAS made the jump itself as soon as it
+-- (found live: on landing after a pause in the air with the jump held, TASpectrum made the jump itself as soon as it
 -- saw the floor, still Landed, ~25 ms after touching it instead of Roblox's ~55 ms, at 75 FPS and up: Roblox makes
 -- it once Jumping is enabled again. Slow motion is Frame Step: Roblox's own steps, the same there)
 do
@@ -468,7 +468,7 @@ do
 	end
 	local j1, off1 = landing(1)
 	eq(off1, nil, "1x: the landing ends the timer")
-	eq(j1, 0, "1x: HappaTAS makes no jump on landing (Roblox does)")
+	eq(j1, 0, "1x: TASpectrum makes no jump on landing (Roblox does)")
 end
 
 -- (Roblox's Landed state, real-time, as measured live: the mock models it from here on)

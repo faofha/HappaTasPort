@@ -1,5 +1,5 @@
 -- ================================================================================================
---  CURSOR  (HappaTAS 3 world plugin, order 60): the NohBoard fake cursor (V2.38.16 p11_cursor).
+--  CURSOR  (TASpectrum world plugin, order 60): the NohBoard fake cursor (V2.38.16 p11_cursor).
 --  While the camera has the mouse locked (right click, shift lock, first person) a fake cursor image stays
 --  where the cursor was and the real cursor is hidden.
 --   * Creating: the fake cursor is shown on the same pixel as the real one FIRST, the real cursor is hidden
@@ -41,7 +41,7 @@ function Cursor:ensure()
 	if img and img.Parent then return true end
 	if not self.sg then
 		local sg = Instance.new("ScreenGui")
-		sg.Name = "HappaCursor"
+		sg.Name = "TASpectrumCursor"
 		sg.ResetOnSpawn = false
 		sg.IgnoreGuiInset = true
 		pcall(function() sg.AutoLocalize = false end)

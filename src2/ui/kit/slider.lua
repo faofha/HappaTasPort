@@ -1,5 +1,5 @@
 -- ================================================================================================
---  SLIDER  (HappaTAS 3 ui kit): the mockup's slider (a 112 x 4 track, accent fill, a 22 px glass knob)
+--  SLIDER  (TASpectrum ui kit): the mockup's slider (a 112 x 4 track, accent fill, a 22 px glass knob)
 --  with its value as a number beside it. Click or drag on the track; click the number to type a value
 --  (Enter or leaving the box applies it, Esc keeps the old one). A typed value goes through
 --  opts.sanitize(text) -> value | nil when given, else: a number, clamped to min / max, on the step
