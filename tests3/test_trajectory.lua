@@ -2347,6 +2347,46 @@ do
 	M.steps(2)
 end
 
+section("the lines stay on the character every frame (live: PC every 2nd frame, a phone 17 a second, the jump arc behind)")
+-- (a line takes more than a frame's budget to work out: it starts where the character was when it began. Live at 60
+-- FPS walking at 16 studs/s the jump arc took off up to 0.8 studs behind on a PC and 1.07 with a phone's 20 updates a
+-- second. The jump arc is a jump from now: it is moved to start at the character; both lines follow every frame)
+do
+	s:set("showTrajectory", 1)
+	place(Vector3.new(-60, 3, 0))
+	M.steps(2)
+	hum:Move(Vector3.new(1, 0, 0))
+	M.steps(6)
+	for _, case in ipairs({ { false, 0.00002 }, { true, 0.00002 }, { true, nil } }) do
+		local touch = case[1]
+		TR.touchOnly = touch
+		TR.budget = case[2] -- (0.00002: every line takes several frames, as on a slow device; nil: a phone's frames between its 20 updates a second)
+		local worst, moved, frames, lastRed = 0, 0, 0, nil
+		for _ = 1, 40 do
+			M.step(1 / 60)
+			local red = TR.lines.red
+			if red and red[1] and red[2] then
+				frames = frames + 1
+				local p = E.char.hrp.Position
+				local tk = TR.raw and TR.raw.red and TR.raw.red[1]
+				if tk then
+					local off = TR.lines.red[2] - p
+					worst = math.max(worst, -(off.X)) -- (how far the arc's next point is behind the character)
+				end
+				if red[1] ~= lastRed then moved = moved + 1 end
+				lastRed = red[1]
+			end
+		end
+		local name = (touch and "a phone" or "a PC") .. (case[2] and ", slow" or "")
+		check(frames >= 30, name .. ": a jump line shown (" .. frames .. " frames)")
+		check(worst < 0.02, name .. ": the jump arc never starts behind the character (" .. string.format("%.3f", worst) .. " studs)")
+		check(moved >= frames - 1, name .. ": the lines move every frame (" .. moved .. " of " .. frames .. ")")
+	end
+	TR.budget, TR.touchOnly = nil, false
+	hum:Move(Vector3.zero)
+	M.steps(2)
+end
+
 section("review: long lines stay at most 60 segments")
 s:set("trajectoryTime", 5)
 TR.key = nil

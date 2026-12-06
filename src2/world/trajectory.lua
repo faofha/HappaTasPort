@@ -746,7 +746,8 @@ function Trajectory:onFrameEnd(dt)
 	else
 		self.n = self.n + 1
 		if self.n % EVERY ~= 0 and self.lines.green then return end
-		if self.touchOnly and self.lines.green and os.clock() - self.lastRun < TOUCH_GAP - 1e-4 then return end
+		-- (between a phone's updates the lines shown still follow the character every frame)
+		if self.touchOnly and self.lines.green and os.clock() - self.lastRun < TOUCH_GAP - 1e-4 then self:follow() return end
 		-- (nothing changed since the last prediction: standing still costs nothing)
 		local hrp = E.char.hrp
 		local p, v = hrp.Position, hrp.AssemblyLinearVelocity
@@ -773,9 +774,11 @@ function Trajectory:onFrameEnd(dt)
 		local green = Sim.run(st, { move = move, jump = held }, world, opts)
 		local red = nil
 		if not held and Sim.canJump(st) then red = Sim.run(st, { move = move, tap = true }, world, opts) end
-		self:finish(green, red, paused)
+		self:finish(green, red, paused, st.pos)
 	end)
 	self:resume()
+	-- (not ready this frame: the lines shown follow the character meanwhile)
+	if self.job and not paused then self:follow() end
 end
 
 -- one frame's slice of the job
@@ -826,20 +829,36 @@ function Trajectory:from(paused)
 	return pic and pic.Position or E.char.hrp.Position
 end
 
--- a finished job's lines
-function Trajectory:finish(green, red, paused)
-	self.raw = { green = green, red = red }
-	local from = self:from(paused)
-	self.lines = { green = trimLine(green, from), red = trimLine(red, from) }
+-- the jump line moved to start at `from`: it is a jump from now, and a line worked out over several frames (or a
+-- phone's 20 a second) began where the character was then (live: up to 0.8 studs behind on a PC, 1.07 on a phone)
+local function shiftLine(line, at, from)
+	if not (line and at and from and #line > 1) then return line end
+	local d = from - at
+	if d.Magnitude < 1e-4 then return line end
+	local out = table.create(#line)
+	for i = 1, #line do out[i] = line[i] + d end
+	return out
+end
+
+-- the lines to draw from the raw ones (the walking line stays where the world puts it, cut at the character)
+function Trajectory:shown(from)
+	local raw = self.raw
+	return { green = trimLine(raw.green, from), red = shiftLine(raw.red, raw.at, from) }
+end
+
+-- a finished job's lines (at = where the character was when the job began)
+function Trajectory:finish(green, red, paused, at)
+	self.raw = { green = green, red = red, at = at }
+	self.lines = self:shown(self:from(paused))
 	self:paint()
 end
 
--- while the next lines are worked out: the ones shown keep starting at the character
+-- every frame until the next lines are ready: the ones shown keep starting at the character
 function Trajectory:follow()
 	local raw = self.raw
 	local from = self:from(false)
 	if not (raw and raw.green and from) then return end
-	self.lines = { green = trimLine(raw.green, from), red = trimLine(raw.red, from) }
+	self.lines = self:shown(from)
 	self:paint()
 end
 
