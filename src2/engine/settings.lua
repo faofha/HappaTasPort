@@ -112,6 +112,10 @@ Settings.SCHEMA = {
 	row("showNohBoard", nil, "NohBoard", 0, { classicToo = true, desc = "Shows a NohBoard keyboard with the keys held (the frame's keys while testing or paused)" }),
 	row("nohboardLayout", nil, "NohBoard", "", { kind = "text", maxLength = 200, classicToo = true, desc = "group/layout, e.g. Normal/us_intl (put NohBoard's zip in TASpectrum/NohBoard)" }),
 	row("nohboardStyle", nil, "NohBoard", "", { kind = "text", maxLength = 200, classicToo = true, desc = "A style next to the layout, or global/<name>; empty = NohBoard's default" }),
+	row("nohboardMove", nil, "NohBoard", 0, { classicToo = true, desc = "Drag it to move it, its bottom-right corner to resize it (clicks on it aren't recorded)" }),
+	row("nohboardX", nil, "NohBoard", 0, { kind = NUM, min = 0, max = 100, classicToo = true, desc = "Where it sits across the screen (%): 0 = left edge, 100 = right edge" }),
+	row("nohboardY", nil, "NohBoard", 100, { kind = NUM, min = 0, max = 100, classicToo = true, desc = "Where it sits down the screen (%): 0 = top edge, 100 = bottom edge" }),
+	row("nohboardSize", nil, "NohBoard", 0, { kind = NUM, min = 0, max = 400, classicToo = true, desc = "% of the layout's own size; 0 = fits the screen's corner" }),
 
 	row("syncClientObjects", "Sync Client Objects", "World sync", 1, { desc = "Client objects, button timers, lighting and the EToH kit follow the TAS" }),
 	row("smoothClientObjects", "Smooth Client Objects", "World sync", 1, { follows = "syncClientObjects", desc = "Fills the gaps between client object frames smoothly" }),
@@ -178,7 +182,8 @@ local NAMES = {
 	easingDirection = "Easing direction", bezierX1 = "Curve x1", bezierY1 = "Curve y1", bezierX2 = "Curve x2", bezierY2 = "Curve y2",
 	interface = "Interface", speedHackModes = "Speed Hack In", uiSounds = "Interface sounds", uiSoundVolume = "Sound volume",
 	pausedMouse = "Keep Mouse Position (Paused)", replayChat = "Replay Chat", showTrajectory = "Show Trajectory", trajectoryTime = "Trajectory Time", trajectoryThickness = "Trajectory Thickness", trajectoryColor = "Trajectory Colour", trajectoryJumpColor = "Jump Line Colour", showTrajectoryIn = "Show Trajectory In", showTasPath = "Show TAS Path", tasPathColor = "TAS Path Colour", tasPathJumpColor = "TAS Path Jump Colour", smoothSlowMotion = "Smooth Slow Motion", invisibleMouseSpeed = "NohBoard Mouse Speed",
-	showNohBoard = "Show NohBoard", nohboardLayout = "NohBoard Layout", nohboardStyle = "NohBoard Style",
+	showNohBoard = "Show NohBoard", nohboardLayout = "NohBoard Layout", nohboardStyle = "NohBoard Style", nohboardMove = "Move NohBoard",
+	nohboardX = "NohBoard X (%)", nohboardY = "NohBoard Y (%)", nohboardSize = "NohBoard Size (%)",
 	glideManipulation = "Glide Manipulation", glideChance = "Glide Chance (%)",
 	classicMainColor = "Main Colour", classicWindow = "Window", classicPanel = "Panel", classicButton = "Button", classicShade = "Shade", classicScrollBar = "Scroll Bar", classicLight = "Light Fill", classicText = "Text", classicDarkText = "Dark Text", classicLabelText = "Label Text", classicPlaceholder = "Placeholder Text", classicSectionTitle = "Section Title", classicOutline = "Outline", classicFieldOutline = "Field Outline", classicDivider = "Divider", classicLine = "Line", classicLightOutline = "Light Outline", classicCancel = "Cancel", classicWarning = "Warning", classicMergeOk = "Merge OK", classicToggleOff = "Toggle Off", classicIconButton = "Icon Button", classicSwitchOn = "Switch On", classicSwitchOff = "Switch Off", classicBackground = "Background", classicBackgroundTransparency = "Background Transparency", classicBackgroundFit = "Background Fit",
 }

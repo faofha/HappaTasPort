@@ -128,6 +128,8 @@ local TOPICS = {
 		.. "rename it to NohBoard.bin), turn on Show NohBoard and type a layout "
 		.. "like Normal/us_intl (and a style if you like). It shows the keys you hold, or the frame's keys while testing or "
 		.. "paused.\n\n"
+		.. "Turn on Move NohBoard to drag the keyboard (its bottom-right corner resizes it); clicks on it aren't "
+		.. "recorded while that is on.\n\n"
 		.. "Keep Mouse Position (Paused) shows a see-through cursor where the mouse was on the frame you are on, and "
 		.. "puts the mouse back there when you unpause.\n\n"
 		.. "Holding right click while paused keeps the cursor locked like in the game, so unpausing with it held "
