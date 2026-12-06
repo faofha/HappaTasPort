@@ -18877,6 +18877,7 @@ __mods["ui/updatelog"] = function(import)
 			"   -   Trajectory: shift lock keeps the facing, trusses need it",
 			"   -   Trajectory: a fast truss grab pulls you in, as live",
 			"   -   Trajectory: a truss under a ceiling acts as live",
+			"   -   Tasability: the search bar fits, magnifier on the left",
 			"   -   Trajectory: shows in Test too (Show Trajectory In)",
 			"   -   Show TAS Path: the whole run's path, jumps marked",
 			"   -   Mobile thumbstick: its ring follows the finger in Test",
@@ -22630,6 +22631,42 @@ __mods["ui/compact/keys"] = function(import)
 	end
 	return TKeys
 end
+__mods["ui/compact/search"] = function(import)
+	local W = import("ui/write")
+	local K = import("ui/kit/base")
+	local Field = import("ui/kit/field")
+	local Search = {}
+	Search.PAD = 3
+	Search.TEXT = 11
+	function Search.new(ctx, parent, opts)
+		local w, h, pad = opts.w or 160, opts.h or 18, Search.PAD
+		local f = Field.new(ctx, parent, { search = true, w = w, placeholder = opts.placeholder })
+		f.gui.Size = UDim2.new(0, w, 0, h)
+		local isz = h - 2 * pad
+		local icon, box = f.icon, f.box
+		icon.AnchorPoint = Vector2.new(0, 0.5)
+		icon.Position = UDim2.new(0, pad, 0.5, 0)
+		icon.Size = UDim2.new(0, isz, 0, isz)
+		local lens, handle = icon:FindFirstChild("Lens"), icon:FindFirstChild("Handle")
+		local lsz = math.floor(isz * 0.6 + 0.5)
+		lens.Position = UDim2.new(0, 1, 0, 1)
+		lens.Size = UDim2.new(0, lsz, 0, lsz)
+		local rim = lens:FindFirstChildOfClass("UIStroke")
+		if rim then rim.Thickness = 1 end
+		local hl = math.floor(isz * 0.4 + 0.5)
+		local ext = (hl / 2 + 0.5) * math.cos(math.rad(45))
+		handle.Size = UDim2.new(0, hl, 0, 1)
+		handle.Position = UDim2.new(0, isz - 0.5 - ext, 0, isz - 0.5 - ext)
+		box.Position = UDim2.new(0, 2 * pad + isz, 0, 0)
+		box.Size = UDim2.new(1, -(3 * pad + isz), 1, 0)
+		box.TextXAlignment = Enum.TextXAlignment.Left
+		K.style(f, function(th)
+			W.set(box, "TextSize", math.min(th.size(Search.TEXT), isz))
+		end)
+		return f
+	end
+	return Search
+end
 __mods["ui/compact/host"] = function(import)
 	local K = import("ui/kit/base")
 	local Host = {}
@@ -22872,7 +22909,7 @@ end
 __mods["ui/compact/compact"] = function(import)
 	local W = import("ui/write")
 	local K = import("ui/kit/base")
-	local Field = import("ui/kit/field")
+	local Search = import("ui/compact/search")
 	local CK = import("ui/compact/kit")
 	local CONFIG = import("config")
 	local Host = import("ui/compact/host")
@@ -22986,9 +23023,8 @@ __mods["ui/compact/compact"] = function(import)
 		self.status.label.TextXAlignment = Enum.TextXAlignment.Left
 		self.status.label.Position = UDim2.new(0, 6, 0, 0)
 		self.minimise = chip("_", -30, 22, { button = true, onClick = function() self:setFolded(not self.folded) end })
-		local search = Field.new(ctx, bar, { search = true, w = 160, placeholder = "search settings..." })
+		local search = Search.new(ctx, bar, { w = 160, h = 18, placeholder = "search settings..." })
 		search.gui.Position = UDim2.new(1, -322, 0, 5)
-		search.gui.Size = UDim2.new(0, 160, 0, 18)
 		search.gui.ZIndex = 3
 		self.search = search
 		self.pieces[#self.pieces + 1] = search
