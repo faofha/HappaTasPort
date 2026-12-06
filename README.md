@@ -95,6 +95,10 @@ buttons.
   - *Older kit ziplines* (a "Zipline" part with a ClientObjectScript): go back to the middle of a ride and
     unpause, and the ride starts again where it was; go to a frame off the zipline (or start Test) and a ride
     going ends. This works even with Sync Client Objects off.
+  - *Kit swings and vines* (Mountables Swing / Vine): which one you ride is saved per frame. Going back
+    before the grab ends the ride the kit's way (swing handle back at rest, vine shown again, no cooldown
+    left); unpausing in the middle of a ride starts it again there, and grabbing again inside the kit's
+    cooldown keeps the ride. Test grabs and lets go on the recorded frames.
 - **Speed hack** (Settings > Speed hack): slow motion while recording (0.1x - 1x), like a video played
   slower. The character (walking, turning, jumps, coyote time), gravity, animations, the camera's
   zoom and the world (constraints, conveyors, bounce pads, swings, kit timers) change speed; the run is saved

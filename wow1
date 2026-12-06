@@ -81,6 +81,8 @@ __mods["platform/env"] = function(import)
 	Env.cloneref = fn(cloneref, clonereference)
 	Env.getgc, Env.filtergc = fn(getgc), fn(filtergc)
 	Env.getupvalues = fn(type(debug) == "table" and debug.getupvalues or nil, getupvalues)
+	Env.getupvalue = fn(type(debug) == "table" and debug.getupvalue or nil, getupvalue)
+	Env.setupvalue = fn(type(debug) == "table" and debug.setupvalue or nil, setupvalue)
 	Env.getconnections = fn(getconnections, getsignals, get_signal_cons)
 	Env.hookfunction = fn(hookfunction, replaceclosure)
 	Env.restorefunction = fn(restorefunction)
@@ -14772,6 +14774,264 @@ __mods["world/kit/zipline"] = function(import)
 	end
 	return Zipline
 end
+__mods["world/kit/mountables"] = function(import)
+	local Env = import("platform/env")
+	local Mountables = { name = "mountables", order = 63 }
+	Mountables.__index = Mountables
+	local NEAR = 1.5
+	local RESCAN = 2
+	local PLATFORM_STANDING = Enum.HumanoidStateType.PlatformStanding.Value
+	function Mountables.new(E)
+		E.tl:addColumn("Mount", "list", 1, { key = "Mount" })
+		return setmetatable({ E = E, list = nil, scanned = -math.huge }, Mountables)
+	end
+	local function kindOf(m)
+		if not m:IsA("Model") then return nil end
+		local h, top = m:FindFirstChild("Handle"), m:FindFirstChild("Top")
+		if h and top and h:IsA("BasePart") and top:IsA("BasePart") then return "swing" end
+		local v, ap, vc = m:FindFirstChild("VinePart"), m:FindFirstChild("AttachmentPart"), m:FindFirstChild("VineConstraint")
+		if v and ap and vc and v:IsA("BasePart") and ap:IsA("BasePart") then return "vine" end
+		return nil
+	end
+	Mountables.kindOf = kindOf
+	local function resolve(o)
+		local get, ups = Env.getconnections, Env.getupvalues
+		if not (get and ups) then return end
+		local ok, conns = pcall(get, o.part.Touched)
+		if not ok or type(conns) ~= "table" then return end
+		for _, c in ipairs(conns) do
+			local f = c.Function
+			local okU, list = pcall(ups, f)
+			if f and okU and type(list) == "table" then
+				for _, g in pairs(list) do
+					if type(g) == "function" then
+						local okG, gl = pcall(ups, g)
+						if okG and type(gl) == "table" then
+							local hasModel, flag, rest, weld, lib = false, nil, nil, nil, nil
+							local n = 0
+							for k in pairs(gl) do if type(k) == "number" and k > n then n = k end end
+							for k = 1, n do
+								local u = gl[k]
+								if u == o.model then hasModel = true end
+								if type(u) == "boolean" and not flag then flag = k end
+								if typeof(u) == "CFrame" and not rest then rest = u end
+								if typeof(u) == "Instance" and u:IsA("WeldConstraint") and not weld then weld = u end
+							end
+							if hasModel and flag then
+								for _, u in pairs(list) do
+									if type(u) == "table" and type(rawget(u, "Character")) == "table" then lib = u end
+								end
+								o.mount, o.flag, o.rest, o.weld, o.lib = g, flag, rest, weld, lib
+								return
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	local function flagOf(o)
+		local get = Env.getupvalue
+		if not get then return nil end
+		local ok, v = pcall(get, o.mount, o.flag)
+		if ok then return v end
+		return nil
+	end
+	local function setFlag(o, v)
+		local set = Env.setupvalue
+		if set and o.mount then pcall(set, o.mount, o.flag, v) end
+	end
+	local function stopFade(o)
+		local ups = Env.getupvalues
+		if not ups then return end
+		local ok, list = pcall(ups, o.mount)
+		if not ok or type(list) ~= "table" then return end
+		for _, u in pairs(list) do
+			if (typeof(u) == "Instance" and u:IsA("Tween")) or (type(u) == "table" and type(rawget(u, "Cancel")) == "function") then
+				pcall(u.Cancel, u)
+			end
+		end
+	end
+	function Mountables:objects()
+		local now = os.clock()
+		if self.list and now - self.scanned < RESCAN then return self.list end
+		local old = {}
+		for _, o in ipairs(self.list or {}) do old[o.model] = o end
+		local list = {}
+		local cp = workspace:FindFirstChild("ClientParts")
+		if cp then
+			for _, d in ipairs(cp:GetDescendants()) do
+				local kind = kindOf(d)
+				if kind then
+					local o = old[d] or { model = d, kind = kind }
+					o.path = d:GetFullName()
+					o.part = kind == "swing" and d:FindFirstChild("Handle") or d:FindFirstChild("VinePart")
+					o.top = kind == "swing" and d:FindFirstChild("Top") or d:FindFirstChild("AttachmentPart")
+					o.mount = nil
+					resolve(o)
+					if kind == "vine" and o.mount and not o.shown and flagOf(o) == false then o.shown = o.part.Transparency end
+					list[#list + 1] = o
+				end
+			end
+		end
+		self.list, self.scanned = list, now
+		return list
+	end
+	local function circle(o)
+		local a = o.top:FindFirstChild("SwingAttachment")
+		local c = a and a:IsA("Attachment") and a.WorldPosition or o.top.Position
+		local rest = o.rest and (o.top.CFrame * o.rest).Position or o.part.Position
+		return c, (rest - c).Magnitude
+	end
+	local function offBy(o, cf)
+		local h = (cf * CFrame.new(0, o.part.Size.Y / 2 + 2, 0)).Position
+		local c, r = circle(o)
+		local e = math.abs((h - c).Magnitude - r)
+		if e <= NEAR then return e end
+		return nil
+	end
+	Mountables.offBy = offBy
+	function Mountables:ridingAt(tl, i)
+		if i < 1 or i > tl:count() then return nil end
+		local path = tl:getList("Mount", i)
+		if path ~= nil or tl.meta.mounts then
+			if path == nil then return nil end
+			for _, o in ipairs(self:objects()) do
+				if o.path == path then return o end
+			end
+			return nil
+		end
+		if tl:get("State", i, 1) ~= PLATFORM_STANDING then return nil end
+		local cf = self.E.char:cframeAt(tl, i)
+		local best, bestE = nil, math.huge
+		for _, o in ipairs(self:objects()) do
+			local e = o.kind == "swing" and offBy(o, cf)
+			if e and e < bestE then best, bestE = o, e end
+		end
+		return best
+	end
+	function Mountables:live(o)
+		local hrp = self.E.char.hrp
+		if not hrp then return false end
+		for _, w in ipairs(hrp:GetChildren()) do
+			if w:IsA("WeldConstraint") then
+				local p = w.Part1
+				if p and (p == o.part or p:IsDescendantOf(o.model)) then return true end
+			end
+		end
+		return false
+	end
+	local function toRest(o)
+		if o.kind ~= "swing" or not o.rest then return end
+		local h = o.part
+		h.CFrame = o.top.CFrame * o.rest
+		if o.weld then o.weld.Enabled = true end
+		h.AssemblyLinearVelocity = Vector3.zero
+		h.AssemblyAngularVelocity = Vector3.zero
+	end
+	function Mountables:endRide(o)
+		local get, ups = Env.getconnections, Env.getupvalues
+		local jb = o.lib and rawget(o.lib, "JumpButton")
+		local ev = type(jb) == "table" and rawget(jb, "JumpEvent")
+		if not (get and ups and ev) then return end
+		local ok, conns = pcall(get, ev.Event)
+		if not ok or type(conns) ~= "table" then return end
+		for _, c in ipairs(conns) do
+			local okU, list = pcall(ups, c.Function)
+			if okU and type(list) == "table" then
+				for _, g in pairs(list) do
+					if type(g) == "function" then
+						local okG, gl = pcall(ups, g)
+						if okG and type(gl) == "table" then
+							for _, u in pairs(gl) do
+								if u == o.model then task.spawn(pcall, g); break end
+							end
+						end
+					end
+				end
+			end
+		end
+		if self:live(o) then return end
+		setFlag(o, false)
+		toRest(o)
+		if o.kind == "vine" and o.shown then o.part.Transparency = o.shown end
+	end
+	function Mountables:endAll(except)
+		local ended = false
+		for _, o in ipairs(self:objects()) do
+			if o ~= except and self:live(o) then self:endRide(o); ended = true end
+		end
+		return ended
+	end
+	function Mountables:startRide(o)
+		local hrp = self.E.char.hrp
+		if not (hrp and o.mount) then return false end
+		setFlag(o, false)
+		task.spawn(pcall, o.mount, hrp, true)
+		return self:live(o)
+	end
+	function Mountables:guard()
+		if not self.list then return end
+		for _, o in ipairs(self.list) do
+			if o.mount and self:live(o) then
+				if flagOf(o) == false then
+					setFlag(o, true)
+					if o.kind == "swing" then
+						if o.weld then o.weld.Enabled = false end
+						local s = o.saved
+						if s then
+							o.part.CFrame = s[1]
+							o.part.AssemblyLinearVelocity = s[2]
+							o.part.AssemblyAngularVelocity = s[3]
+						end
+					else
+						stopFade(o)
+						o.part.Transparency = 1
+					end
+				elseif o.kind == "swing" then
+					local h = o.part
+					o.saved = { h.CFrame, h.AssemblyLinearVelocity, h.AssemblyAngularVelocity }
+				end
+			else
+				o.saved = nil
+			end
+		end
+	end
+	function Mountables:fill(tl, i)
+		tl.meta.mounts = true
+		for _, o in ipairs(self.list or self:objects()) do
+			if self:live(o) then tl:setList("Mount", i, o.path) return end
+		end
+	end
+	function Mountables:onShowFrame(tl, i)
+		if self:endAll(self:ridingAt(tl, i)) then self.E.char:syncFrame(tl, i) end
+	end
+	local AHEAD = 3
+	function Mountables:follow(tl, n, ahead)
+		local o = self:ridingAt(tl, n)
+		local keep = o
+		if not o and ahead then
+			for k = 1, AHEAD do
+				local nx = self:ridingAt(tl, n + k)
+				if nx and self:live(nx) then keep = nx break end
+			end
+		end
+		self:endAll(keep)
+		if not o or self:live(o) then return end
+		local ch = self.E.char
+		local hrp = ch.hrp
+		local cf = ch:cframeAt(tl, n)
+		if not self:startRide(o) then return end
+		hrp.CFrame = cf
+		hrp.AssemblyLinearVelocity = ch:linAt(tl, n)
+		hrp.AssemblyAngularVelocity = ch:angAt(tl, n)
+	end
+	function Mountables:onBeginRecording(tl, n) self:follow(tl, n) end
+	function Mountables:onPlayTo(tl, f) self:follow(tl, f, true) end
+	function Mountables:onFrameStart() self:guard() end
+	function Mountables:onAfterPhysics() self:guard() end
+	return Mountables
+end
 __mods["engine/merge"] = function(import)
 	local Util = import("engine/util")
 	local round = Util.round
@@ -19463,6 +19723,9 @@ __mods["ui/win/helptext"] = function(import)
 			.. "effects play again in Test.\n\n"
 			.. "Older kit ziplines: go back into a ride and unpause, and the ride starts again where it was. Go to a "
 			.. "frame off the zipline (or start Test) and a ride going ends. This works with Sync Client Objects off too.\n\n"
+			.. "Kit swings and vines: the one you ride is saved with each frame. Go back before the grab and the ride "
+			.. "ends the kit's way (the swing hangs where it rests, the vine shows again, no cooldown left); unpause in "
+			.. "the middle of a ride and it starts again there. Test grabs and lets go on the saved frames.\n\n"
 			.. "Lighting changes are kept with your TAS too.\n\n"
 			.. "Death & Respawn Recording (Record Death & Respawn): your TAS can go through deaths, and playback carries "
 			.. "on with the new character.\n\n"
@@ -28095,6 +28358,7 @@ __mods["main"] = function(import)
 	local KitClockPlugin = import("world/kit/clock")
 	local KitObjectsPlugin = import("world/kit/objects")
 	local Zipline = import("world/kit/zipline")
+	local Mountables = import("world/kit/mountables")
 	local Merge = import("engine/merge")
 	local Files = import("platform/files")
 	local Library = import("persist/library")
@@ -28147,6 +28411,7 @@ __mods["main"] = function(import)
 		E.kitClock = guard(E.plugins:add(KitClockPlugin.new(E)), "kitClock")
 		E.kitObjects = guard(E.plugins:add(KitObjectsPlugin.new(E)), "kitObjects")
 		E.zipline = guard(E.plugins:add(Zipline.new(E)), "zipline")
+		E.mountables = guard(E.plugins:add(Mountables.new(E)), "mountables")
 		Run.registerCarry(E.tl)
 		E.library = Library.new(E.files, "TASpectrum/" .. tostring(game.PlaceId))
 		E.persist = Persist.new(E)
