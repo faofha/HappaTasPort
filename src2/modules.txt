@@ -54,6 +54,7 @@ world/trajectory
 world/kit/clock
 world/kit/vanishers
 world/kit/objects
+world/kit/zipline
 engine/merge
 engine/modes
 engine/frame
