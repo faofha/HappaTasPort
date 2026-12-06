@@ -10,7 +10,7 @@
 --  and rotation counts; trusses, bounce pads, jump launchers and conveyors keep the rules measured live.
 --  Pure: no engine, no instances.
 --  Sim.run(start, input, world, opts) -> points (every opts.every s, the start first, the final point last),
---    info { jumped, cut, look (the body's facing at the end) }
+--    points.t[i] = point i's game time from the start; info { jumped, cut, look (the body's facing at the end) }
 --    start = { pos, vel, onFloor, offTime, jumping, airJumped, climb? ({ n = the truss face's outward normal, top =
 --              its top's height, p?, face? }), ground (root height over the floor), box (collision box), cf (its
 --              rotation), walkSpeed, jumpSpeed, maxSlope (degrees), gravity, top? (head room), floorNormal?,
@@ -252,7 +252,8 @@ function Sim.run(st, input, world, opts)
 	end
 	local steps = math.max(0, math.floor((opts.time or 1) / h + 0.5))
 	local every = math.max(1, math.floor((opts.every or 1 / 30) / h + 0.5))
-	local points, info = { pos }, { jumped = hs.state == "Jumping", cut = false }
+	-- (points.t: each point's game time from the start, so a line kept for a while can be cut to the same length)
+	local points, info = { pos, t = { 0 } }, { jumped = hs.state == "Jumping", cut = false }
 	local i, fi = 0, 0
 	while i < steps do
 		fi = fi + 1
@@ -573,11 +574,11 @@ function Sim.run(st, input, world, opts)
 						landing = denseLeft > 0 and ctrl.desiredAlt < math.huge and pos.Y < ctrl.desiredAlt - 1e-6
 					end
 				end
-				if i % every == 0 or landing then points[#points + 1] = pos end
+				if i % every == 0 or landing then points[#points + 1] = pos; points.t[#points] = i * h end
 			end
 		end
 	end
-	if points[#points] ~= pos then points[#points + 1] = pos end -- (the final point, wherever the last mark fell)
+	if points[#points] ~= pos then points[#points + 1] = pos; points.t[#points] = i * h end -- (the final point, wherever the last mark fell)
 	info.look = rot.LookVector
 	return points, info
 end

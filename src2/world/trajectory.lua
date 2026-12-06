@@ -34,6 +34,9 @@ local STATE_TIMER = { Jumping = 0.5, Landed = 0.05 }
 
 local TOUCH_GAP = 0.05 -- (a touch screen without a keyboard, a phone: the line is worked out at most 20 times a second.
 -- Live on a PC one update took ~3 ms for 3 s ahead, right at BUDGET: a phone would pay that every frame and cut lines)
+-- (walking on with the same keys at the same speed, still on the line drawn: it is kept, not worked out again. Live it
+-- was 2.6 ms a frame redone every frame; at most this old in game time, the velocity within KEEP_SPEED of the line's start)
+local KEEP_TIME, KEEP_SPEED, KEEP_NEAR = 0.1, 0.1, 0.05
 local CONTROLS_EVERY = 2 -- (seconds between looks for the game's control script)
 local MAX_SEGMENTS = 60 -- (per line: a long Trajectory Time gets longer segments, not more of them)
 -- (phase 3: moving parts near the character, nearest first; one that moves less than this is part of the still world)
@@ -753,12 +756,18 @@ function Trajectory:onFrameEnd(dt)
 		local p, v = hrp.Position, hrp.AssemblyLinearVelocity
 		-- (the body's facing too: on a truss a jump off goes away from it, and shift lock turns it with the camera alone)
 		local lk = E.char.hrp.CFrame.LookVector
-		local key = turnKey .. string.format("|%.3f,%.3f,%.3f|%.3f,%.3f,%.3f|%.2f,%.2f|", p.X, p.Y, p.Z, v.X, v.Y, v.Z, lk.X, lk.Z) .. tostring(move) .. "|"
-			.. tostring(held) .. "|" .. tostring(hum:GetState()) .. "|" .. tostring(E.settings:get("trajectoryTime"))
+		local input = turnKey .. string.format("|%.2f,%.2f|", lk.X, lk.Z) .. tostring(move) .. "|" .. tostring(held) .. "|"
+			.. tostring(hum:GetState()) .. "|" .. tostring(E.settings:get("trajectoryTime"))
+		local key = string.format("%.3f,%.3f,%.3f|%.3f,%.3f,%.3f|", p.X, p.Y, p.Z, v.X, v.Y, v.Z) .. input
 		-- (moving parts near: the lines follow them even while the character stands still)
 		if key == self.key and self.lines.green and #self.movers == 0 and not self.watching then return end
+		local keep = self.key ~= nil and self:keeps(p, v, input)
 		self.key = key
+		if keep then self:follow() return end
+		self.pending = { input = input, v = v, clock = self.clock, time = E.settings:get("trajectoryTime") }
 	end
+	if paused then self.pending = nil end
+	local pending = self.pending
 	local st = self:start(paused)
 	local t0 = os.clock()
 	-- (the lines are worked out as a job: within the budget each frame, over as many frames as a slow device needs,
@@ -767,14 +776,16 @@ function Trajectory:onFrameEnd(dt)
 		local time = E.settings:get("trajectoryTime")
 		self.movers = self:findMovers(paused, st.pos, 16 + 60 * time)
 		local world = self:world(self.movers)
-		local every = math.max(1 / 30, time / MAX_SEGMENTS)
+		-- (a line that may be kept is worked out KEEP_TIME longer: shown, it is cut to Trajectory Time from now)
+		local span = pending and time + KEEP_TIME or time
+		local every = math.max(1 / 30, span / MAX_SEGMENTS)
 		self.runs = self.runs + 1
 		self.lastRun = os.clock()
-		local opts = { time = time, every = every, slice = self, deadline = t0 + MAX_JOB }
+		local opts = { time = span, every = every, slice = self, deadline = t0 + MAX_JOB }
 		local green = Sim.run(st, { move = move, jump = held }, world, opts)
 		local red = nil
 		if not held and Sim.canJump(st) then red = Sim.run(st, { move = move, tap = true }, world, opts) end
-		self:finish(green, red, paused, st.pos)
+		self:finish(green, red, paused, st.pos, pending)
 	end)
 	self:resume()
 	-- (not ready this frame: the lines shown follow the character meanwhile)
@@ -840,15 +851,53 @@ local function shiftLine(line, at, from)
 	return out
 end
 
--- the lines to draw from the raw ones (the walking line stays where the world puts it, cut at the character)
-function Trajectory:shown(from)
-	local raw = self.raw
-	return { green = trimLine(raw.green, from), red = shiftLine(raw.red, raw.at, from) }
+-- the line up to game time `upTo` from its start (points.t from Sim.run; nil: all of it)
+local function cutLine(line, upTo)
+	local ts = line and line.t
+	if not (ts and upTo) or (ts[#line] or 0) <= upTo + 1e-9 then return line end
+	local out = { line[1] }
+	for i = 2, #line do
+		local t = ts[i]
+		if t > upTo + 1e-9 then
+			local t0 = ts[i - 1]
+			if upTo - t0 > 1e-6 then out[#out + 1] = line[i - 1]:Lerp(line[i], (upTo - t0) / (t - t0)) end
+			break
+		end
+		out[#out + 1] = line[i]
+	end
+	return out
 end
 
--- a finished job's lines (at = where the character was when the job began)
-function Trajectory:finish(green, red, paused, at)
+-- the lines to draw from the raw ones (the walking line stays where the world puts it, cut at the character; a kept
+-- line is cut to Trajectory Time from now)
+function Trajectory:shown(from)
+	local raw = self.raw
+	local age = raw.clock and math.max(0, self.clock - raw.clock) or 0
+	local green = cutLine(raw.green, raw.time and raw.time + age)
+	local red = cutLine(raw.red, raw.time)
+	return { green = trimLine(green, from), red = shiftLine(red, raw.at, from) }
+end
+
+-- is the line drawn still the one a new job would give (the same input, the same velocity, the character on it, young)
+function Trajectory:keeps(p, v, input)
+	local raw = self.raw
+	if not (raw and raw.input == input and raw.v and raw.green and #self.movers == 0 and not self.watching) then return false end
+	if self.clock - raw.clock > KEEP_TIME or (v - raw.v).Magnitude > KEEP_SPEED then return false end
+	local g = raw.green
+	for i = 1, #g - 1 do
+		local a = g[i]
+		local ab = g[i + 1] - a
+		local l2 = ab:Dot(ab)
+		local t = l2 > 0 and math.clamp((p - a):Dot(ab) / l2, 0, 1) or 0
+		if (a + ab * t - p).Magnitude < KEEP_NEAR then return true end
+	end
+	return false
+end
+
+-- a finished job's lines (at = where the character was when the job began; meta = its input, velocity and game time)
+function Trajectory:finish(green, red, paused, at, meta)
 	self.raw = { green = green, red = red, at = at }
+	if meta then self.raw.input, self.raw.v, self.raw.clock, self.raw.time = meta.input, meta.v, meta.clock, meta.time end
 	self.lines = self:shown(self:from(paused))
 	self:paint()
 end

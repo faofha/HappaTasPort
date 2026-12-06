@@ -351,7 +351,13 @@ function Player:writePart(id, s, t, renderPass)
 		-- parts TASpectrum anchored itself only need a write when the pose changed (or when they were free until
 		-- now); parts anchored by the game (scripted movers) are written every time so scripts can't win
 		if fresh or orig[part] == nil or sh.cf ~= cf then
-			part.CFrame = cf
+			local bp = self.bulkParts
+			if bp then
+				bp[#bp + 1] = part
+				self.bulkCfs[#bp] = cf
+			else
+				part.CFrame = cf
+			end
 		end
 		sh.cf, sh.t, sh.v = cf, t, v
 	end
@@ -365,8 +371,25 @@ function Player:writePart(id, s, t, renderPass)
 	end
 end
 
+-- (every pose of a pass moves in one WorldRoot:BulkMoveTo, Roblox's fast way to move many parts: live, Test of 200
+-- moving client objects cost 2-3 ms a frame written one CFrame at a time; only CFrame's changed event fires)
+local BULK_MODE = Enum.BulkMoveMode.FireCFrameChanged
 function Player:writeAll(t, renderPass)
+	local parts, cfs = self.bulkList or {}, self.bulkCfList or {}
+	self.bulkList, self.bulkCfList = parts, cfs
+	self.bulkParts, self.bulkCfs = parts, cfs
 	for id, s in pairs(self.cur) do self:writePart(id, s, t, renderPass) end
+	self.bulkParts, self.bulkCfs = nil, nil
+	local n = #parts
+	if n > 0 then
+		local ok = pcall(workspace.BulkMoveTo, workspace, parts, cfs, BULK_MODE)
+		if not ok then
+			-- (a part removed meanwhile, or no BulkMoveTo: one by one)
+			for i = 1, n do pcall(function() parts[i].CFrame = cfs[i] end) end
+		end
+		table.clear(parts)
+		table.clear(cfs)
+	end
 end
 
 -- ------------------------------------------------------------------------------------------------ seeking

@@ -120,6 +120,28 @@ check(checked > 50, "checked " .. checked .. " frames")
 check(worst < 0.06, "worst slider error " .. worst)
 M.steps(3)
 
+section("Test: the parts move in one BulkMoveTo a pass, not one CFrame write each (live: 2-3 ms a frame for 200)")
+do
+	key(Enum.KeyCode.Three)
+	M.steps(10)
+	eq(E.mode, 3, "testing")
+	local mine = { [slider] = true, [spinner] = true, [box] = true }
+	M.writeLog = {}
+	local b0, p0 = M.bulkMoves, M.bulkParts
+	M.steps(20)
+	local direct, bulk = 0, 0
+	for _, w in ipairs(M.writeLog) do
+		if mine[w[1]] and w[2] == "CFrame" then direct = direct + 1 end
+		if mine[w[1]] and w[2] == "CFrame@bulk" then bulk = bulk + 1 end
+	end
+	M.writeLog = nil
+	eq(direct, 0, "no part's CFrame written on its own")
+	check(bulk >= 20, "the moving parts moved through BulkMoveTo (" .. bulk .. " moves)")
+	check(M.bulkMoves - b0 <= 40, "at most one call a pass (" .. (M.bulkMoves - b0) .. " calls in 20 frames)")
+	E.modes:request("idle")
+	M.steps(3)
+end
+
 section("Idle: every part let go as it was")
 eq(E.mode, 1, "idle")
 M.steps(2)

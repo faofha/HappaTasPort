@@ -73,8 +73,32 @@ Anchored parts spun by a script in a "Spinners" folder (client objects), plus lo
 - The frame rate stayed at 60.0 FPS with 200 COs and the trajectory on, standing and walking. The first measuring
   window after a settings change sometimes showed one long frame (a hitch, not a lasting drop).
 
-## Ideas, not done
+## Faster, round 2
 
-- Trajectory: skip working the line out again while the character is still on the line already drawn (walking
-  straight would cost almost nothing).
-- Client object playback: move all parts in one `workspace:BulkMoveTo` call instead of one CFrame write each.
+### Trajectory: keep the line while the character is still on it
+
+The lines are worked out 0.1 s longer than shown. While the inputs are the same, the speed changed by less than
+0.1 stud/s and the character is within 0.05 studs of the green line drawn, that line is kept (cut to the time that
+passed) instead of worked out again. In the air or when anything changes, a new line is worked out at once.
+
+| walking straight, trajectory on | idle (us per frame) | lines worked out |
+|---|---|---|
+| before | 2967 | every frame |
+| after | 1927 | about 9 a second |
+
+Walking in a circle the keys / direction change every frame, so a new line is still worked out every frame
+(~2.9 ms, the same as before). Working out one line costs ~4-7 ms of CPU, spread over frames.
+
+### Client objects: one `BulkMoveTo` a pass
+
+During playback and while paused, all client object parts move in one `workspace:BulkMoveTo` call instead of one
+CFrame write each. Live, 200 spinning COs, 3 rounds each way, alternating:
+
+| | paused | Test |
+|---|---|---|
+| one write each | 1030 / 944 / 1022 | 2393 / 2450 / 2484 |
+| BulkMoveTo | 757 / 778 / 863 | 2496 / 2205 / 2957 |
+
+Paused is about 20 % cheaper. In Test the difference is inside the noise: there most of the time goes into working
+out each part's pose, and the parts are written twice a frame (the game's spinner script moves them every
+Heartbeat, so TASpectrum puts them back after physics and again before drawing).

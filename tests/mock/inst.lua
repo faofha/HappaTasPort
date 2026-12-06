@@ -541,8 +541,8 @@ instMt.__newindex = function(self, k, v)
 		end
 		k, v = "CFrame", cf
 	end
-	M.propWrites = M.propWrites + 1
-	if M.writeLog then M.writeLog[#M.writeLog + 1] = { self, k } end
+	if not M.inBulk then M.propWrites = M.propWrites + 1 end
+	if M.writeLog then M.writeLog[#M.writeLog + 1] = { self, M.inBulk and k .. "@bulk" or k } end
 	local old = d.props[k]
 	d.props[k] = v
 	if old ~= v then fireProp(self, k) end
