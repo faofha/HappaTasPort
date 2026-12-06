@@ -251,8 +251,17 @@ end
 function NohBoard:options(key)
 	if self.phone then return {} end
 	if key == "nohboardLayout" then
-		self.files:importZips()
-		return self.files:layouts()
+		local r = self.files:importZips()
+		local list = self.files:layouts()
+		if #list == 0 then
+			-- (unpacked before but the keyboards folder is gone: unpack the zips again)
+			r = self.files:importZips(true)
+			list = self.files:layouts()
+		end
+		if #list == 0 and self.E.bus then
+			self.E.bus:emit("status", r.error or "No NohBoard keyboards yet: put NohBoard's zip in TASpectrum/NohBoard", true)
+		end
+		return list
 	elseif key == "nohboardStyle" then
 		local layout = tostring(self.E.settings:get("nohboardLayout") or "")
 		local out = { "" }

@@ -155,8 +155,9 @@ buttons.
   doesn't jump (Keep Mouse Position (Paused)). Holding right (or middle) click while paused keeps the cursor
   locked, as in the game, so unpausing with it held doesn't turn the camera.
 - **NohBoard** (PC): NohBoard's keyboards drawn inside Roblox. Put NohBoard's zip (from its GitHub releases) in
-  `TASpectrum/NohBoard` (Real can't read files named .zip: rename it, for example to `NohBoard.bin`, or copy the zip's
-  `keyboards` folder there instead); TASpectrum unpacks its layouts, styles and pictures once (never its program files). Turn on
+  `TASpectrum/NohBoard` as it is (Real can't read files named .zip, so TASpectrum renames it to .bin itself; if your
+  executor can't rename files, rename it by hand, for example to `NohBoard.bin`, or copy the zip's `keyboards` folder
+  there instead); every layout in it shows up in the NohBoard Layout list. TASpectrum unpacks its layouts, styles and pictures once (never its program files). Turn on
   Show NohBoard, click NohBoard Layout and pick a keyboard from the list (for example `Normal/us_intl`) and, if you like,
   pick a style the same way under NohBoard Style (the layout's own styles and the `global` ones). Live it shows the keys you hold, the mouse wheel and the mouse speed; while testing
   or paused it shows the frame's keys. Keys of other shapes than a rectangle (the L-shaped Enter) are drawn without

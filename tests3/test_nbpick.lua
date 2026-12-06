@@ -6,6 +6,11 @@
 -- the global ones. Tasability: a dropdown, scrolling past 8 entries. HappaTAS: a box that shows the choice; a
 -- click opens a list under it, a click on an entry picks it (headless mock)
 -- ================================================================================================
+local function wipe(dir)
+	-- (Real's delfolder takes everything in it; the mock's only the folder itself)
+	for p in pairs(M.fs) do if p == dir or p:sub(1, #dir + 1) == dir .. "/" then M.fs[p] = nil end end
+	for p in pairs(M.folders) do if p == dir or p:sub(1, #dir + 1) == dir .. "/" then M.folders[p] = nil end end
+end
 local KB = '{ "Width": 100, "Height": 50, "Elements": [] }'
 local ROOT = "TASpectrum/NohBoard/keyboards"
 local LAYOUTS = {}
@@ -20,6 +25,8 @@ makefolder(ROOT .. "/global")
 M.fs[ROOT .. "/global/neon.style"] = "{}"
 check(boot(30), "boots")
 local E = getgenv().__TASpectrum_T.engine
+local statuses = {}
+E.bus:on("status", function(t) statuses[#statuses + 1] = tostring(t) end)
 local ui = E.ui
 local s = E.settings
 local Settings = __T3("engine/settings")
@@ -36,6 +43,46 @@ eq(table.concat(E.nohboard:options("nohboardStyle"), ","), ",dark,global/neon", 
 eq(E.nohboard:label("nohboardStyle", ""), "NohBoard's default", "the default's name")
 eq(E.nohboard:label("nohboardLayout", ""), "None", "no layout yet")
 eq(E.nohboard:label("nohboardLayout", "Normal/l03"), "Normal/l03", "a layout's name")
+eq(#statuses, 0, "layouts found: nothing to say")
+
+section("no keyboards yet")
+local saved = {}
+for p, c in pairs(M.fs) do if p:sub(1, #ROOT + 1) == ROOT .. "/" then saved[p] = c end end
+wipe(ROOT)
+eq(#E.nohboard:options("nohboardLayout"), 0, "an empty list")
+check(#statuses == 1 and statuses[1]:find("TASpectrum/NohBoard", 1, true) ~= nil, "says where to put NohBoard's zip (" .. tostring(statuses[1]) .. ")")
+makefolder(ROOT)
+for p, c in pairs(saved) do
+	local dir = p:match("^(.*)/[^/]+$")
+	local acc = ""
+	for seg in dir:gmatch("[^/]+") do acc = (acc == "" and seg) or (acc .. "/" .. seg); if not isfolder(acc) then makefolder(acc) end end
+	M.fs[p] = c
+end
+statuses = {}
+eq(#E.nohboard:options("nohboardLayout"), 12, "back")
+
+section("unpacked before, keyboards folder gone")
+-- (a stored zip with one layout, marked as unpacked; its keyboards folder deleted by hand)
+local function storedZip(name, data)
+	local lh = string.pack("<I4I2I2I2I2I2I4I4I4I2I2", 0x04034b50, 20, 0, 0, 0, 0, 0, #data, #data, #name, 0) .. name .. data
+	local cd = string.pack("<I4I2I2I2I2I2I2I4I4I4I2I2I2I2I2I4I4", 0x02014b50, 20, 20, 0, 0, 0, 0, 0, #data, #data, #name, 0, 0, 0, 0, 0, 0) .. name
+	return lh .. cd .. string.pack("<I4I2I2I2I2I4I4I2", 0x06054b50, 0, 0, 1, 1, #cd, #lh, 0)
+end
+wipe(ROOT)
+M.fs["TASpectrum/NohBoard/NohBoard.bin"] = storedZip("keyboards/Gaming/wasd/keyboard.json", KB)
+M.fs["TASpectrum/NohBoard/NohBoard.bin.imported"] = "1"
+eq(table.concat(E.nohboard:options("nohboardLayout"), ","), "Gaming/wasd", "unpacked again")
+eq(#statuses, 0, "nothing to say")
+M.fs["TASpectrum/NohBoard/NohBoard.bin"], M.fs["TASpectrum/NohBoard/NohBoard.bin.imported"] = nil, nil
+wipe(ROOT)
+makefolder(ROOT)
+for p, c in pairs(saved) do
+	local dir = p:match("^(.*)/[^/]+$")
+	local acc = ""
+	for seg in dir:gmatch("[^/]+") do acc = (acc == "" and seg) or (acc .. "/" .. seg); if not isfolder(acc) then makefolder(acc) end end
+	M.fs[p] = c
+end
+eq(#E.nohboard:options("nohboardLayout"), 12, "back again")
 
 section("Tasability: a dropdown")
 s:set("interface", "Tasability")

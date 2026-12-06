@@ -19151,8 +19151,8 @@ __mods["ui/win/helptext"] = function(import)
 			.. "The cursor is saved as a fraction of the screen, so your TAS aims the same at another window size.\n\n"
 			.. "NohBoard Cursor draws a still cursor while the camera is locked (right click, shift lock, first person). "
 			.. "NohBoard Mouse Speed (at most 1) sets how fast the hidden cursor moves.\n\n"
-			.. "NohBoard keyboard (PC): put NohBoard's zip in TASpectrum/NohBoard (if your executor can't read .zip files, "
-			.. "rename it to NohBoard.bin), turn on Show NohBoard, click NohBoard "
+			.. "NohBoard keyboard (PC): put NohBoard's zip in TASpectrum/NohBoard (if your "
+			.. "executor can't rename it to .bin, do it by hand), turn on Show NohBoard, click NohBoard "
 			.. "Layout and pick a keyboard (and a style under NohBoard Style if you like). It shows the keys you hold, or the frame's keys while testing or "
 			.. "paused.\n\n"
 			.. "Turn on Move NohBoard to drag the keyboard (its bottom-right corner resizes it); clicks on it aren't "
@@ -22859,15 +22859,22 @@ __mods["ui/nohboard/files"] = function(import)
 		if #parts < 2 then return nil end
 		return table.concat(parts, "/")
 	end
-	function NbFiles:importZips()
+	function NbFiles:importZips(again)
 		local files = self.files
 		local out = { files = 0 }
 		if not files:isFolder(ROOT) then files:makeFolder(ROOT) end
 		for _, name in ipairs(files:listFiles(ROOT)) do
 			local lower = name:lower()
 			local isZip = lower:sub(-4) == ".zip"
-			if lower:sub(-9) ~= ".imported" and not files:exists(ROOT .. "/" .. name .. ".imported") then
+			if lower:sub(-9) ~= ".imported" and (again or not files:exists(ROOT .. "/" .. name .. ".imported")) then
 				local data, rerr = files:read(ROOT .. "/" .. name)
+				if isZip and not data then
+					local bin = name:sub(1, -5) .. ".bin"
+					if not files:exists(ROOT .. "/" .. bin) and files:rename(ROOT .. "/" .. name, ROOT .. "/" .. bin) then
+						local d2 = files:read(ROOT .. "/" .. bin)
+						if d2 then name, data, isZip = bin, d2, false end
+					end
+				end
 				local looks = type(data) == "string" and data:sub(1, 4) == "PK\3\4"
 				local z, why
 				if looks then z, why = Zip.open(data) end
@@ -23408,8 +23415,16 @@ __mods["ui/nohboard/nohboard"] = function(import)
 	function NohBoard:options(key)
 		if self.phone then return {} end
 		if key == "nohboardLayout" then
-			self.files:importZips()
-			return self.files:layouts()
+			local r = self.files:importZips()
+			local list = self.files:layouts()
+			if #list == 0 then
+				r = self.files:importZips(true)
+				list = self.files:layouts()
+			end
+			if #list == 0 and self.E.bus then
+				self.E.bus:emit("status", r.error or "No NohBoard keyboards yet: put NohBoard's zip in TASpectrum/NohBoard", true)
+			end
+			return list
 		elseif key == "nohboardStyle" then
 			local layout = tostring(self.E.settings:get("nohboardLayout") or "")
 			local out = { "" }

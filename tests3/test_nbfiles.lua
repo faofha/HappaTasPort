@@ -42,6 +42,11 @@ local zip = makeZip({
 	{ "NohBoard-v1/keyboards/Normal/us/run.bat", "echo" },
 })
 local ROOT = "TASpectrum/NohBoard"
+local function wipe(dir)
+	-- (Real's delfolder takes everything in it; the mock's only the folder itself)
+	for p in pairs(M.fs) do if p == dir or p:sub(1, #dir + 1) == dir .. "/" then M.fs[p] = nil end end
+	for p in pairs(M.folders) do if p == dir or p:sub(1, #dir + 1) == dir .. "/" then M.folders[p] = nil end end
+end
 local nb = NbFiles.new(E.files)
 
 section("unpacking a zip")
@@ -99,11 +104,27 @@ section("a zip under another name")
 local Env = __T3("platform/env")
 local realRead = Env.readfile
 Env.readfile = function(p) if p:lower():sub(-4) == ".zip" then error("Forbidden file extension") end return realRead(p) end
+-- (NohBoard's own download, put in as it is: renamed with renamefile, then read)
+wipe(ROOT .. "/keyboards")
+writefile(ROOT .. "/NohBoard-ReWrite-v1.3.0.zip", zip)
+local rr = nb:importZips()
+eq(rr.files, 4, "a .zip it can't read: renamed and unpacked")
+eq(rr.error, nil, "no message")
+check(isfile(ROOT .. "/NohBoard-ReWrite-v1.3.0.bin"), "now named .bin")
+check(not isfile(ROOT .. "/NohBoard-ReWrite-v1.3.0.zip"), "the .zip name is gone")
+check(isfile(ROOT .. "/keyboards/Normal/us/keyboard.json"), "its layout")
+eq(nb:importZips().files, 0, "once")
+delfile(ROOT .. "/NohBoard-ReWrite-v1.3.0.bin")
+delfile(ROOT .. "/NohBoard-ReWrite-v1.3.0.bin.imported")
+wipe(ROOT .. "/keyboards")
+-- (an executor that can't rename it either: says to rename it by hand)
+M.renameFail = "Forbidden file extension"
 writefile(ROOT .. "/Other.zip", zip)
 local rz = nb:importZips()
-check(rz.error ~= nil and rz.error:find("rename", 1, true) ~= nil, "a .zip it can't read: says to rename it (" .. tostring(rz.error) .. ")")
+check(rz.error ~= nil and rz.error:find("rename", 1, true) ~= nil, "a .zip it can't read or rename: says to rename it (" .. tostring(rz.error) .. ")")
+M.renameFail = nil
 delfile(ROOT .. "/Other.zip")
-delfolder(ROOT .. "/keyboards")
+wipe(ROOT .. "/keyboards")
 writefile(ROOT .. "/NohBoard.bin", zip)
 writefile(ROOT .. "/notes.txt", "just text")
 local rn = nb:importZips()
@@ -111,5 +132,10 @@ eq(rn.files, 4, "a zip named NohBoard.bin is unpacked")
 eq(rn.error, nil, "a file that isn't a zip is left alone")
 check(isfile(ROOT .. "/keyboards/Normal/us/keyboard.json"), "its layout")
 eq(nb:importZips().files, 0, "once")
+-- (the keyboards folder deleted by hand after the import: unpacked again when asked to)
+wipe(ROOT .. "/keyboards")
+eq(#nb:layouts(), 0, "no layouts left")
+eq(nb:importZips(true).files, 8, "again, when asked to (both zips in the folder, 4 files each)")
+check(isfile(ROOT .. "/keyboards/Normal/us/keyboard.json"), "its layout is back")
 Env.readfile = realRead
 finish()

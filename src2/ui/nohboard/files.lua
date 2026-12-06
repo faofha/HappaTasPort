@@ -2,7 +2,8 @@
 --  NOHBOARD FILES  (TASpectrum ui): NohBoard's keyboards in TASpectrum/NohBoard/keyboards (a keyboards folder
 --  copied there by hand works as it is). A NohBoard zip put in TASpectrum/NohBoard is unpacked once (a
 --  "<name>.imported" file marks it), under any name: Real refuses to read files named .zip ("Forbidden file
---  extension", live), so a zip is known by its first bytes (PK 3 4) and NohBoard.bin works. Only the files under its
+--  extension", live), so a zip is known by its first bytes (PK 3 4) and NohBoard.bin works; a .zip it can't read is
+--  renamed to .bin first (renamefile), so NohBoard's download can go in as it is. Only the files under its
 --  keyboards folder, and only layouts (.json), styles (.style) and pictures; every folder / file name goes
 --  through Files.cleanName and ".." is refused, so nothing can land outside the folder. NohBoard keeps
 --  layouts in keyboards/<group>/<layout>/keyboard.json, a layout's styles next to it, styles for every layout
@@ -41,16 +42,25 @@ local function target(name)
 	return table.concat(parts, "/")
 end
 
--- unpacks every zip not unpacked yet: { files = n, error = first problem or nil }
-function NbFiles:importZips()
+-- unpacks every zip not unpacked yet (again = every zip, also the ones unpacked before: their keyboards folder may
+-- be gone): { files = n, error = first problem or nil }
+function NbFiles:importZips(again)
 	local files = self.files
 	local out = { files = 0 }
 	if not files:isFolder(ROOT) then files:makeFolder(ROOT) end
 	for _, name in ipairs(files:listFiles(ROOT)) do
 		local lower = name:lower()
 		local isZip = lower:sub(-4) == ".zip"
-		if lower:sub(-9) ~= ".imported" and not files:exists(ROOT .. "/" .. name .. ".imported") then
+		if lower:sub(-9) ~= ".imported" and (again or not files:exists(ROOT .. "/" .. name .. ".imported")) then
 			local data, rerr = files:read(ROOT .. "/" .. name)
+			if isZip and not data then
+				-- (a .zip Real won't read: the same file named .bin can be read; nothing is replaced)
+				local bin = name:sub(1, -5) .. ".bin"
+				if not files:exists(ROOT .. "/" .. bin) and files:rename(ROOT .. "/" .. name, ROOT .. "/" .. bin) then
+					local d2 = files:read(ROOT .. "/" .. bin)
+					if d2 then name, data, isZip = bin, d2, false end
+				end
+			end
 			-- (a zip under any name: Real refuses to read files named .zip, "Forbidden file extension")
 			local looks = type(data) == "string" and data:sub(1, 4) == "PK\3\4"
 			local z, why
