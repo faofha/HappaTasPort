@@ -193,7 +193,7 @@ do -- (the style / tree helpers are locals of this block, as in V2)
 			{"Folder","MobileOptions",12,{},{
 				MB("Delete", 0.174869, 0.553478, 0.111346, 0.049038, "Delete"),
 				MB("Optimize", 0.174869, 0.614736, 0.111313, 0.049038, "Optimize"),
-				MB("MicroProfiler", 0.174869, 0.676000, 0.111313, 0.049038, "Profiler", 24)
+				MB("SpeedHack", 0.174869, 0.676000, 0.111313, 0.049038, "Speed Off", 24)
 			}},
 			MB("MenuOpener", 0.0078125, 0.468031, 0.15625, 0.0639386, "Menu"),
 			MB("More", 0.17408, 0.467385, 0.111221, 0.075528, "More")

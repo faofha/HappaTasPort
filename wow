@@ -18878,6 +18878,7 @@ __mods["ui/updatelog"] = function(import)
 			"   -   Trajectory: a fast truss grab pulls you in, as live",
 			"   -   Trajectory: a truss under a ceiling acts as live",
 			"   -   Tasability: the search bar fits, magnifier on the left",
+			"   -   Phones: More's Speed button switches the speed hack",
 			"   -   Trajectory: shows in Test too (Show Trajectory In)",
 			"   -   Show TAS Path: the whole run's path, jumps marked",
 			"   -   Mobile thumbstick: its ring follows the finger in Test",
@@ -19390,7 +19391,8 @@ __mods["ui/win/helptext"] = function(import)
 			.. "characters." },
 		{ "classiclook", "HappaTAS interface",
 			"Settings > Interface switches between the HappaTAS and the Tasability interface. HappaTAS is the menu with "
-			.. "Controls, Settings, Saves, Help and More tabs, the stats panels, and V2's mobile buttons on phones.\n\n"
+			.. "Controls, Settings, Saves, Help and More tabs, the stats panels, and V2's mobile buttons on phones. "
+			.. "On a phone, More shows Delete, Optimize and Speed (it switches the speed hack on and off, at Speed Hack Speed).\n\n"
 			.. "HappaTAS Look (in its Settings tab) sets its colours and background.\n\n"
 			.. "Main Colour: every colour set to Auto follows it.\n\n"
 			.. "Each of the 23 colours has its own row: type #RRGGBB or r, g, b, clear the box for Auto, or click the "
@@ -19934,7 +19936,7 @@ __mods["ui/classic/tree"] = function(import)
 				{"Folder","MobileOptions",12,{},{
 					MB("Delete", 0.174869, 0.553478, 0.111346, 0.049038, "Delete"),
 					MB("Optimize", 0.174869, 0.614736, 0.111313, 0.049038, "Optimize"),
-					MB("MicroProfiler", 0.174869, 0.676000, 0.111313, 0.049038, "Profiler", 24)
+					MB("SpeedHack", 0.174869, 0.676000, 0.111313, 0.049038, "Speed Off", 24)
 				}},
 				MB("MenuOpener", 0.0078125, 0.468031, 0.15625, 0.0639386, "Menu"),
 				MB("More", 0.17408, 0.467385, 0.111221, 0.075528, "More")
@@ -21467,9 +21469,19 @@ __mods["ui/classic/mobile"] = function(import)
 		click("Mobile.MobileCreate.LookAround", function() request("lookAround") end)
 		click("Mobile.MobileOptions.Delete", function() request("deleteTas", { mobile = true }) end)
 		click("Mobile.MobileOptions.Optimize", function() request("optimize", { mobile = true }) end)
-		click("Mobile.MobileOptions.MicroProfiler", function()
-			E.settings:set("showMicroProfiler", E.settings:on("showMicroProfiler") and 0 or 1)
-		end)
+		local speedBtn = b["Mobile.MobileOptions.SpeedHack"]
+		local function speedText()
+			local t = "Speed Off"
+			if E.settings:on("speedHack") then
+				local v = string.format("%.2f", E.settings:get("speedHackSpeed")):gsub("0+$", ""):gsub("%.$", "")
+				t = "Speed " .. v .. "x"
+			end
+			if speedBtn.Text ~= t then speedBtn.Text = t end
+		end
+		click("Mobile.MobileOptions.SpeedHack", function() request("toggleSpeedHack") end)
+		classic.offs[#classic.offs + 1] = E.settings:changed("speedHack", speedText)
+		classic.offs[#classic.offs + 1] = E.settings:changed("speedHackSpeed", speedText)
+		speedText()
 		for _, which in ipairs({ "back", "forward" }) do
 			local btn = b["Mobile.MobileCreate." .. (which == "back" and "Back" or "Forward")]
 			life:connect(btn.MouseButton1Down, function() E.modes:request(which) end)

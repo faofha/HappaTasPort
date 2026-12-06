@@ -98,9 +98,44 @@ do
 		end
 	end
 	check(n >= 10 and ok == n, "every button's text scales to its button, no bigger than before (" .. ok .. " of " .. n .. ")")
-	local prof = ui.classic.byPath["Mobile.MobileOptions.MicroProfiler"]
-	local pc = prof and prof:FindFirstChildOfClass("UITextSizeConstraint")
-	eq(pc and pc.MaxTextSize, 24, "Profiler: at most its 24")
+	local sp = ui.classic.byPath["Mobile.MobileOptions.SpeedHack"]
+	local pc = sp and sp:FindFirstChildOfClass("UITextSizeConstraint")
+	eq(pc and pc.MaxTextSize, 24, "Speed: at most 24, as the Profiler button it replaced")
+end
+
+section("a phone: More's Speed button switches the speed hack (it replaced Profiler)")
+do
+	local b = ui.classic.byPath
+	check(b["Mobile.MobileOptions.MicroProfiler"] == nil, "no Profiler button")
+	local sp = b["Mobile.MobileOptions.SpeedHack"]
+	check(sp ~= nil and sp:IsA("TextButton"), "a SpeedHack button")
+	if sp then
+		local prof = E.settings:get("showMicroProfiler")
+		E.settings:set("speedHack", 0)
+		E.settings:set("speedHackSpeed", 0.5)
+		M.steps(1)
+		eq(sp.Text, "Speed Off", "off: Speed Off")
+		sp.MouseButton1Click:Fire()
+		M.steps(2)
+		eq(E.settings:get("speedHack"), 1, "a tap switches it on")
+		eq(sp.Text, "Speed 0.5x", "on: the speed")
+		E.settings:set("speedHackSpeed", 0.25)
+		M.steps(1)
+		eq(sp.Text, "Speed 0.25x", "the speed setting changed: redrawn")
+		E.settings:set("speedHackSpeed", 0.333333)
+		M.steps(1)
+		eq(sp.Text, "Speed 0.33x", "two decimals at most")
+		sp.MouseButton1Click:Fire()
+		M.steps(2)
+		eq(E.settings:get("speedHack"), 0, "another tap switches it off")
+		eq(sp.Text, "Speed Off", "Speed Off again")
+		E.settings:set("speedHack", 1)
+		M.steps(1)
+		eq(sp.Text, "Speed 0.33x", "switched on elsewhere (key, Settings): redrawn too")
+		E.settings:set("speedHack", 0)
+		E.settings:set("speedHackSpeed", 0.5)
+		eq(E.settings:get("showMicroProfiler"), prof, "the MicroProfiler setting untouched")
+	end
 end
 
 section("a phone: Show Trajectory draws its lines")
