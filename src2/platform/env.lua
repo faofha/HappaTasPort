@@ -39,6 +39,7 @@ Env.writefile, Env.readfile, Env.isfile = fn(writefile), fn(readfile), fn(isfile
 Env.isfolder, Env.makefolder, Env.listfiles = fn(isfolder), fn(makefolder), fn(listfiles)
 Env.delfile, Env.appendfile = fn(delfile), fn(appendfile)
 Env.delfolder = fn(delfolder)
+Env.renamefile = fn(renamefile) -- (Real: a file or a whole folder; replaces a file already at the new path)
 Env.lz4compress, Env.lz4decompress = fn(lz4compress), fn(lz4decompress)
 Env.gethui = fn(gethui)
 Env.cloneref = fn(cloneref, clonereference)

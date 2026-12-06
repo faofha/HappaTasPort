@@ -1,6 +1,7 @@
 -- ================================================================================================
 --  MIGRATE  (TASpectrum persist): the old HappaTasPort folder moves to TASpectrum, once, at load (before the
---  settings and the library are read). Every file is copied to the same path under TASpectrum, read back and
+--  settings and the library are read). With the executor's renamefile and no TASpectrum folder yet, the whole
+--  folder is renamed in one step (nothing copied or deleted). Otherwise every file is copied to the same path under TASpectrum, read back and
 --  compared. A name already taken there keeps the TASpectrum file: the old one gets " (old)" before its
 --  extension (the same contents: nothing to copy). Only when every file matched is TASpectrum/.migrated written
 --  and the old folder deleted; a failure stops it with the old folder as it was, and the next start tries again.
@@ -31,9 +32,14 @@ local function oldName(path, n)
 	return base .. (n == 1 and " (old)" or (" (old " .. n .. ")")) .. ext
 end
 
--- nil when there is nothing to do, else { copied, renamed, error? }
+-- nil when there is nothing to do, else { copied, renamed, folder = true when renamed whole, error? }
 function Migrate.run(files)
 	if not files.available or not files:isFolder(Migrate.OLD) or files:exists(Migrate.MARK) then return nil end
+	if not files:isFolder(Migrate.NEW) and files:rename(Migrate.OLD, Migrate.NEW)
+		and files:isFolder(Migrate.NEW) and not files:isFolder(Migrate.OLD) then
+		files:write(Migrate.MARK, "renamed from HappaTasPort\n")
+		return { copied = 0, renamed = 0, folder = true }
+	end
 	local list, folders = {}, {}
 	walk(files, Migrate.OLD, "", list, folders)
 	local res = { copied = 0, renamed = 0 }

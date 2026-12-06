@@ -75,6 +75,7 @@ __mods["platform/env"] = function(import)
 	Env.isfolder, Env.makefolder, Env.listfiles = fn(isfolder), fn(makefolder), fn(listfiles)
 	Env.delfile, Env.appendfile = fn(delfile), fn(appendfile)
 	Env.delfolder = fn(delfolder)
+	Env.renamefile = fn(renamefile)
 	Env.lz4compress, Env.lz4decompress = fn(lz4compress), fn(lz4decompress)
 	Env.gethui = fn(gethui)
 	Env.cloneref = fn(cloneref, clonereference)
@@ -250,6 +251,12 @@ __mods["platform/files"] = function(import)
 	function Files:listFolders(folder) return list(self, folder, true) end
 	function Files:delete(path)
 		local ok, err = call(self.Env.delfile, path)
+		if not ok then return false, err end
+		return true
+	end
+	function Files:rename(from, to)
+		if not self.Env.renamefile then return false, "this executor has no renamefile" end
+		local ok, err = call(self.Env.renamefile, from, to)
 		if not ok then return false, err end
 		return true
 	end
@@ -4440,6 +4447,11 @@ __mods["persist/migrate"] = function(import)
 	end
 	function Migrate.run(files)
 		if not files.available or not files:isFolder(Migrate.OLD) or files:exists(Migrate.MARK) then return nil end
+		if not files:isFolder(Migrate.NEW) and files:rename(Migrate.OLD, Migrate.NEW)
+			and files:isFolder(Migrate.NEW) and not files:isFolder(Migrate.OLD) then
+			files:write(Migrate.MARK, "renamed from HappaTasPort\n")
+			return { copied = 0, renamed = 0, folder = true }
+		end
 		local list, folders = {}, {}
 		walk(files, Migrate.OLD, "", list, folders)
 		local res = { copied = 0, renamed = 0 }
