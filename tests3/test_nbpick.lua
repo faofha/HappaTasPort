@@ -2,8 +2,9 @@
 -- ================================================================================================
 -- TASpectrum, picking the NohBoard layout and style from a list instead of typing them. Both rows stay text settings
 -- (saved as before) marked `pick`; NohBoard gives their lists (E.nohboard:options): the layouts it finds in
--- TASpectrum/NohBoard ("group/layout"), and for the style NohBoard's default ("") then the layout's own styles and
--- the global ones. Tasability: a dropdown, scrolling past 8 entries. HappaTAS: a box that shows the choice; a
+-- TASpectrum/NohBoard ("group/layout"), and for the style NohBoard's own list: the global styles ("global: name")
+-- then the layout's own. Picking a layout keeps the style when the new layout's list has one of that name, else
+-- takes the list's first, as NohBoard's Load Keyboard window does. Tasability: a dropdown, scrolling past 8 entries. HappaTAS: a box that shows the choice; a
 -- click opens a list under it, a click on an entry picks it (headless mock)
 -- ================================================================================================
 local function wipe(dir)
@@ -21,6 +22,8 @@ for i = 1, 12 do
 	M.fs[ROOT .. "/" .. name .. "/keyboard.json"] = KB
 end
 M.fs[ROOT .. "/Normal/l03/dark.style"] = "{}"
+M.fs[ROOT .. "/Normal/l05/dark.style"] = "{}"
+M.fs[ROOT .. "/Normal/l05/light.style"] = "{}"
 makefolder(ROOT .. "/global")
 M.fs[ROOT .. "/global/neon.style"] = "{}"
 check(boot(30), "boots")
@@ -39,11 +42,34 @@ eq(Settings.byKey.nohboardStyle.pick, true, "Style: picked from a list")
 eq(Settings.byKey.nohboardLayout.kind, "text", "still saved as text")
 eq(table.concat(E.nohboard:options("nohboardLayout"), ","), table.concat(LAYOUTS, ","), "every layout, sorted")
 s:set("nohboardLayout", "Normal/l03")
-eq(table.concat(E.nohboard:options("nohboardStyle"), ","), ",dark,global/neon", "default, the layout's own, the global ones")
+eq(table.concat(E.nohboard:options("nohboardStyle"), ","), "global/neon,dark", "the global ones, then the layout's own")
+eq(E.nohboard:label("nohboardStyle", "global/neon"), "global: neon", "a global style's name, as NohBoard shows it")
+eq(E.nohboard:label("nohboardStyle", "dark"), "dark", "the layout's own")
 eq(E.nohboard:label("nohboardStyle", ""), "NohBoard's default", "the default's name")
 eq(E.nohboard:label("nohboardLayout", ""), "None", "no layout yet")
 eq(E.nohboard:label("nohboardLayout", "Normal/l03"), "Normal/l03", "a layout's name")
 eq(#statuses, 0, "layouts found: nothing to say")
+
+section("picking a layout picks the style as NohBoard does")
+eq(s:get("nohboardStyle"), "global/neon", "a new layout: the list's first")
+s:set("nohboardStyle", "dark")
+s:set("nohboardLayout", "Normal/l05")
+eq(s:get("nohboardStyle"), "dark", "the new layout has a style of that name: kept")
+s:set("nohboardStyle", "light")
+s:set("nohboardLayout", "Normal/l03")
+eq(s:get("nohboardStyle"), "global/neon", "it hasn't: the list's first")
+s:set("nohboardStyle", "dark")
+s:set("nohboardLayout", "Normal/l01")
+eq(s:get("nohboardStyle"), "global/neon", "only global styles there: the first")
+wipe(ROOT .. "/global")
+local only = E.nohboard:options("nohboardStyle")
+check(#only == 1 and only[1] == "", "no styles at all: NohBoard's default only")
+s:set("nohboardLayout", "Normal/l02")
+eq(s:get("nohboardStyle"), "", "and it's picked")
+makefolder(ROOT .. "/global")
+M.fs[ROOT .. "/global/neon.style"] = "{}"
+s:set("nohboardLayout", "Normal/l03")
+s:set("nohboardStyle", "dark")
 
 section("no keyboards yet")
 local saved = {}
@@ -120,19 +146,19 @@ eq(lay.valueLabel.Text, "Normal/l01", "shown")
 s:set("nohboardLayout", "Normal/l03")
 M.steps(1)
 local sty = page.rows.nohboardStyle.part
-eq(sty.valueLabel.Text, "NohBoard's default", "Style: the default's name")
+eq(sty.valueLabel.Text, "global: neon", "Style: NohBoard's name for it")
 scrollTo(sty)
 UIH.click(sty.button)
 M.steps(1)
 local names = {}
 for _, d in ipairs(sty.list:GetDescendants()) do if d.Name == "Label" then names[#names + 1] = d.Text end end
-eq(table.concat(names, ","), "NohBoard's default,dark,global/neon", "the style list for Normal/l03")
+eq(table.concat(names, ","), "global: neon,dark", "the style list for Normal/l03")
 local dark
 for _, d in ipairs(sty.list:GetDescendants()) do if d.Name == "Label" and d.Text == "dark" then dark = d.Parent end end
 UIH.click(dark)
 M.steps(1)
 eq(s:get("nohboardStyle"), "dark", "picked")
-s:set("nohboardStyle", "")
+s:set("nohboardStyle", "global/neon")
 cp:showTab("settings")
 
 section("HappaTAS: a box with a list")
@@ -162,13 +188,32 @@ eq(r.pick.Text, "Normal/l05", "shown")
 s:set("nohboardLayout", "Normal/l03")
 eq(r.pick.Text, "Normal/l03", "follows the store")
 local st = rows.nohboardStyle
-eq(st.pick.Text, "NohBoard's default", "Style: the default's name")
+eq(st.pick.Text, "global: neon", "Style: NohBoard's name for it")
 st.pick.MouseButton1Click:Fire()
 M.steps(1)
 local sb = {}
 for _, d in ipairs(st.list:GetDescendants()) do if d:IsA("TextButton") then sb[#sb + 1] = d.Text end end
-eq(table.concat(sb, ","), "NohBoard's default,dark,global/neon", "the style list")
+eq(table.concat(sb, ","), "global: neon,dark", "the style list")
 st.pick.MouseButton1Click:Fire()
 M.steps(1)
 eq(st.list, nil, "a second click on the box closes it")
+
+section("a global style's pictures come from global/images")
+local KEYKB = '{ "Width": 100, "Height": 50, "Elements": [ { "__type": "KeyboardKey", "Id": 0, "Boundaries": '
+	.. '[ { "X": 0, "Y": 0 }, { "X": 40, "Y": 0 }, { "X": 40, "Y": 40 }, { "X": 0, "Y": 40 } ], "KeyCodes": [ 87 ], "Text": "W", '
+	.. '"ShiftText": "W", "ChangeOnCaps": false, "TextPosition": { "X": 20, "Y": 20 } } ] }'
+makefolder(ROOT .. "/Pics")
+makefolder(ROOT .. "/Pics/one")
+M.fs[ROOT .. "/Pics/one/keyboard.json"] = KEYKB
+M.fs[ROOT .. "/global/pic.style"] = '{ "DefaultKeyStyle": { "Loose": { "BackgroundImageFileName": "k.png" }, "Pressed": { "BackgroundImageFileName": "k.png" } } }'
+makefolder(ROOT .. "/global/images")
+M.fs[ROOT .. "/global/images/k.png"] = "_PNG"
+s:set("showNohBoard", 1)
+s:set("nohboardLayout", "Pics/one")
+s:set("nohboardStyle", "global/pic")
+M.steps(3)
+local pic
+for _, d in ipairs(game:GetDescendants()) do if d.Name == "Picture" and d:IsA("ImageLabel") and d.Visible then pic = d end end
+check(pic ~= nil and pic.Image:find("global/images/k.png", 1, true) ~= nil, "the key shows global/images/k.png (" .. tostring(pic and pic.Image) .. ")")
+s:set("showNohBoard", 0)
 finish()

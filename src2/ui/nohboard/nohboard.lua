@@ -48,6 +48,8 @@ function NohBoard.new(E)
 	for _, key in ipairs({ "showNohBoard", "nohboardLayout", "nohboardStyle" }) do
 		E.life:own(E.settings:changed(key, function() self.dirty = true; E.nohboardOn = true end))
 	end
+	-- (a new layout picks its style as NohBoard does)
+	E.life:own(E.settings:changed("nohboardLayout", function() self:styleForLayout() end))
 	-- (moving / resizing only places the holder again: no rebuild)
 	for _, key in ipairs({ "nohboardX", "nohboardY", "nohboardSize" }) do
 		E.life:own(E.settings:changed(key, function() if not self.drag then self.placeDirty = true; E.nohboardOn = true end end))
@@ -247,7 +249,8 @@ function NohBoard:say(why)
 end
 
 -- the values a picked row offers (NohBoard Layout / Style), for the settings lists: the layouts found (a zip
--- in TASpectrum/NohBoard is unpacked first), or NohBoard's default ("") and the current layout's styles
+-- in TASpectrum/NohBoard is unpacked first), or the current layout's styles in NohBoard's order (NohBoard's
+-- default, "", only when there are none)
 function NohBoard:options(key)
 	if self.phone then return {} end
 	if key == "nohboardLayout" then
@@ -263,28 +266,46 @@ function NohBoard:options(key)
 		end
 		return list
 	elseif key == "nohboardStyle" then
-		local layout = tostring(self.E.settings:get("nohboardLayout") or "")
-		local out = { "" }
-		for _, st in ipairs(self.files:styles(layout)) do out[#out + 1] = st end
-		return out
+		local list = self.files:styles(tostring(self.E.settings:get("nohboardLayout") or ""))
+		if #list == 0 then list = { "" } end
+		return list
 	end
 	return {}
+end
+
+-- after a new layout: the style NohBoard's Load Keyboard window would pick, the first in the new list with the
+-- old style's name (global or not, as NohBoard matches names only), else the list's first
+function NohBoard:styleForLayout()
+	local s = self.E.settings
+	local layout = tostring(s:get("nohboardLayout") or "")
+	if layout == "" or layout == "0" then return end
+	local list = self:options("nohboardStyle")
+	local cur = tostring(s:get("nohboardStyle") or "")
+	local name = cur:gsub("^global/", "")
+	local pick = list[1] or ""
+	if name ~= "" then
+		for _, v in ipairs(list) do
+			if (v:gsub("^global/", "")) == name then pick = v break end
+		end
+	end
+	if pick ~= cur then s:set("nohboardStyle", pick) end
 end
 
 -- how a picked value is shown
 function NohBoard:label(key, v)
 	v = tostring(v or "")
+	if key == "nohboardStyle" and v:sub(1, 7) == "global/" then return "global: " .. v:sub(8) end -- (NohBoard's own name for it)
 	if v ~= "" then return v end
 	return key == "nohboardStyle" and "NohBoard's default" or "None"
 end
 
 -- a style's picture as an asset (getcustomasset), remembered
-function NohBoard:image(layout, file)
-	local key = layout .. "|" .. file
+function NohBoard:image(layout, file, style)
+	local key = layout .. "|" .. tostring(style) .. "|" .. file
 	local a = self.assets[key]
 	if a == nil then
 		a = false
-		local path = self.files:imagePath(layout, file)
+		local path = self.files:imagePath(layout, file, style)
 		if path and Env.getcustomasset and self.E.files:exists(path) then
 			local ok, res = pcall(Env.getcustomasset, path)
 			if ok and type(res) == "string" then a = res end
@@ -336,7 +357,7 @@ function NohBoard:rebuild()
 	local model, why = self.files:load(layout, style, self.http)
 	if not model then return self:say("NohBoard: " .. tostring(why)) end
 	if why then self:say("NohBoard: " .. why) end
-	self.overlay = Overlay.new(holder, model, { image = function(file) return self:image(layout, file) end,
+	self.overlay = Overlay.new(holder, model, { image = function(file) return self:image(layout, file, style) end,
 		look = self:look() })
 	self.model = model
 	local root = self.overlay.root

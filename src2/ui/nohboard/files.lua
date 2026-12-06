@@ -116,11 +116,11 @@ local function styleNames(files, folder, prefix, out)
 	for _, s in ipairs(names) do out[#out + 1] = prefix .. s end
 end
 
--- a layout's styles (its own first, then "global/<name>")
+-- a layout's styles in NohBoard's order (its Load Keyboard window): "global/<name>" first, then the layout's own
 function NbFiles:styles(layout)
 	local out = {}
-	if layout and layout ~= "" then styleNames(self.files, KB .. "/" .. layout, "", out) end
 	styleNames(self.files, KB .. "/global", "global/", out)
+	if layout and layout ~= "" then styleNames(self.files, KB .. "/" .. layout, "", out) end
 	return out
 end
 
@@ -157,10 +157,13 @@ function NbFiles:load(layout, style, http)
 	return m, note
 end
 
--- where a style's picture is (NohBoard: the group's images folder)
-function NbFiles:imagePath(layout, file)
+-- where a style's picture is (NohBoard's GetStyleImagePath: a global style's in global/images, any other's in
+-- the layout's group's images folder)
+function NbFiles:imagePath(layout, file, style)
+	if not safe(file) then return nil end
+	if tostring(style or ""):sub(1, 7) == "global/" then return KB .. "/global/images/" .. file end
 	local group = tostring(layout):match("^([^/]+)/")
-	if not group or not safe(file) then return nil end
+	if not group then return nil end
 	return KB .. "/" .. group .. "/images/" .. file
 end
 
