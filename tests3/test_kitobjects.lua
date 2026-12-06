@@ -1,5 +1,5 @@
 -- ================================================================================================
--- HappaTAS 3, phase 4: the EToH kit's objects (V2.38.17's tests/test_kit.lua kit object sections, the same
+-- TASpectrum, phase 4: the EToH kit's objects (V2.38.17's tests/test_kit.lua kit object sections, the same
 -- kit stand-ins and numbers, through a shim for the V2 internals they read): beat blocks from the TAS time,
 -- turrets' bullets as events (positions, hits, damage, MaxLifetime, cut frames), pushbox spawns, bounce pad
 -- / jump launcher effects, forces a kit script puts on the character, saving and loading (v6, ids by key),
@@ -183,7 +183,7 @@ freeBox.AssemblyLinearVelocity = Vector3.new(0, 0, 8)
 -- ------------------------------------------------------------------------------------------------ boot
 -- ------------------------------------------------------------------------------------------------ boot
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local SettingsMod = __T3("engine/settings")
 local S = {
 	Set = function(name, v) return E.settings:set(SettingsMod.byV2[name].key, v) end,
@@ -299,8 +299,8 @@ checkMode = nil
 check(checked >= 290, "checked " .. checked .. " recorded frames")
 eq(bad, 0, "every recorded frame shows the beat of its TAS time" .. (firstBad and (" (first wrong: " .. firstBad .. ")") or ""))
 check(BeatKit.writes > kitWrites0, "the kit's loop kept writing its own beat meanwhile (" .. (BeatKit.writes - kitWrites0) .. " times)")
-check(dings >= 4 and dings <= 6, "the ding plays on each of HappaTAS's beats (" .. dings .. ")")
-eq(ding.Volume, 0, "the kit's own ding is muted while HappaTAS plays it")
+check(dings >= 4 and dings <= 6, "the ding plays on each of TASpectrum's beats (" .. dings .. ")")
+eq(ding.Volume, 0, "the kit's own ding is muted while TASpectrum plays it")
 local recFrames = #C.data
 check(C.data.KitVersion == 2, "the TAS knows it was made with the kit rules (KitVersion 2: vanishers too)")
 
@@ -351,7 +351,7 @@ Core.SetTAS(saved)
 end
 -- ------------------------------------------------------------------------------------------------ turrets
 do
-section("turrets: the kit fires, HappaTAS's bullet takes its place in the TAS")
+section("turrets: the kit fires, TASpectrum's bullet takes its place in the TAS")
 turThread = task.spawn(TurretKit.Loop, turModel, turPart, 1, 50)
 steps(70) -- Idle: the kit's own bullets
 local kitBullets = 0
@@ -360,12 +360,12 @@ check(kitBullets >= 1, "Idle: the kit's bullets are left alone (" .. kitBullets 
 for _, c in ipairs(turModel:GetChildren()) do if c:IsA("Model") then c:Destroy() end end
 newTAS()
 create()
-local holderF = workspace.CurrentCamera:FindFirstChild("HappaTASKit")
+local holderF = workspace.CurrentCamera:FindFirstChild("TASpectrumKit")
 local posBad, posChecked, worst = 0, 0, 0
 local recPos = {} -- frame -> { seq -> position }
 local turConn = RSvc.PreSimulation:Connect(function()
 	if C.mode ~= 2 or C.paused or #C.data == 0 then return end
-	local hf = workspace.CurrentCamera:FindFirstChild("HappaTASKit")
+	local hf = workspace.CurrentCamera:FindFirstChild("TASpectrumKit")
 	if not hf then return end
 	local f = #C.data
 	local t = C.data[f].TotalTime
@@ -396,8 +396,8 @@ check(flight and flight >= 0.38 - 1e-6 and flight <= 0.38 + 1 / 60 + 1e-6, "a bu
 eq(walls, ends, "no damage from a bullet that hit the wall")
 local any = false
 for f, list in pairs(recPos) do if #list > 0 then any = true break end end
-check(any, "HappaTAS's bullets were on screen while recording")
-check(fireSnd.Volume == 0, "the kit's fire sound is muted, HappaTAS plays it on its bullets")
+check(any, "TASpectrum's bullets were on screen while recording")
+check(fireSnd.Volume == 0, "the kit's fire sound is muted, TASpectrum plays it on its bullets")
 
 section("turrets: positions on the TAS clock, the same in playback")
 -- the bullets' positions from the saved events at a frame's time
@@ -435,7 +435,7 @@ eq(recBad, 0, "while recording every bullet is where its fire event puts it at t
 local tBad, tChecked, tWorst = 0, 0, 0
 local testConn = RSvc.PreSimulation:Connect(function()
 	if C.mode ~= 3 then return end
-	local hf = workspace.CurrentCamera:FindFirstChild("HappaTASKit")
+	local hf = workspace.CurrentCamera:FindFirstChild("TASpectrumKit")
 	local list = {}
 	if hf then for _, m in ipairs(hf:GetChildren()) do list[#list + 1] = m:GetPivot().Position end end
 	local ok, w = sameSet(list, bulletsAt(C.data, C.frame, C.TestingTimer))
@@ -455,7 +455,7 @@ steps(2)
 local leftover = 0
 for _, c in ipairs(turModel:GetChildren()) do if c:IsA("Model") then leftover = leftover + 1 end end
 eq(leftover, 0, "no kit bullet left from the test")
-check(#workspace.CurrentCamera:FindFirstChild("HappaTASKit"):GetChildren() == 0, "Idle: HappaTAS's bullets are gone")
+check(#workspace.CurrentCamera:FindFirstChild("TASpectrumKit"):GetChildren() == 0, "Idle: TASpectrum's bullets are gone")
 near(fireSnd.Volume, 0.6, 1e-9, "Idle: the kit's fire sound is back")
 
 section("turrets: a bullet that hits your character does the kit's damage, saved and played back")
@@ -491,7 +491,7 @@ click()
 local hit2 = nil
 for _ = 1, 150 do
 	M.step(1 / 60)
-	local hf = workspace.CurrentCamera:FindFirstChild("HappaTASKit")
+	local hf = workspace.CurrentCamera:FindFirstChild("TASpectrumKit")
 	local m = hf and hf:GetChildren()[1]
 	if m and not hit2 then
 		-- the character jumps right onto the bullet, half a stud ahead of it
@@ -529,7 +529,7 @@ for _, fr in ipairs(C.data) do nEvents = nEvents + #(fr.KE or {}) end
 C.frame = 101
 C.inputs.Back1F()
 steps(2)
-local shownAt100 = #workspace.CurrentCamera.HappaTASKit:GetChildren()
+local shownAt100 = #workspace.CurrentCamera.TASpectrumKit:GetChildren()
 eq(shownAt100, #bulletsAt(C.data, 100, C.data[100].TotalTime), "paused on frame 100: its bullets are shown")
 click()
 steps(2)
@@ -685,7 +685,7 @@ eq(padEmits, 1, "Test: the pad's particle burst")
 eq(lEmits, 1, "Test: the launcher's burst on the launch only (not on Tick)")
 local ourPad = nil
 for _, c in ipairs(testCopies) do if c ~= kitCopy then ourPad = c end end
-check(ourPad ~= nil and math.abs(ourPad.Volume - 0.7) < 1e-9, "Test: HappaTAS's copy plays at the sound's volume")
+check(ourPad ~= nil and math.abs(ourPad.Volume - 0.7) < 1e-9, "Test: TASpectrum's copy plays at the sound's volume")
 idle()
 -- save / load: ids by key
 local okS2
@@ -740,7 +740,7 @@ end
 do
 section("vanishers: the fade, the vanish and the respawn come from the TAS time")
 -- (live: after going back mid-fade and unpausing, the kit's finished tween left the part stuck; in Test the
--- kit's leftover timer jumped it to vanished. Mock: no kit script at all, so only HappaTAS writes, plus one
+-- kit's leftover timer jumped it to vanished. Mock: no kit script at all, so only TASpectrum writes, plus one
 -- write standing in for the kit's)
 local vFolder = folder(CP, "VanisherGroup")
 local vPart = part(vFolder, "Vanisher", Vector3.new(30, 2, 40), Vector3.new(4, 4, 4))

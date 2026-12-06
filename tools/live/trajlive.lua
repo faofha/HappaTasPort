@@ -11,7 +11,7 @@
 -- 1/240 s step); the real root is read after every frame, the physics steps counted from PostSimulation.
 -- ================================================================================================
 local L = {}
-local T = assert(getgenv().__HappaTAS3_T, "a HappaTAS 3 debug build first")
+local T = assert(getgenv().__TASpectrum_T, "a HappaTAS 3 debug build first")
 local E = T.engine
 local TR = E.trajectory
 local Sim = T.import("world/trajectory/sim")

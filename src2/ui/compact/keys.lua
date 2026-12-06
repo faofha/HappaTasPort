@@ -1,5 +1,5 @@
 -- ================================================================================================
---  TASABILITY KEYS  (HappaTAS 3 ui, V3.1): the KEYS list on the Tasability interface's CONTROLS page: a key box
+--  TASABILITY KEYS  (TASpectrum ui, V3.1): the KEYS list on the Tasability interface's CONTROLS page: a key box
 --  (ui/compact/parts) per control in engine/controls order. A click waits for a key (ui/rebind: the engine's keys
 --  are off meanwhile, Esc cancels, Backspace and Delete bind like any key), × clears it to None, Reset all puts
 --  every default back. Two controls on one key (except Pause / Unpause, which V2's defaults share) are marked, and

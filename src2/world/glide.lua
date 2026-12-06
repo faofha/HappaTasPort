@@ -1,5 +1,5 @@
 -- ================================================================================================
---  GLIDE  (HappaTAS 3 world plugin, order 58, "Glide Manipulation" / "Glide Chance (%)"): decides whether a
+--  GLIDE  (TASpectrum world plugin, order 58, "Glide Manipulation" / "Glide Chance (%)"): decides whether a
 --  side-edge glide happens.
 --  What a glide is (measured live 2026-11-13, R6, at a 16-stud cylinder, from a recorded run: built-in shift lock,
 --  W held, A / D switched, falling 120 - 190 stud/s along the part): the torso box is the character's colliding
@@ -16,7 +16,7 @@
 --  in after a glide: the fall picked up again, or off the wall and back), and:
 --    * no glide wanted: a torso deeper than SAFE_ABOVE is moved out to SAFE; a glide Roblox makes anyway (live it
 --      also came from outside the band) is undone after the step: the fall goes on, the tilt and spin are taken back
---    * a glide wanted: the torso is put TARGET deep; if the step doesn't glide, HappaTAS makes the glide: the fall
+--    * a glide wanted: the torso is put TARGET deep; if the step doesn't glide, TASpectrum makes the glide: the fall
 --      cut to FILL_KEEP of itself, thrown outward at FILL_OUT of the fall speed, tilted outward
 --  The run records what happened, so Test plays it back like any other frame.
 --  R6 only. The root part's box is the torso's (R6: the same box, RootJoint at no offset).
@@ -76,7 +76,7 @@ function Glide:box(size)
 	local p = self.probe
 	if not (p and p.Parent) then
 		p = Instance.new("Part")
-		p.Name = "HappaTASGlideProbe"
+		p.Name = "TASpectrumGlideProbe"
 		p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery = true, false, false, false
 		p.Transparency = 1
 		p.Parent = workspace.CurrentCamera or workspace

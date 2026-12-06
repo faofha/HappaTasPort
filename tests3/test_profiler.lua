@@ -1,6 +1,6 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, phase 6: the MicroProfiler (V2.38.17's suite tests/test_profiler.lua, ported: the same
+-- TASpectrum, phase 6: the MicroProfiler (V2.38.17's suite tests/test_profiler.lua, ported: the same
 -- sections and expected values; the profiler keeps V2's API, settings by V2 name through its adapter)
 -- ================================================================================================
 local function rgb(c) local r, g, b = M.rgb255(c); return r .. "," .. g .. "," .. b end
@@ -13,7 +13,7 @@ local function away() mouse(960, 700) end
 
 section("boot")
 check(boot(30), "script boots")
-local P, S = getgenv().__HappaTAS3_T.engine.profiler, getgenv().__HappaTAS3_T.engine.profilerCtx.Settings
+local P, S = getgenv().__TASpectrum_T.engine.profiler, getgenv().__TASpectrum_T.engine.profilerCtx.Settings
 check(type(P) == "table" and type(P.FrameBegin) == "function", "profiler module exposed")
 check(P.active == false, "closed by default")
 away()
@@ -249,7 +249,7 @@ local function newestBar()
 	return U.bars[(K - 1) % 508 + 1], K
 end
 -- Roblox's frame colours: Jobs Wall Time = frame start .. end of the PreRender step = FRAME_LEAD (0.22) +
--- PreAnimation .. the end of HappaTAS's PreRender work (M.jobMs) + PRERENDER_TAIL (0.15); Render Wall Time =
+-- PreAnimation .. the end of TASpectrum's PreRender work (M.jobMs) + PRERENDER_TAIL (0.15); Render Wall Time =
 -- Stats.RenderCPUFrameTime, which holds a frame's value three frames later; the bar height = the time from the
 -- frame's PreAnimation to the next. A frame joins the graph three frames after it ran (the pipeline holds 3).
 M.clockStep = 0 -- no simulated CPU time per os.clock() call: the jobs are exactly M.jobMs
@@ -263,7 +263,7 @@ eq(bottom, "147,83,39", "orange bottom colour ((c+min)/2)")
 eq(b.g.Rotation, 90, "gradient runs top to bottom")
 local HIS = I.his
 local iK = (P.Snapshot().recorded - 1) % 512 + 1
-near(HIS.job[iK], 0.22 + 4 + 0.15, 1e-6, "Jobs Wall Time = 0.22 + PreAnimation .. end of HappaTAS's PreRender (4 ms) + 0.15")
+near(HIS.job[iK], 0.22 + 4 + 0.15, 1e-6, "Jobs Wall Time = 0.22 + PreAnimation .. end of TASpectrum's PreRender (4 ms) + 0.15")
 near(HIS.ren[iK], 1, 1e-9, "Render Wall Time = Stats.RenderCPUFrameTime")
 near(HIS.ms[iK], 33.33 / 2, 1e-6, "CPU Time = PreAnimation to the next PreAnimation")
 local K0 = P.Snapshot().recorded
@@ -350,7 +350,7 @@ check(tip.rows[7].sq.f.Visible and rgb(tip.rows[7].sq.f.BackgroundColor3) == "25
 check(not tip.rows[6].sq.f.Visible, "no square next to Render Wall Time")
 eq(labels[9], "Mem Used", "Mem Used")
 eq(values[9], "1234.5MB", "memory from Stats:GetTotalMemoryUsageMb")
-eq(labels[10], "HappaTAS", "HappaTAS's own time last")
+eq(labels[10], "TASpectrum", "TASpectrum's own time last")
 eq(rgb(tip.outer.f.BackgroundColor3), "255,255,255", "white border")
 eq(rgb(tip.inner.f.BackgroundColor3), "0,0,0", "black box")
 local hov = P.Snapshot().hover
@@ -403,7 +403,7 @@ M.step(16 / 1000)
 M.step(16 / 1000)
 check(not U.dd.f.Visible, "closes when the mouse leaves")
 hoverMenu(2)
-eq(table.concat(ddTexts(), "|"), "* [ALL]|* [default]|*    Engine|*    HappaTAS", "Groups menu lines")
+eq(table.concat(ddTexts(), "|"), "* [ALL]|* [default]|*    Engine|*    TASpectrum", "Groups menu lines")
 hoverMenu(3)
 eq(table.concat(ddTexts(), "|"), "* Infinite|       10|       20|       30|       60|      120", "Aggregate menu lines")
 hoverMenu(4)
@@ -438,7 +438,7 @@ eq(dumpLines[6], "  Include incomplete", "Dump: Include incomplete")
 eq(dumpLines[7], "  Legacy HTML format", "Dump: Legacy HTML format")
 eq(dumpLines[8], "  Dump in binary format (LibMP)", "Dump: binary")
 hoverMenu(9)
-eq(table.concat(ddTexts(), "|"), "* Disable|  --|  HappaTAS", "Flamegraphs menu lines")
+eq(table.concat(ddTexts(), "|"), "* Disable|  --|  TASpectrum", "Flamegraphs menu lines")
 hoverMenu(12)
 eq(table.concat(ddTexts(), "|"), "  Verbosity Level|  Off|* Low|  High", "Network menu lines")
 hoverMenu(10)
@@ -477,8 +477,8 @@ eq(tim.timer.s, "Timer", "Timer header")
 local nameW = tim.layout.nameW
 eq(nameW, 2 + (4 + #"Client Objects") * 6, "name column width")
 local foundHappa = false
-for _, r in pairs(tim.rows) do if r.t.s == "HappaTAS" and r.t.vis then foundHappa = true end end
-check(foundHappa, "HappaTAS timer row")
+for _, r in pairs(tim.rows) do if r.t.s == "TASpectrum" and r.t.vis then foundHappa = true end end
+check(foundHappa, "TASpectrum timer row")
 local cellText = nil
 for _, cell in pairs(tim.cells) do if cell.t.vis then cellText = cell.t.s; break end end
 check(cellText ~= nil and cellText:match("^ *%d+%.%d%d$") ~= nil or (cellText and cellText:match("^ *%d+$")), "cells use %5.2f / %5d: " .. tostring(cellText))
@@ -502,7 +502,7 @@ local cn = {}
 for n = 1, cnt.n do cn[#cn + 1] = cnt.rows[n].name.s end
 local joined = table.concat(cn, "|")
 check(joined:find("^frame_stats|basic|cpu_frame_time_microsec|render_cpu_time_microsec|gpu_device_time_microsec|jobs_time_microsec") ~= nil, "counter rows: " .. joined:sub(1, 120))
-check(joined:find("|instance_count|instance|") ~= nil and joined:find("|memory|total|") ~= nil and joined:find("|happatas|tas_frames|") ~= nil, "groups instance_count, memory, happatas")
+check(joined:find("|instance_count|instance|") ~= nil and joined:find("|memory|total|") ~= nil and joined:find("|taspectrum|tas_frames|") ~= nil, "groups instance_count, memory, taspectrum")
 check(joined:find("network") ~= nil, "network rows with verbosity Low")
 local cheads = {}
 for i, h in ipairs(cnt.heads) do cheads[i] = h.t.s end
@@ -559,7 +559,7 @@ for n = 1, cnt.n do cn[#cn + 1] = cnt.rows[n].name.s end
 check(table.concat(cn, "|"):find("network") == nil, "Network Off removes network rows")
 MENUS[12].click(2)
 
-section("Detailed mode: engine phases and HappaTAS scopes on a timeline")
+section("Detailed mode: engine phases and TASpectrum scopes on a timeline")
 P.SetMode("Detailed")
 P.SetView(-34, 50) -- from two frames before the newest frame on the graph
 check(U.det.f.Visible and U.graph.f.Visible, "detailed panel under the graph")
@@ -576,7 +576,7 @@ check(det.nLines >= 2, "frame start lines drawn (" .. det.nLines .. ")")
 eq(rgb(det.lines[1].f.BackgroundColor3), "117,117,117", "frame lines 0x757575 (measured)")
 check(det.lines[1].h == 1080 - 59, "frame lines run to the bottom")
 eq(det.heads[1].t.s, "0000:  Engine", "lane 1 name")
-eq(det.heads[2].t.s, "0001:  HappaTAS", "lane 2 name")
+eq(det.heads[2].t.s, "0001:  TASpectrum", "lane 2 name")
 -- MicroProfileDrawDetailedBars: nY = 9, + 3 -> name at 12 (on its box at x 10), + 3 + 9 -> first level at 24
 eq(det.heads[1].t.x, 10, "lane name at x 10")
 eq(det.heads[1].t.y, 12, "lane 1 name 3 px under the step labels' row")
@@ -593,7 +593,7 @@ end
 check(names["Render CPU"] and names["Jobs"], "engine scopes drawn with their names")
 local inLane2 = 0
 for i = 1, det.nBars do if det.bars[i].b.y >= det.heads[2].band.y then inLane2 = inLane2 + 1 end end
-check(inLane2 > 0, "HappaTAS scopes in lane 2 (" .. inLane2 .. ")")
+check(inLane2 > 0, "TASpectrum scopes in lane 2 (" .. inLane2 .. ")")
 local lvl2 = false
 for i = 1, det.nBars do
 	local b = det.bars[i].b
@@ -662,8 +662,8 @@ MENUS[9].click(2)
 stepMs(16, 16)
 local flm = I.flm
 check(U.flm.f.Visible, "flame graph panel shown")
-check(flm.n >= 3, "root, HappaTAS and Profiler boxes (" .. flm.n .. ")")
-check(flm.boxes[1].t.s:find("^All HappaTAS code") ~= nil, "root box label: " .. flm.boxes[1].t.s)
+check(flm.n >= 3, "root, TASpectrum and Profiler boxes (" .. flm.n .. ")")
+check(flm.boxes[1].t.s:find("^All TASpectrum code") ~= nil, "root box label: " .. flm.boxes[1].t.s)
 MENUS[9].click(0)
 M.step(16 / 1000)
 check(not U.flm.f.Visible, "flame graph hidden again")
@@ -765,9 +765,9 @@ P.GetTAS, P.OnScrub = oldGet, oldScrub
 M.step(16 / 1000)
 check(P.Config().custom == false, "TAS Timeline off")
 
-section("HappaTAS 3: the TAS timeline reads the run in use, through a cut and a new run, and a click seeks in it")
+section("TASpectrum: the TAS timeline reads the run in use, through a cut and a new run, and a click seeks in it")
 do
-	local E3 = getgenv().__HappaTAS3_T.engine
+	local E3 = getgenv().__TASpectrum_T.engine
 	local tl3 = E3.tl
 	-- (a run of `count` frames of 16 ms, frame `spikeAt` `spikeMs` long)
 	local function makeRun(count, spikeAt, spikeMs)
@@ -839,13 +839,13 @@ section("Dump")
 local function countFiles(ext)
 	local n, last = 0, nil
 	for p, c in pairs(M.fs) do
-		if p:find("^HappaTasPort/1234567/microprofile%-%d+%-%d+%." .. ext .. "$") then n = n + 1; last = c end
+		if p:find("^TASpectrum/1234567/microprofile%-%d+%-%d+%." .. ext .. "$") then n = n + 1; last = c end
 	end
 	return n, last
 end
 MENUS[8].click(0) -- 32 frames, HTML
 local nH, html = countFiles("html")
-eq(nH, 1, "HTML dump written to HappaTasPort/<PlaceId>/microprofile-<date>-<time>.html")
+eq(nH, 1, "HTML dump written to TASpectrum/<PlaceId>/microprofile-<date>-<time>.html")
 check(html and html:find("<svg") and html:find("<table>"), "HTML dump has a chart and a table")
 local trs = 0
 for _ in (html or ""):gmatch("<tr><td>") do trs = trs + 1 end
@@ -863,11 +863,11 @@ MENUS[8].click(5) -- include incomplete
 MENUS[8].click(2) -- 128
 local nC, csv = countFiles("csv")
 eq(nC, 1, "binary option writes CSV")
-check(csv and csv:find("^frame,cpu_ms,gpu_ms,render_ms,jobs_ms,physics_ms,happatas_ms\n"), "CSV header")
+check(csv and csv:find("^frame,cpu_ms,gpu_ms,render_ms,jobs_ms,physics_ms,taspectrum_ms\n"), "CSV header")
 check(csv and csv:find("incomplete\n$") ~= nil, "Include incomplete adds the frame in progress")
 MENUS[8].click(7)
 MENUS[8].click(5)
-local okBad = getgenv().__HappaTAS3_T.engine.profilerCtx.Store.WriteText("x", "y", "exe")
+local okBad = getgenv().__TASpectrum_T.engine.profilerCtx.Store.WriteText("x", "y", "exe")
 check(okBad == false, "Store.WriteText refuses other file types")
 
 section("Presets")
@@ -913,6 +913,10 @@ eq(P.Config().ref, 33.33, "invalid reference ignored")
 eq(P.Config().bg, 0x40, "invalid opacity ignored")
 eq(P.Config().bars, 22, "invalid columns ignored")
 eq(P.Config().network, 1, "invalid network ignored")
+P.LoadConfig({ groups = { Engine = true, HappaTAS = false } })
+eq(P.Config().groups.TASpectrum, false, "a group saved under the old name HappaTAS still applies")
+P.LoadConfig({ groups = { Engine = true, HappaTAS = false, TASpectrum = true } })
+eq(P.Config().groups.TASpectrum, true, "the new name wins")
 P.LoadConfig({})
 M.step(16 / 1000)
 
@@ -920,7 +924,7 @@ section("settings file")
 MENUS[3].click(0)
 P.SaveConfig()
 stepMs(16, 90)
-local sj = M.fs["HappaTasPort/Settings3.json"]
+local sj = M.fs["TASpectrum/Settings3.json"]
 check(sj ~= nil and sj:find("\"profiler\"") ~= nil, "Settings3.json has the profiler section")
 local dec = sj and M.JSON.decode(sj)
 check(dec and dec.profiler and dec.profiler.aggregate == 0, "aggregate saved")
@@ -954,10 +958,10 @@ P.SetMode("Frame")
 section("timers fed by the core")
 MENUS[3].click(3) -- 30
 stepMs(16, 40)
--- the HappaTAS scope runs in PreRender, the late render step, PreSimulation and Heartbeat
-local ht = P.TimerStats("HappaTAS")
-eq(ht.calls, 4, "HappaTAS scope ran 4 times in the last frame")
-check(ht.time > 0, "HappaTAS time measured with os.clock")
+-- the TASpectrum scope runs in PreRender, the late render step, PreSimulation and Heartbeat
+local ht = P.TimerStats("TASpectrum")
+eq(ht.calls, 4, "TASpectrum scope ran 4 times in the last frame")
+check(ht.time > 0, "TASpectrum time measured with os.clock")
 local ft = P.TimerStats("Frame")
 near(ft.time, 16, 1e-9, "Frame timer = frame time")
 near(ft.avg, 16, 1e-9, "Frame average over the window")
@@ -966,7 +970,7 @@ near(rc.time, M.stats.RenderCPUFrameTime * 1000, 1e-9, "Render CPU timer = Stats
 local hb = P.TimerStats("Heartbeat")
 check(hb.time > 15.9 and hb.time <= 16 + 1e-9, "Heartbeat timer = Heartbeat to the next PreRender (" .. hb.time .. ")")
 local jt = P.TimerStats("Jobs")
-check(jt.time >= hb.time and jt.time <= 16 + 0.37 + 0.5, "Jobs timer = Jobs Wall Time (0.22 + PreAnimation .. end of HappaTAS's PreRender + 0.15)")
+check(jt.time >= hb.time and jt.time <= 16 + 0.37 + 0.5, "Jobs timer = Jobs Wall Time (0.22 + PreAnimation .. end of TASpectrum's PreRender + 0.15)")
 local ph = P.TimerStats("Physics")
 near(ph.time, M.stats.PhysicsStepTime * 1000, 1e-9, "Physics timer = Stats.PhysicsStepTime")
 check(jt.exclusive <= jt.time + 1e-12 and P.TimerStats("Animations").time >= 0, "Jobs exclusive = minus Animations, Simulation, Heartbeat")
@@ -1135,9 +1139,9 @@ check(P.IsMouseOver(Vector2.new(500, 5)), "over the menu bar")
 check(P.IsMouseOver(Vector2.new(500, 40)), "over the graph")
 check(not P.IsMouseOver(Vector2.new(500, 400)), "not over the game view")
 
-section("HappaTAS 3: clicks on the profiler never pause recording; F6 and Ctrl+P while recording")
+section("TASpectrum: clicks on the profiler never pause recording; F6 and Ctrl+P while recording")
 do
-	local E3 = getgenv().__HappaTAS3_T.engine
+	local E3 = getgenv().__TASpectrum_T.engine
 	local function tap(...)
 		local keys = { ... }
 		for _, kc in ipairs(keys) do M.pressKey(kc) end
@@ -1224,7 +1228,7 @@ check(P.active == false, "Mode > Off closes it")
 section("unload")
 S.Set("Show MicroProfiler", 1)
 M.step(16 / 1000)
-M.genv.__HappaTAS3.Unload()
+M.genv.__TASpectrum.Unload()
 M.step(16 / 1000)
-check(M.hui:FindFirstChild("HappaProfiler") == nil and M.services.CoreGui:FindFirstChild("HappaProfiler") == nil, "profiler GUI removed on unload")
+check(M.hui:FindFirstChild("TASpectrumProfiler") == nil and M.services.CoreGui:FindFirstChild("TASpectrumProfiler") == nil, "profiler GUI removed on unload")
 finish()

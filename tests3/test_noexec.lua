@@ -1,5 +1,5 @@
 -- ================================================================================================
--- HappaTAS 3, phase 4: an executor without filtergc / getconnections / getloadedmodules / hookfunction
+-- TASpectrum, phase 4: an executor without filtergc / getconnections / getloadedmodules / hookfunction
 -- (Review Focus 4). Run once per line of tests3/noexec.variants ("plain": everything there; "bare": those
 -- four missing). Without them the Kit Clock, the kit objects' tables and the kit config scaling switch
 -- themselves off with a Debug note each; client objects, lighting and time control still work; nothing errors.
@@ -40,7 +40,7 @@ end
 local bare = VARIANT == "bare"
 
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
@@ -97,7 +97,7 @@ for _, c in pairs(counts) do if c > 1 then twice = twice + 1 end end
 eq(twice, 0, "each note printed once")
 
 section("nothing errored, Unload clean")
-getgenv().__HappaTAS3.Unload()
+getgenv().__TASpectrum.Unload()
 steps(2)
 local errs = {}
 for src, c in pairs(T.errs.counts) do errs[#errs + 1] = src .. " x" .. c end

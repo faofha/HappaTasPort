@@ -1,5 +1,5 @@
 -- ================================================================================================
---  CO PLAYER  (HappaTAS 3, client objects): puts the parts where a run had them (V2.38.17
+--  CO PLAYER  (TASpectrum, client objects): puts the parts where a run had them (V2.38.17
 --  p13_clientobjects.lua 1196-1798, function by function). The records are applied onto a state per part
 --  (v1, v2 and v3 records, each the way it was recorded); the pose at time t comes from the model, blended
 --  towards the next keyframe over one frame ("Smooth Client Objects"). Poses are written in Heartbeat and
@@ -348,7 +348,7 @@ function Player:writePart(id, s, t, renderPass)
 			cf, sh.b = self:targetPose(id, s, t)
 		end
 		local fresh = R:ensureAnchored(part, rs)
-		-- parts HappaTAS anchored itself only need a write when the pose changed (or when they were free until
+		-- parts TASpectrum anchored itself only need a write when the pose changed (or when they were free until
 		-- now); parts anchored by the game (scripted movers) are written every time so scripts can't win
 		if fresh or orig[part] == nil or sh.cf ~= cf then
 			part.CFrame = cf
@@ -530,7 +530,7 @@ function Player:advanceTo(tl, f, touched)
 end
 
 -- ------------------------------------------------------------------------------------------------ holding
--- a held part goes back on the pose HappaTAS last gave it, or the one it had when HappaTAS took it
+-- a held part goes back on the pose TASpectrum last gave it, or the one it had when TASpectrum took it
 function Player:restoreHeld(part)
 	local R = self.R
 	part.Anchored = true

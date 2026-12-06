@@ -1,5 +1,5 @@
 -- ================================================================================================
--- HappaTAS 3, V3.13: the trajectory's floor and ladder sensors (world/trajectory/sense), Roblox's layout: rays down
+-- TASpectrum, V3.13: the trajectory's floor and ladder sensors (world/trajectory/sense), Roblox's layout: rays down
 -- from the torso (5 along its front-back line, then 4 at its corners only if none of the 3 middle ones hit), the
 -- floor = the averages of the hits, the ray length from the floor's tilt, last frame's floor and the fall speed; the
 -- ladder sensor every frame in Climbing / Freefall, every 2nd frame otherwise (headless)

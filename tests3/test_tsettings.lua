@@ -1,11 +1,11 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, V3.1 Tasability (Task 4): its own SETTINGS page: a part per shown row (checkbox, value box,
+-- TASpectrum, V3.1 Tasability (Task 4): its own SETTINGS page: a part per shown row (checkbox, value box,
 -- dropdown, colour box, the Theme row, a checkbox per option of a multi row), two balanced columns of sections in
 -- schema order, RESET per section, descriptions in a hover strip, the title-bar search, live (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local s = E.settings

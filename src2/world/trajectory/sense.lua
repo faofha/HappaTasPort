@@ -1,5 +1,5 @@
 -- ================================================================================================
---  TRAJECTORY SENSE  (HappaTAS 3 world, V3.13): the sensors Roblox's humanoid works the state out from, once a frame.
+--  TRAJECTORY SENSE  (TASpectrum world, V3.13): the sensors Roblox's humanoid works the state out from, once a frame.
 --  * The floor: rays straight down from the torso, laid out on its box (half extents = its size x 0.4), starting at
 --    torso-local height -0.8 x tilt (tilt = last frame's floor normal's up part, 1 without a floor): first 5 along its
 --    front-back line (z = 0, +-0.4, +-0.8), then, only if none of the 3 middle ones hit, 4 at the corners (+-0.8,
@@ -8,8 +8,8 @@
 --    |vy| / 100 above 100) + 0.3 x the hip height (3 for R6). So a fall "touches" the floor once the root is 1.1 over
 --    its rest (floor + 3), and a standing body keeps it until 1.9 over.
 --  * The ladder: every frame in Climbing and Freefall, every 2nd frame otherwise (Roblox's countdown); the probe itself
---    is HappaTAS's live-measured one (1.05 reach, rays at 0.9, 0 and -1.5 from the root).
---  Read in Eternal Obbying's Mid2026 era (a replica of Roblox's humanoid); written for HappaTAS, no code of theirs.
+--    is TASpectrum's live-measured one (1.05 reach, rays at 0.9, 0 and -1.5 from the root).
+--  Read in Eternal Obbying's Mid2026 era (a replica of Roblox's humanoid); written for TASpectrum, no code of theirs.
 -- ================================================================================================
 local Sense = {}
 

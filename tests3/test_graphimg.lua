@@ -1,6 +1,6 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, phase 6: the MicroProfiler's frame graph in one EditableImage (V2.38.17's suite
+-- TASpectrum, phase 6: the MicroProfiler's frame graph in one EditableImage (V2.38.17's suite
 -- tests/test_graphimg.lua, ported: the same sections and expected values). The other suites run without
 -- EditableImage, so they test the 508-frame fallback; this one turns the mock's EditableImage on.
 -- ================================================================================================
@@ -10,7 +10,7 @@ M.editableImages = true
 
 section("boot")
 check(boot(30), "script boots")
-local P, S = getgenv().__HappaTAS3_T.engine.profiler, getgenv().__HappaTAS3_T.engine.profilerCtx.Settings
+local P, S = getgenv().__TASpectrum_T.engine.profiler, getgenv().__TASpectrum_T.engine.profilerCtx.Settings
 away()
 S.Set("Show MicroProfiler", 1)
 M.step(1 / 60)
@@ -179,7 +179,7 @@ section("closing and unloading")
 S.Set("Show MicroProfiler", 0)
 M.step(1 / 60)
 check(P.active == false, "closed")
-local h0 = M.genv.__HappaTAS3
+local h0 = M.genv.__TASpectrum
 if h0 and h0.Unload then h0.Unload() end
 M.steps(3)
 local live = 0

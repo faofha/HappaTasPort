@@ -1,14 +1,14 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3: settings rows both interfaces share.
+-- TASpectrum: settings rows both interfaces share.
 --   * Glide Manipulation and Glide Chance are in Classic's Settings tab too (a Glide section)
---   * the interface setting is a choice of two (HappaTAS / Tasability): in HappaTAS a box that shows the choice and
---     goes to the next one when it is clicked (HappaTAS -> Tasability -> HappaTAS)
+--   * the interface setting is a choice of two (TASpectrum / Tasability): in TASpectrum a box that shows the choice and
+--     goes to the next one when it is clicked (TASpectrum -> Tasability -> TASpectrum)
 --   * Classic Look's Background Fit is the same kind of box (Crop -> Fit -> Stretch -> Crop)
 -- (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local ui = E.ui
 local s = E.settings
 local Settings = __T3("engine/settings")
@@ -21,10 +21,10 @@ do
 	eq(def.name, "Interface", "its name")
 	eq(def.kind, "choice", "a choice")
 	eq(def.switch, nil, "not a switch")
-	eq(table.concat(def.options, ","), "HappaTAS,Tasability", "HappaTAS or Tasability")
-	eq(def.default, "HappaTAS", "HappaTAS by default")
-	eq(Settings.sanitize(def, "New"), "HappaTAS", "an old New loads as HappaTAS")
-	eq(Settings.sanitize(def, "Classic"), "HappaTAS", "an old Classic loads as HappaTAS")
+	eq(table.concat(def.options, ","), "HappaTAS,Tasability", "TASpectrum or Tasability")
+	eq(def.default, "HappaTAS", "TASpectrum by default")
+	eq(Settings.sanitize(def, "New"), "HappaTAS", "an old New loads as TASpectrum")
+	eq(Settings.sanitize(def, "Classic"), "HappaTAS", "an old Classic loads as TASpectrum")
 end
 
 s:set("interface", "HappaTAS")
@@ -104,7 +104,7 @@ do
 	eq(r and r.switch, nil, "not a switch")
 	if r and r.cycle then
 		eq(r.label.Text, "Interface", "its name")
-		eq(r.cycle.Text, "HappaTAS", "showing HappaTAS")
+		eq(r.cycle.Text, "HappaTAS", "showing TASpectrum")
 		r.cycle.MouseButton1Click:Fire()
 		M.steps(1)
 		eq(s:get("interface"), "Tasability", "a click: the next choice, Tasability")
@@ -112,9 +112,9 @@ do
 		eq(r.cycle.Text, "Tasability", "(the box shows it)")
 		r.cycle.MouseButton1Click:Fire()
 		M.steps(1)
-		eq(s:get("interface"), "HappaTAS", "a second click: HappaTAS (it wraps round)")
-		eq(ui.live, "HappaTAS", "HappaTAS is up again")
-		eq(r.cycle.Text, "HappaTAS", "showing HappaTAS")
+		eq(s:get("interface"), "HappaTAS", "a second click: TASpectrum (it wraps round)")
+		eq(ui.live, "HappaTAS", "TASpectrum is up again")
+		eq(r.cycle.Text, "HappaTAS", "showing TASpectrum")
 	end
 end
 

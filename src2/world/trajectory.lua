@@ -1,5 +1,5 @@
 -- ================================================================================================
---  TRAJECTORY  (HappaTAS 3 world plugin, order 70, V3.1 Show Trajectory, spec 2026-11-23): like Geometry Dash's
+--  TRAJECTORY  (TASpectrum world plugin, order 70, V3.1 Show Trajectory, spec 2026-11-23): like Geometry Dash's
 --  Show Trajectory mods. Green: where the character goes with the keys held now; red: where it goes if it jumps now
 --  (only while jump isn't held and a jump can start: on the floor or in coyote time). Predicted by world/trajectory/sim
 --  from the character's real position and speed (Idle, recording) or the paused frame's (Create, paused), for
@@ -135,7 +135,7 @@ function Trajectory:stickScale()
 	return math.min(1, m)
 end
 
--- the world as the predictor sees it: Roblox's own casts, without the character or HappaTAS's parts (under the camera)
+-- the world as the predictor sees it: Roblox's own casts, without the character or TASpectrum's parts (under the camera)
 -- the highest point of a part (its box, turned)
 local function topOf(part)
 	local cf, sz = part.CFrame, part.Size
@@ -843,7 +843,7 @@ function Trajectory:follow()
 	self:paint()
 end
 
--- (the lines get their own ScreenGui next to HappaTAS's interface: the interface's own is switched off in Classic and
+-- (the lines get their own ScreenGui next to TASpectrum's interface: the interface's own is switched off in Classic and
 -- while hidden, and a disabled ScreenGui draws no adornment)
 function Trajectory:paint()
 	local E = self.E
@@ -852,7 +852,7 @@ function Trajectory:paint()
 	if not place then return end
 	if not (self.gui and self.gui.Parent) then
 		local g = Instance.new("ScreenGui")
-		g.Name = "HappaTASTrajectory"
+		g.Name = "TASpectrumTrajectory"
 		g.ResetOnSpawn = false
 		g.Enabled = true
 		g.Parent = place

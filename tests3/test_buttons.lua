@@ -1,11 +1,11 @@
 -- ================================================================================================
--- HappaTAS 3, phase 4: timed buttons ("Sync Button Timers", V2.38.17 p14_buttons.lua 12-1811): presses
+-- TASpectrum, phase 4: timed buttons ("Sync Button Timers", V2.38.17 p14_buttons.lua 12-1811): presses
 -- recorded with their frame, the kit's timer on the TAS clock (frozen while paused, exact when scrubbing,
 -- on the TAS clock in Test), ids saved with their workspace paths
 -- ================================================================================================
 M.clockStep = 0
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 local tl = E.tl

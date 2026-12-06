@@ -1,7 +1,7 @@
 -- ================================================================================================
---  TRAJECTORY DRAW  (HappaTAS 3 world, V3.1 Show Trajectory): the lines, as pooled LineHandleAdornments on the
+--  TRAJECTORY DRAW  (TASpectrum world, V3.1 Show Trajectory): the lines, as pooled LineHandleAdornments on the
 --  Terrain (drawn in the world, over everything, client only, no parts for game scripts to find), parented to
---  HappaTAS's hidden interface root. One pool per line id; a redraw reuses segments and hides the ones left over.
+--  TASpectrum's hidden interface root. One pool per line id; a redraw reuses segments and hides the ones left over.
 -- ================================================================================================
 local W = import("ui/write")
 
@@ -25,7 +25,7 @@ function Draw:segment(id, i)
 	local a = pool[i]
 	if a and a.Parent then return a end
 	a = Instance.new(self.boxes and "BoxHandleAdornment" or "LineHandleAdornment")
-	a.Name = "HappaTrajectory"
+	a.Name = "TASpectrumTrajectoryLine"
 	a.Adornee = workspace.Terrain
 	a.AlwaysOnTop = true
 	a.ZIndex = 1

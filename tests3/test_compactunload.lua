@@ -1,10 +1,10 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, V3.1 Compact (Task 8): Help knows the Compact interface; Unload with Compact live, folded and a
+-- TASpectrum, V3.1 Compact (Task 8): Help knows the Compact interface; Unload with Compact live, folded and a
 -- popover open leaves nothing (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local HelpText = __T3("ui/win/helptext")
@@ -43,16 +43,16 @@ UIH.click(cp.settingsPage.rows.accentColor.part.swatch)
 M.steps(1)
 cp:setFolded(true)
 M.steps(1)
-local h = getgenv().__HappaTAS3
+local h = getgenv().__TASpectrum
 check(h ~= nil and h.Unload ~= nil, "loaded")
 h.Unload()
 M.steps(5)
-eq(getgenv().__HappaTAS3, nil, "unloaded")
+eq(getgenv().__TASpectrum, nil, "unloaded")
 local left = {}
 for _, root in ipairs({ gethui and gethui(), game:GetService("CoreGui") }) do
 	if root then
 		for _, d in ipairs(root:GetDescendants()) do
-			if d.Name == "HappaTASCompact" or d.Name == "Popover" or d.Name == "PopoverCatcher" or d.Name == "TASUserInterface" then
+			if d.Name == "TASpectrumCompact" or d.Name == "Popover" or d.Name == "PopoverCatcher" or d.Name == "TASUserInterface" then
 				left[#left + 1] = d:GetFullName()
 			end
 		end

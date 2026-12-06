@@ -1,13 +1,13 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, phase 5b: the Help window: every V2.38.17 help topic has a home, keys shown are the bound
+-- TASpectrum, phase 5b: the Help window: every V2.38.17 help topic has a home, keys shown are the bound
 -- ones, search, the missing executor functions (Env.notes); the credits are in the About window (test_pages)
 -- ================================================================================================
 -- (getconnections taken away for the first run: Env.notes says what that switches off)
 local savedGC = getconnections
 getconnections = nil
 check(boot(30), "boots without getconnections")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local Env = __T3("platform/env")
 local HelpText = __T3("ui/win/helptext")
@@ -34,7 +34,7 @@ eq(#Env.notes, count, "each note once")
 -- (everything back: a fresh run)
 getconnections = savedGC
 check(boot(30), "boots with everything")
-T = getgenv().__HappaTAS3_T
+T = getgenv().__TASpectrum_T
 E = T.engine
 Env = __T3("platform/env")
 HelpText = __T3("ui/win/helptext")
@@ -143,8 +143,8 @@ do
 	eq(__T3("config").VERSION, "3.13", "version 3.13")
 	eq(HelpText.WHATS_NEW, nil, "no What's new list in Help any more")
 	local start = topicById("start")
-	local u = start and start.body:find("unload HappaTAS first", 1, true)
-	local d = start and start.body:find("delete HappaTasPort/Settings3.json", 1, true)
+	local u = start and start.body:find("unload TASpectrum first", 1, true)
+	local d = start and start.body:find("delete TASpectrum/Settings3.json", 1, true)
 	check(u ~= nil and d ~= nil and u < d, "converting V2's settings again: unload first, then delete the file")
 	check(start ~= nil and start.body:find("If you used V2", 1, true) ~= nil, "only for players who had V2")
 end
@@ -163,15 +163,15 @@ for _, t in ipairs(HelpText.topics(E)) do
 	end
 end
 eq(#bad, 0, "ASCII and × ▼ ← … • only (" .. table.concat(bad, " ") .. ")")
-section("Unload HappaTAS from the Help window (review, phase 7: the new interface had no Unload)")
+section("Unload TASpectrum from the Help window (review, phase 7: the new interface had no Unload)")
 do
 	local hw = UIH.hosted(E, "help")
 	check(hw ~= nil and hw.unload ~= nil, "the Help window has an Unload button")
-	eq(hw and hw.unload and hw.unload.label.Text, "Unload HappaTAS", "its label")
+	eq(hw and hw.unload and hw.unload.label.Text, "Unload TASpectrum", "its label")
 	if hw and hw.unload then
 		UIH.click(hw.unload.gui)
 		M.steps(5)
 	end
-	eq(getgenv().__HappaTAS3, nil, "a click unloads HappaTAS")
+	eq(getgenv().__TASpectrum, nil, "a click unloads TASpectrum")
 end
 finish()

@@ -1,5 +1,5 @@
 -- ================================================================================================
---  HELP TEXT  (HappaTAS 3 ui): the Help topics, in V2.38.17's friendly style, a control at a time (every V2.38.17 help
+--  HELP TEXT  (TASpectrum ui): the Help topics, in V2.38.17's friendly style, a control at a time (every V2.38.17 help
 --  topic has a home here: its title, or named in a body). topics(E) -> { { id, title, body } }; a body's
 --  {key:<control>} becomes the control's key as bound now, in brackets. "missing" lists Env.notes. Text uses
 --  only characters every listed font has (ASCII and × ▼ ← … •). The credits and what's new aren't Help
@@ -31,8 +31,8 @@ local TOPICS = {
 		.. "{key:menu} hides or shows the interface. HappaTAS has a menu with tabs and stats panels; Tasability has "
 		.. "one window with tabs.\n\n"
 		.. "If you used V2, its settings and keys were brought over on the first start. Want to bring them over "
-		.. "again? You need to unload HappaTAS first (Unload HappaTAS below the topics, or rejoin), then delete "
-		.. "HappaTasPort/Settings3.json, then run the script. That also resets the look and which interface you "
+		.. "again? You need to unload TASpectrum first (Unload TASpectrum below the topics, or rejoin), then delete "
+		.. "TASpectrum/Settings3.json, then run the script. That also resets the look and which interface you "
 		.. "use." },
 	{ "modes", "Idle, Create and Test",
 		"Idle {key:idle}: the default mode. Switching to Idle leaves everything TAS related, so you can play the "
@@ -97,7 +97,7 @@ local TOPICS = {
 	{ "library", "Library: Saving and Loading",
 		"In HappaTAS, saving and loading happen in the Saves tab (V2's save slots); in Tasability, LIBRARY opens the "
 		.. "Library on the left.\n\n"
-		.. "Each TAS is a .tas file in HappaTasPort/<PlaceId>/ in your executor's workspace, and you only see the "
+		.. "Each TAS is a .tas file in TASpectrum/<PlaceId>/ in your executor's workspace, and you only see the "
 		.. "ones for the place you are in. There is no size or count limit.\n\n"
 		.. "In the Library, type a name and press Save. If that name is taken, it asks before saving over it. New attempt "
 		.. "saves \"Name (2)\", \"Name (3)\" and so on, folded under the first one in the list.\n\n"
@@ -119,7 +119,7 @@ local TOPICS = {
 		.. "again through the executor (keypress, mouse1press, mouse2press, mousemoveabs, mousescroll).\n\n"
 		.. "Keep the Roblox window focused while it plays, and keep your hands off. Window Guarding stops the replayed "
 		.. "input while the window isn't focused.\n\n"
-		.. "HappaTAS's own keys are never recorded, and nothing happens while you type in chat or a text box.\n\n"
+		.. "TASpectrum's own keys are never recorded, and nothing happens while you type in chat or a text box.\n\n"
 		.. "Replay Keyboard, Replay Mouse Clicks and Replay Mouse Movement turn each part off if you don't want it.\n\n"
 		.. "The cursor is saved as a fraction of the screen, so your TAS aims the same at another window size.\n\n"
 		.. "NohBoard Cursor draws a still cursor while the camera is locked (right click, shift lock, first person). "
@@ -168,7 +168,7 @@ local TOPICS = {
 		.. "the push every physics step, at your frame rate, so a jump at 60 FPS and at 240 FPS each get their own path. "
 		.. "Your body turns the way the game turns it, and a truss is only climbed when you face it.\n\n"
 		.. "Trajectory Time sets how far ahead the lines go, and Show Trajectory In picks Idle, Create (paused too: the "
-		.. "lines start from the frame shown) and / or Test. They are HappaTAS's prediction of Roblox's movement, so they "
+		.. "lines start from the frame shown) and / or Test. They are TASpectrum's prediction of Roblox's movement, so they "
 		.. "can be a little off further ahead. They never change your run.\n\n"
 		.. "Show TAS Path draws the whole run, start to finish, in blue while you test it or pause in Create, with a "
 		.. "yellow tick where each jump starts. It is the recorded path itself, not a prediction.\n\n"
@@ -190,7 +190,7 @@ local TOPICS = {
 		.. "Normally that's down to luck. With Glide Manipulation on, Glide Chance decides it for each part you hug: "
 		.. "0 % never glides, 100 % always glides, and anything in between rolls once per part.\n\n"
 		.. "Sinking into the wall again (falling fast again, or leaving the wall and coming back) can glide again.\n\n"
-		.. "HappaTAS only moves you by a few tenths of a stud at most. It works in Idle and while recording, with R6 "
+		.. "TASpectrum only moves you by a few tenths of a stud at most. It works in Idle and while recording, with R6 "
 		.. "characters." },
 	{ "classiclook", "HappaTAS interface",
 		"Settings > Interface switches between the HappaTAS and the Tasability interface. HappaTAS is the menu with "
@@ -200,7 +200,7 @@ local TOPICS = {
 		.. "Main Colour: every colour set to Auto follows it.\n\n"
 		.. "Each of the 23 colours has its own row: type #RRGGBB or r, g, b, clear the box for Auto, or click the "
 		.. "swatch to open the picker.\n\n"
-		.. "Background: a picture link (downloaded once into HappaTasPort/Backgrounds, the only time HappaTAS uses "
+		.. "Background: a picture link (downloaded once into TASpectrum/Backgrounds, the only time TASpectrum uses "
 		.. "the internet), a Roblox image id, or video: and a Roblox video id. Roblox can't play video files from "
 		.. "links.\n\n"
 		.. "Background Transparency and Background Fit (Crop, Fit, Stretch) set how it looks." },
@@ -219,9 +219,9 @@ local TOPICS = {
 		.. "It uses your accent colour, text colours and text size. Move through your TAS with the keys (Back / "
 		.. "Forward, Return)." },
 	{ "settings", "Executor Port Settings",
-		"Ignore Game Processed: HappaTAS's keys work even when Roblox says the game already used the key. The Menu "
+		"Ignore Game Processed: TASpectrum's keys work even when Roblox says the game already used the key. The Menu "
 		.. "key always works.\n\n"
-		.. "No HappaTAS key does anything while you are typing.\n\n"
+		.. "No TASpectrum key does anything while you are typing.\n\n"
 		.. "HappaTAS has Settings and Controls tabs in its menu; Tasability has SETTINGS and CONTROLS tabs, with "
 		.. "RESET for each section.\n\n"
 		.. "A colour swatch opens the colour picker: drag the square and the hue bar, type #RRGGBB or r, g, b, or "

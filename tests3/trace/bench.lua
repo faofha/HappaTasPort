@@ -1,12 +1,12 @@
 -- ================================================================================================
--- Bench: per-frame cost in each mode, the same session on V2.38.16 and on HappaTAS 3 (through the trace
--- adapters; tools/bench3.sh runs and compares them). V2's client objects and MicroProfiler are off (HappaTAS 3's
+-- Bench: per-frame cost in each mode, the same session on V2.38.16 and on TASpectrum (through the trace
+-- adapters; tools/bench3.sh runs and compares them). V2's client objects and MicroProfiler are off (TASpectrum's
 -- world plugins are measured in "world recording"; its MicroProfiler is phase 6). V2's stats panels stay on, as
--- V2 ships them: HappaTAS 3's timeline bar is their counterpart in the gated lines. Its Inspector is closed for
+-- V2 ships them: TASpectrum's timeline bar is their counterpart in the gated lines. Its Inspector is closed for
 -- those: it works its values out and writes them every frame (asked for: at 5 a second they stood still between
 -- updates), V2's panels every 2nd frame, so open it writes more by design. "idle, Inspector open" and
 -- "recording, Inspector open" show that cost.
---   us = Lua time per frame of the whole mock frame (HappaTAS + mock), rd / wr = Instance reads / writes
+--   us = Lua time per frame of the whole mock frame (TASpectrum + mock), rd / wr = Instance reads / writes
 -- ================================================================================================
 check(A.boot(), "boots")
 for _, name in ipairs({ "Sync Client Objects", "Show MicroProfiler" }) do
@@ -68,7 +68,7 @@ measure("test playback", 250)
 local g = 0
 while A.mode() == 3 and g < 2000 do M.step(1 / 60); g = g + 1 end
 
--- (phase 5a) with a menu open: V2's main menu, HappaTAS 3's own (the HappaTAS interface, V3.12)
+-- (phase 5a) with a menu open: V2's main menu, TASpectrum's own (the HappaTAS interface, V3.12)
 A.request("idle")
 M.steps(5)
 A.openMenu()
@@ -121,7 +121,7 @@ A.closeLanes()
 A.request("idle")
 M.steps(5)
 
--- (phase 5c) HappaTAS 3 with the HappaTAS interface live: V2's own interface on both sides (gated)
+-- (phase 5c) TASpectrum with the HappaTAS interface live: V2's own interface on both sides (gated)
 A.setInterface("HappaTAS")
 M.steps(5)
 measure("idle, classic", 600)
@@ -245,7 +245,7 @@ A.setSetting("Sync Kit Objects", 1)
 local gr = 0
 while not A.coReady() and gr < 600 do M.step(1 / 60); gr = gr + 1 end
 local loops = { task.spawn(BeatKit.Loop, groups, 4), task.spawn(TurretKit.Loop, turModel, turPart) }
--- (normal speed: the world plugins alone; below 1x HappaTAS 3 frame steps, shown as info below. HappaTAS 3
+-- (normal speed: the world plugins alone; below 1x TASpectrum frame steps, shown as info below. TASpectrum
 -- has no fast motion any more, so the world is measured at 1x)
 A.setSetting("Speed Hack Speed", 1)
 A.setSetting("Speed Hack", 1)

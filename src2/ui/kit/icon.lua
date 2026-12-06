@@ -1,5 +1,5 @@
 -- ================================================================================================
---  ICON  (HappaTAS 3 ui kit): small icons drawn from frames and the one triangle every listed font has
+--  ICON  (TASpectrum ui kit): small icons drawn from frames and the one triangle every listed font has
 --  (▼, turned by the label's Rotation: -90 = ▶, 90 = ◀; phase 5a measured the fonts live). Kinds: play,
 --  back1 (◀|), forward1 (|▶), start (|◀), record (a round dot, the recording colour), pause (two bars),
 --  marker (a diamond), chevron (▼), rewind / fastforward (two triangles). Coloured from the theme.
@@ -70,7 +70,7 @@ function Icon:setKind(kind)
 			p.AnchorPoint = Vector2.new(0.5, 0.5)
 			p.Position = UDim2.new(0.5, 0, 0.5, 0)
 			p.Size = UDim2.new(0.7, 0, 0.7, 0)
-			K.corner(p, 999):SetAttribute("HappaRound", true) -- (the record dot stays round)
+			K.corner(p, 999):SetAttribute("TASpectrumRound", true) -- (the record dot stays round)
 		else
 			p = K.frame("Diamond", self.gui, Color3.new(1, 1, 1))
 			p.AnchorPoint = Vector2.new(0.5, 0.5)

@@ -1,5 +1,5 @@
 -- ================================================================================================
---  PERSIST  (HappaTAS 3 persist): saving and loading the engine's run. Each runs on a thread of its own
+--  PERSIST  (TASpectrum persist): saving and loading the engine's run. Each runs on a thread of its own
 --  (it yields every 2000 frames, so the game keeps its frame rate) and E.busy says so; while it runs,
 --  every transition is refused (Modes:allowed), so the run can't change under it. The result goes on the
 --  bus ("persist", { op, ok, message, path }) and as a status message.

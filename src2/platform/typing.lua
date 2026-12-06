@@ -1,7 +1,7 @@
 -- ================================================================================================
---  TYPING  (HappaTAS 3 platform): HappaTAS keys do nothing while the player types (chat, any text box)
+--  TYPING  (TASpectrum platform): TASpectrum keys do nothing while the player types (chat, any text box)
 --  or has the Roblox menu open. GetFocusedTextBox() doesn't see text boxes inside CoreGui, like the new
---  chat bar (TextChatService) or HappaTAS's own boxes (under gethui()), so those are checked directly:
+--  chat bar (TextChatService) or TASpectrum's own boxes (under gethui()), so those are checked directly:
 --  ChatInputBarConfiguration.IsFocused and the Focused / FocusLost events of our own boxes.
 --  rebinding: a control waits for its new key. boundInput: the press that gave it the new key (Roblox
 --  doesn't promise the order of InputBegan handlers; live, the press also ran the old control).

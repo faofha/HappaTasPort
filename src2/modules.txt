@@ -24,6 +24,7 @@ persist/library
 persist/run
 persist/persist
 persist/settingsfile
+persist/migrate
 engine/plugins
 world/character
 world/camera

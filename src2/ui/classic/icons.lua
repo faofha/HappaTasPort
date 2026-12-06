@@ -1,7 +1,7 @@
 -- ================================================================================================
---  ICONS  (HappaTAS 3 ui): the phone buttons' icons (Pause / Play, Return, Look Around) as files. A Roblox image
+--  ICONS  (TASpectrum ui): the phone buttons' icons (Pause / Play, Return, Look Around) as files. A Roblox image
 --  takes ~0.5 s to show the first time in a session (live), a file through getcustomasset ~30 ms every time. The
---  PNGs are bundled (ui/classic/icondata) and written to HappaTasPort/Images once; a missing file, or one that
+--  PNGs are bundled (ui/classic/icondata) and written to TASpectrum/Images once; a missing file, or one that
 --  differs from the bundled copy, is written again. Without getcustomasset or the file functions, or if any step
 --  fails, the Roblox image id as before.
 -- ================================================================================================
@@ -9,7 +9,7 @@ local Env = import("platform/env")
 local DATA = import("ui/classic/icondata")
 
 local Icons = {}
-Icons.FOLDER = "HappaTasPort/Images"
+Icons.FOLDER = "TASpectrum/Images"
 
 local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 local VAL = {}

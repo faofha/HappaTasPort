@@ -1,5 +1,5 @@
 -- ================================================================================================
---  TOUCH  (HappaTAS 3 ui, spec 2 / 8.2): a touch screen without a keyboard (phones, tablets; a touch laptop has
+--  TOUCH  (TASpectrum ui, spec 2 / 8.2): a touch screen without a keyboard (phones, tablets; a touch laptop has
 --  its keys) gets the HappaTAS interface with V2's mobile buttons (ui/classic/mobile). This module decides that
 --  (Touch.wanted) and runs Test's double-tap quit: during Test one tap asks "Tap again to quit Test" and a second
 --  tap within 1 s ends playback (V2's TouchTap quit); a single tap never does. (V3.12: the New interface's touch

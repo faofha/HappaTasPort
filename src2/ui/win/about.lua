@@ -1,5 +1,5 @@
 -- ================================================================================================
---  ABOUT WINDOW  (HappaTAS 3 ui, V3.1): the version, the credits and the update log, in the Dock after Help.
+--  ABOUT WINDOW  (TASpectrum ui, V3.1): the version, the credits and the update log, in the Dock after Help.
 --  The credits come from ui/win/helptext (CREDITS), the log from ui/updatelog (every version since 2.01), the same
 --  lists Classic's More page shows. One
 --  scrolling page: a rounded panel for the credits, one for the log; the texts wrap and grow with the window.
@@ -15,7 +15,7 @@ local AboutWin = {}
 local PAD = 16
 
 
--- the log as lines: "HappaTAS <version>", then a bullet per item
+-- the log as lines: "TASpectrum <version>", then a bullet per item
 function AboutWin.logText() return UpdateLog.text() end
 
 
@@ -73,7 +73,7 @@ function AboutWin.build(ui, body, win)
 		return p, l
 	end
 
-	aw.title = label("Title", page, "HappaTAS " .. CONFIG.LABEL, "title")
+	aw.title = label("Title", page, "TASpectrum " .. CONFIG.LABEL, "title")
 	aw.port = label("Port", page, HelpText.PORT, "small")
 	label("CreditsTitle", page, "Credits", "heading")
 	aw.credits, aw.creditsText = panel("Credits", table.concat(HelpText.CREDITS, "\n"))

@@ -1,11 +1,11 @@
 -- ================================================================================================
---  INPUTS  (HappaTAS 3 world plugin, order 30): keyboard and mouse recording, and their replay through
+--  INPUTS  (TASpectrum world plugin, order 30): keyboard and mouse recording, and their replay through
 --  the executor's input functions (V2.38.16 p10_inputs).
 --  Key ids are part of the file format (A-Z = 1-26, 0-9 = 27-36, ... LMB 96, RMB 97): never reorder.
 --  A frame's Input list holds events: id = pressed, -id = released, 10000 + n = n wheel notches.
 --  Columns: Input (list), Mouse (MX, MY, UVX, UVY), Viewport (list { VX, VY }: only when it changed).
---  Keys bound to HappaTAS controls are never recorded or replayed. Nothing is recorded while the player
---  types or a click lands on a HappaTAS window.
+--  Keys bound to TASpectrum controls are never recorded or replayed. Nothing is recorded while the player
+--  types or a click lands on a TASpectrum window.
 --  Replay: every key through keypress / keyrelease (V2.38.17: no VirtualInputManager); keys held while the Roblox
 --  window wasn't active are pressed when it is again; the real mouse is aimed through a measured fit
 --  (Real's mousemoveabs scales with integer maths) and each move is flushed with a 1 px step.
@@ -108,7 +108,7 @@ function Inputs:windowActive()
 	return (not ok) or a ~= false
 end
 
--- the key ids of HappaTAS's own controls
+-- the key ids of TASpectrum's own controls
 function Inputs:getControlIds()
 	local controls = self.E.controls
 	local sig = {}
@@ -136,7 +136,7 @@ function Inputs:pushEvent(e)
 	if #q > 256 then table.remove(q, 1) end
 end
 
--- the mouse is over a visible HappaTAS window (the interface sets ownWindows / mouseOverOwn)
+-- the mouse is over a visible TASpectrum window (the interface sets ownWindows / mouseOverOwn)
 function Inputs:overOwnUI()
 	local okM, m = pcall(self.uis.GetMouseLocation, self.uis)
 	if not okM then return false end
@@ -154,7 +154,7 @@ function Inputs:overOwnUI()
 	return self.mouseOverOwn ~= nil and self.mouseOverOwn(m) or false
 end
 
--- a mouse button pressed over a HappaTAS window is meant for that window, never a control
+-- a mouse button pressed over a TASpectrum window is meant for that window, never a control
 function Inputs:isOverOwnUI(inp)
 	return MOUSE_BUTTON[inp.UserInputType] == true and self:overOwnUI()
 end

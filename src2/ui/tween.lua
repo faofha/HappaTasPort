@@ -1,5 +1,5 @@
 -- ================================================================================================
---  TWEEN  (HappaTAS 3 ui): the interface's own tweens. One pipeline handler (PreRender, order 200) moves
+--  TWEEN  (TASpectrum ui): the interface's own tweens. One pipeline handler (PreRender, order 200) moves
 --  every running tween; it is only in the pipeline while a tween runs (an idle handler still costs a
 --  resume a frame: the bench's Idle line). Curves (spec 8.4): Animations Off = no time;
 --  Easing "Preset" follows Animations (Smooth: Quad Out, Snappy: Quint Out in 0.6 x the length, Bouncy:

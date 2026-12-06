@@ -1,11 +1,11 @@
 -- ================================================================================================
---  CLASSIC  (HappaTAS 3 ui, spec 8.5): V2.38.17's interface drawn by HappaTAS 3, for people who prefer it.
---  Its own ScreenGui ("HappaTASClassic") next to the new interface's, built from V2's tree (ui/classic/tree)
+--  CLASSIC  (TASpectrum ui, spec 8.5): V2.38.17's interface drawn by TASpectrum, for people who prefer it.
+--  Its own ScreenGui ("TASpectrumClassic") next to the new interface's, built from V2's tree (ui/classic/tree)
 --  the first time Classic is chosen (UI:setInterface). Only one interface is live; this one answers the
 --  engine's questions while it is (pointerOver: the mouse on its open menu; modal: the menu open frees the
 --  mouse). As in V2: the Menu key opens / closes the main menu (the stats panels stay), its tabs are
---  Controls / Settings / Saves / Help / More, a status line shows messages, and "HappaTAS Loaded" slides in
---  at the start. Help shows HappaTAS 3's topics (ui/win/helptext) in V2's expandable rows. The menu can be
+--  Controls / Settings / Saves / Help / More, a status line shows messages, and "TASpectrum Loaded" slides in
+--  at the start. Help shows TASpectrum's topics (ui/win/helptext) in V2's expandable rows. The menu can be
 --  dragged by its title; its place is kept per screen size (settings file: ui.classic.menu), apart from the
 --  new interface's windows.
 -- ================================================================================================
@@ -25,7 +25,7 @@ local K = import("ui/kit/base")
 local Classic = {}
 Classic.__index = Classic
 
-local NAME = "HappaTASClassic"
+local NAME = "TASpectrumClassic"
 local DISPLAY_ORDER = 10
 local TABS = { "Controls", "Settings", "Saves", "Help", "More" }
 local STATUS_TIME = 2.5
@@ -134,7 +134,7 @@ function Classic:wire()
 		life:connect(b["MainMenu." .. t .. "Toggle"].MouseButton1Click, function() self:tab(t) end)
 	end
 	life:connect(b["MainMenu.MoreFrame.List.1Model"].MouseButton1Click, function()
-		local h = Env.genv.__HappaTAS3
+		local h = Env.genv.__TASpectrum
 		if h and h.Unload then task.spawn(h.Unload) end
 	end)
 	life:connect(b["MainMenu.MoreFrame.List.ToggleMicroProfiler"].MouseButton1Click, function()
@@ -181,7 +181,7 @@ function Classic:status(text)
 	end)
 end
 
--- "HappaTAS Loaded" slides in, then out (V2's join message)
+-- "TASpectrum Loaded" slides in, then out (V2's join message)
 function Classic:joinMessage()
 	local jm = self.byPath.JoinMessage
 	local ts = self.ts

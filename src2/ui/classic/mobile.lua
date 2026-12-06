@@ -1,6 +1,6 @@
 -- ================================================================================================
---  CLASSIC MOBILE  (HappaTAS 3 ui, spec 8.5): V2.38.17's Mobile folder (p18_core.lua's mobile buttons) on
---  HappaTAS 3's engine, shown on a touch screen without a keyboard (ui/touch's rule): the menu button, More
+--  CLASSIC MOBILE  (TASpectrum ui, spec 8.5): V2.38.17's Mobile folder (p18_core.lua's mobile buttons) on
+--  TASpectrum's engine, shown on a touch screen without a keyboard (ui/touch's rule): the menu button, More
 --  (shows / hides the options), the three mode buttons, Create's buttons (shown in Create; Back / Forward
 --  held from press to release) and the options (delete TAS, optimize, the speed hack switch: it replaced
 --  V2's Profiler button, the MicroProfiler keeps its key and Settings). During
@@ -15,7 +15,7 @@ function ClassicMobile.wire(classic)
 	local E, ui = classic.E, classic.ui
 	local life, b = ui.life, classic.byPath
 	local wanted = Touch.wanted(classic.uis)
-	-- (the icons from HappaTAS's own files on a phone (ui/classic/icons); on a PC the buttons never show: the Roblox ids)
+	-- (the icons from TASpectrum's own files on a phone (ui/classic/icons); on a PC the buttons never show: the Roblox ids)
 	local PAUSED_ICON, PLAYING_ICON = "rbxassetid://10392248278", "rbxassetid://4458862490"
 	if wanted then
 		PAUSED_ICON, PLAYING_ICON = Icons.asset("paused"), Icons.asset("playing")

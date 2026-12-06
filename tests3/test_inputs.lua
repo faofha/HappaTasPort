@@ -1,10 +1,10 @@
 -- ================================================================================================
--- HappaTAS 3, phase 2: the inputs plugin (recording keys / clicks / wheel / mouse, replay through the
+-- TASpectrum, phase 2: the inputs plugin (recording keys / clicks / wheel / mouse, replay through the
 -- executor's functions (keypress only since V2.38.17), the window-focus rule, the real-mouse fit)
 -- Sections ported from V2.38.16's tests/test_realinput.lua and tests/test_typing.lua.
 -- ================================================================================================
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 local Timeline = __T3("engine/timeline")

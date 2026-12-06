@@ -1,27 +1,27 @@
 -- ================================================================================================
--- HappaTAS 3, phase 1: start, re-run over an older copy, Unload (nothing left behind)
+-- TASpectrum, phase 1: start, re-run over an older copy, Unload (nothing left behind)
 -- ================================================================================================
 local RS = M.services.RunService
 VARIANT = VARIANT or "plain" -- (tests3/main.variants: "nofiles" runs the suite on an executor without writefile)
 local genv = getgenv()
 local function counts() return { RS.PreRender:Count(), RS.PreSimulation:Count(), RS.PostSimulation:Count() } end
 local function lateBound()
-	for _, b in ipairs(M.binds) do if b.name == "HappaTAS3Late" then return true end end
+	for _, b in ipairs(M.binds) do if b.name == "TASpectrumLate" then return true end end
 	return false
 end
 local before = counts()
 
--- an older HappaTAS (V2.38.x) is still running
+-- an older TASpectrum (V2.38.x) is still running
 local oldUnloaded = false
-genv.__HappaTAS = { Version = "V2.38.16", Unload = function() oldUnloaded = true end }
+genv.__TASpectrum = { Version = "V2.38.16", Unload = function() oldUnloaded = true end }
 
 section("start")
 check(boot(3), "boots")
 check(oldUnloaded, "the older V2 copy was unloaded")
-local h = genv.__HappaTAS3
+local h = genv.__TASpectrum
 check(type(h) == "table" and h.Version == "3.13", "handle published with the version")
-eq(genv.__HappaTAS, h, "also shared as __HappaTAS: V2 run later unloads this copy (review, phase 7)")
-local T = genv.__HappaTAS3_T
+eq(genv.__TASpectrum, h, "also shared as __TASpectrum: V2 run later unloads this copy (review, phase 7)")
+local T = genv.__TASpectrum_T
 check(type(T) == "table" and T.pipe ~= nil and T.state ~= nil, "debug tables published (test builds have Debug on)")
 eq(T.state:get("mode"), "Idle", "initial mode Idle")
 local ticks = 0
@@ -32,14 +32,14 @@ eq(RS.PreRender:Count(), before[1] + 1, "exactly one PreRender connection")
 
 section("running the script again unloads the first copy")
 -- (the second copy starts with saved settings: Settings3.json read before any plugin)
-M.fs["HappaTasPort/Settings3.json"] = '{"format":"HappaTAS3 settings","version":1,"settings":{"playbackSpeed":2.5},"controls":{"pause":"E"}}'
+M.fs["TASpectrum/Settings3.json"] = '{"format":"TASpectrum settings","version":1,"settings":{"playbackSpeed":2.5},"controls":{"pause":"E"}}'
 M.resume(coroutine.create(function() __SCRIPT__() end))
 M.steps(2)
 local ticksAfter = ticks
 M.steps(3)
 eq(ticks, ticksAfter, "the first copy's handlers stopped")
 eq(RS.PreRender:Count(), before[1] + 1, "still exactly one PreRender connection")
-local h2, T2 = genv.__HappaTAS3, genv.__HappaTAS3_T
+local h2, T2 = genv.__TASpectrum, genv.__TASpectrum_T
 check(h2 ~= h and T2 ~= T, "the new copy published its own handle")
 
 section("saves through the handle [" .. VARIANT .. "]")
@@ -129,34 +129,34 @@ eq(c[1], before[1], "PreRender connections back to before")
 eq(c[2], before[2], "PreSimulation connections back to before")
 eq(c[3], before[3], "PostSimulation connections back to before")
 check(not lateBound(), "no late render-step bind")
-eq(genv.__HappaTAS3, nil, "handle removed")
-eq(genv.__HappaTAS, nil, "__HappaTAS removed too")
-eq(genv.__HappaTAS3_T, nil, "debug tables removed")
+eq(genv.__TASpectrum, nil, "handle removed")
+eq(genv.__TASpectrum, nil, "__TASpectrum removed too")
+eq(genv.__TASpectrum_T, nil, "debug tables removed")
 local ok = pcall(h2.Unload)
 check(ok, "Unload twice is fine")
 if VARIANT ~= "nofiles" then
-	local raw = M.fs["HappaTasPort/Settings3.json"]
+	local raw = M.fs["TASpectrum/Settings3.json"]
 	check(raw ~= nil and raw:find('"playbackSpeed":1.75', 1, true) ~= nil, "Unload saved the waiting settings change")
 end
 M.steps(3)
 eq(afterUnload, 0, "nothing runs after Unload")
 
-section("V2 started after HappaTAS 3 unloads it (V2 calls getgenv().__HappaTAS.Unload)")
+section("V2 started after TASpectrum unloads it (V2 calls getgenv().__TASpectrum.Unload)")
 check(boot(3), "boots again")
-local h3 = genv.__HappaTAS3
-check(h3 ~= nil and genv.__HappaTAS == h3, "shared under both names")
-local v2Old = genv.__HappaTAS
+local h3 = genv.__TASpectrum
+check(h3 ~= nil and genv.__TASpectrum == h3, "shared under both names")
+local v2Old = genv.__TASpectrum
 pcall(v2Old.Unload) -- (what V2's start does with an older copy)
 M.steps(2)
-eq(genv.__HappaTAS3, nil, "HappaTAS 3 unloaded")
-eq(genv.__HappaTAS, nil, "the slot is free for V2")
+eq(genv.__TASpectrum, nil, "TASpectrum unloaded")
+eq(genv.__TASpectrum, nil, "the slot is free for V2")
 local v2Handle = { Version = "V2.38.17", Unload = function() end }
 check(boot(3), "boots again")
-genv.__HappaTAS = v2Handle -- (V2 took the slot while HappaTAS 3 runs: its own Unload must not clear V2's)
-genv.__HappaTAS3.Unload()
+genv.__TASpectrum = v2Handle -- (V2 took the slot while TASpectrum runs: its own Unload must not clear V2's)
+genv.__TASpectrum.Unload()
 M.steps(2)
-eq(genv.__HappaTAS, v2Handle, "HappaTAS 3's Unload leaves another script's handle alone")
-genv.__HappaTAS = nil
+eq(genv.__TASpectrum, v2Handle, "TASpectrum's Unload leaves another script's handle alone")
+genv.__TASpectrum = nil
 
 section("a Start that fails halfway leaves nothing behind")
 local Pipeline = __T3("kernel/pipeline")
@@ -169,7 +169,7 @@ local okStart = pcall(__T3("main").Start)
 Pipeline.start = realStart
 check(okStart, "Start doesn't throw")
 eq(RS.PreRender:Count(), before[1], "the connection made before the failure is gone")
-eq(genv.__HappaTAS3, nil, "no handle left behind")
+eq(genv.__TASpectrum, nil, "no handle left behind")
 local reported, kept = false, {}
 for _, l in ipairs(M.logs) do
 	if l:find("start failed", 1, true) then reported = true else kept[#kept + 1] = l end

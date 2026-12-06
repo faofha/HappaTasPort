@@ -1,10 +1,10 @@
 -- ================================================================================================
---  PROFILER APP  (HappaTAS 3 phase 6): V2.38.17's MicroProfiler (profiler/profiler) on HappaTAS 3.
+--  PROFILER APP  (TASpectrum phase 6): V2.38.17's MicroProfiler (profiler/profiler) on TASpectrum.
 --  * The names V2's profiler took from V2's script come from here: settings by V2 name, status messages,
 --    dumps into the place's folder, the MicroProfiler key, the client object / button counts, its
 --    ScreenGui straight in CoreGui (gethui otherwise), the profiler's own lifecycle.
---  * While it's open the kernel feeds it: each pipeline stage is the HappaTAS scope (PreRender also the
---    frame's start and the end of HappaTAS's PreRender work, V2's FrameBegin / FrameEnd), the engine's
+--  * While it's open the kernel feeds it: each pipeline stage is the TASpectrum scope (PreRender also the
+--    frame's start and the end of TASpectrum's PreRender work, V2's FrameBegin / FrameEnd), the engine's
 --    handlers are Record (recording) / Playback (Test), the interface's are Stats UI, the client objects,
 --    buttons and cursor (plugin hooks and guarded calls) are V2's scopes of those names. Closed, nothing is
 --    fed (the kernel's hooks are nil).
@@ -20,9 +20,9 @@ local MicroProfiler = import("profiler/profiler")
 
 local ProfilerApp = {}
 
-local NAME, DISPLAY_ORDER = "HappaProfiler", 2147482000
+local NAME, DISPLAY_ORDER = "TASpectrumProfiler", 2147482000
 local TEXT_EXT = { txt = true, csv = true, html = true } -- (V2's Store.WriteText types)
--- V2's scope names for HappaTAS 3's plugins (by plugin name) and guarded objects (by guard name)
+-- V2's scope names for TASpectrum's plugins (by plugin name) and guarded objects (by guard name)
 local SCOPE = { cursor = "Cursor", clientobjects = "Client Objects", clientObjects = "Client Objects", buttons = "Buttons" }
 -- what V2's Client Objects / Buttons / Cursor scopes stood around: recording a frame and Test's frame for the
 -- client objects and buttons (fill / onPlayTo), every cursor update (its guarded calls)
@@ -103,7 +103,7 @@ function ProfilerApp.start(E)
 	ctx.Janitor = { add = function(x) life:own(x) end }
 	ctx.on = function(signal, fn) return life:connect(signal, fn) end
 	ctx.reportError = function(where, err) E.pipe.errs:report("profiler " .. tostring(where), err) end
-	ctx.VERSION = CONFIG.LABEL -- (dump titles: "HappaTAS V3.1")
+	ctx.VERSION = CONFIG.LABEL -- (dump titles: "TASpectrum V3.1")
 
 	-- (a re-run: the old copy's profiler goes before this one is built)
 	for _, root in ipairs({ Env.svc("CoreGui"), hui() }) do
@@ -144,14 +144,14 @@ function ProfilerApp.start(E)
 		-- (the handlers it times, V2's scopes: Record = the frame's recording in PreRender and PreSimulation,
 		-- Playback = Test's PreRender and Heartbeat work, Stats UI = the panels / the bar and the Inspector)
 		entries = ENTRY_SCOPE,
-		-- (V2's HappaTAS scope: PreRender, PreSimulation, Heartbeat and the late render step; its PostSimulation
+		-- (V2's TASpectrum scope: PreRender, PreSimulation, Heartbeat and the late render step; its PostSimulation
 		-- work, the speed hack's held parts, stayed outside it)
 		stageBegin = function(stage, dt)
 			if stage == "PreRender" then P.FrameBegin(dt) end
-			if stage ~= "PostSimulation" then P.Begin("HappaTAS") end
+			if stage ~= "PostSimulation" then P.Begin("TASpectrum") end
 		end,
 		stageEnd = function(stage)
-			if stage ~= "PostSimulation" then P.End("HappaTAS") end
+			if stage ~= "PostSimulation" then P.End("TASpectrum") end
 			if stage == "PreRender" then P.FrameEnd() end
 		end,
 		entryBegin = function(e)

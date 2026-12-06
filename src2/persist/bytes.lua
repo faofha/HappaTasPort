@@ -1,5 +1,5 @@
 -- ================================================================================================
---  BYTES  (HappaTAS 3 persist): a growing byte writer and a reader that checks every read against the
+--  BYTES  (TASpectrum persist): a growing byte writer and a reader that checks every read against the
 --  end of its data. A read past the end, a varint over 2^53 or a string longer than what is left errors
 --  "file is damaged: ...", so a damaged file can never be read as something else.
 --    varint: 7 bits a byte, low first (0 .. 2^53)    zigzag: varint of 2n (n >= 0) / -2n - 1 (n < 0)

@@ -1,11 +1,11 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, V3.1: chat replay. What is typed into Roblox's chat bar while recording is saved per frame
+-- TASpectrum, V3.1: chat replay. What is typed into Roblox's chat bar while recording is saved per frame
 -- (column Chat: { text } a change, { text, 1 } sent, { text, 2 } closed without sending) and typed and sent
 -- again through the same bar in Test (headless mock: M.chatBox, M.chatSent)
 -- ================================================================================================
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 local tl = E.tl
@@ -145,7 +145,7 @@ sends = playTest(function()
 	if box:IsFocused() and box.Text == "/e" then active = E.typing:active(); return true end
 	return false
 end)
-eq(active, false, "while the replay types, HappaTAS's keys still work")
+eq(active, false, "while the replay types, TASpectrum's keys still work")
 M.focusedChatBarSeen = false
 req("idle")
 eq(sends, 0, "nothing sent")

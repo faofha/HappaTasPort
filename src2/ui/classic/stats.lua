@@ -1,5 +1,5 @@
 -- ================================================================================================
---  CLASSIC STATS  (HappaTAS 3 ui, spec 8.5): V2.38.17's Idle / Create / Test stats panels (p18_core.lua SS)
+--  CLASSIC STATS  (TASpectrum ui, spec 8.5): V2.38.17's Idle / Create / Test stats panels (p18_core.lua SS)
 --  in the classic interface, with the Inspector's values (ui/win/inspectorvalues: the same numbers) in V2's
 --  lines (" Root Position: x, y, z"). One panel by mode while its Show Stats setting is on; Test at another
 --  playback speed always shows (V2's rule); Create's panel is darker while paused. Stats Text Size sizes the
@@ -108,7 +108,7 @@ function ClassicStats:step(dt)
 	else
 		self.pausedKey = nil
 	end
-	-- (paused: only FPS / HappaTAS ms change, measured once a second: a second between updates is enough)
+	-- (paused: only FPS / TASpectrum ms change, measured once a second: a second between updates is enough)
 	local every = (E.mode == 2 and E.paused) and PERF_EVERY or FAST_EVERY
 	if not changed and self.fastT < every then return end
 	self.fastT = 0

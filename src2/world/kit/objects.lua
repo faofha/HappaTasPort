@@ -1,15 +1,15 @@
 -- ================================================================================================
---  KIT OBJECTS  (HappaTAS 3 world plugin, order 61, "Sync Kit Objects"): the EToH kit's objects as functions
+--  KIT OBJECTS  (TASpectrum world plugin, order 61, "Sync Kit Objects"): the EToH kit's objects as functions
 --  of TAS time (V2.38.17 p16_kit.lua 541-1530, function by function; the run is seen through a frames view,
 --  below, so V2's code reads and writes the timeline as it read and wrote its frame tables).
 --  Beat blocks: the beat comes from the TAS time (recording, paused on any frame, playback), the kit's own
---  writes are undone, the ding plays on HappaTAS's beat. Turrets: the kit's bullet is replaced by HappaTAS's,
+--  writes are undone, the ding plays on TASpectrum's beat. Turrets: the kit's bullet is replaced by TASpectrum's,
 --  saved as fire / end events (column v2KE), positioned on the TAS clock, stopped by walls and by your
 --  character (the kit's damage), played back. Pushbox spawns: a box from later in the TAS is hidden on earlier
 --  frames. Bounce pad / jump launcher effects saved and played again. Forces a kit script puts on the
 --  character: removed after unpausing earlier, off while testing. Only for a run made with the kit rules
 --  (tl.meta.kitVersion >= 1, set at its first recorded frame); ids are saved with their paths (tl.meta.v2kit).
---  Version 2 (HappaTAS 3): vanishers too (world/kit/vanishers.lua).
+--  Version 2 (TASpectrum): vanishers too (world/kit/vanishers.lua).
 -- ================================================================================================
 local Env = import("platform/env")
 local Vanishers = import("world/kit/vanishers")
@@ -89,14 +89,14 @@ do
 	local cur = { mode = 1, data = nil, f = 0, t = 0, rec = false, on = false }
 	KO.cur = cur
 
-	local holder -- folder for HappaTAS's own bullets (under the camera: game scripts that look through the
+	local holder -- folder for TASpectrum's own bullets (under the camera: game scripts that look through the
 	-- tower's parts never see them)
 	local function getHolder()
 		local cam = workspace.CurrentCamera
 		if holder and holder.Parent == cam and cam then return holder end
 		if holder then pcall(function() holder:Destroy() end) end
 		holder = Instance.new("Folder")
-		holder.Name = "HappaTASKit"
+		holder.Name = "TASpectrumKit"
 		holder.Parent = cam or workspace
 		return holder
 	end
@@ -112,7 +112,7 @@ do
 		return v
 	end
 
-	-- sounds the kit plays itself are muted while HappaTAS plays them on its own time
+	-- sounds the kit plays itself are muted while TASpectrum plays them on its own time
 	local muted = {}
 	local function mute(snd)
 		if not snd then return end
@@ -125,7 +125,7 @@ do
 		for snd, m in pairs(muted) do pcall(function() snd.Volume = m.vol end) end
 		muted = {}
 	end
-	local ownSounds = setmetatable({}, { __mode = "k" }) -- the copies HappaTAS plays itself
+	local ownSounds = setmetatable({}, { __mode = "k" }) -- the copies TASpectrum plays itself
 	local function playCopy(snd, parent)
 		if not (snd and parent and parent.Parent) then return end
 		local m = muted[snd]
@@ -245,7 +245,7 @@ do
 			for _, prop in ipairs({ "CanCollide", "CanTouch", "Transparency", "Size", "Material" }) do
 				g.conns[#g.conns + 1] = p:GetPropertyChangedSignal(prop):Connect(function()
 					g.dirty = true
-					-- learned while HappaTAS doesn't drive the group: the kit gives every part its own size and
+					-- learned while TASpectrum doesn't drive the group: the kit gives every part its own size and
 					-- material back at each beat
 					if not g.driving and (prop == "Size" or prop == "Material") and not looksLikeIndicator(g, p) then
 						g.orig[p] = { size = p.Size, material = p.Material }
@@ -371,10 +371,10 @@ do
 				d.CanCollide = false
 				d.CanTouch = false
 				d.CanQuery = false
-				d:SetAttribute("HappaTASIgnore", true)
+				d:SetAttribute("TASpectrumIgnore", true)
 			end
 		end
-		m:SetAttribute("HappaTASBullet", true)
+		m:SetAttribute("TASpectrumBullet", true)
 		return m
 	end
 	local function mainPartOf(m)
@@ -449,7 +449,7 @@ do
 		local snd = part:FindFirstChild("Fire")
 		t.fireSnd = (snd and snd:IsA("Sound")) and snd or nil
 		t.conns[#t.conns + 1] = model.ChildAdded:Connect(function(child)
-			if child:IsA("Model") and not child:GetAttribute("HappaTASBullet") then onKitBullet(t, child) end
+			if child:IsA("Model") and not child:GetAttribute("TASpectrumBullet") then onKitBullet(t, child) end
 		end)
 		turretOf[model] = t
 		turrets[#turrets + 1] = t
@@ -576,7 +576,7 @@ do
 		end
 	end
 
-	-- the kit's bullet appeared (its loop fired, on the kit clock): recording -> HappaTAS's bullet takes its
+	-- the kit's bullet appeared (its loop fired, on the kit clock): recording -> TASpectrum's bullet takes its
 	-- place in the TAS; paused / testing -> the TAS already has its bullets, the kit's is removed
 	onKitBullet = function(t, child)
 		if not cur.on then return end

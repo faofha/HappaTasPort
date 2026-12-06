@@ -1,5 +1,5 @@
 -- ================================================================================================
---  POPOVER  (HappaTAS 3 ui kit): a glass panel above every window, next to the control that opened it
+--  POPOVER  (TASpectrum ui kit): a glass panel above every window, next to the control that opened it
 --  (below it, or above when there's no room). A transparent catcher under it covers the screen: a press
 --  outside closes the popover (and never reaches the game or a window); Esc closes it too.
 --  pop.ctx gives controls inside it their rects above everything else.

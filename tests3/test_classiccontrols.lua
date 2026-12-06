@@ -1,11 +1,11 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, phase 5c: classic controls: a V2-style row per control, rebinding (the binding press never
+-- TASpectrum, phase 5c: classic controls: a V2-style row per control, rebinding (the binding press never
 -- runs a control), Esc cancels, both interfaces show the same keys, touch screens have no Controls tab
 -- (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local Controls = __T3("engine/controls")
@@ -67,7 +67,7 @@ section("touch screens: no Controls tab (V2's rule)")
 local uis = M.services.UserInputService
 uis.TouchEnabled, uis.KeyboardEnabled = true, false
 check(boot(30), "runs again on a touch screen")
-T = getgenv().__HappaTAS3_T
+T = getgenv().__TASpectrum_T
 E = T.engine
 ui = E.ui
 M.steps(2)

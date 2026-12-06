@@ -1,5 +1,5 @@
 -- ================================================================================================
---  GLASS  (HappaTAS 3 ui kit): the soft frosted glass every window is made of (spec 8.1, the mockup's
+--  GLASS  (TASpectrum ui kit): the soft frosted glass every window is made of (spec 8.1, the mockup's
 --  numbers): translucent fill, a thin white rim, rounded corners, a soft shadow drawn as three dark frames a
 --  little larger each (no image assets). It restyles itself when the theme changes.
 --  A panel in front of another panel is solid (setCover, or opts.cover for one that always is, a popover):

@@ -1,10 +1,10 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, V3.1: Show Trajectory (like Geometry Dash's mods): green = what the held keys do, red = what a jump
--- now does, predicted ahead by HappaTAS's copy of the measured movement rules (headless mock)
+-- TASpectrum, V3.1: Show Trajectory (like Geometry Dash's mods): green = what the held keys do, red = what a jump
+-- now does, predicted ahead by TASpectrum's copy of the measured movement rules (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local s = E.settings
@@ -29,7 +29,7 @@ do
 	s:set("interface", "HappaTAS")
 	M.steps(2)
 	local cr = ui.classic.settingsRows
-	check(cr.showTrajectory ~= nil and cr.trajectoryTime ~= nil, "HappaTAS has Show Trajectory and Trajectory Time")
+	check(cr.showTrajectory ~= nil and cr.trajectoryTime ~= nil, "TASpectrum has Show Trajectory and Trajectory Time")
 	check(cr["showTrajectoryIn:Idle"] ~= nil and cr["showTrajectoryIn:Create"] ~= nil and cr["showTrajectoryIn:Test"] ~= nil, "and a switch per mode, Test too")
 	s:set("interface", "Tasability")
 	M.steps(2)
@@ -1481,7 +1481,7 @@ end
 section("PR 3: walking up a 30 degree wedge and off its top keeps the speed along the slope (live)")
 do
 	-- (V3.13, live 2026-11-30, 240 FPS, a wedge 6 high, the character facing the way it walks: the line's start as
-	-- HappaTAS took it (its last 8 frames' physics steps) and the real root every 20 steps after it: up the slope, the dips
+	-- TASpectrum took it (its last 8 frames' physics steps) and the real root every 20 steps after it: up the slope, the dips
 	-- at the top edge as the floor sensor's rays pass it, off the top at the slope's speed (13.86 out / 8.00 up, no gravity
 	-- until Freefall) and the landing. Live the line stayed within 0.098 of the real root all the way. The game itself
 	-- varies with the frame times: another run from the same start was 0.2 lower at step 260 (Freefall a frame earlier))
@@ -2020,13 +2020,13 @@ s:set("trajectoryTime", 1)
 key(Enum.KeyCode.One)
 M.steps(2)
 
-section("review: the lines draw in HappaTAS too")
+section("review: the lines draw in TASpectrum too")
 s:set("interface", "HappaTAS")
 M.steps(2)
 place(Vector3.new(0, 3, 0))
 hum:Move(Vector3.new(1, 0, 0))
 M.steps(8)
-check(drawnSegments() > 0, "drawn while the interface is HappaTAS (" .. drawnSegments() .. ")")
+check(drawnSegments() > 0, "drawn while the interface is TASpectrum (" .. drawnSegments() .. ")")
 s:set("interface", "Tasability")
 M.steps(2)
 hum:Move(Vector3.zero)
@@ -2261,7 +2261,7 @@ section("look: Trajectory Thickness and the lines' colours (Dashed Jump Line rem
 do
 	local S = __T3("engine/settings")
 	local defT = S.byKey.trajectoryThickness
-	check(defT ~= nil and defT.classicToo == true, "Trajectory Thickness, in HappaTAS too")
+	check(defT ~= nil and defT.classicToo == true, "Trajectory Thickness, in TASpectrum too")
 	eq(s:get("trajectoryThickness"), 6, "6 px by default (the old width)")
 	eq(defT.min, 2, "2 px at least")
 	eq(defT.max, 16, "16 px at most")
@@ -2310,7 +2310,7 @@ do
 		M.steps(2)
 		local Picker = __T3("ui/classic/colorpicker")
 		local okP, pk = pcall(Picker.open, ui.classic, "trajectoryColor")
-		check(okP and pk ~= nil, "HappaTAS's colour picker opens for Trajectory Colour (" .. tostring(okP and "" or pk) .. ")")
+		check(okP and pk ~= nil, "TASpectrum's colour picker opens for Trajectory Colour (" .. tostring(okP and "" or pk) .. ")")
 		if okP and pk then
 			local h, sat, v = Color3.fromHex("123456"):ToHSV()
 			check(math.abs(pk.h - h) < 1e-3 and math.abs(pk.s - sat) < 1e-3 and math.abs(pk.v - v) < 1e-3, "starting from the colour set")
@@ -2540,7 +2540,7 @@ do
 	end
 	folder:Destroy()
 
-	section("phase 3 bugs: the truss check skips HappaTAS's own parts under the camera")
+	section("phase 3 bugs: the truss check skips TASpectrum's own parts under the camera")
 	do
 		local t = Instance.new("TrussPart")
 		t.Anchored, t.Size = true, Vector3.new(2, 10, 2)

@@ -21,10 +21,10 @@ local function import(name)
 		end
 		for i = from, #__stack do chain[#chain + 1] = __stack[i] end
 		chain[#chain + 1] = name
-		error("HappaTAS3: import cycle: " .. table.concat(chain, " -> "), 2)
+		error("TASpectrum: import cycle: " .. table.concat(chain, " -> "), 2)
 	end
 	local f = __mods[name]
-	if not f then error("HappaTAS3: no module " .. tostring(name), 2) end
+	if not f then error("TASpectrum: no module " .. tostring(name), 2) end
 	__loading[name] = true
 	__stack[#__stack + 1] = name
 	local ok, res = pcall(f, import)

@@ -1,5 +1,5 @@
 -- ================================================================================================
---  CLASSIC SETTINGS ROWS  (HappaTAS 3 ui, spec 8.5): the classic Settings tab as V2.38.17 had it: a row per
+--  CLASSIC SETTINGS ROWS  (TASpectrum ui, spec 8.5): the classic Settings tab as V2.38.17 had it: a row per
 --  setting V2.38.17 has (its label and section names), plus the Classic interface switch and a switch per mode of
 --  Speed Hack In ("Speed Hack in Idle" / "in Create": the one multi setting); the New interface's
 --  own settings (Appearance) are not shown here and keep their values. A switch for a toggle, V2's input box for

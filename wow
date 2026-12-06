@@ -1,5 +1,5 @@
--- HappaTAS V3.13 - records and replays TAS runs on the client (executor script).
--- Saves to <executor workspace>/HappaTasPort/<PlaceId>/. Press M for the menu.
+-- TASpectrum V3.13 - records and replays TAS runs on the client (executor script).
+-- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
 local function import(name)
@@ -12,10 +12,10 @@ local function import(name)
 		end
 		for i = from, #__stack do chain[#chain + 1] = __stack[i] end
 		chain[#chain + 1] = name
-		error("HappaTAS3: import cycle: " .. table.concat(chain, " -> "), 2)
+		error("TASpectrum: import cycle: " .. table.concat(chain, " -> "), 2)
 	end
 	local f = __mods[name]
-	if not f then error("HappaTAS3: no module " .. tostring(name), 2) end
+	if not f then error("TASpectrum: no module " .. tostring(name), 2) end
 	__loading[name] = true
 	__stack[#__stack + 1] = name
 	local ok, res = pcall(f, import)
@@ -58,7 +58,7 @@ __mods["platform/env"] = function(import)
 		if noted[text] then return end
 		noted[text] = true
 		Env.notes[#Env.notes + 1] = text
-		if CONFIG.Debug then print("[HappaTAS3] " .. text) end
+		if CONFIG.Debug then print("[TASpectrum] " .. text) end
 	end
 	local function fn(...)
 		for i = 1, select("#", ...) do
@@ -596,11 +596,11 @@ __mods["platform/camerascript"] = function(import)
 			if gcDone then return end
 			gcDone = true
 			if not Env.filtergc then
-				if CONFIG.Debug then print("[HappaTAS3] filtergc unavailable; camera scan skipped") end
+				if CONFIG.Debug then print("[TASpectrum] filtergc unavailable; camera scan skipped") end
 				return
 			end
 			local ok, done = pcall(scanFiltered)
-			if CONFIG.Debug and not (ok and done) then print("[HappaTAS3] filtergc camera scan failed") end
+			if CONFIG.Debug and not (ok and done) then print("[TASpectrum] filtergc camera scan failed") end
 		end
 		local function resolve()
 			local known = cameras ~= nil
@@ -1120,7 +1120,7 @@ __mods["kernel/errors"] = function(import)
 	function Errors:report(source, err)
 		source = tostring(source)
 		self.counts[source] = (self.counts[source] or 0) + 1
-		local msg = "[HappaTAS3] " .. source .. ": " .. tostring(err)
+		local msg = "[TASpectrum] " .. source .. ": " .. tostring(err)
 		if self.seen[msg] then return end
 		self.seen[msg] = true
 		if #self.last >= MAX_LAST then table.remove(self.last, 1) end
@@ -1217,7 +1217,7 @@ __mods["kernel/pipeline"] = function(import)
 	Pipeline.__index = Pipeline
 	local STAGES = { "PreRender", "PreSimulation", "PostSimulation", "Heartbeat", "LateRender" }
 	local MAX_FAILS = 5
-	local LATE_BIND = "HappaTAS3Late"
+	local LATE_BIND = "TASpectrumLate"
 	function Pipeline.new(life, errs, bus)
 		local stages = {}
 		for _, s in ipairs(STAGES) do stages[s] = {} end
@@ -1233,7 +1233,7 @@ __mods["kernel/pipeline"] = function(import)
 	end
 	function Pipeline:add(stage, order, name, fn, module)
 		local list = self.stages[stage]
-		if not list then error("HappaTAS3: unknown pipeline stage " .. tostring(stage), 2) end
+		if not list then error("TASpectrum: unknown pipeline stage " .. tostring(stage), 2) end
 		self.seq = self.seq + 1
 		local e = { order = order, seq = self.seq, name = name, fn = fn, fails = 0, on = true, module = module or name }
 		local at = #list + 1
@@ -1749,7 +1749,7 @@ __mods["engine/timeline"] = function(import)
 		return tl
 	end
 	function Timeline:addColumn(name, kind, width, v2)
-		if self.cols[name] then error("HappaTAS3: timeline column " .. name .. " exists", 2) end
+		if self.cols[name] then error("TASpectrum: timeline column " .. name .. " exists", 2) end
 		width = (kind == "f64") and (width or 1) or 1
 		local col = { name = name, kind = kind, width = width, v2 = v2 }
 		if kind == "list" then
@@ -1758,7 +1758,7 @@ __mods["engine/timeline"] = function(import)
 			col.stride = width * BYTES[kind]
 			col.buf = buffer.create(self.cap * col.stride)
 		else
-			error("HappaTAS3: unknown column kind " .. tostring(kind), 2)
+			error("TASpectrum: unknown column kind " .. tostring(kind), 2)
 		end
 		self.cols[name] = col
 		self.order[#self.order + 1] = col
@@ -1914,7 +1914,7 @@ __mods["engine/timeline"] = function(import)
 			if not col then
 				col = self:addColumn(oc.name, oc.kind, oc.width, oc.v2)
 			elseif col.kind ~= oc.kind or col.width ~= oc.width then
-				error("HappaTAS3: column " .. oc.name .. " has a different shape", 2)
+				error("TASpectrum: column " .. oc.name .. " has a different shape", 2)
 			end
 			if oc.buf then
 				local nb = buffer.create(self.cap * col.stride)
@@ -3095,10 +3095,10 @@ __mods["persist/codec6"] = function(import)
 		return out:tostring()
 	end
 	local function prefix(data)
-		if type(data) ~= "string" then error("not a HappaTAS file", 0) end
+		if type(data) ~= "string" then error("not a TASpectrum file", 0) end
 		if #data > CONFIG.MaxFileBytes then error("the file is too big", 0) end
 		local r = Bytes.reader(data)
-		if #data < 6 or r:raw(4) ~= "HTAS" then error("not a HappaTAS file", 0) end
+		if #data < 6 or r:raw(4) ~= "HTAS" then error("not a TASpectrum file", 0) end
 		local version = r:u8()
 		if version ~= VERSION then error("unsupported file version " .. tostring(version), 0) end
 		local flags = r:u8()
@@ -3272,7 +3272,7 @@ __mods["persist/v2reader"] = function(import)
 		return type(data) == "string" and sub(data, 1, 4) == MAGIC
 	end
 	local function decode(data, progress)
-		if not isCompact(data) then error("not a HappaTAS binary file", 0) end
+		if not isCompact(data) then error("not a TASpectrum binary file", 0) end
 		if #data > CONFIG.MaxFileBytes then error("file is too big", 0) end
 		local version, flags = byte(data, 5), byte(data, 6)
 		if version < 1 or version > 5 then error("unsupported file version " .. tostring(version), 0) end
@@ -3585,7 +3585,7 @@ __mods["persist/v2reader"] = function(import)
 			return true, frames
 		end
 		local okD, decoded = pcall(HttpService.JSONDecode, HttpService, raw)
-		if not okD or type(decoded) ~= "table" then return false, "This is not a HappaTAS slot file" end
+		if not okD or type(decoded) ~= "table" then return false, "This is not a TASpectrum slot file" end
 		local lists
 		if type(decoded.batches) == "table" then
 			lists = decoded.batches
@@ -3602,7 +3602,7 @@ __mods["persist/v2reader"] = function(import)
 		return true, frames
 	end
 	function V2Reader.read(data, progress)
-		if type(data) ~= "string" then error("not a HappaTAS file", 0) end
+		if type(data) ~= "string" then error("not a TASpectrum file", 0) end
 		if #data > CONFIG.MaxFileBytes then error("The slot file is too big", 0) end
 		local raw = data
 		if sub(raw, 1, 5) == LEGACY_WRAP and #raw >= 9 then
@@ -3999,7 +3999,7 @@ __mods["persist/run"] = function(import)
 		return string.sub(data, 1, 4) == "HTAS" and string.byte(data, 5) == 6
 	end
 	function Run.load(tl, data, progress)
-		if type(data) ~= "string" then error("not a HappaTAS file", 0) end
+		if type(data) ~= "string" then error("not a TASpectrum file", 0) end
 		if isV6(data) then return Codec6.decode(data, tl, progress) end
 		local res = V2Reader.read(data, progress)
 		tl:replaceFromV2(res.frames)
@@ -4021,7 +4021,7 @@ __mods["persist/run"] = function(import)
 			end
 		end
 		local length = (n > 0 and tl.cols.TotalTime) and tl:get("TotalTime", n, 1) or 0
-		return Codec6.encode(tl, { frames = n, length = length, created = tl.meta.created, saved = now, script = CONFIG.VERSION,
+		return Codec6.encode(tl, { frames = n, length = length, created = tl.meta.created, saved = now, script = CONFIG.VERSION, tool = "TASpectrum",
 			place = game.PlaceId, kit = tl.meta.kitVersion or 0, speedHack = speedHack, name = name }, progress)
 	end
 	return Run
@@ -4153,11 +4153,12 @@ __mods["persist/settingsfile"] = function(import)
 	local Keys = import("engine/keys")
 	local SettingsFile = {}
 	SettingsFile.__index = SettingsFile
-	local ROOT = "HappaTasPort"
+	local ROOT = "TASpectrum"
 	local V3_PATH = ROOT .. "/Settings3.json"
 	local V2_PATH = ROOT .. "/Settings.json"
 	local DAMAGED = ROOT .. "/Settings3.damaged.json"
-	local FORMAT = "HappaTAS3 settings"
+	local FORMAT = "TASpectrum settings"
+	local OLD_FORMAT = "HappaTAS3 settings"
 	local DELAY = 0.4
 	function SettingsFile.new(files, settings, controls, life)
 		local self = setmetatable({ files = files, settings = settings, controls = controls, http = Env.svc("HttpService"),
@@ -4262,7 +4263,7 @@ __mods["persist/settingsfile"] = function(import)
 		local source = "defaults"
 		local raw3 = files:read(V3_PATH)
 		local t3 = decode(self, raw3)
-		if t3 and t3.format == FORMAT then
+		if t3 and (t3.format == FORMAT or t3.format == OLD_FORMAT) then
 			loadSettings(settings, type(t3.settings) == "table" and t3.settings or {})
 			for control, keyName in pairs(type(t3.controls) == "table" and t3.controls or {}) do setKey(controls, control, keyName) end
 			self.profiler = type(t3.profiler) == "table" and t3.profiler or nil
@@ -4337,6 +4338,63 @@ __mods["persist/settingsfile"] = function(import)
 		self:queue()
 	end
 	return SettingsFile
+end
+__mods["persist/migrate"] = function(import)
+	local Migrate = {}
+	Migrate.OLD = "HappaTasPort"
+	Migrate.NEW = "TASpectrum"
+	Migrate.MARK = "TASpectrum/.migrated"
+	local function walk(files, root, rel, out, folders)
+		local abs = rel == "" and root or (root .. "/" .. rel)
+		for _, name in ipairs(files:listFiles(abs)) do
+			out[#out + 1] = rel == "" and name or (rel .. "/" .. name)
+		end
+		for _, name in ipairs(files:listFolders(abs)) do
+			local sub = rel == "" and name or (rel .. "/" .. name)
+			walk(files, root, sub, out, folders)
+			folders[#folders + 1] = sub
+		end
+	end
+	local function oldName(path, n)
+		local base, ext = path:match("^(.*)(%.[^./]+)$")
+		if not base then base, ext = path, "" end
+		return base .. (n == 1 and " (old)" or (" (old " .. n .. ")")) .. ext
+	end
+	function Migrate.run(files)
+		if not files.available or not files:isFolder(Migrate.OLD) or files:exists(Migrate.MARK) then return nil end
+		local list, folders = {}, {}
+		walk(files, Migrate.OLD, "", list, folders)
+		local res = { copied = 0, renamed = 0 }
+		for _, rel in ipairs(list) do
+			local data, why = files:read(Migrate.OLD .. "/" .. rel)
+			if not data then res.error = rel .. ": " .. tostring(why); return res end
+			local target, n = Migrate.NEW .. "/" .. rel, 0
+			local skip = false
+			while files:exists(target) do
+				if files:read(target) == data then skip = true; break end
+				n = n + 1
+				target = oldName(Migrate.NEW .. "/" .. rel, n)
+			end
+			if not skip then
+				files:makeFolder(target:match("^(.*)/[^/]*$"))
+				files:write(target, data)
+				if files:read(target) ~= data then
+					files:delete(target)
+					res.error = rel .. ": the copy didn't match"
+					return res
+				end
+				if n > 0 then res.renamed = res.renamed + 1 end
+			end
+			res.copied = res.copied + 1
+		end
+		files:makeFolder(Migrate.NEW)
+		files:write(Migrate.MARK, "moved from HappaTasPort: " .. res.copied .. " files, " .. res.renamed .. " renamed\n")
+		for _, rel in ipairs(list) do files:delete(Migrate.OLD .. "/" .. rel) end
+		for _, rel in ipairs(folders) do files:deleteFolder(Migrate.OLD .. "/" .. rel) end
+		files:deleteFolder(Migrate.OLD)
+		return res
+	end
+	return Migrate
 end
 __mods["engine/plugins"] = function(import)
 	local Plugins = {}
@@ -5192,7 +5250,7 @@ __mods["world/cursor"] = function(import)
 		if img and img.Parent then return true end
 		if not self.sg then
 			local sg = Instance.new("ScreenGui")
-			sg.Name = "HappaCursor"
+			sg.Name = "TASpectrumCursor"
 			sg.ResetOnSpawn = false
 			sg.IgnoreGuiInset = true
 			pcall(function() sg.AutoLocalize = false end)
@@ -6769,7 +6827,7 @@ __mods["world/co/registry"] = function(import)
 	end
 	function Registry:isCandidate(part)
 		if not part or not part:IsA("BasePart") then return false end
-		if part == workspace.Terrain or part:GetAttribute("HappaTASIgnore") then return false end
+		if part == workspace.Terrain or part:GetAttribute("TASpectrumIgnore") then return false end
 		if insideCharacter(part) then return false end
 		if not part.Anchored then return true end
 		local groups = self.cfg.Groups
@@ -8742,13 +8800,13 @@ __mods["world/buttons"] = function(import)
 	end
 	local function cacheTemplateFromLabel(b, lbl, isLiveForThisButton)
 		if not (lbl and lbl:IsA("TextLabel")) then return end
-		if lbl:GetAttribute("HappaTASFake") then return end
+		if lbl:GetAttribute("TASpectrumFake") then return end
 		if b.realTemplate and (b.realTemplateFromLive or not isLiveForThisButton) then return end
 		pcall(function()
 			local cl = lbl:Clone()
 			stripScripts(cl)
-			cl:SetAttribute("HappaTASButton", nil)
-			cl:SetAttribute("HappaTASFake", nil)
+			cl:SetAttribute("TASpectrumButton", nil)
+			cl:SetAttribute("TASpectrumFake", nil)
 			b.realTemplate = cl
 			b.realTemplateFromLive = isLiveForThisButton and true or false
 			if not sharedRealTemplate then
@@ -8800,7 +8858,7 @@ __mods["world/buttons"] = function(import)
 		end
 		if #containers == 0 then
 			for _, ch in ipairs(pg:GetChildren()) do
-				if ch:IsA("ScreenGui") and ch.Name ~= "TASUserInterface" and ch.Name ~= "HappaProfiler" and ch.Name ~= "HappaCursor" then
+				if ch:IsA("ScreenGui") and ch.Name ~= "TASUserInterface" and ch.Name ~= "TASpectrumProfiler" and ch.Name ~= "TASpectrumCursor" then
 					checkGuiDirect(ch)
 					if #containers == 0 then
 						local tl = ch:FindFirstChild("TimerList", true) or ch:FindFirstChild("Timers", true)
@@ -8850,7 +8908,7 @@ __mods["world/buttons"] = function(import)
 			for _, ch in ipairs(bp:GetChildren()) do
 				if ch:IsA("SurfaceGui") or ch:IsA("BillboardGui") then
 					local gtl = ch:FindFirstChildWhichIsA("TextLabel")
-					if gtl and not gtl:GetAttribute("HappaTASFake") then
+					if gtl and not gtl:GetAttribute("TASpectrumFake") then
 						cacheTemplateFromLabel(b, gtl, true)
 						return b.realTemplate or gtl, true
 					end
@@ -8881,7 +8939,7 @@ __mods["world/buttons"] = function(import)
 					local oc = otherB.unpressedColor or (otherB.bp and otherB.bp.Color)
 					if oc and colorClose(lblColor, oc, 0.08) then
 						local oLbl = otherB.screenLabel
-						if not (oLbl and oLbl.Parent and oLbl ~= candidateLbl and not oLbl:GetAttribute("HappaTASFake")) then
+						if not (oLbl and oLbl.Parent and oLbl ~= candidateLbl and not oLbl:GetAttribute("TASpectrumFake")) then
 							return true
 						end
 					end
@@ -8919,8 +8977,8 @@ __mods["world/buttons"] = function(import)
 		local otherTimerInList = nil
 		local function scoreLabel(lbl, containerEntry)
 			if not (lbl and lbl:IsA("TextLabel") and lbl.Parent) then return end
-			local isFake = lbl:GetAttribute("HappaTASFake") == true
-			local attrId = lbl:GetAttribute("HappaTASButton") or (containerEntry and containerEntry:GetAttribute("HappaTASButton"))
+			local isFake = lbl:GetAttribute("TASpectrumFake") == true
+			local attrId = lbl:GetAttribute("TASpectrumButton") or (containerEntry and containerEntry:GetAttribute("TASpectrumButton"))
 			if attrId ~= nil and attrId ~= b.id then
 				if not isFake then otherTimerInList = otherTimerInList or lbl end
 				return
@@ -8999,11 +9057,11 @@ __mods["world/buttons"] = function(import)
 			if (b.currentPressed or (b.pressed and b.pressed.Value)) and bestReal.Text ~= "" and bestReal.Text ~= b.lastFormatted then
 				learnFormatFromGameText(b, bestReal.Text)
 			end
-			if bestReal:GetAttribute("HappaTASButton") ~= b.id then
+			if bestReal:GetAttribute("TASpectrumButton") ~= b.id then
 				pcall(function()
-					bestReal:SetAttribute("HappaTASButton", b.id)
+					bestReal:SetAttribute("TASpectrumButton", b.id)
 					if bestReal.Parent and bestReal.Parent:IsA("GuiObject") and bestReal.Parent.Name ~= "TimerList" and bestReal.Parent.Name ~= "Timers" then
-						bestReal.Parent:SetAttribute("HappaTASButton", b.id)
+						bestReal.Parent:SetAttribute("TASpectrumButton", b.id)
 					end
 				end)
 			end
@@ -9052,8 +9110,8 @@ __mods["world/buttons"] = function(import)
 			newLabel.TextStrokeTransparency = 0
 			applyRealButtonColors(newLabel, bpColor, false)
 		end
-		newLabel:SetAttribute("HappaTASButton", b.id)
-		newLabel:SetAttribute("HappaTASFake", true)
+		newLabel:SetAttribute("TASpectrumButton", b.id)
+		newLabel:SetAttribute("TASpectrumFake", true)
 		newLabel.Parent = tList
 		b.screenLabel = newLabel
 		b.ourScreenLabel = newLabel
@@ -9077,13 +9135,13 @@ __mods["world/buttons"] = function(import)
 	end
 	local function hookLabelText(b, lbl)
 		if not lbl or labelTextConns[lbl] then return end
-		if not lbl:GetAttribute("HappaTASFake") and (b.currentPressed or (b.pressed and b.pressed.Value)) and lbl.Text ~= "" and lbl.Text ~= b.lastFormatted then
+		if not lbl:GetAttribute("TASpectrumFake") and (b.currentPressed or (b.pressed and b.pressed.Value)) and lbl.Text ~= "" and lbl.Text ~= b.lastFormatted then
 			learnFormatFromGameText(b, lbl.Text)
 		end
 		labelTextConns[lbl] = lbl:GetPropertyChangedSignal("Text"):Connect(function()
 			if suppressLabelText[lbl] then return end
 			local gameTxt = lbl.Text
-			if not lbl:GetAttribute("HappaTASFake") and (b.currentPressed or (b.pressed and b.pressed.Value) or control == "none") then
+			if not lbl:GetAttribute("TASpectrumFake") and (b.currentPressed or (b.pressed and b.pressed.Value) or control == "none") then
 				if learnFormatFromGameText(b, gameTxt) and control ~= "none" and b.currentPressed and pressAt[b.id] ~= nil then
 					local dur = getButtonDuration(b)
 					if dur > 0 then
@@ -9175,7 +9233,7 @@ __mods["world/buttons"] = function(import)
 		end
 		local function addLabel(lbl)
 			if lbl and lbl:IsA("TextLabel") and not seen[lbl] and lbl.Parent then
-				if lbl:GetAttribute("HappaTASFake") or isConfigTemplate(lbl) then return end
+				if lbl:GetAttribute("TASpectrumFake") or isConfigTemplate(lbl) then return end
 				seen[lbl] = true
 				list[#list + 1] = lbl
 				hookLabelText(b, lbl)
@@ -9184,7 +9242,7 @@ __mods["world/buttons"] = function(import)
 		end
 		local function addGui(gui)
 			if not (gui and (gui:IsA("SurfaceGui") or gui:IsA("BillboardGui")) and gui.Parent) then return end
-			if gui:GetAttribute("HappaTASFake") or seenGuis[gui] or isConfigTemplate(gui) then return end
+			if gui:GetAttribute("TASpectrumFake") or seenGuis[gui] or isConfigTemplate(gui) then return end
 			seenGuis[gui] = true
 			realGuis[#realGuis + 1] = gui
 			if not b.realPartGuiTemplate then
@@ -9260,14 +9318,14 @@ __mods["world/buttons"] = function(import)
 				local sgui = b.realPartGuiTemplate:Clone()
 				stripScripts(sgui)
 				sgui.Enabled = true
-				sgui:SetAttribute("HappaTASFake", true)
-				sgui:SetAttribute("HappaTASButton", b.id)
+				sgui:SetAttribute("TASpectrumFake", true)
+				sgui:SetAttribute("TASpectrumButton", b.id)
 				local fakeLabels = {}
 				for _, d in ipairs(sgui:GetDescendants()) do
 					if d:IsA("TextLabel") then
 						d.Visible = true
-						d:SetAttribute("HappaTASFake", true)
-						d:SetAttribute("HappaTASButton", b.id)
+						d:SetAttribute("TASpectrumFake", true)
+						d:SetAttribute("TASpectrumButton", b.id)
 						hookLabelText(b, d)
 						fakeLabels[#fakeLabels + 1] = d
 					end
@@ -9323,14 +9381,14 @@ __mods["world/buttons"] = function(import)
 		local containers = getAllTimerContainers()
 		for _, c in ipairs(containers) do
 			for _, ch in ipairs(c:GetChildren()) do
-				if ch:GetAttribute("HappaTASFake") and (ch:GetAttribute("HappaTASButton") == b.id or (bpColor and colorClose(ch.TextColor3, bpColor, 0.08))) then
+				if ch:GetAttribute("TASpectrumFake") and (ch:GetAttribute("TASpectrumButton") == b.id or (bpColor and colorClose(ch.TextColor3, bpColor, 0.08))) then
 					pcall(function() ch:Destroy() end)
-				elseif ch:GetAttribute("HappaTASButton") == b.id or ch == b.screenLabel or (ch:IsA("TextLabel") and bpColor and colorClose(ch.TextColor3, bpColor, 0.08) and not matchesOtherActiveButton(b, ch.TextColor3)) then
+				elseif ch:GetAttribute("TASpectrumButton") == b.id or ch == b.screenLabel or (ch:IsA("TextLabel") and bpColor and colorClose(ch.TextColor3, bpColor, 0.08) and not matchesOtherActiveButton(b, ch.TextColor3)) then
 					if ch.Visible then pcall(function() ch.Visible = false end) end
 				elseif ch:IsA("GuiObject") then
 					local lbl = ch:FindFirstChildWhichIsA("TextLabel")
-					if lbl and (lbl:GetAttribute("HappaTASButton") == b.id or (bpColor and colorClose(lbl.TextColor3, bpColor, 0.08) and not matchesOtherActiveButton(b, lbl.TextColor3))) then
-						if lbl:GetAttribute("HappaTASFake") then
+					if lbl and (lbl:GetAttribute("TASpectrumButton") == b.id or (bpColor and colorClose(lbl.TextColor3, bpColor, 0.08) and not matchesOtherActiveButton(b, lbl.TextColor3))) then
+						if lbl:GetAttribute("TASpectrumFake") then
 							pcall(function() ch:Destroy() end)
 						elseif lbl.Visible then
 							pcall(function() lbl.Visible = false end)
@@ -9352,7 +9410,7 @@ __mods["world/buttons"] = function(import)
 		if bp and bp.Parent then
 			for _, ch in ipairs(bp:GetChildren()) do
 				if ch:IsA("SurfaceGui") or ch:IsA("BillboardGui") then
-					if ch:GetAttribute("HappaTASFake") then
+					if ch:GetAttribute("TASpectrumFake") then
 						pcall(function() ch:Destroy() end)
 					else
 						for _, gch in ipairs(ch:GetChildren()) do
@@ -11054,7 +11112,7 @@ __mods["world/glide"] = function(import)
 		local p = self.probe
 		if not (p and p.Parent) then
 			p = Instance.new("Part")
-			p.Name = "HappaTASGlideProbe"
+			p.Name = "TASpectrumGlideProbe"
 			p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery = true, false, false, false
 			p.Transparency = 1
 			p.Parent = workspace.CurrentCamera or workspace
@@ -11885,7 +11943,7 @@ __mods["world/trajectory/draw"] = function(import)
 		local a = pool[i]
 		if a and a.Parent then return a end
 		a = Instance.new(self.boxes and "BoxHandleAdornment" or "LineHandleAdornment")
-		a.Name = "HappaTrajectory"
+		a.Name = "TASpectrumTrajectoryLine"
 		a.Adornee = workspace.Terrain
 		a.AlwaysOnTop = true
 		a.ZIndex = 1
@@ -12642,7 +12700,7 @@ __mods["world/trajectory"] = function(import)
 		if not place then return end
 		if not (self.gui and self.gui.Parent) then
 			local g = Instance.new("ScreenGui")
-			g.Name = "HappaTASTrajectory"
+			g.Name = "TASpectrumTrajectory"
 			g.ResetOnSpawn = false
 			g.Enabled = true
 			g.Parent = place
@@ -13428,7 +13486,7 @@ __mods["world/kit/objects"] = function(import)
 			if holder and holder.Parent == cam and cam then return holder end
 			if holder then pcall(function() holder:Destroy() end) end
 			holder = Instance.new("Folder")
-			holder.Name = "HappaTASKit"
+			holder.Name = "TASpectrumKit"
 			holder.Parent = cam or workspace
 			return holder
 		end
@@ -13676,10 +13734,10 @@ __mods["world/kit/objects"] = function(import)
 					d.CanCollide = false
 					d.CanTouch = false
 					d.CanQuery = false
-					d:SetAttribute("HappaTASIgnore", true)
+					d:SetAttribute("TASpectrumIgnore", true)
 				end
 			end
-			m:SetAttribute("HappaTASBullet", true)
+			m:SetAttribute("TASpectrumBullet", true)
 			return m
 		end
 		local function mainPartOf(m)
@@ -13748,7 +13806,7 @@ __mods["world/kit/objects"] = function(import)
 			local snd = part:FindFirstChild("Fire")
 			t.fireSnd = (snd and snd:IsA("Sound")) and snd or nil
 			t.conns[#t.conns + 1] = model.ChildAdded:Connect(function(child)
-				if child:IsA("Model") and not child:GetAttribute("HappaTASBullet") then onKitBullet(t, child) end
+				if child:IsA("Model") and not child:GetAttribute("TASpectrumBullet") then onKitBullet(t, child) end
 			end)
 			turretOf[model] = t
 			turrets[#turrets + 1] = t
@@ -15367,7 +15425,7 @@ __mods["ui/sounds"] = function(import)
 	local Env = import("platform/env")
 	local Sounds = {}
 	Sounds.__index = Sounds
-	local FOLDER = "HappaTasPort/Sounds"
+	local FOLDER = "TASpectrum/Sounds"
 	local RATE = 22050
 	local function wav(samples)
 		local parts = {}
@@ -15419,7 +15477,7 @@ __mods["ui/sounds"] = function(import)
 				local id = asset(path)
 				if type(id) ~= "string" or id == "" then error("no asset id") end
 				local snd = Instance.new("Sound")
-				snd.Name = "HappaTASSound_" .. name
+				snd.Name = "TASpectrumSound_" .. name
 				snd.SoundId = id
 				snd.Volume = 0.5
 				snd.Parent = ui.root.gui
@@ -16497,7 +16555,7 @@ __mods["ui/kit/field"] = function(import)
 			icon.Size = UDim2.new(0, 14, 0, 14)
 			local lens = K.frame("Lens", icon)
 			lens.Size = UDim2.new(0, 10, 0, 10)
-			K.corner(lens, 999):SetAttribute("HappaRound", true)
+			K.corner(lens, 999):SetAttribute("TASpectrumRound", true)
 			local rim = K.stroke(lens, Color3.new(1, 1, 1), 0, 1.5)
 			local handle = K.frame("Handle", icon, Color3.new(1, 1, 1))
 			handle.BackgroundTransparency = 0
@@ -17028,7 +17086,7 @@ __mods["ui/kit/icon"] = function(import)
 				p.AnchorPoint = Vector2.new(0.5, 0.5)
 				p.Position = UDim2.new(0.5, 0, 0.5, 0)
 				p.Size = UDim2.new(0.7, 0, 0.7, 0)
-				K.corner(p, 999):SetAttribute("HappaRound", true)
+				K.corner(p, 999):SetAttribute("TASpectrumRound", true)
 			else
 				p = K.frame("Diamond", self.gui, Color3.new(1, 1, 1))
 				p.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -17597,7 +17655,7 @@ __mods["ui/win/inspectorvalues"] = function(import)
 		{ section = "World", key = "kit", label = "Kit clock", slow = true },
 		{ section = "World", key = "buttons", label = "Button timers", slow = true },
 		{ section = "Performance", key = "fps", label = "FPS" },
-		{ section = "Performance", key = "happaMs", label = "HappaTAS ms" },
+		{ section = "Performance", key = "tasMs", label = "TASpectrum ms" },
 	}
 	local function r3(v) return tostring(Util.round(v or 0, 1000)) end
 	local function v3(x, y, z) return r3(x) .. ", " .. r3(y) .. ", " .. r3(z) end
@@ -17763,7 +17821,7 @@ __mods["ui/win/inspectorvalues"] = function(import)
 		end
 		if need(want, "buttons") then out.buttons = on(E, "syncButtonTimers") and "on" or "off" end
 		if need(want, "fps") then out.fps = same(memo, "fps", perf.fps or 0, fpsText) end
-		if need(want, "happaMs") then out.happaMs = same(memo, "happaMs", perf.ms or 0, msText) end
+		if need(want, "tasMs") then out.tasMs = same(memo, "tasMs", perf.ms or 0, msText) end
 		return out
 	end
 	return IV
@@ -18003,7 +18061,7 @@ __mods["ui/win/inspector"] = function(import)
 		local data = saved(self.ui)
 		local all = self:statsShown()
 		local perf = all and self.win.open and self.ui:tasabilityActive() and self:here() and not self.win.min and not data.collapsed.Performance
-			and not (data.hidden.fps and data.hidden.happaMs)
+			and not (data.hidden.fps and data.hidden.tasMs)
 		self.E.pipe.timing = perf == true
 		if not perf then self.E.pipe.timeSum, self.E.pipe.timeFrames = 0, 0 end
 	end
@@ -18902,8 +18960,8 @@ __mods["ui/win/helptext"] = function(import)
 			.. "{key:menu} hides or shows the interface. HappaTAS has a menu with tabs and stats panels; Tasability has "
 			.. "one window with tabs.\n\n"
 			.. "If you used V2, its settings and keys were brought over on the first start. Want to bring them over "
-			.. "again? You need to unload HappaTAS first (Unload HappaTAS below the topics, or rejoin), then delete "
-			.. "HappaTasPort/Settings3.json, then run the script. That also resets the look and which interface you "
+			.. "again? You need to unload TASpectrum first (Unload TASpectrum below the topics, or rejoin), then delete "
+			.. "TASpectrum/Settings3.json, then run the script. That also resets the look and which interface you "
 			.. "use." },
 		{ "modes", "Idle, Create and Test",
 			"Idle {key:idle}: the default mode. Switching to Idle leaves everything TAS related, so you can play the "
@@ -18968,7 +19026,7 @@ __mods["ui/win/helptext"] = function(import)
 		{ "library", "Library: Saving and Loading",
 			"In HappaTAS, saving and loading happen in the Saves tab (V2's save slots); in Tasability, LIBRARY opens the "
 			.. "Library on the left.\n\n"
-			.. "Each TAS is a .tas file in HappaTasPort/<PlaceId>/ in your executor's workspace, and you only see the "
+			.. "Each TAS is a .tas file in TASpectrum/<PlaceId>/ in your executor's workspace, and you only see the "
 			.. "ones for the place you are in. There is no size or count limit.\n\n"
 			.. "In the Library, type a name and press Save. If that name is taken, it asks before saving over it. New attempt "
 			.. "saves \"Name (2)\", \"Name (3)\" and so on, folded under the first one in the list.\n\n"
@@ -18990,7 +19048,7 @@ __mods["ui/win/helptext"] = function(import)
 			.. "again through the executor (keypress, mouse1press, mouse2press, mousemoveabs, mousescroll).\n\n"
 			.. "Keep the Roblox window focused while it plays, and keep your hands off. Window Guarding stops the replayed "
 			.. "input while the window isn't focused.\n\n"
-			.. "HappaTAS's own keys are never recorded, and nothing happens while you type in chat or a text box.\n\n"
+			.. "TASpectrum's own keys are never recorded, and nothing happens while you type in chat or a text box.\n\n"
 			.. "Replay Keyboard, Replay Mouse Clicks and Replay Mouse Movement turn each part off if you don't want it.\n\n"
 			.. "The cursor is saved as a fraction of the screen, so your TAS aims the same at another window size.\n\n"
 			.. "NohBoard Cursor draws a still cursor while the camera is locked (right click, shift lock, first person). "
@@ -19039,7 +19097,7 @@ __mods["ui/win/helptext"] = function(import)
 			.. "the push every physics step, at your frame rate, so a jump at 60 FPS and at 240 FPS each get their own path. "
 			.. "Your body turns the way the game turns it, and a truss is only climbed when you face it.\n\n"
 			.. "Trajectory Time sets how far ahead the lines go, and Show Trajectory In picks Idle, Create (paused too: the "
-			.. "lines start from the frame shown) and / or Test. They are HappaTAS's prediction of Roblox's movement, so they "
+			.. "lines start from the frame shown) and / or Test. They are TASpectrum's prediction of Roblox's movement, so they "
 			.. "can be a little off further ahead. They never change your run.\n\n"
 			.. "Show TAS Path draws the whole run, start to finish, in blue while you test it or pause in Create, with a "
 			.. "yellow tick where each jump starts. It is the recorded path itself, not a prediction.\n\n"
@@ -19061,7 +19119,7 @@ __mods["ui/win/helptext"] = function(import)
 			.. "Normally that's down to luck. With Glide Manipulation on, Glide Chance decides it for each part you hug: "
 			.. "0 % never glides, 100 % always glides, and anything in between rolls once per part.\n\n"
 			.. "Sinking into the wall again (falling fast again, or leaving the wall and coming back) can glide again.\n\n"
-			.. "HappaTAS only moves you by a few tenths of a stud at most. It works in Idle and while recording, with R6 "
+			.. "TASpectrum only moves you by a few tenths of a stud at most. It works in Idle and while recording, with R6 "
 			.. "characters." },
 		{ "classiclook", "HappaTAS interface",
 			"Settings > Interface switches between the HappaTAS and the Tasability interface. HappaTAS is the menu with "
@@ -19071,7 +19129,7 @@ __mods["ui/win/helptext"] = function(import)
 			.. "Main Colour: every colour set to Auto follows it.\n\n"
 			.. "Each of the 23 colours has its own row: type #RRGGBB or r, g, b, clear the box for Auto, or click the "
 			.. "swatch to open the picker.\n\n"
-			.. "Background: a picture link (downloaded once into HappaTasPort/Backgrounds, the only time HappaTAS uses "
+			.. "Background: a picture link (downloaded once into TASpectrum/Backgrounds, the only time TASpectrum uses "
 			.. "the internet), a Roblox image id, or video: and a Roblox video id. Roblox can't play video files from "
 			.. "links.\n\n"
 			.. "Background Transparency and Background Fit (Crop, Fit, Stretch) set how it looks." },
@@ -19090,9 +19148,9 @@ __mods["ui/win/helptext"] = function(import)
 			.. "It uses your accent colour, text colours and text size. Move through your TAS with the keys (Back / "
 			.. "Forward, Return)." },
 		{ "settings", "Executor Port Settings",
-			"Ignore Game Processed: HappaTAS's keys work even when Roblox says the game already used the key. The Menu "
+			"Ignore Game Processed: TASpectrum's keys work even when Roblox says the game already used the key. The Menu "
 			.. "key always works.\n\n"
-			.. "No HappaTAS key does anything while you are typing.\n\n"
+			.. "No TASpectrum key does anything while you are typing.\n\n"
 			.. "HappaTAS has Settings and Controls tabs in its menu; Tasability has SETTINGS and CONTROLS tabs, with "
 			.. "RESET for each section.\n\n"
 			.. "A colour swatch opens the colour picker: drag the square and the hue bar, type #RRGGBB or r, g, b, or "
@@ -19168,10 +19226,10 @@ __mods["ui/win/help"] = function(import)
 		lctx.pointer = { add = function(r, z) r.clip = list; return ctx.pointer.add(r, z) end, remove = ctx.pointer.remove }
 		local conn = list:GetPropertyChangedSignal("CanvasPosition"):Connect(function() W.bump() end)
 		hw.offs[#hw.offs + 1] = function() conn:Disconnect() end
-		hw.unload = Button.new(ctx, body, { text = "Unload HappaTAS", kind = "plain", w = SIDE - PAD })
+		hw.unload = Button.new(ctx, body, { text = "Unload TASpectrum", kind = "plain", w = SIDE - PAD })
 		hw.unload.gui.Position = UDim2.new(0, PAD, 1, -40)
 		hw.unload.onClick = function()
-			local h = Env.genv.__HappaTAS3
+			local h = Env.genv.__TASpectrum
 			if h and h.Unload then task.spawn(h.Unload) end
 		end
 		local page = Instance.new("ScrollingFrame")
@@ -19353,7 +19411,7 @@ __mods["ui/win/about"] = function(import)
 			l.Size = UDim2.new(1, 0, 0, 0)
 			return p, l
 		end
-		aw.title = label("Title", page, "HappaTAS " .. CONFIG.LABEL, "title")
+		aw.title = label("Title", page, "TASpectrum " .. CONFIG.LABEL, "title")
 		aw.port = label("Port", page, HelpText.PORT, "small")
 		label("CreditsTitle", page, "Credits", "heading")
 		aw.credits, aw.creditsText = panel("Credits", table.concat(HelpText.CREDITS, "\n"))
@@ -19564,7 +19622,7 @@ __mods["ui/classic/tree"] = function(import)
 		local UI_TREE = {
 			{"Frame","JoinMessage",1,{Position=u(0,10,1,150),Size=u(0,280,0,75),AnchorPoint=v2(0,1)},{
 				{"TextLabel","M",2,{Position=u(0,15,0,40),Size=u(0,200,0,30),Text="M - Main Menu",TextSize=20}},
-				{"TextLabel","Title",3,{Position=u(0,15,0,5),Size=u(0,220,0,30),Text="HappaTAS " .. CONFIG.LABEL .. " Loaded",TextSize=20}},
+				{"TextLabel","Title",3,{Position=u(0,15,0,5),Size=u(0,220,0,30),Text="TASpectrum " .. CONFIG.LABEL .. " Loaded",TextSize=20}},
 				{"TextButton","Close",4,{Position=u(1,-5,0,5),Size=u(0,30,0,30),AnchorPoint=v2(1,0),ZIndex=2,Text="X",TextSize=14},{ UC, ST(6) }},
 				UC,
 				{"TextLabel","FailureMessage",2,{Position=u(0,15,0,65),Size=u(0,250,0,40),Visible=false,Text="Note: your executor has no file functions, so saving to disk is disabled (recording and testing still work).",TextSize=12}},
@@ -19651,7 +19709,7 @@ __mods["ui/classic/tree"] = function(import)
 				R("1", " Current Distance: ")
 			}},
 			{"Frame","MainMenu",8,{Position=u(0.5,0,0.5,0),Size=u(0,400,0,400),AnchorPoint=v2(0.5,0.5),Visible=false},{
-				{"TextLabel","Title",16,{Position=u(0,15,0,5),Size=u(0,370,0,30),Text="HappaTAS " .. CONFIG.LABEL,TextSize=20}},
+				{"TextLabel","Title",16,{Position=u(0,15,0,5),Size=u(0,370,0,30),Text="TASpectrum " .. CONFIG.LABEL,TextSize=20}},
 				{"TextButton","ModalFree",27,{Position=u(0,0,0,0),Size=u(0,1,0,1),Text="",Modal=true}},
 				UC,
 				{"Frame","Line",26,{Position=u(0,0,0,40),Size=u(0,400,0,1)}},
@@ -19708,7 +19766,7 @@ __mods["ui/classic/tree"] = function(import)
 						end)(),
 						HD("0ModelN", HelpText.PORT, 14),
 						{"TextButton","ToggleMicroProfiler",20,{Position=u(0.25,0,0.5,0),Size=u(1,0,0,30),AnchorPoint=v2(0.5,0.5),Text="Toggle MicroProfiler",TextSize=16},{ K(21), ST(48) }},
-						{"TextButton","1Model",20,{Position=u(0.25,0,0.5,0),Size=u(1,0,0,30),AnchorPoint=v2(0.5,0.5),Text="Unload HappaTAS",TextSize=16},{ K(21), ST(48) }}
+						{"TextButton","1Model",20,{Position=u(0.25,0,0.5,0),Size=u(1,0,0,30),AnchorPoint=v2(0.5,0.5),Text="Unload TASpectrum",TextSize=16},{ K(21), ST(48) }}
 					}}
 				}},
 				{"ScrollingFrame","HelpFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),Visible=false,CanvasSize=u(0,0,4,0)},{
@@ -19930,7 +19988,7 @@ __mods["ui/classic/look"] = function(import)
 	local function skipped(inst, root)
 		local p = inst
 		while p and p ~= root do
-			if p:GetAttribute("HappaTASNoLook") then return true end
+			if p:GetAttribute("TASpectrumNoLook") then return true end
 			p = p.Parent
 		end
 		return false
@@ -20023,7 +20081,7 @@ __mods["ui/classic/colorpicker"] = function(import)
 	local KitPicker = import("ui/kit/colorpicker")
 	local ClassicPicker = {}
 	ClassicPicker.__index = ClassicPicker
-	local NAME = "HappaTASColorPicker"
+	local NAME = "TASpectrumColorPicker"
 	local W, H, SQ, BAR, SW, STEP = 300, 344, 180, 22, 24, 28
 	local Z = 40
 	local u, rgb = UDim2.new, Color3.fromRGB
@@ -20032,7 +20090,7 @@ __mods["ui/classic/colorpicker"] = function(import)
 		local f = Instance.new("Frame")
 		f.Name, f.BorderSizePixel, f.BackgroundColor3 = name, 0, color
 		f.Position, f.Size, f.ZIndex = pos, size, z or Z + 1
-		if noLook then f:SetAttribute("HappaTASNoLook", true) end
+		if noLook then f:SetAttribute("TASpectrumNoLook", true) end
 		f.Parent = parent
 		return f
 	end
@@ -20122,7 +20180,7 @@ __mods["ui/classic/colorpicker"] = function(import)
 			for i, hex in ipairs(list) do
 				local b = Instance.new("TextButton")
 				b.Name, b.Text, b.BorderSizePixel, b.AutoButtonColor = title, "", 0, false
-				b:SetAttribute("HappaTASNoLook", true)
+				b:SetAttribute("TASpectrumNoLook", true)
 				b.BackgroundColor3 = Color3.fromHex(hex:sub(2))
 				b.Position, b.Size, b.ZIndex = u(0, 64 + (i - 1) * STEP, 0, ry), u(0, SW, 0, SW), Z + 1
 				b.Parent = f
@@ -20256,8 +20314,8 @@ __mods["ui/classic/background"] = function(import)
 	local Env = import("platform/env")
 	local Background = {}
 	Background.__index = Background
-	local FOLDER = "HappaTasPort/Backgrounds"
-	local NAME = "HappaTASBackground"
+	local FOLDER = "TASpectrum/Backgrounds"
+	local NAME = "TASpectrumBackground"
 	local LOAD_TIME = 10
 	local VIDEO_EXT = { mp4 = true, webm = true, mov = true, mkv = true, ogv = true, avi = true, m4v = true }
 	local IMAGE_EXT = { png = "png", jpg = "jpg", jpeg = "jpg", bmp = "bmp", tga = "tga" }
@@ -20330,7 +20388,7 @@ __mods["ui/classic/background"] = function(import)
 		self:clear()
 		local v = Instance.new(kind == "video" and "VideoFrame" or "ImageLabel")
 		v.Name, v.BorderSizePixel, v.BackgroundTransparency = NAME, 0, 1
-		v:SetAttribute("HappaTASNoLook", true)
+		v:SetAttribute("TASpectrumNoLook", true)
 		v.ZIndex = self.menu.ZIndex - 1
 		local mc = self.menu:FindFirstChildWhichIsA("UICorner")
 		if mc then
@@ -21095,7 +21153,7 @@ __mods["ui/classic/icons"] = function(import)
 	local Env = import("platform/env")
 	local DATA = import("ui/classic/icondata")
 	local Icons = {}
-	Icons.FOLDER = "HappaTasPort/Images"
+	Icons.FOLDER = "TASpectrum/Images"
 	local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 	local VAL = {}
 	for i = 1, 64 do VAL[string.byte(B64, i)] = i - 1 end
@@ -21246,7 +21304,7 @@ __mods["ui/classic/classic"] = function(import)
 	local K = import("ui/kit/base")
 	local Classic = {}
 	Classic.__index = Classic
-	local NAME = "HappaTASClassic"
+	local NAME = "TASpectrumClassic"
 	local DISPLAY_ORDER = 10
 	local TABS = { "Controls", "Settings", "Saves", "Help", "More" }
 	local STATUS_TIME = 2.5
@@ -21337,7 +21395,7 @@ __mods["ui/classic/classic"] = function(import)
 			life:connect(b["MainMenu." .. t .. "Toggle"].MouseButton1Click, function() self:tab(t) end)
 		end
 		life:connect(b["MainMenu.MoreFrame.List.1Model"].MouseButton1Click, function()
-			local h = Env.genv.__HappaTAS3
+			local h = Env.genv.__TASpectrum
 			if h and h.Unload then task.spawn(h.Unload) end
 		end)
 		life:connect(b["MainMenu.MoreFrame.List.ToggleMicroProfiler"].MouseButton1Click, function()
@@ -21654,9 +21712,9 @@ end
 __mods["ui/compact/square"] = function(import)
 	local Square = {}
 	Square.__index = Square
-	local KEPT = "HappaRadius"
+	local KEPT = "TASpectrumRadius"
 	local function squareOne(c)
-		if not c:IsA("UICorner") or c:GetAttribute("HappaRound") then return end
+		if not c:IsA("UICorner") or c:GetAttribute("TASpectrumRound") then return end
 		if c:GetAttribute(KEPT) == nil then
 			local r = c.CornerRadius
 			c:SetAttribute(KEPT, r.Offset)
@@ -22580,8 +22638,8 @@ __mods["ui/compact/controls"] = function(import)
 			s:set("showMicroProfiler", s:on("showMicroProfiler") and 0 or 1)
 		end)
 		self.buttons.profiler.gui.Size = UDim2.new(0.5, -2, 0, 22)
-		button("unload", "Unload HappaTAS", trow, 0.5, nil, function()
-			local h = Env.genv.__HappaTAS3
+		button("unload", "Unload TASpectrum", trow, 0.5, nil, function()
+			local h = Env.genv.__TASpectrum
 			if h and h.Unload then task.spawn(h.Unload) end
 		end)
 		self.buttons.unload.gui.Size = UDim2.new(0.5, -2, 0, 22)
@@ -22684,7 +22742,7 @@ __mods["ui/compact/compact"] = function(import)
 		local th = ui.theme
 		self.ctx = { E = ui.E, ui = ui, theme = th, tween = ui.tween, typing = ui.E.typing,
 			pointer = { add = function(r, z) return self:addRect(r, 10 + (z or 0)) end, remove = function(r) self:removeRect(r) end } }
-		local gui = K.frame("HappaTASCompact", ui.root.layer, Color3.new(0, 0, 0))
+		local gui = K.frame("TASpectrumCompact", ui.root.layer, Color3.new(0, 0, 0))
 		gui.Visible = false
 		gui.ZIndex = 0
 		gui.Active = true
@@ -22753,7 +22811,7 @@ __mods["ui/compact/compact"] = function(import)
 		sep.Size = UDim2.new(1, 0, 0, 1)
 		self.sep = sep
 		local name = K.text("TextLabel", "Name", bar)
-		name.Text = "HAPPATAS"
+		name.Text = "TASPECTRUM"
 		name.Position = UDim2.new(0, 8, 0, 0)
 		name.Size = UDim2.new(0, 78, 1, 0)
 		name.TextXAlignment = Enum.TextXAlignment.Left
@@ -23201,7 +23259,7 @@ __mods["profiler/profiler"] = function(import)
 	local VERSION
 	local Profiler
 	local function log(...)
-		if CONFIG.Debug then print("[HappaTAS3]", ...) end
+		if CONFIG.Debug then print("[TASpectrum]", ...) end
 	end
 	local function clampn(v, lo, hi)
 		if v < lo then return lo end
@@ -23293,14 +23351,14 @@ __mods["profiler/profiler"] = function(import)
 			{ "Simulation", "Engine", 70, 195, 170, "Jobs" },
 			{ "Heartbeat", "Engine", 235, 205, 70, "Jobs" },
 			{ "Physics", "Engine", 95, 205, 115 },
-			{ "HappaTAS", "HappaTAS", 185, 125, 255 },
-			{ "Record", "HappaTAS", 255, 95, 95, "HappaTAS" },
-			{ "Playback", "HappaTAS", 90, 225, 125, "HappaTAS" },
-			{ "Client Objects", "HappaTAS", 75, 210, 230, "HappaTAS" },
-			{ "Buttons", "HappaTAS", 240, 220, 85, "HappaTAS" },
-			{ "Cursor", "HappaTAS", 255, 145, 210, "HappaTAS" },
-			{ "Stats UI", "HappaTAS", 175, 175, 175, "HappaTAS" },
-			{ "Profiler", "HappaTAS", 230, 230, 230 },
+			{ "TASpectrum", "TASpectrum", 185, 125, 255 },
+			{ "Record", "TASpectrum", 255, 95, 95, "TASpectrum" },
+			{ "Playback", "TASpectrum", 90, 225, 125, "TASpectrum" },
+			{ "Client Objects", "TASpectrum", 75, 210, 230, "TASpectrum" },
+			{ "Buttons", "TASpectrum", 240, 220, 85, "TASpectrum" },
+			{ "Cursor", "TASpectrum", 255, 145, 210, "TASpectrum" },
+			{ "Stats UI", "TASpectrum", 175, 175, 175, "TASpectrum" },
+			{ "Profiler", "TASpectrum", 230, 230, 230 },
 		}
 		local NT = #TIMERS
 		local TI = {}
@@ -23311,8 +23369,8 @@ __mods["profiler/profiler"] = function(import)
 			t.seq = barSeq(t[3], t[4], t[5])
 		end
 		for _, t in ipairs(TIMERS) do t.pj = t.parent and TI[t.parent] end
-		local GROUPS = { "Engine", "HappaTAS" }
-		local GROUP_OF = { Engine = { TI.Frame }, HappaTAS = { TI.HappaTAS, TI.Profiler } }
+		local GROUPS = { "Engine", "TASpectrum" }
+		local GROUP_OF = { Engine = { TI.Frame }, TASpectrum = { TI.TASpectrum, TI.Profiler } }
 		local NE = TI.Physics
 		local EV = {}
 		for j = 1, NE do EV[j] = 0 end
@@ -23347,7 +23405,7 @@ __mods["profiler/profiler"] = function(import)
 		local BITS = { 1, 2, 4, 8, 16, 32, 64, 128 }
 		local function defaults()
 			return { mode = "Frame", force = false, aggregate = 60, ref = 33.33, bg = 0x40, fg = 0xff, spikes = false,
-				bars = 2 + 4 + 16, all = true, groups = { Engine = true, HappaTAS = true }, network = 1, flame = false,
+				bars = 2 + 4 + 16, all = true, groups = { Engine = true, TASpectrum = true }, network = 1, flame = false,
 				custom = false, dumpIncomplete = false, dumpLegacy = false, dumpBinary = false }
 		end
 		local cfg = defaults()
@@ -23555,7 +23613,7 @@ __mods["profiler/profiler"] = function(import)
 				for _, j in ipairs(list) do s = s + TV.last[j] end
 				TV.gLast[g] = s
 			end
-			if r >= 2 then RAW.hap[(r - 2) % RAW_N + 1] = TV.gLast.HappaTAS end
+			if r >= 2 then RAW.hap[(r - 2) % RAW_N + 1] = TV.gLast.TASpectrum end
 			if not paused then aggregate(ms) end
 			return done
 		end
@@ -23900,7 +23958,7 @@ __mods["profiler/profiler"] = function(import)
 				item = function(i)
 					if i == 0 then return "Disable", not cfg.flame end
 					if i == 1 then return "--", false end
-					if i == 2 then return "HappaTAS", cfg.flame end
+					if i == 2 then return "TASpectrum", cfg.flame end
 					return nil
 				end,
 				click = function(i)
@@ -24395,7 +24453,7 @@ __mods["profiler/profiler"] = function(import)
 				{ "Jobs Wall Time", sfmt("%6.2fms", job), (ren <= job) and SQUARE or nil },
 				{ "", "" },
 				{ "Mem Used", sfmt("%.1fMB", memUsed()) },
-				{ "HappaTAS", sfmt("%6.2fms", HIS.hap[i]) },
+				{ "TASpectrum", sfmt("%6.2fms", HIS.hap[i]) },
 			}
 			if cfg.network >= 2 then
 				rows[#rows + 1] = { "Net Receive", sfmt("%.2fKB/s", statRaw("DataReceiveKbps")) }
@@ -24433,7 +24491,7 @@ __mods["profiler/profiler"] = function(import)
 		end
 		local det = { stripes = {}, lines = {}, bars = {}, heads = {}, nStripes = 0, nLines = 0, nBars = 0,
 			hover = nil, hoverPrev = nil, pulse = 155, pulseD = 10, rng = nil,
-			LANES = { "0000:  Engine", "0001:  HappaTAS" } }
+			LANES = { "0000:  Engine", "0001:  TASpectrum" } }
 		do
 			local D = { w0 = 0, w1 = 0, px = 1, y = 0, nb = 0, depth = 0, hoverOK = false, myd = 0, lastLine = {} }
 			local function stripe(n)
@@ -24536,7 +24594,7 @@ __mods["profiler/profiler"] = function(import)
 					k = k - 1
 				end
 			end
-			local function happaLane()
+			local function tasLane()
 				local idx, count = slog.pos, 0
 				local now = clock()
 				while count < LOG_N and idx >= 1 do
@@ -24641,7 +24699,7 @@ __mods["profiler/profiler"] = function(import)
 				D.y, D.nb = RH, 0
 				for key in pairs(D.lastLine) do D.lastLine[key] = nil end
 				lane(1); engineLane(); laneEnd()
-				lane(2); happaLane(); laneEnd()
+				lane(2); tasLane(); laneEnd()
 				for i = D.nb + 1, det.nBars do show(det.bars[i].b, false); show(det.bars[i].t, false) end
 				det.nBars = D.nb
 				rangeShow(hgt)
@@ -24859,7 +24917,7 @@ __mods["profiler/profiler"] = function(import)
 			counterW = 8 * CW, list = nil, rowOf = {} }
 		do
 			local HISTORY = 128
-			local NOTE = "Roblox's own counters can't be read by scripts. These come from Stats, collectgarbage and HappaTAS."
+			local NOTE = "Roblox's own counters can't be read by scripts. These come from Stats, collectgarbage and TASpectrum."
 			local EXT = { "b", "kb", "mb", "gb", "tb", "pb", "eb", "zb", "yb" }
 			local function fmt(v, bytes)
 				v = floor(v + 0.5)
@@ -24931,7 +24989,7 @@ __mods["profiler/profiler"] = function(import)
 					add("physics_receive_per_sec", 1, statRaw("PhysicsReceiveKbps") * 1024, true)
 					add("physics_send_per_sec", 1, statRaw("PhysicsSendKbps") * 1024, true)
 				end
-				add("happatas", 0)
+				add("taspectrum", 0)
 				add("tas_frames", 1, (type(data) == "table") and #data or 0)
 				add("tas_frame", 1, tonumber(f) or 0)
 				if ClientObjects.Counts then
@@ -25136,7 +25194,7 @@ __mods["profiler/profiler"] = function(import)
 			function flm.update(hoverAllowed)
 				local fr = mmax(AG.dframes, 1)
 				local function avg(name) return TV.dT[TI[name]] / fr end
-				local hap, prof = avg("HappaTAS"), avg("Profiler")
+				local hap, prof = avg("TASpectrum"), avg("Profiler")
 				local total = hap + prof
 				local frameAvg = AG.dsum / fr
 				local items = {}
@@ -25144,15 +25202,15 @@ __mods["profiler/profiler"] = function(import)
 					items[#items + 1] = { name = name, x0 = floor(x0), x1 = floor(x1), depth = depth, ms = ms, seq = seq }
 				end
 				local pct = (frameAvg > 0) and (100 * total / frameAvg) or 0
-				add(sfmt("All HappaTAS code %.3fms (%.2f%% of the frame)", total, pct), 0, W, 0, total, barSeq(150, 150, 150))
+				add(sfmt("All TASpectrum code %.3fms (%.2f%% of the frame)", total, pct), 0, W, 0, total, barSeq(150, 150, 150))
 				if total > 0 then
 					local hx = W * hap / total
-					add(sfmt("HappaTAS %.3fms", hap), 0, hx, 1, hap, TIMERS[TI.HappaTAS].seq)
+					add(sfmt("TASpectrum %.3fms", hap), 0, hx, 1, hap, TIMERS[TI.TASpectrum].seq)
 					add(sfmt("Profiler %.3fms", prof), hx, W, 1, prof, TIMERS[TI.Profiler].seq)
 					local x = 0
 					for j = 1, NT do
 						local t = TIMERS[j]
-						if t.parent == "HappaTAS" and hap > 0 then
+						if t.parent == "TASpectrum" and hap > 0 then
 							local v = TV.dT[j] / fr
 							local w = hx * v / hap
 							if w >= 1 then add(sfmt("%s %.3fms", t.name, v), x, x + w, 2, v, t.seq) end
@@ -25207,7 +25265,7 @@ __mods["profiler/profiler"] = function(import)
 		end
 		local function build()
 			if U.built then return true end
-			local sg = UI.Overlay("HappaProfiler", 2147482000)
+			local sg = UI.Overlay("TASpectrumProfiler", 2147482000)
 			if not sg then return false end
 			U.built = true
 			U.sg = sg
@@ -25697,15 +25755,15 @@ __mods["profiler/profiler"] = function(import)
 				local name = "microprofile-" .. os.date("%Y%m%d-%H%M%S")
 				local textOut, ext
 				if cfg.dumpBinary then
-					local out = { "frame,cpu_ms,gpu_ms,render_ms,jobs_ms,physics_ms,happatas_ms" }
+					local out = { "frame,cpu_ms,gpu_ms,render_ms,jobs_ms,physics_ms,taspectrum_ms" }
 					for _, r in ipairs(rows) do
 						out[#out + 1] = sfmt("%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f%s", r[1], r[2], r[3], r[4], r[5], r[6], r[7], r.incomplete and ",incomplete" or "")
 					end
 					textOut, ext = table.concat(out, "\n") .. "\n", "csv"
 				elseif cfg.dumpLegacy then
-					local out = { "HappaTAS " .. VERSION .. " " .. title, sfmt("frames %d  avg %.2f ms  max %.2f ms  aggregate %s",
+					local out = { "TASpectrum " .. VERSION .. " " .. title, sfmt("frames %d  avg %.2f ms  max %.2f ms  aggregate %s",
 						#rows, avg, peak, (cfg.aggregate == 0) and "infinite" or tostring(cfg.aggregate)), "",
-						sfmt("%10s %9s %9s %9s %9s %9s %9s", "frame", "cpu", "gpu", "render", "jobs", "physics", "happatas") }
+						sfmt("%10s %9s %9s %9s %9s %9s %9s", "frame", "cpu", "gpu", "render", "jobs", "physics", "taspectrum") }
 					for _, r in ipairs(rows) do
 						out[#out + 1] = sfmt("%10d %9.3f %9.3f %9.3f %9.3f %9.3f %9.3f%s", r[1], r[2], r[3], r[4], r[5], r[6], r[7], r.incomplete and " incomplete" or "")
 					end
@@ -25722,7 +25780,7 @@ __mods["profiler/profiler"] = function(import)
 							(i - 1) * bw, 120 - h, bw - 1, h, col, htmlEscape(tostring(r[1])), r[2])
 					end
 					svg[#svg + 1] = "</svg>"
-					local tbl = { "<table><tr><th>frame</th><th>cpu ms</th><th>gpu ms</th><th>render ms</th><th>jobs ms</th><th>physics ms</th><th>HappaTAS ms</th></tr>" }
+					local tbl = { "<table><tr><th>frame</th><th>cpu ms</th><th>gpu ms</th><th>render ms</th><th>jobs ms</th><th>physics ms</th><th>TASpectrum ms</th></tr>" }
 					for _, r in ipairs(rows) do
 						tbl[#tbl + 1] = sfmt("<tr><td>%s</td><td>%.3f</td><td>%.3f</td><td>%.3f</td><td>%.3f</td><td>%.3f</td><td>%.3f</td></tr>",
 							htmlEscape(tostring(r[1]) .. (r.incomplete and " (incomplete)" or "")), r[2], r[3], r[4], r[5], r[6], r[7])
@@ -25733,7 +25791,7 @@ __mods["profiler/profiler"] = function(import)
 						"body{background:#313131;color:#fff;font:12px 'Roboto Mono',monospace;margin:16px}",
 						"svg{background:#474747;display:block;margin:12px 0}table{border-collapse:collapse}",
 						"th{background:#474747}td,th{padding:2px 10px;text-align:right;border-bottom:1px solid #474747}",
-						"</style></head><body><h3>HappaTAS ", htmlEscape(VERSION), " - ", htmlEscape(title), "</h3>",
+						"</style></head><body><h3>TASpectrum ", htmlEscape(VERSION), " - ", htmlEscape(title), "</h3>",
 						sfmt("<p>%d frames, Avg %.2f ms, Max %.2f ms, Aggregate %s, Place %s</p>", #rows, avg, peak,
 							(cfg.aggregate == 0) and "Infinite" or tostring(cfg.aggregate), htmlEscape(tostring(game.PlaceId))),
 						table.concat(svg), table.concat(tbl), "</body></html>",
@@ -25786,14 +25844,16 @@ __mods["profiler/profiler"] = function(import)
 				end
 				if type(t.groups) == "table" then
 					for _, g in ipairs(GROUPS) do
-						if type(t.groups[g]) == "boolean" then c.groups[g] = t.groups[g] end
+						local v = t.groups[g]
+						if v == nil and g == "TASpectrum" then v = t.groups.HappaTAS end
+						if type(v) == "boolean" then c.groups[g] = v end
 					end
 				end
 				return c
 			end
 			local function snapshotOf(c)
 				return { mode = c.mode, aggregate = c.aggregate, ref = c.ref, bg = c.bg, fg = c.fg, spikes = c.spikes,
-					bars = c.bars, all = c.all, groups = { Engine = c.groups.Engine, HappaTAS = c.groups.HappaTAS },
+					bars = c.bars, all = c.all, groups = { Engine = c.groups.Engine, TASpectrum = c.groups.TASpectrum },
 					network = c.network, flame = c.flame, force = c.force }
 			end
 			local function snapshot() return snapshotOf(cfg) end
@@ -25851,7 +25911,7 @@ __mods["profiler/profiler"] = function(import)
 				for n, p in pairs(presets) do
 					local copy = {}
 					for k, v in pairs(p) do copy[k] = v end
-					copy.groups = { Engine = p.groups.Engine, HappaTAS = p.groups.HappaTAS }
+					copy.groups = { Engine = p.groups.Engine, TASpectrum = p.groups.TASpectrum }
 					ps[n] = copy
 					any = true
 				end
@@ -25918,7 +25978,7 @@ __mods["profiler/app"] = function(import)
 	local Plugins = import("engine/plugins")
 	local MicroProfiler = import("profiler/profiler")
 	local ProfilerApp = {}
-	local NAME, DISPLAY_ORDER = "HappaProfiler", 2147482000
+	local NAME, DISPLAY_ORDER = "TASpectrumProfiler", 2147482000
 	local TEXT_EXT = { txt = true, csv = true, html = true }
 	local SCOPE = { cursor = "Cursor", clientobjects = "Client Objects", clientObjects = "Client Objects", buttons = "Buttons" }
 	local TIMED = { clientobjects = { fill = true, onPlayTo = true }, buttons = { fill = true, onPlayTo = true }, cursor = true }
@@ -26022,10 +26082,10 @@ __mods["profiler/app"] = function(import)
 			entries = ENTRY_SCOPE,
 			stageBegin = function(stage, dt)
 				if stage == "PreRender" then P.FrameBegin(dt) end
-				if stage ~= "PostSimulation" then P.Begin("HappaTAS") end
+				if stage ~= "PostSimulation" then P.Begin("TASpectrum") end
 			end,
 			stageEnd = function(stage)
-				if stage ~= "PostSimulation" then P.End("HappaTAS") end
+				if stage ~= "PostSimulation" then P.End("TASpectrum") end
 				if stage == "PreRender" then P.FrameEnd() end
 			end,
 			entryBegin = function(e)
@@ -26141,6 +26201,7 @@ __mods["main"] = function(import)
 	local Run = import("persist/run")
 	local Persist = import("persist/persist")
 	local SettingsFile = import("persist/settingsfile")
+	local Migrate = import("persist/migrate")
 	local UIApp = import("ui/app")
 	local ProfilerApp = import("profiler/app")
 	local Main = {}
@@ -26155,6 +26216,8 @@ __mods["main"] = function(import)
 		E.settings = Settings.new(k.errs)
 		E.controls = Controls.new()
 		E.files = Files.new(Env)
+		local moved = Migrate.run(E.files)
+		if moved and moved.error then k.errs:report("migrate", "HappaTasPort was not moved: " .. moved.error) end
 		E.settingsFile = SettingsFile.new(E.files, E.settings, E.controls, life)
 		E.settingsFile:load()
 		E.typing = Typing.new(life)
@@ -26183,7 +26246,7 @@ __mods["main"] = function(import)
 		E.kitClock = guard(E.plugins:add(KitClockPlugin.new(E)), "kitClock")
 		E.kitObjects = guard(E.plugins:add(KitObjectsPlugin.new(E)), "kitObjects")
 		Run.registerCarry(E.tl)
-		E.library = Library.new(E.files, "HappaTasPort/" .. tostring(game.PlaceId))
+		E.library = Library.new(E.files, "TASpectrum/" .. tostring(game.PlaceId))
 		E.persist = Persist.new(E)
 		E.modes = Modes.new(E)
 		k.pipe:keep("engine")
@@ -26206,7 +26269,7 @@ __mods["main"] = function(import)
 	local function addSaveApi(handle, k)
 		local function engine()
 			local E = k.engine
-			if not E then return nil, "HappaTAS isn't running" end
+			if not E then return nil, "TASpectrum isn't running" end
 			if not E.files.available then return nil, UNAVAILABLE end
 			return E
 		end
@@ -26237,7 +26300,7 @@ __mods["main"] = function(import)
 	end
 	local function unloadOlder()
 		local genv = Env.genv
-		for _, key in ipairs({ "__HappaTAS", "__HappaTAS3" }) do
+		for _, key in ipairs({ "__TASpectrum", "__HappaTAS", "__HappaTAS3" }) do
 			local old = genv[key]
 			if type(old) == "table" and type(old.Unload) == "function" then
 				task.spawn(pcall, old.Unload)
@@ -26247,12 +26310,12 @@ __mods["main"] = function(import)
 	function Main.Start()
 		unloadOlder()
 		local errs = Errors.new()
-		local life = Lifecycle.new("HappaTAS3")
+		local life = Lifecycle.new("TASpectrum")
 		local handle = { Version = CONFIG.VERSION, Unload = Main.Unload }
 		local k = { errs = errs, life = life, handle = handle }
 		addSaveApi(handle, k)
 		kernel = k
-		share("__HappaTAS3", handle, errs)
+		share("__TASpectrum", handle, errs)
 		share("__HappaTAS", handle)
 		local ok, err = pcall(function()
 			k.state = State.new({ mode = "Idle", frame = 0, paused = true }, errs)
@@ -26262,8 +26325,8 @@ __mods["main"] = function(import)
 			k.engine = startEngine(k)
 			if CONFIG.Debug then
 				k.debug = { errs = errs, life = life, state = k.state, bus = k.bus, pipe = k.pipe, Env = Env, engine = k.engine }
-				share("__HappaTAS3_T", k.debug, errs)
-				print("[HappaTAS3] loaded " .. CONFIG.LABEL .. " (" .. Env.executor .. ")")
+				share("__TASpectrum_T", k.debug, errs)
+				print("[TASpectrum] loaded " .. CONFIG.LABEL .. " (" .. Env.executor .. ")")
 			end
 		end)
 		if not ok then
@@ -26280,9 +26343,9 @@ __mods["main"] = function(import)
 		if k.pipe then k.pipe:stop() end
 		k.life:cleanup()
 		local genv = Env.genv
-		if genv.__HappaTAS3 == k.handle then share("__HappaTAS3", nil) end
+		if genv.__TASpectrum == k.handle then share("__TASpectrum", nil) end
 		if genv.__HappaTAS == k.handle then share("__HappaTAS", nil) end
-		if k.debug and genv.__HappaTAS3_T == k.debug then share("__HappaTAS3_T", nil) end
+		if k.debug and genv.__TASpectrum_T == k.debug then share("__TASpectrum_T", nil) end
 	end
 	return Main
 end

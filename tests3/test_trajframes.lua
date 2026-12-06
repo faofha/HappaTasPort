@@ -1,13 +1,13 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, V3.13: the trajectory at every frame rate. Roblox works the humanoid out once a rendered frame
+-- TASpectrum, V3.13: the trajectory at every frame rate. Roblox works the humanoid out once a rendered frame
 -- (states, targets) and moves it every 1/240 s step: at 60 FPS a frame is 4 steps, at 240 one, at 165 one or two in
 -- turn. The ground truth is the mock's Roblox humanoid (the same frame structure, as measured live); the line
 -- predicted from the same start must follow it within 0.1 stud up to the first landing (the mock lands flat, Roblox
 -- and the line sink on the hip spring: compared live) (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end

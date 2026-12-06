@@ -1,10 +1,10 @@
 -- needs: fsfail v2fixtures
 -- ================================================================================================
--- HappaTAS 3, phase 3: loading and saving a run in the engine (V2 files keep the data phase 4's plugins
+-- TASpectrum, phase 3: loading and saving a run in the engine (V2 files keep the data phase 4's plugins
 -- will use; v6 round trip; refusals; the busy guard)
 -- ================================================================================================
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 check(E.char:loaded(), "character loaded")
@@ -16,7 +16,7 @@ local Persist = __T3("persist/persist")
 local Timeline = __T3("engine/timeline")
 local Codec6 = __T3("persist/codec6")
 
-local ROOT = "HappaTasPort/persisttest"
+local ROOT = "TASpectrum/persisttest"
 local files = Files.new(Env)
 files:makeFolder(ROOT)
 for _, name in ipairs({ "kitspeed.tas", "plain.tas", "legacy.json", "wrapped.tas" }) do
@@ -199,6 +199,8 @@ do
 	local h = Codec6.readHeader(data)
 	check(h ~= nil and h.frames == #snapshot, "a v6 file with the frame count")
 	eq(h.kit, 1, "header: kit rules version")
+	eq(h.tool, "TASpectrum", "header: made by TASpectrum")
+	eq(data:sub(1, 4), "HTAS", "the magic stays HTAS (older versions still open it)")
 	eq(h.speedHack, 1, "header: speed hack used (speed factors in the run)")
 	check(h.created ~= nil and h.saved ~= nil and h.created <= h.saved, "header: created / saved")
 	near(h.length, snapshot[#snapshot].TotalTime, 1e-9, "header: length")

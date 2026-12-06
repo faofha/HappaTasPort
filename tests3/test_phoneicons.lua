@@ -1,14 +1,14 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3: the phone buttons' icons (Pause / Play, Return, Look Around) come from PNG files HappaTAS writes into
--- HappaTasPort/Images and loads with getcustomasset (a Roblox asset takes ~0.5 s to show the first time, a file
+-- TASpectrum: the phone buttons' icons (Pause / Play, Return, Look Around) come from PNG files TASpectrum writes into
+-- TASpectrum/Images and loads with getcustomasset (a Roblox asset takes ~0.5 s to show the first time, a file
 -- ~30 ms); a missing or changed file is written again; without the functions, or if loading fails, the Roblox
 -- asset ids as before (headless mock)
 -- ================================================================================================
 local uis = M.services.UserInputService
 uis.TouchEnabled, uis.KeyboardEnabled = true, false
 check(boot(30), "boots on a touch screen")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local Icons = __T3("ui/classic/icons")
@@ -18,7 +18,7 @@ while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 e
 M.steps(2)
 local b = ui.classic.byPath
 local PNG = "\137PNG\r\n\26\n"
-local DIR = "HappaTasPort/Images/"
+local DIR = "TASpectrum/Images/"
 
 section("base64")
 eq(Icons.decode("aGVsbG8="), "hello", "with one = of padding")

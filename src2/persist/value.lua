@@ -1,5 +1,5 @@
 -- ================================================================================================
---  VALUE  (HappaTAS 3 persist): plain Lua values to bytes and back (a run's rare per-frame data and its
+--  VALUE  (TASpectrum persist): plain Lua values to bytes and back (a run's rare per-frame data and its
 --  tables). Tags: 0 nil, 1 false, 2 true, 3 integer >= 0 (varint), 4 integer < 0 (zigzag), 5 f64,
 --  6 string, 7 table (varint n, the values 1..n, varint hash count, key / value pairs). Anything else
 --  (an Instance, a function, a Vector3) can't be saved and errors; so does a table nested deeper than

@@ -1,10 +1,10 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, phase 5a: the interface's controls (button, toggle, slider with a typeable value, field) in a
+-- TASpectrum, phase 5a: the interface's controls (button, toggle, slider with a typeable value, field) in a
 -- window: clicks, drags, typed values (Review Focus 5), set() without events, destroy (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local ui = E.ui
 local wm = ui.wm
 UIH.sharedRoot(E) -- (the shared windows live while Tasability is up, V3.12)

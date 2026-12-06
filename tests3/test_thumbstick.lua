@@ -1,10 +1,10 @@
 -- ================================================================================================
--- HappaTAS 3, phase 5c: the touch thumbstick recorded and replayed (V2.38.17's ReadMobile / ReplayMobile):
+-- TASpectrum, phase 5c: the touch thumbstick recorded and replayed (V2.38.17's ReadMobile / ReplayMobile):
 -- the static stick, the dynamic thumbstick's images, the jump button; only on touch devices; kept by save /
 -- load; V2 runs' Mobile data in the same column (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local tl = E.tl
 local Run = __T3("persist/run")
@@ -71,7 +71,7 @@ check(none, "a touch screen found after the start isn't recorded (V2 decided onc
 E.modes:request("idle")
 M.steps(2)
 check(boot(30), "runs again on a touch screen")
-T = getgenv().__HappaTAS3_T
+T = getgenv().__TASpectrum_T
 E = T.engine
 tl = E.tl
 guard = 0

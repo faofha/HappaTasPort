@@ -1,9 +1,9 @@
 -- ================================================================================================
--- HappaTAS 3, phase 2: the character plugin (pose, velocities, state, death and respawn, 240 FPS
+-- TASpectrum, phase 2: the character plugin (pose, velocities, state, death and respawn, 240 FPS
 -- frames without a physics step, coyote jump, ladder jump)
 -- ================================================================================================
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 local UIS = M.services.UserInputService
@@ -73,7 +73,7 @@ check(px > 4, "frames from the new character's position (" .. px .. ")")
 click()
 M.steps(2)
 
-section("death with Record Death & Respawn off: the last frame is dropped and HappaTAS goes Idle")
+section("death with Record Death & Respawn off: the last frame is dropped and TASpectrum goes Idle")
 E.settings:set("recordDeath", 0)
 click()
 record(4)

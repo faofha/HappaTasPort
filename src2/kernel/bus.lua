@@ -1,5 +1,5 @@
 -- ================================================================================================
---  BUS  (HappaTAS 3 kernel): named events between modules ("moduleDisabled", "saved"...). Listeners
+--  BUS  (TASpectrum kernel): named events between modules ("moduleDisabled", "saved"...). Listeners
 --  run in the order they were added; one that errors is reported and the next still runs; one removed
 --  during an emit isn't called later in that emit.
 -- ================================================================================================

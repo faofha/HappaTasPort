@@ -1,10 +1,10 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, V3.1 Compact (Task 7): the shared pieces in Compact's look (toasts, the colour
+-- TASpectrum, V3.1 Compact (Task 7): the shared pieces in Compact's look (toasts, the colour
 -- picker) and a merge that goes on across interface switches (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local wm = ui.wm
@@ -86,7 +86,7 @@ M.steps(2)
 check(E.merge, "merging")
 E.settings:set("interface", "HappaTAS")
 M.steps(2)
-check(E.merge, "still merging in HappaTAS (its own merge dialog)")
+check(E.merge, "still merging in TASpectrum (its own merge dialog)")
 E.settings:set("interface", "Tasability")
 M.steps(2)
 check(mwin.holder.Visible, "and back in Compact")

@@ -1,15 +1,15 @@
 -- ================================================================================================
---  APP  (HappaTAS 3 ui): starts the interface after the engine (E.ui). It owns the root, the pointer and
+--  APP  (TASpectrum ui): starts the interface after the engine (E.ui). It owns the root, the pointer and
 --  the Menu key, tells the engine when the pointer is on the interface (E.inputs.mouseOverOwn: a click
 --  there is never a Pause / Unpause) and when a window is open (E.modalOpen: the mouse is free), and has
 --  its text boxes count as typing (E.typing:watch). Everything is undone on Unload (its own scope).
 --  The Menu key shows / hides the whole interface; it works even when the game took the key, never while
 --  the player types (V2.37.1).
---  Interface: HappaTAS (the menu, stats and save slots; V2's look, called Classic before V3.12) or Tasability
+--  Interface: TASpectrum (the menu, stats and save slots; V2's look, called Classic before V3.12) or Tasability
 --  (ui/compact: one window with tabs). Only one is live; the other is hidden and does no per-frame work (bus
 --  "uiShown" with tasabilityActive()), and the engine's hooks answer for the live one. Tasability runs on this
---  module's machinery (root, pointer, theme, toasts, the Merge window); HappaTAS has its own ScreenGui.
---  A touch screen without a keyboard always gets HappaTAS (it goes with V2's mobile buttons): the setting is kept
+--  module's machinery (root, pointer, theme, toasts, the Merge window); TASpectrum has its own ScreenGui.
+--  A touch screen without a keyboard always gets TASpectrum (it goes with V2's mobile buttons): the setting is kept
 --  as saved but has no effect there. (V3.12: the New interface is gone.)
 -- ================================================================================================
 local Env = import("platform/env")
@@ -48,7 +48,7 @@ function UI.start(E)
 	self.tween = Tween.new(E, life)
 	self.wm = Windows.new(E, self)
 	self.toast = Toast.new(self)
-	-- (a phone: HappaTAS only, and Test's double-tap quit)
+	-- (a phone: TASpectrum only, and Test's double-tap quit)
 	self.classicOnly = Touch.wanted(Env.svc("UserInputService"))
 	if self.classicOnly then self.touch = Touch.new(self) end
 	MergeWin.define(self)
@@ -105,7 +105,7 @@ function UI:endTyping()
 	E.typing.rebinding = false
 end
 
--- "HappaTAS" or "Tasability" (anything else is HappaTAS): the other hidden, in the same frame
+-- "HappaTAS" or "Tasability" (anything else is TASpectrum): the other hidden, in the same frame
 function UI:setInterface(name)
 	if name ~= "Tasability" then name = "HappaTAS" end
 	if self.classicOnly then name = "HappaTAS" end

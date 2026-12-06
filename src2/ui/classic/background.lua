@@ -1,9 +1,9 @@
 -- ================================================================================================
---  CLASSIC BACKGROUND  (HappaTAS 3 ui, Classic Look): a picture or video behind Classic's main menu, from
+--  CLASSIC BACKGROUND  (TASpectrum ui, Classic Look): a picture or video behind Classic's main menu, from
 --  the Background setting:
 --    ""                                  none
---    http:// or https:// link            a picture, downloaded ONCE into HappaTasPort/Backgrounds/<hash>.<ext>
---                                        (game:HttpGet: HappaTAS's only network call), then loaded with
+--    http:// or https:// link            a picture, downloaded ONCE into TASpectrum/Backgrounds/<hash>.<ext>
+--                                        (game:HttpGet: TASpectrum's only network call), then loaded with
 --                                        getcustomasset; the saved file is used from then on
 --    123 or rbxassetid://123             a Roblox image
 --    video:123 or video:rbxassetid://123 a Roblox video, looped and muted
@@ -18,8 +18,8 @@ local Env = import("platform/env")
 local Background = {}
 Background.__index = Background
 
-local FOLDER = "HappaTasPort/Backgrounds"
-local NAME = "HappaTASBackground"
+local FOLDER = "TASpectrum/Backgrounds"
+local NAME = "TASpectrumBackground"
 local LOAD_TIME = 10
 local VIDEO_EXT = { mp4 = true, webm = true, mov = true, mkv = true, ogv = true, avi = true, m4v = true }
 local IMAGE_EXT = { png = "png", jpg = "jpg", jpeg = "jpg", bmp = "bmp", tga = "tga" }
@@ -112,7 +112,7 @@ function Background:show(kind, content, gen, path)
 	self:clear()
 	local v = Instance.new(kind == "video" and "VideoFrame" or "ImageLabel")
 	v.Name, v.BorderSizePixel, v.BackgroundTransparency = NAME, 0, 1
-	v:SetAttribute("HappaTASNoLook", true)
+	v:SetAttribute("TASpectrumNoLook", true)
 	v.ZIndex = self.menu.ZIndex - 1
 	local mc = self.menu:FindFirstChildWhichIsA("UICorner")
 	if mc then

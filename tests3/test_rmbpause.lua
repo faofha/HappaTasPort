@@ -1,6 +1,6 @@
 -- ================================================================================================
--- HappaTAS 3: right (or middle) click held while paused.
--- Found live (EToH kit test place, old camera script): paused with a held camera, HappaTAS frees the mouse
+-- TASpectrum: right (or middle) click held while paused.
+-- Found live (EToH kit test place, old camera script): paused with a held camera, TASpectrum frees the mouse
 -- (MouseBehavior Default), so with right click held the cursor drifted with the mouse; on unpause the camera
 -- script locked it again, Roblox pulled it back to where right click was pressed, and that pull arrived as a mouse
 -- move: the camera turned by it on the first frame (0 - 165 degrees, as far as the cursor had drifted), away from
@@ -42,7 +42,7 @@ do
 end
 
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 -- (the camera script is looked for at most once a second of os.clock)
@@ -112,7 +112,7 @@ do
 	eq(UIS.MouseBehavior, Default, "focus lost: free again")
 end
 
-section("a HappaTAS window open: the mouse stays free for it")
+section("a TASpectrum window open: the mouse stays free for it")
 do
 	E.modal = true
 	M.mouseDown(2)
@@ -150,13 +150,13 @@ do
 	M.steps(3)
 	M.mouseDown(2)
 	M.steps(2)
-	check(UIS.MouseBehavior ~= Default or not E.cs:isMouseFree(), "the mouse isn't freed by HappaTAS")
+	check(UIS.MouseBehavior ~= Default or not E.cs:isMouseFree(), "the mouse isn't freed by TASpectrum")
 	M.mouseUp(2)
 	s:set("lockCameraPaused", 1)
 	M.steps(3)
 end
 
-section("leaving the pause right as the button is let go: HappaTAS's lock is given back")
+section("leaving the pause right as the button is let go: TASpectrum's lock is given back")
 do
 	gameMouse = false
 	M.mouseDown(2)
@@ -164,7 +164,7 @@ do
 	M.mouseUp(2)
 	E.modes:request("idle")
 	M.steps(3)
-	check(UIS.MouseBehavior ~= LockPos, "Idle with nothing held: not locked by HappaTAS")
+	check(UIS.MouseBehavior ~= LockPos, "Idle with nothing held: not locked by TASpectrum")
 	gameMouse = true
 end
 

@@ -1,5 +1,5 @@
 -- ================================================================================================
---  REBIND  (HappaTAS 3 ui, V3.1): waiting for a key to bind to a control, shared by the New interface's Controls
+--  REBIND  (TASpectrum ui, V3.1): waiting for a key to bind to a control, shared by the New interface's Controls
 --  window and the Tasability KEYS list. start(controlKey, onDone) waits: the engine's keys are off meanwhile
 --  (Typing.rebinding); the next key or mouse button that engine/keys knows (Backspace and Delete included) is bound
 --  through E.controls and reported as onDone(name); that press never runs a control (Typing.boundInput: Roblox

@@ -1,5 +1,5 @@
 -- ================================================================================================
---  INSPECTOR VALUES  (HappaTAS 3 ui): the Inspector's rows (LIST) and their values as text (values), no GUI.
+--  INSPECTOR VALUES  (TASpectrum ui): the Inspector's rows (LIST) and their values as text (values), no GUI.
 --  Every value V2.38.16's stats panels showed is here, from the same sources (p18_core SS.Idle / SS.Create
 --  / SS.Test): paused in Create, the frame shown (its columns; the keys held there); recording, the newest
 --  recorded frame with the live keys and mouse; Test, the playback time and speed, the replayed keys; Idle
@@ -37,7 +37,7 @@ IV.LIST = {
 	{ section = "World", key = "kit", label = "Kit clock", slow = true },
 	{ section = "World", key = "buttons", label = "Button timers", slow = true },
 	{ section = "Performance", key = "fps", label = "FPS" },
-	{ section = "Performance", key = "happaMs", label = "HappaTAS ms" },
+	{ section = "Performance", key = "tasMs", label = "TASpectrum ms" },
 }
 
 local function r3(v) return tostring(Util.round(v or 0, 1000)) end
@@ -228,7 +228,7 @@ function IV.values(E, perf, want, memo, out)
 	if need(want, "buttons") then out.buttons = on(E, "syncButtonTimers") and "on" or "off" end
 	-- Performance
 	if need(want, "fps") then out.fps = same(memo, "fps", perf.fps or 0, fpsText) end
-	if need(want, "happaMs") then out.happaMs = same(memo, "happaMs", perf.ms or 0, msText) end
+	if need(want, "tasMs") then out.tasMs = same(memo, "tasMs", perf.ms or 0, msText) end
 	return out
 end
 

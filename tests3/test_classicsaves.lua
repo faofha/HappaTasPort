@@ -1,11 +1,11 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, phase 5c: classic Saves: V2's slot rows on the Library's rules (names, a second click before
+-- TASpectrum, phase 5c: classic Saves: V2's slot rows on the Library's rules (names, a second click before
 -- saving over a run, never an empty run), load, merge before / after through V2's dialog and Merge Stats,
 -- the merge refusals; runs in folders stay in the new Library (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local guard = 0

@@ -1,11 +1,11 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, V3.1: the Tasability interface looks the same everywhere: no rounded corners in its window and
+-- TASpectrum, V3.1: the Tasability interface looks the same everywhere: no rounded corners in its window and
 -- side panels (the hosted Library, Inspector, Help and About included), and every button, text field and dropdown
 -- has the layered edge; switching back to New gives the rounded look back (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local guard = 0
@@ -21,20 +21,20 @@ end
 local function audit(root)
 	local rounded, edgeless, outlineless = {}, {}, {}
 	for _, d in ipairs(root:GetDescendants()) do
-		if d:IsA("UICorner") and shown(d, root) and not d:GetAttribute("HappaRound")
+		if d:IsA("UICorner") and shown(d, root) and not d:GetAttribute("TASpectrumRound")
 			and (d.CornerRadius.Offset > 0 or d.CornerRadius.Scale > 0) then
-			rounded[#rounded + 1] = d.Parent:GetFullName():gsub("^.*HappaTASCompact%.", "")
+			rounded[#rounded + 1] = d.Parent:GetFullName():gsub("^.*TASpectrumCompact%.", "")
 		end
 		if d:IsA("Frame") and (d.Name == "Button" or d.Name == "Field" or d.Name == "Dropdown") and shown(d, root) and d.Visible
 			and d.BorderSizePixel < 2 then
-			edgeless[#edgeless + 1] = d:GetFullName():gsub("^.*HappaTASCompact%.", "")
+			edgeless[#edgeless + 1] = d:GetFullName():gsub("^.*TASpectrumCompact%.", "")
 		end
 		if d:IsA("Frame") and (d.Name == "Button" or d.Name == "Field" or d.Name == "Dropdown") and shown(d, root) and d.Visible then
 			local ok = false
 			for _, st in ipairs(d:GetChildren()) do
 				if st:IsA("UIStroke") and st.Enabled and st.Transparency < 0.5 and st.Thickness >= 1 then ok = true end
 			end
-			if not ok then outlineless[#outlineless + 1] = d:GetFullName():gsub("^.*HappaTASCompact%.", "") end
+			if not ok then outlineless[#outlineless + 1] = d:GetFullName():gsub("^.*TASpectrumCompact%.", "") end
 		end
 	end
 	return rounded, edgeless, outlineless

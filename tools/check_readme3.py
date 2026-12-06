@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The README describes HappaTAS 3 as it is: every tools/ command it names exists, its controls table is
+"""The README describes TASpectrum as it is: every tools/ command it names exists, its controls table is
 src2/engine/controls.lua's defaults row for row, and it names the files and messages people meet when they
 switch over (Settings3.json, V2's "unsupported file version 6", tools/release3.sh).
 
@@ -32,7 +32,7 @@ for name, key in rows:
         fail("the controls table has no row | %s | %s |" % (name, shown))
 
 for needed in ("Settings3.json", "unsupported file version 6", "release3.sh",
-               "unload HappaTAS first", "Help > Unload HappaTAS"):
+               "unload TASpectrum first", "Help > Unload TASpectrum"):
     if needed not in readme:
         fail("README doesn't mention %s" % needed)
 

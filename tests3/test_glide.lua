@@ -1,18 +1,18 @@
 -- ================================================================================================
--- HappaTAS 3: Glide Manipulation (world/glide.lua), the side-edge glide.
+-- TASpectrum: Glide Manipulation (world/glide.lua), the side-edge glide.
 -- A glide (measured live, R6, built-in shift lock, strafing along a part while falling): a physics step that starts
 -- with the torso box 0.10 - 0.22 studs inside the part's side glides now and then (about 18 % a step); shallower
 -- (0.06 - 0.09) never did. A glide stops or slows the fall, throws the character outward and tilts it.
 -- The plugin measures how deep the torso is in a part at the start of each physics step and, after one roll per
 -- part:
 --   * no glide wanted: the torso is moved out to SAFE deep; a glide Roblox makes anyway is undone
---   * a glide wanted: the torso is put TARGET deep; when Roblox doesn't glide, HappaTAS makes the glide
+--   * a glide wanted: the torso is put TARGET deep; when Roblox doesn't glide, TASpectrum makes the glide
 --   * nothing when off, in Test, paused, on a held Frame Step step, for R15, a slow fall, a part you can't collide
 --     with, or a torso not touching anything
 -- (headless mock: its physics never glides by itself; `fake` makes it glide like Roblox did)
 -- ================================================================================================
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local guard = 0
 while not (E.char.hrp and E.char.hum) and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 local hrp, hum = E.char.hrp, E.char.hum
@@ -169,13 +169,13 @@ do
 		end
 	end
 	check(worst < 2e-3, "every step starts TARGET deep (" .. worst .. ")")
-	eq(glides, 5, "the fall is stopped every time (made by HappaTAS: the mock never glides itself)")
+	eq(glides, 5, "the fall is stopped every time (made by TASpectrum: the mock never glides itself)")
 	local lo = math.huge
 	for _, o in ipairs(outs) do lo = math.min(lo, o) end
 	check(lo > 0.12 * 100, "thrown outward at about 17 % of the fall speed (" .. lo .. ")")
 	local r = drop(0.1)
 	check(r.after and r.after.w.Magnitude > 1, "and tilted (spin " .. tostring(r.after and r.after.w.Magnitude) .. ")")
-	eq(GL.last and GL.last.filled, true, "recorded as made by HappaTAS")
+	eq(GL.last and GL.last.filled, true, "recorded as made by TASpectrum")
 	fake = "band"
 	local r2 = drop(0.1)
 	fake = nil

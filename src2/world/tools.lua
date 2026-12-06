@@ -1,7 +1,7 @@
 -- ================================================================================================
---  TOOLS  (HappaTAS 3 world plugin, order 50): equip / unequip / activate / deactivate (V2.38.16
+--  TOOLS  (TASpectrum world plugin, order 50): equip / unequip / activate / deactivate (V2.38.16
 --  p15_tools). Recording saves the events per frame (column Tools: { { Action, Name } }). Replay is
---  state based: the key and mouse replay usually reproduce tool actions by themselves, so HappaTAS only
+--  state based: the key and mouse replay usually reproduce tool actions by themselves, so TASpectrum only
 --  steps in when the equipped tool still differs from the recording 4 frames later (no double toggles),
 --  and only clicks a tool itself when mouse click replay is off.
 -- ================================================================================================

@@ -1,5 +1,5 @@
 -- ================================================================================================
---  LIBRARY WINDOW  (HappaTAS 3 ui, spec 8.3): the place's runs. A folder sidebar (All runs and every
+--  LIBRARY WINDOW  (TASpectrum ui, spec 8.3): the place's runs. A folder sidebar (All runs and every
 --  folder, New folder from the name field, Delete folder for empty ones), a search field and a sort menu,
 --  the list (name, length, frames, saved; a run's attempts folded under it behind a chevron), an info line
 --  for the selection, a name field and the buttons Save / New attempt / Rename and Load / Merge / Move to /

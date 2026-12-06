@@ -1,12 +1,12 @@
 -- needs: ui
 -- ================================================================================================
--- HappaTAS 3, phase 5b: the Inspector: every value V2.38.16's stats panels showed (paused: the frame;
+-- TASpectrum, phase 5b: the Inspector: every value V2.38.16's stats panels showed (paused: the frame;
 -- recording / Idle: the live character; Test: the playback), non-modal, open by default and remembered, pin /
 -- hide, the stats settings, the run changing under it, its update rate, timing only while Performance shows
 -- (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
-local T = getgenv().__HappaTAS3_T
+local T = getgenv().__TASpectrum_T
 local E = T.engine
 local ui = E.ui
 local wm = UIH.panelWm(E) -- (V3.12: the Inspector is Tasability's side panel)
@@ -17,7 +17,7 @@ local W = __T3("ui/write")
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 local function rebind()
-	T = getgenv().__HappaTAS3_T
+	T = getgenv().__TASpectrum_T
 	E = T.engine
 	ui = E.ui
 	wm = UIH.panelWm(E)
@@ -231,7 +231,7 @@ end
 E.modes:request("pause")
 M.steps(3)
 check(writeFrames >= 58, "recording: written every frame (" .. writeFrames .. " of 60 frames)")
--- (Performance's HappaTAS ms changes by nature: collapsed for the check below)
+-- (Performance's TASpectrum ms changes by nature: collapsed for the check below)
 clickHeader("Performance")
 M.steps(3)
 writeFrames = 0

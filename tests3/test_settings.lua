@@ -1,5 +1,5 @@
 -- ================================================================================================
--- HappaTAS 3, phase 2: settings schema, controls, key names, the typing check
+-- TASpectrum, phase 2: settings schema, controls, key names, the typing check
 -- ================================================================================================
 check(boot(3), "boots")
 local Settings = __T3("engine/settings")

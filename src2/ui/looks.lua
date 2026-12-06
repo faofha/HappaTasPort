@@ -1,5 +1,5 @@
 -- ================================================================================================
---  LOOKS  (HappaTAS 3 ui): saved looks (the Appearance values under a name) and the number text the settings
+--  LOOKS  (TASpectrum ui): saved looks (the Appearance values under a name) and the number text the settings
 --  pages share. The Tasability SETTINGS page lists, picks and saves looks with these; HappaTAS's Settings tab
 --  picks one by name. (V3.12: moved out of the New interface's Settings window, which is gone.)
 -- ================================================================================================

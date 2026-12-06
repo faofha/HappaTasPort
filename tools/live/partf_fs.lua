@@ -17,7 +17,7 @@ return function(fps, speeds, progress)
 	setfpscap(fps)
 	P.use("h3", "HappaTasTest/h3.lua")
 	task.wait(1)
-	local E = getgenv().__HappaTAS3_T.engine
+	local E = getgenv().__TASpectrum_T.engine
 	local tl = E.tl
 	local function TT(f) if f < 1 or f > tl:count() then return 0 end return tl:get("TotalTime", f, 1) end
 	local cp = workspace.ClientParts

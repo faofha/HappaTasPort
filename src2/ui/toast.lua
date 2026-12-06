@@ -1,5 +1,5 @@
 -- ================================================================================================
---  TOAST  (HappaTAS 3 ui): short status messages at the bottom centre, 96 px above the bottom of the
+--  TOAST  (TASpectrum ui): short status messages at the bottom centre, 96 px above the bottom of the
 --  screen: the bus's "status" (text, isError) and "moduleDisabled" (a module switched off after its errors,
 --  spec 10). At most 3 at a time (the oldest goes first), the newest at the bottom; 3 s each, errors 6 s.
 -- ================================================================================================

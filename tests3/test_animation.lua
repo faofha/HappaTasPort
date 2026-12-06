@@ -1,8 +1,8 @@
 -- ================================================================================================
--- HappaTAS 3, phase 2: the animation plugin (HappaTAS's R6 Animate engine, recorded per frame)
+-- TASpectrum, phase 2: the animation plugin (TASpectrum's R6 Animate engine, recorded per frame)
 -- ================================================================================================
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local guard = 0
 while not (E.char:loaded() and E.anim.current) and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 local UIS = M.services.UserInputService
@@ -21,7 +21,7 @@ local function playing()
 end
 local WALK = "http://www.roblox.com/asset/?id=180426354"
 
-section("the game's Animate is switched off while HappaTAS's engine runs")
+section("the game's Animate is switched off while TASpectrum's engine runs")
 check(A.current ~= nil, "the engine runs")
 local animate = M.player.Character:FindFirstChild("Animate")
 eq(animate.Disabled, true, "Animate disabled")
@@ -177,8 +177,8 @@ do
 end
 
 section("unload gives the game its Animate back")
-getgenv().__HappaTAS3.Unload()
+getgenv().__TASpectrum.Unload()
 M.steps(2)
 eq(animate.Disabled, false, "Animate enabled again")
-eq(#playing(), 0, "HappaTAS's tracks stopped")
+eq(#playing(), 0, "TASpectrum's tracks stopped")
 finish()

@@ -1,11 +1,11 @@
 -- ================================================================================================
--- HappaTAS 3, phase 4: the client object registry (keys, candidates, the scan, watched parts, change
+-- TASpectrum, phase 4: the client object registry (keys, candidates, the scan, watched parts, change
 -- listeners, holding and releasing; V2.38.17 p13_clientobjects.lua 42-519)
 -- ================================================================================================
 check(boot(3), "boots")
--- (these checks are about the speed hack / a registry of their own: HappaTAS's own client objects, on by default
+-- (these checks are about the speed hack / a registry of their own: TASpectrum's own client objects, on by default
 -- since V3.1, would hold the same test parts while paused)
-getgenv().__HappaTAS3_T.engine.settings:set("syncClientObjects", 0)
+getgenv().__TASpectrum_T.engine.settings:set("syncClientObjects", 0)
 local Registry = __T3("world/co/registry")
 
 local statuses = {}
@@ -81,8 +81,8 @@ do
 	Instance.new("Humanoid").Parent = char
 	eq(R:isCandidate(part("Arm", char, false)), false, "a part inside a character is not")
 	local ign = part("Ign", plain, false)
-	ign:SetAttribute("HappaTASIgnore", true)
-	eq(R:isCandidate(ign), false, "HappaTASIgnore")
+	ign:SetAttribute("TASpectrumIgnore", true)
+	eq(R:isCandidate(ign), false, "TASpectrumIgnore")
 	eq(R:isCandidate(workspace.Terrain), false, "Terrain")
 	plain:Destroy()
 end
@@ -152,7 +152,7 @@ do
 	R:enable()
 	check(waitReady(R), "ready")
 	local id = R.ids[p]
-	check(R:ensureAnchored(p, R.S[id]), "anchored by HappaTAS")
+	check(R:ensureAnchored(p, R.S[id]), "anchored by TASpectrum")
 	eq(p.Anchored, true, "held")
 	eq(R:ensureAnchored(p, R.S[id]), false, "only once")
 	R:releasePart(id)

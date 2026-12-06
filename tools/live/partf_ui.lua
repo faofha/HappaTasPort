@@ -65,7 +65,7 @@ function U.look()
 	task.wait(1)
 	-- HappaTAS 3, Classic
 	P.use("h3", "HappaTasTest/h3.lua")
-	local E = getgenv().__HappaTAS3_T.engine
+	local E = getgenv().__TASpectrum_T.engine
 	local was = E.settings:get("interface")
 	E.settings:set("interface", "Classic")
 	task.wait(1)
@@ -104,12 +104,12 @@ end
 
 function U.switch(n)
 	P.use("h3", "HappaTasTest/h3.lua")
-	local E = getgenv().__HappaTAS3_T.engine
+	local E = getgenv().__TASpectrum_T.engine
 	local ui = E.ui
 	local res = {}
 	local start = E.settings:get("interface")
 	task.wait(1.5)
-	local before = readfile("HappaTasPort/Settings3.json")
+	local before = readfile("TASpectrum/Settings3.json")
 	-- the classic row: a switch named Classic interface; clicking it with the real mouse
 	E.settings:set("interface", "Classic"); task.wait(1)
 	local c = ui.classic
@@ -132,13 +132,13 @@ function U.switch(n)
 	ui.wm:close("settings")
 	E.settings:set("interface", start); task.wait(1.5)
 	-- n switches through the store, then the file
-	local mid = readfile("HappaTasPort/Settings3.json")
+	local mid = readfile("TASpectrum/Settings3.json")
 	for _ = 1, n do
 		E.settings:set("interface", start == "New" and "Classic" or "New"); task.wait(0.3)
 		E.settings:set("interface", start); task.wait(0.3)
 	end
 	task.wait(1.5)
-	local after = readfile("HappaTasPort/Settings3.json")
+	local after = readfile("TASpectrum/Settings3.json")
 	res.fileSameAfterSwitches = after == mid
 	res.fileSameAsBeforeTest = after == before
 	res.switches = n
@@ -150,10 +150,10 @@ end
 function U.oldFiles()
 	P.unloadAll()
 	local res = {}
-	local s3 = readfile("HappaTasPort/Settings3.json")
+	local s3 = readfile("TASpectrum/Settings3.json")
 	local file = HttpService:JSONDecode(s3)
 	P.use("h3", "HappaTasTest/h3.lua")
-	local E = getgenv().__HappaTAS3_T.engine
+	local E = getgenv().__TASpectrum_T.engine
 	local bad, n = {}, 0
 	for k, v in pairs(file.settings or {}) do
 		n = n + 1
@@ -164,11 +164,11 @@ function U.oldFiles()
 	P.unloadAll()
 	-- V2's Settings.json with no Settings3.json: converted
 	writefile("HappaTasTest/Settings3_keep.json", s3)
-	delfile("HappaTasPort/Settings3.json")
+	delfile("TASpectrum/Settings3.json")
 	local ok, err = pcall(function()
 		local v2 = HttpService:JSONDecode(readfile("HappaTasPort/Settings.json"))
 		P.use("h3", "HappaTasTest/h3.lua")
-		local E2 = getgenv().__HappaTAS3_T.engine
+		local E2 = getgenv().__TASpectrum_T.engine
 		local mt = getmetatable(E2.settings)
 		local Settings = mt and mt.__index
 		local checked, wrong = 0, {}
@@ -182,11 +182,11 @@ function U.oldFiles()
 			end
 		end
 		res.v2convert = string.format("%d V2 values checked, %d different [%s]; Settings3.json written: %s", checked, #wrong,
-			table.concat(wrong, ", "), tostring(isfile("HappaTasPort/Settings3.json")))
+			table.concat(wrong, ", "), tostring(isfile("TASpectrum/Settings3.json")))
 		P.unloadAll()
 	end)
-	writefile("HappaTasPort/Settings3.json", readfile("HappaTasTest/Settings3_keep.json"))
-	res.restored = readfile("HappaTasPort/Settings3.json") == s3
+	writefile("TASpectrum/Settings3.json", readfile("HappaTasTest/Settings3_keep.json"))
+	res.restored = readfile("TASpectrum/Settings3.json") == s3
 	res.err = not ok and tostring(err) or nil
 	results.oldFiles = res
 	save()
@@ -194,7 +194,7 @@ end
 
 function U.inspector()
 	P.use("h3", "HappaTasTest/h3.lua")
-	local E = getgenv().__HappaTAS3_T.engine
+	local E = getgenv().__TASpectrum_T.engine
 	local ui = E.ui
 	local res = {}
 	local wasIface = E.settings:get("interface")

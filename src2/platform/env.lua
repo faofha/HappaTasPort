@@ -1,5 +1,5 @@
 -- ================================================================================================
---  ENV  (HappaTAS 3 platform): every executor function HappaTAS uses, looked up once by its sUNC
+--  ENV  (TASpectrum platform): every executor function TASpectrum uses, looked up once by its sUNC
 --  name first, then the older names some executors still use. A missing function is nil, and the
 --  feature it serves switches itself off (Env.has). Services come through cloneref when the executor
 --  has it (a second reference to the same service, not the game's own).
@@ -15,7 +15,7 @@ function Env.debugNote(text)
 	if noted[text] then return end
 	noted[text] = true
 	Env.notes[#Env.notes + 1] = text
-	if CONFIG.Debug then print("[HappaTAS3] " .. text) end
+	if CONFIG.Debug then print("[TASpectrum] " .. text) end
 end
 
 local function fn(...)
@@ -56,7 +56,7 @@ Env.mouse2press, Env.mouse2release = fn(mouse2press, mouse2down), fn(mouse2relea
 Env.mousemoveabs, Env.mousemoverel, Env.mousescroll = fn(mousemoveabs), fn(mousemoverel), fn(mousescroll)
 Env.getcustomasset = fn(getcustomasset, getsynasset)
 Env.delfile = fn(delfile)
--- game:HttpGet(url) -> ok, body (or the error). HappaTAS's only network call: the Classic Look background link
+-- game:HttpGet(url) -> ok, body (or the error). TASpectrum's only network call: the Classic Look background link
 -- the user typed (ui/classic/background), downloaded once. It yields.
 function Env.httpGet(url)
 	return pcall(function() return game:HttpGet(url) end)
@@ -69,7 +69,7 @@ if not Env.gethui then Env.gethui = fn(synT.gethui) end
 
 -- the environment of a game function (the Kit Clock puts its own task / os into the EToH kit's module
 -- environments). The function that gives it is found by a computed name in Roblox's environment (getrenv), the
--- executor's (getgenv) or _G: Luau switches its fast paths off for any script that names it, and HappaTAS 3's
+-- executor's (getgenv) or _G: Luau switches its fast paths off for any script that names it, and TASpectrum's
 -- own code never does (tools/test_all3.sh checks the build). Only used on kit functions; nil without it.
 do
 	local name = "get" .. "fenv"

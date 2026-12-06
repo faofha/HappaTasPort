@@ -1,5 +1,5 @@
 -- ================================================================================================
---  INSPECTOR  (HappaTAS 3 ui, spec 8.3 / 6.3): V2's stats panels as a window. Collapsible sections (Frame,
+--  INSPECTOR  (TASpectrum ui, spec 8.3 / 6.3): V2's stats panels as a window. Collapsible sections (Frame,
 --  Character, Camera & input, World, Performance) of the values in ui/win/inspectorvalues; every row can be
 --  pinned (also shown in a Pinned section at the top) or hidden (back from the Options popover); pinned /
 --  hidden / collapsed are kept in the settings file (ui.inspector). It doesn't free the mouse (modal false)
@@ -10,7 +10,7 @@
 --  every frame, the rig, health, the settings' rows, 5 times a second), on a change while paused and once a
 --  second then too, never while closed or minimised; only the rows that show are worked out, and a value is
 --  written only when its text changed;
---  the pipeline is timed (HappaTAS ms) only while Performance shows.
+--  the pipeline is timed (TASpectrum ms) only while Performance shows.
 -- ================================================================================================
 local W = import("ui/write")
 local K = import("ui/kit/base")
@@ -26,8 +26,8 @@ Insp.__index = Insp
 local PAD, HEADER_H, ROW_H, TOP = 14, 24, 20, 36
 local STAT_KEY = { "showStatsIdle", "showStatsCreate", "showStatsTest" }
 local MODE_NAME = { "Idle", "Create", "Test" }
-local PERF_EVERY = 1 -- (seconds between FPS / HappaTAS ms readings)
-local PAUSED_EVERY = 1 -- (seconds between updates while paused and nothing changes: FPS, HappaTAS ms, settings)
+local PERF_EVERY = 1 -- (seconds between FPS / TASpectrum ms readings)
+local PAUSED_EVERY = 1 -- (seconds between updates while paused and nothing changes: FPS, TASpectrum ms, settings)
 local SLOW_EVERY = 0.2 -- (seconds between updates of the rows marked slow)
 
 
@@ -268,7 +268,7 @@ function Insp:timing()
 	local data = saved(self.ui)
 	local all = self:statsShown()
 	local perf = all and self.win.open and self.ui:tasabilityActive() and self:here() and not self.win.min and not data.collapsed.Performance
-		and not (data.hidden.fps and data.hidden.happaMs)
+		and not (data.hidden.fps and data.hidden.tasMs)
 	self.E.pipe.timing = perf == true
 	if not perf then self.E.pipe.timeSum, self.E.pipe.timeFrames = 0, 0 end
 end
@@ -370,7 +370,7 @@ function Insp:step(dt)
 		pipe.timeSum, pipe.timeFrames = 0, 0
 		self.perfT, self.perfFrames = 0, 0
 	end
-	-- (every frame; paused: when the frame shown changes, and once a second, only FPS / HappaTAS ms and the rows
+	-- (every frame; paused: when the frame shown changes, and once a second, only FPS / TASpectrum ms and the rows
 	-- from settings change then)
 	self.slowT = self.slowT + (dt or 0)
 	local slow = self.slowT >= SLOW_EVERY

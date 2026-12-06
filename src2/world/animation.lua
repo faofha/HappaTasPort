@@ -1,6 +1,6 @@
 -- ================================================================================================
---  ANIMATION  (HappaTAS 3 world plugin, order 40): the original HappaTAS R6 Animate script, run by
---  HappaTAS in place of the game's Animate and recorded per frame (V2.38.16 p12_anim).
+--  ANIMATION  (TASpectrum world plugin, order 40): the original TASpectrum R6 Animate script, run by
+--  TASpectrum in place of the game's Animate and recorded per frame (V2.38.16 p12_anim).
 --  Columns (V2 Anim = { Pose, JumpTime, Speed, Anims }): AnimPose (u8), AnimJump, AnimSpeed, AnimList
 --  (the animations started on that frame: { { animation number, transition time } }).
 --  Time control (phase 4) sets `rate` (TAS clock / real time: track speeds, fades), `physScale` (the speed
@@ -489,7 +489,7 @@ function Animation:detach()
 	if old and old.Parent then pcall(function() old.Disabled = false end) end
 end
 
--- a new character: the game's Animate script is switched off and HappaTAS's engine runs its animations
+-- a new character: the game's Animate script is switched off and TASpectrum's engine runs its animations
 function Animation:attach(char)
 	self:detach()
 	local life = self.E.life

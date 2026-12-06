@@ -1,5 +1,5 @@
 -- ================================================================================================
--- HappaTAS 3: the zoom tween goes on through a pause (Create: scroll, pause half way, unpause)
+-- TASpectrum: the zoom tween goes on through a pause (Create: scroll, pause half way, unpause)
 -- The game's ZoomController keeps its spring (distance x, speed v, goal) in an upvalue of Update, like
 -- Roblox's PlayerModule (live, EToH kit: upvalue 1 = { x, v, goal, freq 4.5, minValue, maxValue }).
 -- Before: an unpause landed on the goal at once (the tween was cut).
@@ -44,7 +44,7 @@ do
 end
 
 check(boot(30), "boots")
-local E = getgenv().__HappaTAS3_T.engine
+local E = getgenv().__TASpectrum_T.engine
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 -- (the camera script is looked at once a second of os.clock: step until its zoom update is patched)
@@ -62,7 +62,7 @@ local function click()
 	UIS.InputEnded:Fire(M.input(Enum.UserInputType.MouseButton1, Enum.KeyCode.Unknown, Enum.UserInputState.End), false)
 end
 -- the game's camera: each frame the zoom spring steps (through the patched Update) and the camera sits at its
--- distance behind the head (HappaTAS poses it itself while paused)
+-- distance behind the head (TASpectrum poses it itself while paused)
 local camConn = RS.RenderStepped:Connect(function(dt)
 	local x = M.callHooked(ZoomController.Update, dt)
 	if E.mode == 2 and E.paused then return end

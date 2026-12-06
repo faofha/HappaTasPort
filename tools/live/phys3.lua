@@ -61,9 +61,9 @@ end
 local kind, api = "none", nil
 local function unloadAll()
 	local g = getgenv()
-	if g.__HappaTAS3 then pcall(g.__HappaTAS3.Unload) end
+	if g.__TASpectrum then pcall(g.__TASpectrum.Unload) end
 	if g.__HappaTAS then pcall(g.__HappaTAS.Unload) end
-	g.__HappaTAS3_T, g.__V2T = nil, nil
+	g.__TASpectrum_T, g.__V2T = nil, nil
 	task.wait(1)
 end
 function P.use(k, path)
@@ -83,7 +83,7 @@ function P.use(k, path)
 			clear = function() T.Core.SetTAS({}) end, frames = function() return #T.C.data end,
 		}
 	else
-		local E = assert(getgenv().__HappaTAS3_T, "no __HappaTAS3_T").engine
+		local E = assert(getgenv().__TASpectrum_T, "no __TASpectrum_T").engine
 		E.settings:set("speedHack", 0)
 		api = {
 			idle = function() E.modes:request("idle") end, create = function() E.modes:create(true) end,

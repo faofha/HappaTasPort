@@ -1,5 +1,5 @@
 -- ================================================================================================
---  UPDATE LOG  (HappaTAS 3 ui): one entry, "Release", with nothing under it. HappaTAS's More page,
+--  UPDATE LOG  (TASpectrum ui): one entry, "Release", with nothing under it. HappaTAS's More page,
 --  the About window and Tasability's ABOUT tab all show this list.
 -- ================================================================================================
 local UpdateLog = {}

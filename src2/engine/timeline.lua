@@ -1,5 +1,5 @@
 -- ================================================================================================
---  TIMELINE  (HappaTAS 3 engine): the frames of a run, stored as columns.
+--  TIMELINE  (TASpectrum engine): the frames of a run, stored as columns.
 --    "f64"  numbers, `width` a frame, in one Luau buffer (8 bytes each)
 --    "u8"   one small number a frame (0..255), in one buffer
 --    "list" any Lua value or nil a frame, in a table keyed by frame (rare data: inputs, tool events...)
@@ -33,7 +33,7 @@ function Timeline.new()
 end
 
 function Timeline:addColumn(name, kind, width, v2)
-	if self.cols[name] then error("HappaTAS3: timeline column " .. name .. " exists", 2) end
+	if self.cols[name] then error("TASpectrum: timeline column " .. name .. " exists", 2) end
 	width = (kind == "f64") and (width or 1) or 1
 	local col = { name = name, kind = kind, width = width, v2 = v2 }
 	if kind == "list" then
@@ -42,7 +42,7 @@ function Timeline:addColumn(name, kind, width, v2)
 		col.stride = width * BYTES[kind]
 		col.buf = buffer.create(self.cap * col.stride)
 	else
-		error("HappaTAS3: unknown column kind " .. tostring(kind), 2)
+		error("TASpectrum: unknown column kind " .. tostring(kind), 2)
 	end
 	self.cols[name] = col
 	self.order[#self.order + 1] = col
@@ -225,7 +225,7 @@ function Timeline:adopt(other)
 		if not col then
 			col = self:addColumn(oc.name, oc.kind, oc.width, oc.v2)
 		elseif col.kind ~= oc.kind or col.width ~= oc.width then
-			error("HappaTAS3: column " .. oc.name .. " has a different shape", 2)
+			error("TASpectrum: column " .. oc.name .. " has a different shape", 2)
 		end
 		if oc.buf then
 			local nb = buffer.create(self.cap * col.stride)

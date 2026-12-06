@@ -1,5 +1,5 @@
 -- ================================================================================================
---  SETTINGS  (HappaTAS 3 engine): one schema of every setting and an in-memory store with change
+--  SETTINGS  (TASpectrum engine): one schema of every setting and an in-memory store with change
 --  listeners. Each row keeps its V2.38.16 name (`v2`) so Settings.json from V2 can be converted (phase 3).
 --  kind "toggle" = 0 / 1, "number" = clamped to min / max (integer: rounded; nonzero: 0 refused),
 --  "choice" = one of `options` (matched without case, stored as written there), "color" = "#RRGGBB",
@@ -117,14 +117,14 @@ Settings.SCHEMA = {
 	row("syncKitObjects", "Sync Kit Objects", "World sync", 1, { follows = "syncClientObjects", desc = "Beat blocks, turrets and other kit objects follow TAS time" }),
 
 	-- (in HappaTAS's Settings tab a box that goes to the next choice when it is clicked. V3.12: the New interface is
-	-- gone and Classic is called HappaTAS; a saved "New" or "Classic" loads as HappaTAS)
+	-- gone and Classic is called TASpectrum; a saved "New" or "Classic" loads as TASpectrum)
 	row("interface", nil, "Interface", "HappaTAS", { kind = "choice", options = { "HappaTAS", "Tasability" },
 		aliases = { new = "HappaTAS", classic = "HappaTAS" },
 		desc = "HappaTAS: a menu, stats and save slots. Tasability: one window with tabs" }),
 	row("showStatsIdle", "Show Stats (Idle)", "Interface", 1, { desc = "Shows the stats in Idle" }),
 	row("showStatsCreate", "Show Stats (Create)", "Interface", 1, { desc = "Shows the stats in Create" }),
 	row("showStatsTest", "Show Stats (Test)", "Interface", 1, { desc = "Shows the stats while testing" }),
-	-- (the Tasability interface's sounds: no V2 name, not in HappaTAS)
+	-- (the Tasability interface's sounds: no V2 name, not in TASpectrum)
 	row("uiSounds", nil, "Interface", 1, { desc = "Clicks, windows opening / closing and status messages make a sound" }),
 	row("uiSoundVolume", nil, "Interface", 50, { kind = NUM, min = 0, max = 100, integer = true, desc = "How loud the interface sounds are" }),
 	row("statsTextSize", "Stats Text Size", "Interface", 11, { kind = NUM, min = 6, max = 30, integer = true, desc = "The size of the stats text" }),
