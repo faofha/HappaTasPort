@@ -429,6 +429,18 @@ C.BasePart.Methods.GetVelocityAtPosition = function(self, pos)
 	return v + w:Cross(pos - self.AssemblyCenterOfMass)
 end
 C.BasePart.Events = { "Touched", "TouchEnded" }
+-- Attachment world values: the parent part's CFrame times the attachment's (Position when its CFrame has none);
+-- the axis is the X axis
+C.Attachment.Dynamic = function(self, k)
+	if k ~= "WorldCFrame" and k ~= "WorldPosition" and k ~= "WorldAxis" then return nil end
+	local p = self.Parent
+	local base = (p and p:IsA("BasePart")) and p.CFrame or CFrame.new()
+	local lc = self.CFrame
+	if lc.Position.Magnitude == 0 then lc = CFrame.new(self.Position) * lc end
+	local w = base * lc
+	if k == "WorldCFrame" then return w elseif k == "WorldPosition" then return w.Position end
+	return w.RightVector
+end
 local function project(cam, v)
 	local cf = cam.CFrame
 	local rel = cf:PointToObjectSpace(v)

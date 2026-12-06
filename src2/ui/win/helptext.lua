@@ -153,6 +153,8 @@ local TOPICS = {
 		.. "EToH Kit Objects: the kit's own timers follow your TAS's clock. Beat blocks follow its time, turret "
 		.. "bullets are saved with their hits, pushboxes stay hidden until they spawn, and bounce pad and launcher "
 		.. "effects play again in Test.\n\n"
+		.. "Older kit ziplines: go back into a ride and unpause, and the ride starts again where it was. Go to a "
+		.. "frame off the zipline (or start Test) and a ride going ends. This works with Sync Client Objects off too.\n\n"
 		.. "Lighting changes are kept with your TAS too.\n\n"
 		.. "Death & Respawn Recording (Record Death & Respawn): your TAS can go through deaths, and playback carries "
 		.. "on with the new character.\n\n"
