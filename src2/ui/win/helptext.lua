@@ -130,6 +130,8 @@ local TOPICS = {
 		.. "paused.\n\n"
 		.. "Turn on Move NohBoard to drag the keyboard (its bottom-right corner resizes it); clicks on it aren't "
 		.. "recorded while that is on.\n\n"
+		.. "NohBoard Background / Key Transparency make it see-through (the text stays solid). Turn on NohBoard Own "
+		.. "Colours to use your own background, key, pressed key and text colours instead of the style's.\n\n"
 		.. "Keep Mouse Position (Paused) shows a see-through cursor where the mouse was on the frame you are on, and "
 		.. "puts the mouse back there when you unpause.\n\n"
 		.. "Holding right click while paused keeps the cursor locked like in the game, so unpausing with it held "

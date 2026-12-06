@@ -6,7 +6,8 @@
 --  most WIDTH_SHARE of the screen wide, HEIGHT_SHARE high, never above 100 %). With Move NohBoard on, the holder
 --  counts as TASpectrum's own window (clicks on it aren't recorded): dragging it moves it, dragging its
 --  bottom-right corner (CORNER px) resizes it from its top-left corner; the result is saved in those settings.
---  A NohBoard zip put in TASpectrum/NohBoard is unpacked first (ui/nohboard/files).
+--  NohBoard Background / Key Transparency and, with NohBoard Own Colours on, its five colours repaint the keyboard
+--  (look(): no rebuild). A NohBoard zip put in TASpectrum/NohBoard is unpacked first (ui/nohboard/files).
 --   * Live (Idle, recording): the keys held, as Inputs records them; the wheel for WHEEL_TIME s after a notch;
 --     the mouse speed from the mouse's movement (its delta while the camera has it locked).
 --   * Testing, or paused in Create with the frame shown (the frame the NohBoard cursor shows, frame.lua): that
@@ -26,6 +27,8 @@ NohBoard.__index = NohBoard
 local DISPLAY_ORDER = 2147482900
 local WIDTH_SHARE, HEIGHT_SHARE = 0.45, 0.35
 local CORNER = 14
+local LOOK_KEYS = { "nohboardBackgroundTransparency", "nohboardKeyTransparency", "nohboardOwnColors",
+	"nohboardBackgroundColor", "nohboardKeyColor", "nohboardPressedColor", "nohboardTextColor", "nohboardPressedTextColor" }
 local MIN_SIZE, MAX_SIZE = 10, 400
 local WHEEL_TIME = 0.12
 local WHEEL_FRAMES = 6
@@ -36,7 +39,7 @@ function NohBoard.new(E)
 	local self = setmetatable({ E = E, files = NbFiles.new(E.files), uis = Env.svc("UserInputService"),
 		http = Env.svc("HttpService"), overlay = nil, sg = nil, dirty = false, said = nil, wheel = nil, wheelAt = -1,
 		cache = nil, lastMouse = nil, assets = {}, holder = nil, model = nil, placeDirty = false, moveDirty = false,
-		drag = nil }, NohBoard)
+		lookDirty = false, drag = nil }, NohBoard)
 	self.phone = Touch.wanted(self.uis)
 	if self.phone then return self end
 	-- (rebuilt on the next frame after one of its settings changes)
@@ -50,6 +53,9 @@ function NohBoard.new(E)
 		E.life:own(E.settings:changed(key, function() if not self.drag then self.placeDirty = true; E.nohboardOn = true end end))
 	end
 	E.life:own(E.settings:changed("nohboardMove", function() self.moveDirty = true; E.nohboardOn = true end))
+	for _, key in ipairs(LOOK_KEYS) do
+		E.life:own(E.settings:changed(key, function() self.lookDirty = true; E.nohboardOn = true end))
+	end
 	E.life:connect(self.uis.InputBegan, function(inp) self:dragBegin(inp) end)
 	E.life:connect(self.uis.InputEnded, function(inp)
 		if self.drag and inp.UserInputType == Enum.UserInputType.MouseButton1 then self:dragEnd() end
@@ -256,6 +262,25 @@ function NohBoard:image(layout, file)
 	return a or nil
 end
 
+-- a colour setting ("#RRGGBB") as a Color3 (black if it can't be read)
+local function color(v)
+	local ok, c = pcall(function() return Color3.fromHex(tostring(v):sub(2)) end)
+	return ok and c or Color3.new(0, 0, 0)
+end
+
+-- the look the settings ask for (overlay opts.look)
+function NohBoard:look()
+	local s = self.E.settings
+	local function pct(key) return math.clamp((tonumber(s:get(key)) or 0) / 100, 0, 1) end
+	local look = { bgT = pct("nohboardBackgroundTransparency"), keyT = pct("nohboardKeyTransparency") }
+	if s:on("nohboardOwnColors") then
+		look.colors = { bg = color(s:get("nohboardBackgroundColor")), key = color(s:get("nohboardKeyColor")),
+			pressed = color(s:get("nohboardPressedColor")), text = color(s:get("nohboardTextColor")),
+			pressedText = color(s:get("nohboardPressedTextColor")) }
+	end
+	return look
+end
+
 -- (re)builds the overlay for the current settings
 function NohBoard:rebuild()
 	local s = self.E.settings
@@ -279,7 +304,8 @@ function NohBoard:rebuild()
 	local model, why = self.files:load(layout, style, self.http)
 	if not model then return self:say("NohBoard: " .. tostring(why)) end
 	if why then self:say("NohBoard: " .. why) end
-	self.overlay = Overlay.new(holder, model, { image = function(file) return self:image(layout, file) end })
+	self.overlay = Overlay.new(holder, model, { image = function(file) return self:image(layout, file) end,
+		look = self:look() })
 	self.model = model
 	local root = self.overlay.root
 	root.AnchorPoint = Vector2.new(0, 0)
@@ -339,12 +365,13 @@ function NohBoard:update(tl, f)
 		self.dirty = false
 		self:rebuild()
 		self.E.nohboardOn = self.overlay ~= nil -- (off: the engine stops calling until a setting changes)
-		self.placeDirty, self.moveDirty = false, false
+		self.placeDirty, self.moveDirty, self.lookDirty = false, false, false
 	end
 	local o = self.overlay
 	if not o then return end
 	if self.placeDirty then self.placeDirty = false; self:place() end
 	if self.moveDirty then self.moveDirty = false; self:own(self.E.settings:on("nohboardMove")) end
+	if self.lookDirty then self.lookDirty = false; o:setLook(self:look()) end
 	if self.drag then self:applyDrag(false) end
 	local held, wheel, vx, vy
 	if f then
