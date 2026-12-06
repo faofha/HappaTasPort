@@ -12713,7 +12713,7 @@ __mods["world/trajectory"] = function(import)
 		else
 			self.n = self.n + 1
 			if self.n % EVERY ~= 0 and self.lines.green then return end
-			if self.touchOnly and self.lines.green and os.clock() - self.lastRun < TOUCH_GAP - 1e-4 then return end
+			if self.touchOnly and self.lines.green and os.clock() - self.lastRun < TOUCH_GAP - 1e-4 then self:follow() return end
 			local hrp = E.char.hrp
 			local p, v = hrp.Position, hrp.AssemblyLinearVelocity
 			local lk = E.char.hrp.CFrame.LookVector
@@ -12735,9 +12735,10 @@ __mods["world/trajectory"] = function(import)
 			local green = Sim.run(st, { move = move, jump = held }, world, opts)
 			local red = nil
 			if not held and Sim.canJump(st) then red = Sim.run(st, { move = move, tap = true }, world, opts) end
-			self:finish(green, red, paused)
+			self:finish(green, red, paused, st.pos)
 		end)
 		self:resume()
+		if self.job and not paused then self:follow() end
 	end
 	function Trajectory:resume()
 		local job = self.job
@@ -12778,17 +12779,28 @@ __mods["world/trajectory"] = function(import)
 		local pic = E.time and E.time.picture and E.time:picture()
 		return pic and pic.Position or E.char.hrp.Position
 	end
-	function Trajectory:finish(green, red, paused)
-		self.raw = { green = green, red = red }
-		local from = self:from(paused)
-		self.lines = { green = trimLine(green, from), red = trimLine(red, from) }
+	local function shiftLine(line, at, from)
+		if not (line and at and from and #line > 1) then return line end
+		local d = from - at
+		if d.Magnitude < 1e-4 then return line end
+		local out = table.create(#line)
+		for i = 1, #line do out[i] = line[i] + d end
+		return out
+	end
+	function Trajectory:shown(from)
+		local raw = self.raw
+		return { green = trimLine(raw.green, from), red = shiftLine(raw.red, raw.at, from) }
+	end
+	function Trajectory:finish(green, red, paused, at)
+		self.raw = { green = green, red = red, at = at }
+		self.lines = self:shown(self:from(paused))
 		self:paint()
 	end
 	function Trajectory:follow()
 		local raw = self.raw
 		local from = self:from(false)
 		if not (raw and raw.green and from) then return end
-		self.lines = { green = trimLine(raw.green, from), red = trimLine(raw.red, from) }
+		self.lines = self:shown(from)
 		self:paint()
 	end
 	function Trajectory:paint()
