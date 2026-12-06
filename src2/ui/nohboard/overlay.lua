@@ -261,15 +261,17 @@ function Overlay:paint(k)
 	local lb = k.label
 	lb.TextColor3 = col and (k.down and col.pressedText or col.text) or st.text
 	lb.TextSize = st.font.px
-	local face = fontFace(st.font)
+	-- (NohBoard Font: another font family, the style's bold / italic kept)
+	local face = fontFace(look.font and { roblox = look.font, bold = st.font.bold, italic = st.font.italic } or st.font)
 	if face then lb.FontFace = face end
 	lb.Text = k.shift and k.el.shiftText or k.el.text
 	self.writes = self.writes + 1
 end
 
--- held: the recorded ids held; wheel: { y = 1 / -1 / nil, x = ... } scrolled lately; vx, vy: mouse px / s
-function Overlay:update(held, wheel, vx, vy)
-	local shift = held[SHIFT_IDS[1]] == true or held[SHIFT_IDS[2]] == true
+-- held: the recorded ids held; wheel: { y = 1 / -1 / nil, x = ... } scrolled lately; vx, vy: mouse px / s;
+-- caps: Caps Lock on (a key marked ChangeOnCaps shows its shift text, or its own text with Shift held too, as NohBoard)
+function Overlay:update(held, wheel, vx, vy, caps)
+	local shiftHeld = held[SHIFT_IDS[1]] == true or held[SHIFT_IDS[2]] == true
 	for _, k in ipairs(self.keys) do
 		local el = k.el
 		local down
@@ -278,6 +280,8 @@ function Overlay:update(held, wheel, vx, vy)
 		else
 			down = Layout.down(el, held)
 		end
+		local shift = shiftHeld
+		if caps and el.changeOnCaps then shift = not shift end
 		if down ~= k.down or shift ~= k.shift then
 			k.down, k.shift = down, shift
 			self:paint(k)

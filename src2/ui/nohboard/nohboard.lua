@@ -21,6 +21,9 @@ local Png = import("ui/nohboard/png")
 local Overlay = import("ui/nohboard/overlay")
 local Touch = import("ui/touch")
 local Inputs = import("world/inputs")
+local Settings = import("engine/settings")
+-- (Caps Lock's recorded id)
+local CAPS_ID = Inputs.idOf({ UserInputType = Enum.UserInputType.Keyboard, KeyCode = Enum.KeyCode.CapsLock })
 
 local NohBoard = { name = "nohboard", order = 61 }
 NohBoard.__index = NohBoard
@@ -28,7 +31,7 @@ NohBoard.__index = NohBoard
 local DISPLAY_ORDER = 2147482900
 local WIDTH_SHARE, HEIGHT_SHARE = 0.45, 0.35
 local CORNER = 14
-local LOOK_KEYS = { "nohboardBackgroundTransparency", "nohboardKeyTransparency", "nohboardOwnColors",
+local LOOK_KEYS = { "nohboardFont", "nohboardBackgroundTransparency", "nohboardKeyTransparency", "nohboardOwnColors",
 	"nohboardBackgroundColor", "nohboardKeyColor", "nohboardPressedColor", "nohboardTextColor", "nohboardPressedTextColor" }
 local MIN_SIZE, MAX_SIZE = 10, 400
 local WHEEL_TIME = 0.12
@@ -41,6 +44,7 @@ function NohBoard.new(E)
 		http = Env.svc("HttpService"), overlay = nil, sg = nil, dirty = false, said = nil, wheel = nil, wheelAt = -1,
 		cache = nil, lastMouse = nil, assets = {}, holder = nil, model = nil, placeDirty = false, moveDirty = false,
 		lookDirty = false, drag = nil, keying = {}, keyingN = 0, unkeyable = {}, live = Overlay.sampler(), sp = nil,
+		capsOn = false, cp = nil,
 		wedgeAsset = nil }, NohBoard)
 	self.phone = Touch.wanted(self.uis)
 	if self.phone then return self end
@@ -60,7 +64,11 @@ function NohBoard.new(E)
 	for _, key in ipairs(LOOK_KEYS) do
 		E.life:own(E.settings:changed(key, function() self.lookDirty = true; E.nohboardOn = true end))
 	end
-	E.life:connect(self.uis.InputBegan, function(inp) self:dragBegin(inp) end)
+	E.life:connect(self.uis.InputBegan, function(inp)
+		-- (live Caps Lock: every press switches it; Roblox can't tell whether it was on before TASpectrum started)
+		if inp.KeyCode == Enum.KeyCode.CapsLock then self.capsOn = not self.capsOn end
+		self:dragBegin(inp)
+	end)
 	E.life:connect(self.uis.InputEnded, function(inp)
 		if self.drag and inp.UserInputType == Enum.UserInputType.MouseButton1 then self:dragEnd() end
 	end)
@@ -495,6 +503,8 @@ function NohBoard:look()
 	local function pct(key) return math.clamp((tonumber(s:get(key)) or 0) / 100, 0, 1) end
 	local look = { bgT = pct("nohboardBackgroundTransparency"), keyT = pct("nohboardKeyTransparency"),
 		removeGreen = s:on("nohboardRemoveGreen") }
+	local f = s:get("nohboardFont")
+	if f ~= "Layout" and table.find(Settings.FONTS, f) then look.font = f end
 	if s:on("nohboardOwnColors") then
 		look.colors = { bg = color(s:get("nohboardBackgroundColor")), key = color(s:get("nohboardKeyColor")),
 			pressed = color(s:get("nohboardPressedColor")), text = color(s:get("nohboardTextColor")),
@@ -565,6 +575,31 @@ function NohBoard:heldAt(tl, f)
 	return c.set
 end
 
+-- whether Caps Lock is on at frame f: an odd number of Caps Lock presses in frames 1 .. f (the next frame adds its own)
+function NohBoard:capsAt(tl, f)
+	if not CAPS_ID then return false end
+	local c = self.cp
+	local function presses(i)
+		local ev = tl:getList("Input", i)
+		local n = 0
+		if ev then for k = 1, #ev do if ev[k] == CAPS_ID then n = n + 1 end end end
+		return n
+	end
+	if c and c.tl == tl and c.version == tl.version then
+		if c.f == f then return c.on end
+		if f == c.f + 1 then
+			if presses(f) % 2 == 1 then c.on = not c.on end
+			c.f = f
+			return c.on
+		end
+	end
+	local n = 0
+	for i = 1, f do n = n + presses(i) end
+	c = { tl = tl, version = tl.version, f = f, on = n % 2 == 1 }
+	self.cp = c
+	return c.on
+end
+
 local function frameWheel(tl, f)
 	for i = f, math.max(1, f - WHEEL_FRAMES + 1), -1 do
 		local ev = tl:getList("Input", i)
@@ -595,9 +630,10 @@ function NohBoard:update(tl, f)
 	if self.moveDirty then self.moveDirty = false; self:own(self.E.settings:on("nohboardMove")) end
 	if self.lookDirty then self.lookDirty = false; o:setLook(self:look()) end
 	if self.drag then self:applyDrag(false) end
-	local held, wheel, vx, vy
+	local held, wheel, vx, vy, caps
 	if f then
 		held = self:heldAt(tl, f)
+		caps = self:capsAt(tl, f)
 		wheel = frameWheel(tl, f)
 		vx, vy = self:speedAt(tl, f)
 		self.lastMouse = nil
@@ -605,6 +641,7 @@ function NohBoard:update(tl, f)
 	else
 		self.cache = nil
 		held = self.E.inputs.held
+		caps = self.capsOn
 		wheel = (os.clock() - self.wheelAt <= WHEEL_TIME) and self.wheel or nil
 		local now = os.clock()
 		local uis = self.uis
@@ -623,7 +660,7 @@ function NohBoard:update(tl, f)
 		vx, vy = self.live:value()
 		self.sp = nil
 	end
-	o:update(held or {}, wheel, vx or 0, vy or 0)
+	o:update(held or {}, wheel, vx or 0, vy or 0, caps)
 end
 
 return NohBoard

@@ -130,6 +130,8 @@ local TOPICS = {
 		.. "paused.\n\n"
 		.. "Turn on Move NohBoard to drag the keyboard (its bottom-right corner resizes it); clicks on it aren't "
 		.. "recorded while that is on.\n\n"
+		.. "NohBoard Font changes the keys' font (Layout = the style's own). With Caps Lock on, letter keys show capitals, "
+		.. "as in NohBoard.\n\n"
 		.. "NohBoard Background / Key Transparency make it see-through (the text stays solid). Turn on NohBoard Own "
 		.. "Colours to use your own background, key, pressed key and text colours instead of the style's.\n\n"
 		.. "NohBoard Remove Green Screen (on) makes the pure green in NohBoard's pictures and backgrounds see-through "
