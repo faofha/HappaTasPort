@@ -1490,6 +1490,9 @@ __mods["engine/settings"] = function(import)
 		row("pausedMouse", nil, "Inputs", 1, { desc = "Paused: a cursor image shows the frame's mouse; unpausing puts the mouse back there" }),
 		row("invisibleMouseSpeed", "Invisible Mouse Speed Multiplier", "Inputs", 1, { kind = NUM, min = 0.01, max = 1, desc = "How fast the hidden mouse moves when the camera is locked" }),
 		row("windowGuarding", "Window Guarding", "Inputs", 1, { desc = "Stops replayed input when the Roblox window isn't focused" }),
+		row("showNohBoard", nil, "NohBoard", 0, { classicToo = true, desc = "Shows a NohBoard keyboard with the keys held (the frame's keys while testing or paused)" }),
+		row("nohboardLayout", nil, "NohBoard", "", { kind = "text", maxLength = 200, classicToo = true, desc = "group/layout, e.g. Normal/us_intl (put NohBoard's zip in TASpectrum/NohBoard)" }),
+		row("nohboardStyle", nil, "NohBoard", "", { kind = "text", maxLength = 200, classicToo = true, desc = "A style next to the layout, or global/<name>; empty = NohBoard's default" }),
 		row("syncClientObjects", "Sync Client Objects", "World sync", 1, { desc = "Client objects, button timers, lighting and the EToH kit follow the TAS" }),
 		row("smoothClientObjects", "Smooth Client Objects", "World sync", 1, { follows = "syncClientObjects", desc = "Fills the gaps between client object frames smoothly" }),
 		row("frustumCullingCO", "Frustum Culling CO", "World sync", 1, { follows = "syncClientObjects", desc = "Only records client objects on screen or close by" }),
@@ -1547,6 +1550,7 @@ __mods["engine/settings"] = function(import)
 		easingDirection = "Easing direction", bezierX1 = "Curve x1", bezierY1 = "Curve y1", bezierX2 = "Curve x2", bezierY2 = "Curve y2",
 		interface = "Interface", speedHackModes = "Speed Hack In", uiSounds = "Interface sounds", uiSoundVolume = "Sound volume",
 		pausedMouse = "Keep Mouse Position (Paused)", replayChat = "Replay Chat", showTrajectory = "Show Trajectory", trajectoryTime = "Trajectory Time", trajectoryThickness = "Trajectory Thickness", trajectoryColor = "Trajectory Colour", trajectoryJumpColor = "Jump Line Colour", showTrajectoryIn = "Show Trajectory In", showTasPath = "Show TAS Path", tasPathColor = "TAS Path Colour", tasPathJumpColor = "TAS Path Jump Colour", smoothSlowMotion = "Smooth Slow Motion", invisibleMouseSpeed = "NohBoard Mouse Speed",
+		showNohBoard = "Show NohBoard", nohboardLayout = "NohBoard Layout", nohboardStyle = "NohBoard Style",
 		glideManipulation = "Glide Manipulation", glideChance = "Glide Chance (%)",
 		classicMainColor = "Main Colour", classicWindow = "Window", classicPanel = "Panel", classicButton = "Button", classicShade = "Shade", classicScrollBar = "Scroll Bar", classicLight = "Light Fill", classicText = "Text", classicDarkText = "Dark Text", classicLabelText = "Label Text", classicPlaceholder = "Placeholder Text", classicSectionTitle = "Section Title", classicOutline = "Outline", classicFieldOutline = "Field Outline", classicDivider = "Divider", classicLine = "Line", classicLightOutline = "Light Outline", classicCancel = "Cancel", classicWarning = "Warning", classicMergeOk = "Merge OK", classicToggleOff = "Toggle Off", classicIconButton = "Icon Button", classicSwitchOn = "Switch On", classicSwitchOff = "Switch Off", classicBackground = "Background", classicBackgroundTransparency = "Background Transparency", classicBackgroundFit = "Background Fit",
 	}
@@ -2877,6 +2881,67 @@ __mods["persist/deflate"] = function(import)
 		return buffer.tostring(out)
 	end
 	return Deflate
+end
+__mods["persist/zip"] = function(import)
+	local Deflate = import("persist/deflate")
+	local Zip = {}
+	local EOCD, CENTRAL, LOCAL = 0x06054b50, 0x02014b50, 0x04034b50
+	local unpack = string.unpack
+	local function findEnd(data)
+		local last = #data - 21
+		local first = math.max(1, last - 65535)
+		for i = last, first, -1 do
+			if data:byte(i) == 0x50 and unpack("<I4", data, i) == EOCD then return i end
+		end
+		return nil
+	end
+	function Zip.open(data)
+		if type(data) ~= "string" or #data < 22 then return nil, "not a zip file" end
+		local e = findEnd(data)
+		if not e then return nil, "not a zip file" end
+		local ok, res = pcall(function()
+			local count, cdSize, cdOff = select(5, unpack("<I4I2I2I2I2I4I4", data, e))
+			local p = cdOff + 1
+			local z = { names = {}, entries = {} }
+			for _ = 1, count do
+				local sig, _, _, flags, method, _, _, _, csize, size, nlen, xlen, clen, _, _, _, off = unpack("<I4I2I2I2I2I2I2I4I4I4I2I2I2I2I2I4I4", data, p)
+				if sig ~= CENTRAL then error("damaged directory") end
+				local name = data:sub(p + 46, p + 45 + nlen)
+				z.names[#z.names + 1] = name
+				z.entries[name] = { method = method, csize = csize, size = size, header = off + 1, folder = name:sub(-1) == "/",
+					encrypted = bit32.band(flags, 1) == 1 }
+				p = p + 46 + nlen + xlen + clen
+			end
+			if p - (cdOff + 1) > cdSize + 1 then error("damaged directory") end
+			return z
+		end)
+		if not ok then return nil, "damaged zip: " .. tostring(res) end
+		return res
+	end
+	function Zip.read(z, data, name)
+		local en = z and z.entries[name]
+		if not en then return nil, "no " .. tostring(name) .. " in the zip" end
+		if en.encrypted then return nil, name .. " is encrypted" end
+		local ok, res = pcall(function()
+			local sig, _, _, _, _, _, _, _, _, nlen, xlen = unpack("<I4I2I2I2I2I2I4I4I4I2I2", data, en.header)
+			if sig ~= LOCAL then error("damaged entry") end
+			local start = en.header + 30 + nlen + xlen
+			local raw = data:sub(start, start + en.csize - 1)
+			if #raw ~= en.csize then error("cut short") end
+			if en.method == 0 then
+				if #raw ~= en.size then error("wrong size") end
+				return raw
+			elseif en.method == 8 then
+				local out = Deflate.decompress(raw, en.size)
+				if type(out) ~= "string" or #out ~= en.size then error("wrong size") end
+				return out
+			end
+			error("unsupported method " .. en.method)
+		end)
+		if not ok then return nil, name .. ": " .. tostring(res) end
+		return res
+	end
+	return Zip
 end
 __mods["persist/codec6"] = function(import)
 	local CONFIG = import("config")
@@ -4822,29 +4887,36 @@ __mods["world/inputs"] = function(import)
 		{ "KeypadNine", 0x69, "Num9" }, { "KeypadMultiply", 0x6A, "Num*" }, { "KeypadPlus", 0x6B, "Num+" },
 		{ "KeypadMinus", 0x6D, "Num-" }, { "KeypadPeriod", 0x6E, "Num." }, { "KeypadDivide", 0x6F, "Num/" },
 		{ false, false, "LMB" }, { false, false, "RMB" },
+		{ false, false, "MMB" }, { "Pause", 0x13, "Pause", true }, { "NumLock", 0x90, "NumLk", true },
+		{ "ScrollLock", 0x91, "ScrLk", true }, { "LeftSuper", 0x5B, "LWin", true }, { "RightSuper", 0x5C, "RWin", true },
+		{ "Print", 0x2C, "PrtSc", true },
 	}
-	local ID_M1, ID_M2 = 96, 97
-	Inputs.ID_M1, Inputs.ID_M2 = ID_M1, ID_M2
+	local ID_M1, ID_M2, ID_M3 = 96, 97, 98
+	Inputs.ID_M1, Inputs.ID_M2, Inputs.ID_M3 = ID_M1, ID_M2, ID_M3
 	local KEY_BY_ENUM, KEY_VK, KEY_SHORT = {}, {}, {}
+	Inputs.VK = {}
 	for id, k in ipairs(KEYLIST) do
 		KEY_SHORT[id] = k[3]
 		if k[1] then
 			local ok, item = pcall(function() return Enum.KeyCode[k[1]] end)
 			if ok and item then
 				KEY_BY_ENUM[item] = id
-				KEY_VK[id] = k[2]
+				Inputs.VK[id] = k[2]
+				if not k[4] then KEY_VK[id] = k[2] end
 			end
 		end
 	end
 	local MOUSE_BUTTON = { [Enum.UserInputType.MouseButton1] = true, [Enum.UserInputType.MouseButton2] = true,
 		[Enum.UserInputType.MouseButton3] = true }
 	local function isMouseId(id) return id == ID_M1 or id == ID_M2 end
+	local function isClick(id) return id == ID_M1 or id == ID_M2 or id == ID_M3 end
 	local CAM_BUTTON = { [Enum.UserInputType.MouseButton2] = true, [Enum.UserInputType.MouseButton3] = true }
 	function Inputs.idOf(inp)
 		local t = inp.UserInputType
 		if t == Enum.UserInputType.Keyboard then return KEY_BY_ENUM[inp.KeyCode]
 		elseif t == Enum.UserInputType.MouseButton1 then return ID_M1
-		elseif t == Enum.UserInputType.MouseButton2 then return ID_M2 end
+		elseif t == Enum.UserInputType.MouseButton2 then return ID_M2
+		elseif t == Enum.UserInputType.MouseButton3 then return ID_M3 end
 		return nil
 	end
 	local function newAxis() return { n = 0, st = 0, sr = 0, stt = 0, str = 0, lo = math.huge, hi = -math.huge, a = 1, b = 0, ok = false } end
@@ -4923,7 +4995,7 @@ __mods["world/inputs"] = function(import)
 			if proc and not E.settings:on("ignoreGameProcessed") then return end
 			local id = Inputs.idOf(inp)
 			if not id or self:getControlIds()[id] or E.typing:active(inp) then return end
-			if isMouseId(id) and self:overOwnUI() then return end
+			if isClick(id) and self:overOwnUI() then return end
 			if self.held[id] then return end
 			self.held[id] = true
 			self:pushEvent(id)
@@ -15267,6 +15339,7 @@ __mods["engine/frame"] = function(import)
 			local shown = (E.mode == 3 or (E.mode == 2 and E.paused and tl:count() > 0 and M_:setCam() and not E.lookAround))
 				and f >= 1 and f <= tl:count()
 			E.cursor:update(tl, shown and f or nil)
+			if E.nohboardOn then E.nohboard:update(tl, shown and f or nil) end
 		end
 		pipe:add("PreRender", 0, "engine.deferred", function() M_:resumeDeferred() end, MOD)
 		pipe:add("PreRender", 50, "engine.preRender", preRender, MOD)
@@ -19053,6 +19126,10 @@ __mods["ui/win/helptext"] = function(import)
 			.. "The cursor is saved as a fraction of the screen, so your TAS aims the same at another window size.\n\n"
 			.. "NohBoard Cursor draws a still cursor while the camera is locked (right click, shift lock, first person). "
 			.. "NohBoard Mouse Speed (at most 1) sets how fast the hidden cursor moves.\n\n"
+			.. "NohBoard keyboard (PC): put NohBoard's zip in TASpectrum/NohBoard (if your executor can't read .zip files, "
+			.. "rename it to NohBoard.bin), turn on Show NohBoard and type a layout "
+			.. "like Normal/us_intl (and a style if you like). It shows the keys you hold, or the frame's keys while testing or "
+			.. "paused.\n\n"
 			.. "Keep Mouse Position (Paused) shows a see-through cursor where the mouse was on the frame you are on, and "
 			.. "puts the mouse back there when you unpause.\n\n"
 			.. "Holding right click while paused keeps the cursor locked like in the game, so unpausing with it held "
@@ -22125,7 +22202,7 @@ __mods["ui/compact/settings"] = function(import)
 	local SettingsWin = import("ui/looks")
 	local TSettings = {}
 	TSettings.__index = TSettings
-	local SECTIONS = { "Appearance", "Playback", "Create", "Speed hack", "Glide", "Trajectory", "Inputs", "World sync", "Interface" }
+	local SECTIONS = { "Appearance", "Playback", "Create", "Speed hack", "Glide", "Trajectory", "Inputs", "World sync", "Interface", "NohBoard" }
 	local BEZIER = { bezierX1 = true, bezierY1 = true, bezierX2 = true, bezierY2 = true }
 	local TITLE, PADT, PADB, GAP, SEC_GAP, STRIP = 22, 4, 6, 5, 7, 18
 	function TSettings.shown(def)
@@ -22235,6 +22312,13 @@ __mods["ui/compact/settings"] = function(import)
 				save.gui.Position = UDim2.new(0, 0, 0, 22 + GAP)
 				follow(key, function(v) p.options = SettingsWin.lookNames(E); p:set(v) end)
 				r.part, r.save, r.gui = p, save, f
+			elseif def.kind == "text" then
+				local p = keep(P.valueBox(ctx, body, def.name, { onHover = onHover,
+					current = function() return tostring(s:get(key)) end,
+					commit = function(t) return s:set(key, t) ~= false end }))
+				p:set(tostring(s:get(key)))
+				follow(key, function(v) p:set(tostring(v)) end)
+				r.part, r.gui, r.h = p, p.gui, 22
 			else
 				return nil
 			end
@@ -22439,6 +22523,713 @@ __mods["ui/compact/keys"] = function(import)
 		self.parts = {}
 	end
 	return TKeys
+end
+__mods["ui/nohboard/layout"] = function(import)
+	local Inputs = import("world/inputs")
+	local Layout = {}
+	local function clean(s)
+		if s:sub(1, 3) == "\239\187\191" then s = s:sub(4) end
+		local out, i, n, inStr = {}, 1, #s, false
+		while i <= n do
+			local c = s:sub(i, i)
+			if inStr then
+				out[#out + 1] = c
+				if c == "\\" then out[#out + 1] = s:sub(i + 1, i + 1); i = i + 1
+				elseif c == "\"" then inStr = false end
+			elseif c == "\"" then
+				inStr = true
+				out[#out + 1] = c
+			elseif c == "," then
+				local j = i + 1
+				while j <= n and s:sub(j, j):match("%s") do j = j + 1 end
+				local nx = s:sub(j, j)
+				if nx ~= "]" and nx ~= "}" then out[#out + 1] = c end
+			else
+				out[#out + 1] = c
+			end
+			i = i + 1
+		end
+		return table.concat(out)
+	end
+	function Layout.decode(text, http)
+		if type(text) ~= "string" then return nil, "no text" end
+		local ok, res = pcall(function() return http:JSONDecode(clean(text)) end)
+		if not ok or type(res) ~= "table" then return nil, "not valid JSON: " .. tostring(res) end
+		return res
+	end
+	local VK_IDS = {}
+	for id, vk in pairs(Inputs.VK) do
+		VK_IDS[vk] = VK_IDS[vk] or {}
+		table.insert(VK_IDS[vk], id)
+	end
+	local function idsOfVk(vk)
+		if vk == 16 then return { VK_IDS[0xA0][1], VK_IDS[0xA1][1] } end
+		if vk == 17 then return { VK_IDS[0xA2][1], VK_IDS[0xA3][1] } end
+		if vk == 18 then return { VK_IDS[0xA4][1], VK_IDS[0xA5][1] } end
+		if vk == 1025 then vk = 0x0D
+		elseif vk == 1026 then vk = 0x14
+		elseif vk == 1027 then vk = 0x90
+		elseif vk == 1028 then vk = 0x91 end
+		return VK_IDS[vk]
+	end
+	local MOUSE_IDS = { [0] = Inputs.ID_M1, [1] = Inputs.ID_M2, [2] = Inputs.ID_M3 }
+	local MONO = { ["courier new"] = true, ["consolas"] = true, ["lucida console"] = true, ["courier"] = true }
+	local function color(c, fallback)
+		if type(c) ~= "table" then return fallback end
+		return Color3.fromRGB(tonumber(c.Red) or 0, tonumber(c.Green) or 0, tonumber(c.Blue) or 0)
+	end
+	local function font(f)
+		f = type(f) == "table" and f or {}
+		local family = tostring(f.FontFamily or "Courier New")
+		local style = tonumber(f.Style) or 0
+		local mono = MONO[family:lower()] == true
+		return { family = family, mono = mono, roblox = mono and "RobotoMono" or "GothamSSm",
+			bold = bit32.band(style, 1) == 1, italic = bit32.band(style, 2) == 2, px = (tonumber(f.Size) or 10) * 4 / 3 }
+	end
+	local DEFAULT_LOOSE = { Background = { Red = 100, Green = 100, Blue = 100 }, Text = { Red = 0, Green = 0, Blue = 0 },
+		Outline = { Red = 0, Green = 255, Blue = 0 }, OutlineWidth = 1, ShowOutline = false,
+		Font = { FontFamily = "Courier New", Size = 10, Style = 0 } }
+	local DEFAULT_PRESSED = { Background = { Red = 255, Green = 255, Blue = 255 }, Text = { Red = 0, Green = 0, Blue = 0 },
+		Outline = { Red = 0, Green = 255, Blue = 0 }, OutlineWidth = 1, ShowOutline = false,
+		Font = { FontFamily = "Courier New", Size = 10, Style = 0 } }
+	local function keyStyle(s, fallback)
+		s = type(s) == "table" and s or fallback
+		local img = s.BackgroundImageFileName
+		return { bg = color(s.Background, Color3.fromRGB(100, 100, 100)), text = color(s.Text, Color3.new(0, 0, 0)),
+			outline = color(s.Outline, Color3.fromRGB(0, 255, 0)), outlineWidth = tonumber(s.OutlineWidth) or 1,
+			showOutline = s.ShowOutline == true, font = font(s.Font),
+			image = type(img) == "string" and img ~= "" and img or nil }
+	end
+	local function shape(b)
+		if type(b) ~= "table" or #b < 3 then return nil end
+		local pts, x0, y0, x1, y1 = {}, math.huge, math.huge, -math.huge, -math.huge
+		for _, p in ipairs(b) do
+			local x, y = tonumber(p.X), tonumber(p.Y)
+			if not x or not y then return nil end
+			pts[#pts + 1] = { x, y }
+			x0, y0, x1, y1 = math.min(x0, x), math.min(y0, y), math.max(x1, x), math.max(y1, y)
+		end
+		local rect = { x = x0, y = y0, w = x1 - x0, h = y1 - y0 }
+		local isRect = #pts == 4
+		if isRect then
+			for _, p in ipairs(pts) do
+				if (p[1] ~= x0 and p[1] ~= x1) or (p[2] ~= y0 and p[2] ~= y1) then isRect = false end
+			end
+		end
+		return rect, (not isRect) and pts or nil
+	end
+	function Layout.build(kb, style)
+		if type(kb) ~= "table" or type(kb.Elements) ~= "table" or not tonumber(kb.Width) or not tonumber(kb.Height) then return nil end
+		style = type(style) == "table" and style or {}
+		local dk = type(style.DefaultKeyStyle) == "table" and style.DefaultKeyStyle or {}
+		local loose = keyStyle(dk.Loose, DEFAULT_LOOSE)
+		local pressed = keyStyle(dk.Pressed, DEFAULT_PRESSED)
+		local per = {}
+		if type(style.ElementStyles) == "table" then
+			for _, es in ipairs(style.ElementStyles) do
+				if type(es) == "table" and es.Key ~= nil and type(es.Value) == "table" then per[tonumber(es.Key) or es.Key] = es.Value end
+			end
+		end
+		local ms = type(style.DefaultMouseSpeedIndicatorStyle) == "table" and style.DefaultMouseSpeedIndicatorStyle or {}
+		local m = { w = tonumber(kb.Width), h = tonumber(kb.Height), elements = {},
+			background = color(style.BackgroundColor, Color3.fromRGB(0, 0, 100)),
+			backgroundImage = type(style.BackgroundImageFileName) == "string" and style.BackgroundImageFileName ~= "" and style.BackgroundImageFileName or nil,
+			speed = { inner = color(ms.InnerColor, Color3.fromRGB(100, 100, 100)), outer = color(ms.OuterColor, Color3.fromRGB(255, 255, 255)),
+				outlineWidth = tonumber(ms.OutlineWidth) or 1 } }
+		for _, e in ipairs(kb.Elements) do
+			if type(e) == "table" then
+				local t = e.__type
+				local el
+				if t == "MouseSpeedIndicator" then
+					local loc = type(e.Location) == "table" and e.Location or nil
+					if loc and tonumber(loc.X) and tonumber(loc.Y) then
+						el = { kind = "speed", id = e.Id, cx = tonumber(loc.X), cy = tonumber(loc.Y), radius = tonumber(e.Radius) or 20 }
+					end
+				elseif t == "KeyboardKey" or t == "MouseKey" or t == "MouseScroll" then
+					local rect, poly = shape(e.Boundaries)
+					if rect then
+						el = { id = e.Id, rect = rect, poly = poly, text = tostring(e.Text or ""), shiftText = tostring(e.ShiftText or e.Text or ""),
+							changeOnCaps = e.ChangeOnCaps == true }
+						local tp = type(e.TextPosition) == "table" and e.TextPosition or nil
+						el.tx = tp and tonumber(tp.X) or rect.x + rect.w / 2
+						el.ty = tp and tonumber(tp.Y) or rect.y + rect.h / 2
+						local codes = type(e.KeyCodes) == "table" and e.KeyCodes or {}
+						if t == "MouseScroll" then
+							local c = tonumber(codes[1]) or 0
+							el.kind, el.axis = "scroll", (c >= 2) and "x" or "y"
+							el.dir = (c == 0 or c == 2) and 1 or -1
+						else
+							el.kind, el.ids = "key", {}
+							for _, c in ipairs(codes) do
+								local ids = (t == "MouseKey") and (MOUSE_IDS[tonumber(c)] and { MOUSE_IDS[tonumber(c)] }) or idsOfVk(tonumber(c))
+								if not ids then el.never = true break end
+								el.ids[#el.ids + 1] = #ids == 1 and ids[1] or ids
+							end
+							if #codes == 0 then el.never = true end
+						end
+						local ps = per[tonumber(e.Id) or e.Id]
+						el.loose = ps and ps.Loose and keyStyle(ps.Loose, DEFAULT_LOOSE) or loose
+						el.pressed = ps and ps.Pressed and keyStyle(ps.Pressed, DEFAULT_PRESSED) or pressed
+					end
+				end
+				if el then m.elements[#m.elements + 1] = el end
+			end
+		end
+		return m
+	end
+	function Layout.down(el, held)
+		if el.never or not el.ids or #el.ids == 0 then return false end
+		for _, g in ipairs(el.ids) do
+			if type(g) == "table" then
+				local any = false
+				for _, id in ipairs(g) do if held[id] then any = true break end end
+				if not any then return false end
+			elseif not held[g] then
+				return false
+			end
+		end
+		return true
+	end
+	return Layout
+end
+__mods["ui/nohboard/files"] = function(import)
+	local Files = import("platform/files")
+	local Zip = import("persist/zip")
+	local Layout = import("ui/nohboard/layout")
+	local NbFiles = {}
+	NbFiles.__index = NbFiles
+	local ROOT = "TASpectrum/NohBoard"
+	local KB = ROOT .. "/keyboards"
+	NbFiles.ROOT, NbFiles.KB = ROOT, KB
+	local KEEP = { json = true, style = true, png = true, jpg = true, jpeg = true, bmp = true, gif = true }
+	function NbFiles.new(files)
+		return setmetatable({ files = files }, NbFiles)
+	end
+	local function target(name)
+		local rel = name:gsub("\\", "/"):match("keyboards/(.+)$")
+		if not rel or rel:sub(-1) == "/" then return nil end
+		local ext = (rel:match("%.([%w]+)$") or ""):lower()
+		if not KEEP[ext] then return nil end
+		local parts = {}
+		for seg in rel:gmatch("[^/]+") do
+			if seg == ".." or seg == "." then return nil end
+			local c = Files.cleanName(seg)
+			if not c or c ~= seg then return nil end
+			parts[#parts + 1] = c
+		end
+		if #parts < 2 then return nil end
+		return table.concat(parts, "/")
+	end
+	function NbFiles:importZips()
+		local files = self.files
+		local out = { files = 0 }
+		if not files:isFolder(ROOT) then files:makeFolder(ROOT) end
+		for _, name in ipairs(files:listFiles(ROOT)) do
+			local lower = name:lower()
+			local isZip = lower:sub(-4) == ".zip"
+			if lower:sub(-9) ~= ".imported" and not files:exists(ROOT .. "/" .. name .. ".imported") then
+				local data, rerr = files:read(ROOT .. "/" .. name)
+				local looks = type(data) == "string" and data:sub(1, 4) == "PK\3\4"
+				local z, why
+				if looks then z, why = Zip.open(data) end
+				if isZip and not data then
+					out.error = out.error or (name .. " can't be read here (" .. tostring(rerr) .. "): rename it to NohBoard.bin, or copy its keyboards folder into " .. ROOT)
+				elseif not looks and not isZip then
+				elseif not z then
+					out.error = out.error or (name .. ": " .. tostring(why or "not a zip file"))
+				else
+					local n = 0
+					for _, en in ipairs(z.names) do
+						local rel = target(en)
+						if rel then
+							local body, err = Zip.read(z, data, en)
+							if body then
+								files:makeFolder(KB .. "/" .. (rel:match("^(.*)/[^/]+$") or ""))
+								if files:write(KB .. "/" .. rel, body) then n = n + 1 end
+							else
+								out.error = out.error or err
+							end
+						end
+					end
+					out.files = out.files + n
+					files:write(ROOT .. "/" .. name .. ".imported", tostring(n))
+				end
+			end
+		end
+		return out
+	end
+	function NbFiles:layouts()
+		local files, out = self.files, {}
+		for _, g in ipairs(files:listFolders(KB)) do
+			if g ~= "global" then
+				for _, l in ipairs(files:listFolders(KB .. "/" .. g)) do
+					if files:exists(KB .. "/" .. g .. "/" .. l .. "/keyboard.json") then out[#out + 1] = g .. "/" .. l end
+				end
+			end
+		end
+		table.sort(out)
+		return out
+	end
+	local function styleNames(files, folder, prefix, out)
+		local names = {}
+		for _, f in ipairs(files:listFiles(folder)) do
+			if f:lower():sub(-6) == ".style" then names[#names + 1] = f:sub(1, -7) end
+		end
+		table.sort(names)
+		for _, s in ipairs(names) do out[#out + 1] = prefix .. s end
+	end
+	function NbFiles:styles(layout)
+		local out = {}
+		if layout and layout ~= "" then styleNames(self.files, KB .. "/" .. layout, "", out) end
+		styleNames(self.files, KB .. "/global", "global/", out)
+		return out
+	end
+	local function safe(s)
+		s = tostring(s or "")
+		return s ~= "" and not s:find("..", 1, true) and not s:find("\\", 1, true)
+	end
+	function NbFiles:load(layout, style, http)
+		if not safe(layout) then return nil, "no layout chosen" end
+		local text = self.files:read(KB .. "/" .. layout .. "/keyboard.json")
+		if not text then return nil, "no layout " .. layout end
+		local kb, why = Layout.decode(text, http)
+		if not kb then return nil, layout .. ": " .. why end
+		local st, note = nil, nil
+		if style and style ~= "" then
+			if not safe(style) then
+				note = "style " .. tostring(style) .. " not found"
+			else
+				local path = style:sub(1, 7) == "global/" and (KB .. "/" .. style .. ".style") or (KB .. "/" .. layout .. "/" .. style .. ".style")
+				local s = self.files:read(path)
+				if not s then
+					note = "style " .. style .. " not found"
+				else
+					local w
+					st, w = Layout.decode(s, http)
+					if not st then note = style .. ": " .. tostring(w) end
+				end
+			end
+		end
+		local m = Layout.build(kb, st)
+		if not m then return nil, layout .. " isn't a NohBoard keyboard" end
+		return m, note
+	end
+	function NbFiles:imagePath(layout, file)
+		local group = tostring(layout):match("^([^/]+)/")
+		if not group or not safe(file) then return nil end
+		return KB .. "/" .. group .. "/images/" .. file
+	end
+	return NbFiles
+end
+__mods["ui/nohboard/overlay"] = function(import)
+	local Layout = import("ui/nohboard/layout")
+	local Overlay = {}
+	Overlay.__index = Overlay
+	local MAX_STRIPS = 120
+	local STEP = 2
+	local SPEED_FULL = 2000
+	local SHIFT_IDS = { 41, 42 }
+	local function spans(pts, y)
+		local xs = {}
+		local n = #pts
+		for i = 1, n do
+			local p, q = pts[i], pts[i % n + 1]
+			local y0, y1 = p[2], q[2]
+			if (y0 <= y and y < y1) or (y1 <= y and y < y0) then
+				xs[#xs + 1] = p[1] + (y - y0) / (y1 - y0) * (q[1] - p[1])
+			end
+		end
+		table.sort(xs)
+		local out = {}
+		for i = 1, #xs - 1, 2 do out[#out + 1] = { xs[i], xs[i + 1] } end
+		return out
+	end
+	local function slants(pts, y0, y1)
+		local n = #pts
+		for i = 1, n do
+			local p, q = pts[i], pts[i % n + 1]
+			if p[1] ~= q[1] and p[2] ~= q[2] and math.max(p[2], q[2]) > y0 and math.min(p[2], q[2]) < y1 then return true end
+		end
+		return false
+	end
+	function Overlay.strips(pts)
+		local ys, seen = {}, {}
+		for _, p in ipairs(pts) do
+			if not seen[p[2]] then seen[p[2]] = true; ys[#ys + 1] = p[2] end
+		end
+		table.sort(ys)
+		local out = {}
+		for i = 1, #ys - 1 do
+			local y0, y1 = ys[i], ys[i + 1]
+			local bands = {}
+			if slants(pts, y0, y1) then
+				local y = y0
+				while y < y1 do
+					local yb = math.min(y + STEP, y1)
+					bands[#bands + 1] = { y, yb }
+					y = yb
+				end
+			else
+				bands[1] = { y0, y1 }
+			end
+			for _, b in ipairs(bands) do
+				for _, s in ipairs(spans(pts, (b[1] + b[2]) / 2)) do
+					if s[2] > s[1] then out[#out + 1] = { x = s[1], y = b[1], w = s[2] - s[1], h = b[2] - b[1] } end
+				end
+			end
+			if #out > MAX_STRIPS then return nil end
+		end
+		return out
+	end
+	local function fontFace(f)
+		local ok, face = pcall(function()
+			return Font.new("rbxasset://fonts/families/" .. f.roblox .. ".json", f.bold and Enum.FontWeight.Bold or Enum.FontWeight.Regular,
+				f.italic and Enum.FontStyle.Italic or Enum.FontStyle.Normal)
+		end)
+		return ok and face or nil
+	end
+	local function frame(parent, name, x, y, w, h)
+		local fr = Instance.new("Frame")
+		fr.Name = name
+		fr.BorderSizePixel = 0
+		fr.Position = UDim2.fromOffset(x, y)
+		fr.Size = UDim2.fromOffset(w, h)
+		fr.Active = false
+		fr.Parent = parent
+		return fr
+	end
+	function Overlay.new(parent, model, opts)
+		opts = opts or {}
+		local self = setmetatable({ model = model, keys = {}, writes = 0, opts = opts }, Overlay)
+		local root = frame(nil, "NohBoard", 0, 0, model.w, model.h)
+		root.BackgroundColor3 = model.background
+		root.ClipsDescendants = true
+		self.root = root
+		if model.backgroundImage and opts.image then
+			local asset = opts.image(model.backgroundImage)
+			if asset then
+				local img = Instance.new("ImageLabel")
+				img.Name = "Background"
+				img.BackgroundTransparency = 1
+				img.Size = UDim2.fromScale(1, 1)
+				img.Image = asset
+				img.Parent = root
+			end
+		end
+		for _, el in ipairs(model.elements) do
+			if el.kind == "speed" then
+				local r = el.radius
+				local c = frame(root, "Speed" .. tostring(el.id), el.cx - r, el.cy - r, 2 * r, 2 * r)
+				c.BackgroundColor3 = model.speed.inner
+				local corner = Instance.new("UICorner")
+				corner.CornerRadius = UDim.new(1, 0)
+				corner.Parent = c
+				local st = Instance.new("UIStroke")
+				st.Color = model.speed.outer
+				st.Thickness = model.speed.outlineWidth
+				st.Parent = c
+				local d = math.max(4, math.floor(r / 3))
+				local dot = frame(c, "Dot", r - d / 2, r - d / 2, d, d)
+				dot.BackgroundColor3 = model.speed.outer
+				local dc = Instance.new("UICorner")
+				dc.CornerRadius = UDim.new(1, 0)
+				dc.Parent = dot
+				self.speed = { dot = dot, r = r, d = d, x = nil, y = nil }
+			else
+				local k = { el = el, parts = {}, down = false, shift = false }
+				local rc = el.rect
+				local box = frame(root, "Key" .. tostring(el.id), rc.x, rc.y, rc.w, rc.h)
+				local strips = el.poly and Overlay.strips(el.poly)
+				if strips then
+					box.BackgroundTransparency = 1
+					for i, s in ipairs(strips) do
+						k.parts[#k.parts + 1] = frame(box, "S" .. i, s.x - rc.x, s.y - rc.y, s.w, s.h)
+					end
+				else
+					k.parts[1] = box
+					local st = Instance.new("UIStroke")
+					st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+					st.Parent = box
+					k.stroke = st
+				end
+				if opts.image then
+					local img = Instance.new("ImageLabel")
+					img.Name = "Picture"
+					img.BackgroundTransparency = 1
+					img.Size = UDim2.fromScale(1, 1)
+					img.Visible = false
+					img.Parent = box
+					k.img = img
+				end
+				local tl = Instance.new("TextLabel")
+				tl.Name = "Text" .. tostring(el.id)
+				tl.BackgroundTransparency = 1
+				tl.AnchorPoint = Vector2.new(0.5, 0.5)
+				tl.Position = UDim2.fromOffset(el.tx, el.ty)
+				tl.Size = UDim2.fromOffset(rc.w, rc.h)
+				tl.TextWrapped = false
+				pcall(function() tl.AutoLocalize = false end)
+				tl.ZIndex = 3
+				tl.Parent = root
+				k.label = tl
+				self.keys[#self.keys + 1] = k
+				self:paint(k)
+			end
+		end
+		root.Parent = parent
+		return self
+	end
+	function Overlay:paint(k)
+		local st = k.down and k.el.pressed or k.el.loose
+		for _, p in ipairs(k.parts) do p.BackgroundColor3 = st.bg end
+		if k.stroke then
+			k.stroke.Color = st.outline
+			k.stroke.Thickness = st.outlineWidth
+			k.stroke.Enabled = st.showOutline
+		end
+		if k.img then
+			local asset = st.image and self.opts.image(st.image)
+			k.img.Visible = asset ~= nil
+			if asset then
+				k.img.Image = asset
+				for _, p in ipairs(k.parts) do p.BackgroundTransparency = 1 end
+			else
+				for _, p in ipairs(k.parts) do p.BackgroundTransparency = 0 end
+			end
+		end
+		local lb = k.label
+		lb.TextColor3 = st.text
+		lb.TextSize = st.font.px
+		local face = fontFace(st.font)
+		if face then lb.FontFace = face end
+		lb.Text = k.shift and k.el.shiftText or k.el.text
+		self.writes = self.writes + 1
+	end
+	function Overlay:update(held, wheel, vx, vy)
+		local shift = held[SHIFT_IDS[1]] == true or held[SHIFT_IDS[2]] == true
+		for _, k in ipairs(self.keys) do
+			local el = k.el
+			local down
+			if el.kind == "scroll" then
+				down = wheel ~= nil and wheel[el.axis] == el.dir
+			else
+				down = Layout.down(el, held)
+			end
+			if down ~= k.down or shift ~= k.shift then
+				k.down, k.shift = down, shift
+				self:paint(k)
+			end
+		end
+		local sp = self.speed
+		if sp then
+			local v = math.sqrt(vx * vx + vy * vy)
+			local dx, dy = 0, 0
+			if v > 1 then
+				local f = math.min(1, v / SPEED_FULL) * (sp.r - sp.d / 2)
+				dx, dy = math.floor(vx / v * f + 0.5), math.floor(vy / v * f + 0.5)
+			end
+			if dx ~= sp.x or dy ~= sp.y then
+				sp.x, sp.y = dx, dy
+				sp.dot.Position = UDim2.fromOffset(sp.r - sp.d / 2 + dx, sp.r - sp.d / 2 + dy)
+				self.writes = self.writes + 1
+			end
+		end
+	end
+	function Overlay:destroy()
+		if self.root then self.root:Destroy() end
+		self.root, self.keys, self.speed = nil, {}, nil
+	end
+	return Overlay
+end
+__mods["ui/nohboard/nohboard"] = function(import)
+	local Env = import("platform/env")
+	local NbFiles = import("ui/nohboard/files")
+	local Overlay = import("ui/nohboard/overlay")
+	local Touch = import("ui/touch")
+	local Inputs = import("world/inputs")
+	local NohBoard = { name = "nohboard", order = 61 }
+	NohBoard.__index = NohBoard
+	local DISPLAY_ORDER = 2147482900
+	local WIDTH_SHARE, HEIGHT_SHARE = 0.45, 0.35
+	local MARGIN = 8
+	local WHEEL_TIME = 0.12
+	local WHEEL_FRAMES = 6
+	local SCROLL_BASE = Inputs.SCROLL_BASE
+	local SCROLL_LIMIT = SCROLL_BASE - 5000
+	function NohBoard.new(E)
+		local self = setmetatable({ E = E, files = NbFiles.new(E.files), uis = Env.svc("UserInputService"),
+			http = Env.svc("HttpService"), overlay = nil, sg = nil, dirty = false, said = nil, wheel = nil, wheelAt = -1,
+			cache = nil, lastMouse = nil, assets = {} }, NohBoard)
+		self.phone = Touch.wanted(self.uis)
+		if self.phone then return self end
+		self.dirty = true
+		E.nohboardOn = true
+		for _, key in ipairs({ "showNohBoard", "nohboardLayout", "nohboardStyle" }) do
+			E.life:own(E.settings:changed(key, function() self.dirty = true; E.nohboardOn = true end))
+		end
+		E.life:connect(self.uis.InputChanged, function(inp)
+			if inp.UserInputType == Enum.UserInputType.MouseWheel then
+				self.wheel = { y = inp.Position.Z > 0 and 1 or -1 }
+				self.wheelAt = os.clock()
+			end
+		end)
+		E.life:own(function() self:clear(); if self.sg then self.sg:Destroy(); self.sg = nil end end)
+		return self
+	end
+	function NohBoard:ensureGui()
+		if self.sg and self.sg.Parent then return true end
+		local sg = Instance.new("ScreenGui")
+		sg.Name = "TASpectrumNohBoard"
+		sg.ResetOnSpawn = false
+		sg.IgnoreGuiInset = true
+		pcall(function() sg.AutoLocalize = false end)
+		pcall(function() sg.DisplayOrder = DISPLAY_ORDER end)
+		local parent = Env.svc("CoreGui")
+		if not (parent and pcall(function() sg.Parent = parent end)) then
+			local hui = Env.gethui and Env.gethui()
+			if not (hui and pcall(function() sg.Parent = hui end)) then
+				sg:Destroy()
+				return false
+			end
+		end
+		self.sg = sg
+		return true
+	end
+	function NohBoard:clear()
+		if self.overlay then self.overlay:destroy() end
+		self.overlay = nil
+		self.cache = nil
+	end
+	function NohBoard:say(why)
+		if why and why ~= self.said then self.E.errs:report("nohboard", why) end
+		self.said = why
+	end
+	function NohBoard:image(layout, file)
+		local key = layout .. "|" .. file
+		local a = self.assets[key]
+		if a == nil then
+			a = false
+			local path = self.files:imagePath(layout, file)
+			if path and Env.getcustomasset and self.E.files:exists(path) then
+				local ok, res = pcall(Env.getcustomasset, path)
+				if ok and type(res) == "string" then a = res end
+			end
+			self.assets[key] = a
+		end
+		return a or nil
+	end
+	function NohBoard:rebuild()
+		local s = self.E.settings
+		local layout, style = tostring(s:get("nohboardLayout") or ""), tostring(s:get("nohboardStyle") or "")
+		if layout == "0" then layout = "" end
+		if style == "0" then style = "" end
+		self:clear()
+		if not s:on("showNohBoard") then
+			if self.sg then self.sg.Enabled = false end
+			return
+		end
+		if not self:ensureGui() then return self:say("NohBoard: no place for its window") end
+		self.sg.Enabled = true
+		local imp = self.files:importZips()
+		if imp.error then self:say("NohBoard: " .. imp.error) end
+		if layout == "" then
+			local list = self.files:layouts()
+			return self:say(#list > 0 and ("NohBoard: choose a layout, e.g. " .. list[1]) or "NohBoard: put NohBoard's zip in TASpectrum/NohBoard")
+		end
+		local model, why = self.files:load(layout, style, self.http)
+		if not model then return self:say("NohBoard: " .. tostring(why)) end
+		if why then self:say("NohBoard: " .. why) end
+		self.overlay = Overlay.new(self.sg, model, { image = function(file) return self:image(layout, file) end })
+		local root = self.overlay.root
+		root.AnchorPoint = Vector2.new(0, 1)
+		root.Position = UDim2.new(0, MARGIN, 1, -MARGIN)
+		local cam = workspace.CurrentCamera
+		local vp = cam and cam.ViewportSize or Vector2.new(1920, 1080)
+		local k = math.min(1, vp.X * WIDTH_SHARE / math.max(1, model.w), vp.Y * HEIGHT_SHARE / math.max(1, model.h))
+		if k < 1 then
+			local sc = Instance.new("UIScale")
+			sc.Scale = k
+			sc.Parent = root
+		end
+		if not why then self.said = nil end
+	end
+	function NohBoard:heldAt(tl, f)
+		local c = self.cache
+		if c and c.tl == tl and c.version == tl.version then
+			if c.f == f then return c.set end
+			if f == c.f + 1 then
+				local ev = tl:getList("Input", f)
+				if ev then
+					for i = 1, #ev do
+						local e = ev[i]
+						if e < SCROLL_LIMIT then
+							if e > 0 then c.set[e] = true else c.set[-e] = nil end
+						end
+					end
+				end
+				c.f = f
+				return c.set
+			end
+		end
+		c = { tl = tl, version = tl.version, f = f, set = self.E.inputs:heldAt(tl, f) }
+		self.cache = c
+		return c.set
+	end
+	local function frameWheel(tl, f)
+		for i = f, math.max(1, f - WHEEL_FRAMES + 1), -1 do
+			local ev = tl:getList("Input", i)
+			if ev then
+				for k = #ev, 1, -1 do
+					local e = ev[k]
+					if e >= SCROLL_LIMIT then return { y = (e - SCROLL_BASE) > 0 and 1 or -1 } end
+				end
+			end
+		end
+		return nil
+	end
+	function NohBoard:update(tl, f)
+		if self.phone then return end
+		self.shown = f
+		if self.dirty then
+			self.dirty = false
+			self:rebuild()
+			self.E.nohboardOn = self.overlay ~= nil
+		end
+		local o = self.overlay
+		if not o then return end
+		local held, wheel, vx, vy
+		if f then
+			held = self:heldAt(tl, f)
+			wheel = frameWheel(tl, f)
+			local dt = tl:get("FrameTime", f, 1)
+			if f > 1 and dt and dt > 0 then
+				local x1, y1 = tl:getN("Mouse", f)
+				local x0, y0 = tl:getN("Mouse", f - 1)
+				vx, vy = ((x1 or 0) - (x0 or 0)) / dt, ((y1 or 0) - (y0 or 0)) / dt
+			end
+			self.lastMouse = nil
+		else
+			self.cache = nil
+			held = self.E.inputs.held
+			wheel = (os.clock() - self.wheelAt <= WHEEL_TIME) and self.wheel or nil
+			local now = os.clock()
+			local uis = self.uis
+			local locked = uis.MouseBehavior ~= Enum.MouseBehavior.Default
+			local lm = self.lastMouse
+			if locked then
+				local d = uis:GetMouseDelta()
+				local dt = lm and (now - lm.t) or 0
+				if dt > 0 then vx, vy = d.X / dt, d.Y / dt end
+				self.lastMouse = { t = now }
+			else
+				local p = uis:GetMouseLocation()
+				if lm and lm.x and now > lm.t then vx, vy = (p.X - lm.x) / (now - lm.t), (p.Y - lm.y) / (now - lm.t) end
+				self.lastMouse = { t = now, x = p.X, y = p.Y }
+			end
+		end
+		o:update(held or {}, wheel, vx or 0, vy or 0)
+	end
+	return NohBoard
 end
 __mods["ui/compact/search"] = function(import)
 	local W = import("ui/write")
@@ -26183,6 +26974,7 @@ __mods["main"] = function(import)
 	local Camera = import("world/camera")
 	local Inputs = import("world/inputs")
 	local Cursor = import("world/cursor")
+	local NohBoard = import("ui/nohboard/nohboard")
 	local Animation = import("world/animation")
 	local Tools = import("world/tools")
 	local Thumbstick = import("world/thumbstick")
@@ -26232,6 +27024,7 @@ __mods["main"] = function(import)
 		E.cam = guard(E.plugins:add(Camera.new(E)), "camera")
 		E.inputs = guard(E.plugins:add(Inputs.new(E)), "inputs")
 		E.cursor = guard(E.plugins:add(Cursor.new(E)), "cursor")
+		E.nohboard = guard(NohBoard.new(E), "nohboard")
 		E.anim = guard(E.plugins:add(Animation.new(E)), "animation")
 		E.co = guard(E.plugins:add(ClientObjects.new(E)), "clientObjects")
 		E.buttons = guard(E.plugins:add(Buttons.new(E)), "buttons")

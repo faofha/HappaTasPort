@@ -18,6 +18,7 @@ persist/bytes
 persist/value
 persist/lz4
 persist/deflate
+persist/zip
 persist/codec6
 persist/v2reader
 persist/library
@@ -106,6 +107,10 @@ ui/compact/square
 ui/compact/parts
 ui/compact/settings
 ui/compact/keys
+ui/nohboard/layout
+ui/nohboard/files
+ui/nohboard/overlay
+ui/nohboard/nohboard
 ui/compact/search
 ui/compact/host
 ui/compact/controls
