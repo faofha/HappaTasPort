@@ -176,9 +176,75 @@ do
 	M.steps(2)
 end
 
+section("a checkpoint system using the game's Animate Methods (GetCurrentState / SetState) gets TASpectrum's engine")
+local cpMethods, cpOrig
+do
+	-- the game's Animate exposes Methods when it runs (an obby's checkpoint system saves / loads the animation with
+	-- them); the game's SetState turns every playing track down to weight 0 and plays its own
+	local old = M.player.Character
+	old:Destroy()
+	local ch = M.makeCharacter(Vector3.new(0, 3, 0))
+	local ms = Instance.new("ModuleScript"); ms.Name = "Methods"; ms.Parent = ch:FindFirstChild("Animate")
+	local m = { __exposed = true }
+	m.GetCurrentState = function() return { currentPose = "Standing", currentAnimName = "idle", currentTimePosition = 0, animFadeTime = 0.1, animSpeed = 1 } end
+	m.SetState = function()
+		for _, tr in ipairs(ch.Humanoid:FindFirstChildOfClass("Animator"):GetPlayingAnimationTracks()) do tr:Stop(0) end
+	end
+	m.ToggleExternalState = function() end
+	cpOrig = { GetCurrentState = m.GetCurrentState, SetState = m.SetState, ToggleExternalState = m.ToggleExternalState }
+	M.modules[ms] = m
+	cpMethods = m
+	M.player.CharacterAdded:Fire(ch)
+	local g = 0
+	while not (E.char.hum == ch.Humanoid and A.current) and g < 100 do M.step(1 / 60); g = g + 1 end
+	M.steps(2)
+	check(m.GetCurrentState ~= cpOrig.GetCurrentState and m.SetState ~= cpOrig.SetState, "the Methods ask TASpectrum's engine")
+	local hum = ch.Humanoid
+	hum.Running:Fire(16)
+	playing()[1].TimePosition = 0.4
+	local st = m.GetCurrentState()
+	eq(st.currentAnimName, "walk", "saved: walk")
+	eq(st.currentPose, "Running", "saved: Running")
+	near(st.currentTimePosition, 0.4, 1e-9, "saved: the walk's time")
+	near(st.animSpeed, 16 / 14.5, 1e-9, "saved: the walk's speed")
+	hum.Running:Fire(0)
+	M.steps(2)
+	eq(playing()[1].Animation.AnimationId ~= WALK, true, "standing: not the walk")
+	-- loading the checkpoint (CharacterState.SetToCharacter): ToggleExternalState(false), ChangeState, SetState, a frame,
+	-- ToggleExternalState(true)
+	m.ToggleExternalState(false)
+	hum.Running:Fire(16)
+	M.steps(1)
+	eq(playing()[1].Animation.AnimationId ~= WALK, true, "humanoid events ignored while the checkpoint loads")
+	m.SetState(st)
+	M.steps(1)
+	local tr = playing()
+	eq(#tr, 1, "one track after loading")
+	eq(tr[1] and tr[1].Animation.AnimationId, WALK, "the walk back")
+	near(tr[1] and tr[1].TimePosition or -1, 0.4, 1e-9, "at its saved time")
+	near(tr[1] and tr[1].Speed or -1, 16 / 14.5, 1e-9, "at its saved speed")
+	m.ToggleExternalState(true)
+	hum.Running:Fire(16)
+	M.steps(1)
+	eq(playing()[1].Animation.AnimationId, WALK, "the engine still follows the humanoid after loading")
+	hum.Running:Fire(0)
+	M.steps(1)
+	eq(playing()[1].Animation.AnimationId ~= WALK, true, "and stops walking")
+	-- a checkpoint that never says "done": the engine listens again by itself
+	m.ToggleExternalState(false)
+	M.steps(60)
+	hum.Running:Fire(16)
+	M.steps(1)
+	eq(playing()[1].Animation.AnimationId, WALK, "listening again 1 s after ToggleExternalState(false)")
+	animate = ch:FindFirstChild("Animate")
+end
+
 section("unload gives the game its Animate back")
 getgenv().__TASpectrum.Unload()
 M.steps(2)
 eq(animate.Disabled, false, "Animate enabled again")
 eq(#playing(), 0, "TASpectrum's tracks stopped")
+eq(cpMethods.GetCurrentState, cpOrig.GetCurrentState, "GetCurrentState given back")
+eq(cpMethods.SetState, cpOrig.SetState, "SetState given back")
+eq(cpMethods.ToggleExternalState, cpOrig.ToggleExternalState, "ToggleExternalState given back")
 finish()

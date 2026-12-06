@@ -70,6 +70,10 @@ local function newEngine(plugin, Figure, Humanoid, Torso)
 	local handedOut = false -- FrameAnims went into a recorded frame: the next frame needs a new table
 	local function useFrameAnims() handedOut = true return FrameAnims end
 	local LockAnimations = false
+	-- the game's Animate Methods (a checkpoint system loads a saved state with them): ToggleExternalState(false) =
+	-- humanoid events and the step loop ignored until ToggleExternalState(true), as the game's Animate does (at most 1 s)
+	local external, externalToken = true, 0
+	local function ext(f) return function(...) if external then return f(...) end end end
 
 	local pose = "Standing"
 	local userAnimateScaleRun = false
@@ -332,16 +336,16 @@ local function newEngine(plugin, Figure, Humanoid, Torso)
 		end
 	end
 
-	connect(Humanoid.Died, onDied)
-	connect(Humanoid.Running, onRunning)
-	connect(Humanoid.Jumping, onJumping)
-	connect(Humanoid.Climbing, onClimbing)
-	connect(Humanoid.GettingUp, onGettingUp)
-	connect(Humanoid.FreeFalling, onFreeFall)
-	connect(Humanoid.FallingDown, onFallingDown)
-	connect(Humanoid.Seated, onSeated)
-	connect(Humanoid.PlatformStanding, onPlatformStanding)
-	connect(Humanoid.Swimming, onSwimming)
+	connect(Humanoid.Died, ext(onDied))
+	connect(Humanoid.Running, ext(onRunning))
+	connect(Humanoid.Jumping, ext(onJumping))
+	connect(Humanoid.Climbing, ext(onClimbing))
+	connect(Humanoid.GettingUp, ext(onGettingUp))
+	connect(Humanoid.FreeFalling, ext(onFreeFall))
+	connect(Humanoid.FallingDown, ext(onFallingDown))
+	connect(Humanoid.Seated, ext(onSeated))
+	connect(Humanoid.PlatformStanding, ext(onPlatformStanding))
+	connect(Humanoid.Swimming, ext(onSwimming))
 
 	connect(Env.svc("Players").LocalPlayer.Chatted, function(msg)
 		local emote = ""
@@ -408,9 +412,48 @@ local function newEngine(plugin, Figure, Humanoid, Torso)
 
 	function self.Lock(lock) LockAnimations = lock end
 
+	-- the game's Animate Methods, in its format (GetCurrentState / SetState / ToggleExternalState): a checkpoint
+	-- system saves and loads TASpectrum's animation instead of the switched-off Animate's (whose SetState turned
+	-- TASpectrum's tracks down and played its own: the animation broke after loading a checkpoint)
+	function self.GetState()
+		return {
+			currentPose = pose,
+			currentAnimName = currentAnim,
+			currentTimePosition = currentAnimTrack and currentAnimTrack.TimePosition or 0,
+			animFadeTime = 0.1,
+			animSpeed = currentAnimSpeed,
+			jumpAnimTime = jumpAnimTime,
+		}
+	end
+	function self.SetState(st)
+		if type(st) ~= "table" or LockAnimations then return end
+		if PoseToNumber[st.currentPose] then pose = st.currentPose end
+		jumpAnimTime = tonumber(st.jumpAnimTime) or 0
+		local name = st.currentAnimName
+		if type(name) == "string" and animTable[name] and name ~= currentAnim then playAnimation(name, 0, Humanoid) end
+		local speed = tonumber(st.animSpeed)
+		if speed then setAnimationSpeed(speed, false) end
+		local t = tonumber(st.currentTimePosition)
+		local track = currentAnimTrack
+		if t and track then
+			track.TimePosition = t
+			task.defer(function()
+				if currentAnimTrack == track and track.IsPlaying and math.abs(track.TimePosition - t) > 0.05 then track.TimePosition = t end
+			end)
+		end
+	end
+	function self.ToggleExternal(on)
+		externalToken = externalToken + 1
+		external = on ~= false
+		if not external then
+			local token = externalToken
+			task.delay(1, function() if externalToken == token then external = true end end)
+		end
+	end
+
 	-- V2.38.17: the humanoid clock (time control) puts the walking on the TAS clock; the Running event reports
 	-- the engine's speed, so the walk animation gets the corrected speed (real units) through this
-	function self.Running(speed) onRunning(speed) end
+	function self.Running(speed) if external then onRunning(speed) end end
 
 	-- the speed hack's factor changed: the playing tracks take it on
 	function self.Rescale()
@@ -453,7 +496,7 @@ local function newEngine(plugin, Figure, Humanoid, Torso)
 		while self.alive and Figure.Parent ~= nil do
 			task.wait(0.1)
 			if not self.alive then break end
-			pcall(move, animClock)
+			if external then pcall(move, animClock) end
 		end
 	end)
 
@@ -484,9 +527,54 @@ function Animation:detach()
 		pcall(self.current.Destroy)
 		self.current = nil
 	end
+	self:unhookMethods()
 	local old = self.disabledAnimate
 	self.disabledAnimate = nil
 	if old and old.Parent then pcall(function() old.Disabled = false end) end
+end
+
+-- the switched-off Animate's Methods module (games whose checkpoint system calls GetCurrentState / SetState /
+-- ToggleExternalState on it): pointed at TASpectrum's engine while it runs, given back on detach
+local METHODS = { "GetCurrentState", "SetState", "ToggleExternalState" }
+function Animation:hookMethods(animate)
+	local ms = animate and animate:FindFirstChild("Methods")
+	if not (ms and ms:IsA("ModuleScript")) then return end
+	local ok, m = pcall(require, ms)
+	if not ok or type(m) ~= "table" then return end
+	local saved = {}
+	for _, k in ipairs(METHODS) do saved[k] = rawget(m, k) end
+	local mine = {
+		GetCurrentState = function()
+			local e = self.current
+			if e then return e.GetState() end
+			return saved.GetCurrentState and saved.GetCurrentState()
+		end,
+		SetState = function(st)
+			local e = self.current
+			if e then return e.SetState(st) end
+		end,
+		ToggleExternalState = function(on)
+			local e = self.current
+			if e then return e.ToggleExternal(on) end
+		end,
+	}
+	local okW = pcall(function() for _, k in ipairs(METHODS) do m[k] = mine[k] end end)
+	if not okW then
+		pcall(function() for _, k in ipairs(METHODS) do m[k] = saved[k] end end)
+		return
+	end
+	self.methods = { m = m, saved = saved, mine = mine }
+end
+
+function Animation:unhookMethods()
+	local h = self.methods
+	self.methods = nil
+	if not h then return end
+	pcall(function()
+		for _, k in ipairs(METHODS) do
+			if rawget(h.m, k) == h.mine[k] then h.m[k] = h.saved[k] end
+		end
+	end)
 end
 
 -- a new character: the game's Animate script is switched off and TASpectrum's engine runs its animations
@@ -516,6 +604,7 @@ function Animation:attach(char)
 		if okE and engine then
 			if life.unloading or char.Parent == nil then engine.Destroy() return end
 			self.current = engine
+			self:hookMethods(self.disabledAnimate)
 		else
 			local o = self.disabledAnimate
 			self.disabledAnimate = nil
