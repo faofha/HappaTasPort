@@ -50,7 +50,8 @@ local STYLE = {
 	BackgroundColor = col(0, 0, 100),
 	DefaultKeyStyle = { Loose = keyStyle(col(100, 100, 100), col(0, 0, 0)), Pressed = keyStyle(col(255, 255, 255), col(0, 0, 0)) },
 	DefaultMouseSpeedIndicatorStyle = { InnerColor = col(10, 20, 30), OuterColor = col(200, 210, 220), OutlineWidth = 3 },
-	ElementStyles = { { Key = 1, Value = { __type = "KeyStyle", Loose = keyStyle(col(0, 193, 0), col(255, 255, 255)), Pressed = nil } } },
+	ElementStyles = { { Key = 1, Value = { __type = "KeyStyle", Loose = keyStyle(col(0, 193, 0), col(255, 255, 255)), Pressed = nil } },
+		{ Key = 10, Value = { __type = "MouseSpeedIndicatorStyle", InnerColor = col(1, 2, 3), OuterColor = col(4, 5, 6), OutlineWidth = 7 } } },
 }
 
 section("the model")
@@ -102,6 +103,11 @@ eq(e[1].loose.text, Color3.fromRGB(255, 255, 255), "its text colour")
 eq(e[1].pressed.bg, Color3.fromRGB(255, 255, 255), "Pressed null: the default's")
 eq(m.speed.inner, Color3.fromRGB(10, 20, 30), "speed indicator inner colour")
 eq(m.speed.outlineWidth, 3, "its outline")
+eq(e[10].style.inner, Color3.fromRGB(1, 2, 3), "an indicator's own style (NohBoard's TryGetElementStyle): inner colour")
+eq(e[10].style.outer, Color3.fromRGB(4, 5, 6), "outer colour")
+eq(e[10].style.outlineWidth, 7, "outline width")
+eq(Layout.build(KB, { DefaultMouseSpeedIndicatorStyle = STYLE.DefaultMouseSpeedIndicatorStyle }).elements[11].style.inner,
+	Color3.fromRGB(10, 20, 30), "none of its own: the default's")
 
 section("no style: NohBoard's own default")
 local d2 = Layout.build(KB, nil)

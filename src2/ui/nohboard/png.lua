@@ -41,12 +41,12 @@ local function crc32(s)
 	return bxor(c, 0xFFFFFFFF)
 end
 
-local function adler32(b, n)
+local function adler32(b, n, noYield)
 	local a, s, last = 1, 0, 0
 	for i = 0, n - 1 do
 		a = (a + readu8(b, i)) % 65521
 		s = (s + a) % 65521
-		last = pace(i, last)
+		if not noYield then last = pace(i, last) end
 	end
 	return s * 65536 + a
 end
@@ -138,6 +138,52 @@ function Png.encode(w, h, rgba)
 	local n = buffer.len(raw)
 	local z = "\120\1" .. Deflate.compress(buffer.tostring(raw)) .. pack(">I4", adler32(raw, n))
 	return SIG .. chunk("IHDR", pack(">I4I4BBBBB", w, h, 8, 6, 0, 0, 0)) .. chunk("IDAT", z) .. chunk("IEND", "")
+end
+
+-- an RGBA picture as a PNG file whose data isn't compressed (stored deflate blocks): made at once, never yields
+-- (for small pictures TASpectrum draws itself)
+function Png.encodeStored(w, h, rgba)
+	local stride = w * 4
+	local rows = {}
+	for y = 0, h - 1 do rows[y + 1] = "\0" .. rgba:sub(y * stride + 1, (y + 1) * stride) end
+	local raw = table.concat(rows)
+	local blocks, n = {}, #raw
+	local pos = 1
+	repeat
+		local part = raw:sub(pos, pos + 65534)
+		pos = pos + #part
+		blocks[#blocks + 1] = pack("<BI2I2", pos > n and 1 or 0, #part, 65535 - #part) .. part
+	until pos > n
+	local b = buffer.fromstring(raw)
+	local z = "\120\1" .. table.concat(blocks) .. pack(">I4", adler32(b, n, true))
+	return SIG .. chunk("IHDR", pack(">I4I4BBBBB", w, h, 8, 6, 0, 0, 0)) .. chunk("IDAT", z) .. chunk("IEND", "")
+end
+
+-- NohBoard's speed pointer (a 20-degree pie slice, FillPie(angle - 10, 20)) as white RGBA pixels: its tip in the middle
+-- of the left edge, its arc reaching len px to the right; edges smoothed (4 x 4 samples a pixel)
+function Png.wedge(len)
+	local half = math.rad(10)
+	local h = math.ceil(2 * len * math.sin(half))
+	local px = buffer.create(len * h * 4)
+	local tanH, r2 = math.tan(half), len * len
+	for y = 0, h - 1 do
+		for x = 0, len - 1 do
+			local hit = 0
+			for sy = 0, 3 do
+				local oy = y + (sy + 0.5) / 4 - h / 2
+				for sx = 0, 3 do
+					local ox = x + (sx + 0.5) / 4
+					if ox * ox + oy * oy <= r2 and math.abs(oy) <= ox * tanH then hit = hit + 1 end
+				end
+			end
+			local i = (y * len + x) * 4
+			writeu8(px, i, 255)
+			writeu8(px, i + 1, 255)
+			writeu8(px, i + 2, 255)
+			writeu8(px, i + 3, math.floor(hit * 255 / 16 + 0.5))
+		end
+	end
+	return len, h, buffer.tostring(px)
 end
 
 -- a colour over green with the green taken away: r, g, b and how much of it is there (0 - 1)

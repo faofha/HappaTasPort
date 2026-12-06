@@ -2,7 +2,10 @@
 -- TASpectrum, NohBoard: drawing (ui/nohboard/overlay). A rectangle key is one frame with its outline and
 -- text; a key of another shape is cut into horizontal strips (exact for NohBoard's L-shaped Enter keys,
 -- 2-pixel steps for slanted edges); a pressed key takes its Pressed colours and only changed keys are
--- written; Shift shows the shift text; the speed indicator's dot moves with the mouse (headless mock)
+-- written; Shift shows the shift text; the speed indicator is drawn as NohBoard draws it (MouseSpeedIndicatorDefinition
+-- .Render: a ring and a centre dot in the inner colour, a 20-degree pointer and a dot on the ring towards the mouse's
+-- way, coloured from inner to outer by how far the pointer reaches) from NohBoard's smoothed speed (MouseState: a
+-- sample every 33 ms, the last 5 averaged) (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
 local Overlay = __T3("ui/nohboard/overlay")
@@ -71,15 +74,69 @@ o:update({ [38] = true }, nil, 0, 0)
 local strip = enter:GetChildren()[1]
 eq(strip.BackgroundColor3, Color3.fromRGB(255, 255, 255), "a strip key lights")
 
-section("mouse speed")
-local dot = root:FindFirstChild("Speed2") and root.Speed2:FindFirstChild("Dot")
-check(dot ~= nil, "the indicator's dot")
-o:update({}, nil, 0, 0)
-local still = dot.Position
-o:update({}, nil, 3000, 0)
-check(dot.Position.X.Offset > still.X.Offset, "moving right: the dot goes right")
-o:update({}, nil, 0, 0)
-eq(dot.Position, still, "still again: back in the middle")
+section("mouse speed: drawn as NohBoard draws it")
+-- (NohBoard's default speed style: inner (100, 100, 100), outer white, outline 1; radius 20 at (160, 50))
+local ring = root:FindFirstChild("Speed2")
+check(ring ~= nil, "the indicator")
+if ring then
+	eq(ring.BackgroundTransparency, 1, "a ring, not a filled circle")
+	local st = ring:FindFirstChildOfClass("UIStroke")
+	eq(st and st.Color, Color3.fromRGB(100, 100, 100), "its edge in the inner colour")
+	eq(st and st.Thickness, 1, "the style's outline width")
+	local centre = root:FindFirstChild("Speed2Centre")
+	eq(centre and centre.Size, UDim2.fromOffset(8, 8), "a centre dot a fifth of the radius")
+	eq(centre and centre.Position, UDim2.fromOffset(156, 46), "in the middle")
+	eq(centre and centre.BackgroundColor3, Color3.fromRGB(100, 100, 100), "in the inner colour")
+	local ptr, edge = root:FindFirstChild("Speed2Pointer"), root:FindFirstChild("Speed2Edge")
+	check(ptr ~= nil and edge ~= nil, "a pointer and an edge dot")
+	o:update({}, nil, 0, 0)
+	eq(ptr.Visible, false, "still: no pointer")
+	eq(edge.Visible, false, "and no edge dot")
+	o:update({}, nil, 1000, 0) -- (1 px / ms x sensitivity 0.5 = half the radius)
+	eq(ptr.Visible, true, "moving: a pointer")
+	eq(ptr.Size, UDim2.fromOffset(10, 4), "half the radius long, 20 degrees wide at its end")
+	eq(ptr.Rotation, 0, "towards the right")
+	eq(ptr.Position, UDim2.fromOffset(165, 50), "from the middle")
+	eq(edge.Visible, true, "an edge dot")
+	eq(edge.Position, UDim2.fromOffset(176, 46), "on the ring towards the right")
+	eq(edge.BackgroundColor3, Color3.fromRGB(177, 177, 177), "half way from inner to outer (NohBoard truncates)")
+	local gr = ptr:FindFirstChildOfClass("UIGradient")
+	check(gr ~= nil, "the pointer fades along its length")
+	o:update({}, nil, 0, 3000)
+	eq(ptr.Rotation, 90, "moving down: pointing down")
+	eq(ptr.Size, UDim2.fromOffset(20, 7), "never longer than the radius")
+	eq(edge.Position, UDim2.fromOffset(156, 66), "on the ring below")
+	eq(edge.BackgroundColor3, Color3.fromRGB(255, 255, 255), "all the way: the outer colour")
+	o:update({}, nil, 0, 0)
+	eq(ptr.Visible, false, "still again: no pointer")
+	local o2 = Overlay.new(Instance.new("ScreenGui"), model, { wedge = "rbxasset://wedge.png" })
+	local p2 = o2.root:FindFirstChild("Speed2Pointer")
+	eq(p2 and p2.ClassName, "ImageLabel", "with the wedge picture: the pointer is that picture")
+	eq(p2 and p2.Image, "rbxasset://wedge.png", "its image")
+	o2:destroy()
+end
+
+section("mouse speed: NohBoard's smoothing")
+local sm = Overlay.sampler()
+local function feed(px, secs, step)
+	for _ = 1, math.floor(secs / step + 0.5) do sm:add(px, 0, step) end
+	local vx = sm:value()
+	return vx
+end
+eq(sm:value(), 0, "nothing yet: still")
+local v = feed(1, 0.5, 1 / 60)
+check(math.abs(v - 60) < 1, "1 px a frame at 60 FPS: 60 px/s (" .. v .. ")")
+v = feed(0, 0.5, 1 / 60)
+eq(v, 0, "half a second still: 0")
+sm:add(30, 0, 1 / 60)
+v = feed(0, 1 / 60, 1 / 60)
+check(v > 100 and v < 400, "one 30 px jump: averaged over 5 samples (" .. v .. ")")
+v = feed(0, 0.2, 1 / 60)
+eq(v, 0, "gone after 5 samples")
+v = feed(4, 0.5, 1 / 240)
+check(math.abs(v - 960) < 10, "the same speed at 240 FPS (" .. v .. ")")
+sm:reset()
+eq(sm:value(), 0, "reset: still")
 
 section("destroy")
 o:destroy()

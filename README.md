@@ -165,7 +165,7 @@ buttons.
   paths (about 50 characters), so a picture whose path is longer is copied once to `TASpectrum/nb` and loaded from there. NohBoard draws its pictures
   and some backgrounds on pure green for OBS's chroma key; NohBoard Remove Green Screen (on by default) makes that green
   see-through: each picture is cleaned once in the background (a copy in `TASpectrum/nb`, NohBoard's own files stay as
-  they are) and the key shows its colour until the copy is ready. Live it shows the keys you hold, the mouse wheel and the mouse speed; while testing
+  they are) and the key shows its colour until the copy is ready. Live it shows the keys you hold, the mouse wheel and the mouse speed (drawn and smoothed as NohBoard does: a ring, and a pointer towards where the mouse goes); while testing
   or paused it shows the frame's keys. Keys of other shapes than a rectangle (the L-shaped Enter) are drawn without
   their outline. It sits in the bottom-left corner; turn on Move NohBoard to drag it somewhere else or drag its
   bottom-right corner to resize it (clicks on it aren't recorded while Move NohBoard is on), or set NohBoard X / Y
