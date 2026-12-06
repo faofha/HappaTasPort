@@ -1,5 +1,5 @@
 -- ================================================================================================
---  KIT SWINGS AND VINES  (TASpectrum world plugin, order 63, always on: it only starts or ends the game's own
+--  KIT SWINGS, VINES AND BALLOONS  (TASpectrum world plugin, order 63, always on: it only starts or ends the game's own
 --  ride): the EToH kit's Swing (a Handle on a hinge under a Top part) and Vine (a rope from an AttachmentPart
 --  you grab at the VinePart), kit 6.1.3 Mountables. Touching one runs the game's own ride (read live,
 --  2026-12-06): the handle (a Vine: a copy of its RopeBar) is welded (Utility.Character.carryPart) above the
@@ -18,6 +18,14 @@
 --     handle is put where the frame had it first), then the root gets the frame's place and speed back
 --   * a ride going while the end of an older cooldown comes (it would put the handle back on its rest place,
 --     the character with it, and let the object be grabbed twice): undone on the next frame
+--  Balloons (BalloonDispenser: a Dispenser part + BalloonConfiguration) work the same way with two
+--  differences: a touch makes a new RopeBar copy (carried like a Vine's) and a balloon on a rope that rises
+--  (LinearVelocity), and the "busy" mark is a table (rideDebounce[root] = true from the touch to 0.1 s after
+--  the end) next to the kit's mountedCOs table, whose entry the kit's loop watches (cleared: the ride ends).
+--  A ride started again in the middle is spawned by the kit at the dispenser: its balloon is moved up above
+--  the root, the rope tight, and comes full size (live: a balloon still inflating, ~0.2 studs across, can't
+--  hold the character up: it fell for ~0.15 s; the template's Inflate attributes are taken off while the kit
+--  copies it). (Not put back: a Timer's countdown starts again.)
 -- ================================================================================================
 local Env = import("platform/env")
 
@@ -28,18 +36,23 @@ local NEAR = 1.5 -- (studs off the swing's circle / past the vine's rope; live t
 local RESCAN = 2 -- (seconds between looks for the objects)
 local PLATFORM_STANDING = Enum.HumanoidStateType.PlatformStanding.Value
 
+local CHAR -- (E.char: a Balloon's busy mark is keyed by the root)
+
 function Mountables.new(E)
+	CHAR = E.char
 	E.tl:addColumn("Mount", "list", 1, { key = "Mount" })
 	return setmetatable({ E = E, list = nil, scanned = -math.huge }, Mountables)
 end
 
--- what a Model in ClientParts is: "swing", "vine" or nil
+-- what a Model in ClientParts is: "swing", "vine", "balloon" or nil
 local function kindOf(m)
 	if not m:IsA("Model") then return nil end
 	local h, top = m:FindFirstChild("Handle"), m:FindFirstChild("Top")
 	if h and top and h:IsA("BasePart") and top:IsA("BasePart") then return "swing" end
 	local v, ap, vc = m:FindFirstChild("VinePart"), m:FindFirstChild("AttachmentPart"), m:FindFirstChild("VineConstraint")
 	if v and ap and vc and v:IsA("BasePart") and ap:IsA("BasePart") then return "vine" end
+	local d = m:FindFirstChild("Dispenser")
+	if d and d:IsA("BasePart") and m:FindFirstChild("BalloonConfiguration") then return "balloon" end
 	return nil
 end
 Mountables.kindOf = kindOf
@@ -61,6 +74,7 @@ local function resolve(o)
 					local okG, gl = pcall(ups, g)
 					if okG and type(gl) == "table" then
 						local hasModel, flag, rest, weld, lib = false, nil, nil, nil, nil
+						local plain = {}
 						local n = 0
 						for k in pairs(gl) do if type(k) == "number" and k > n then n = k end end
 						for k = 1, n do
@@ -69,12 +83,24 @@ local function resolve(o)
 							if type(u) == "boolean" and not flag then flag = k end
 							if typeof(u) == "CFrame" and not rest then rest = u end
 							if typeof(u) == "Instance" and u:IsA("WeldConstraint") and not weld then weld = u end
+							if type(u) == "table" and getmetatable(u) == nil and rawget(u, "Character") == nil
+								and rawget(u, "__instance") == nil and rawget(u, "JumpButton") == nil then
+								plain[#plain + 1] = u
+							end
 						end
-						if hasModel and flag then
+						local balloon = o.kind == "balloon" and plain[2] ~= nil
+						if hasModel and (flag or balloon) then
 							for _, u in pairs(list) do
 								if type(u) == "table" and type(rawget(u, "Character")) == "table" then lib = u end
 							end
 							o.mount, o.flag, o.rest, o.weld, o.lib = g, flag, rest, weld, lib
+							if balloon then
+								o.flag, o.debounce, o.mounted = nil, plain[1], plain[2]
+								for k = 1, n do
+									local u = gl[k]
+									if typeof(u) == "Instance" and u:IsA("Model") and u.Parent == nil then o.template = u break end
+								end
+							end
 							return
 						end
 					end
@@ -85,6 +111,10 @@ local function resolve(o)
 end
 
 local function flagOf(o)
+	if o.debounce then
+		local hrp = CHAR and CHAR.hrp
+		return hrp ~= nil and o.debounce[hrp] == true
+	end
 	local get = Env.getupvalue
 	if not get then return nil end
 	local ok, v = pcall(get, o.mount, o.flag)
@@ -92,6 +122,12 @@ local function flagOf(o)
 	return nil
 end
 local function setFlag(o, v)
+	if o.debounce then
+		local hrp = CHAR and CHAR.hrp
+		if hrp then o.debounce[hrp] = v or nil end
+		return
+	end
+	if not o.flag then return end
 	local set = Env.setupvalue
 	if set and o.mount then pcall(set, o.mount, o.flag, v) end
 end
@@ -123,6 +159,7 @@ function Mountables:objects()
 				local o = old[d] or { model = d, kind = kind }
 				o.path = d:GetFullName()
 				o.part = kind == "swing" and d:FindFirstChild("Handle") or d:FindFirstChild("VinePart")
+				if kind == "balloon" then o.part = d:FindFirstChild("Dispenser") end
 				o.top = kind == "swing" and d:FindFirstChild("Top") or d:FindFirstChild("AttachmentPart")
 				-- (looked up again each time: the kit may have run the object again)
 				o.mount = nil
@@ -226,6 +263,12 @@ function Mountables:endRide(o)
 			end
 		end
 	end
+	-- (a Balloon whose jump-off is turned off: its kit loop ends the ride once its mountedCOs entry is gone)
+	local hrp = self.E.char.hrp
+	if o.kind == "balloon" and o.mounted and hrp and self:live(o) then
+		local m = o.mounted[hrp]
+		if type(m) == "table" then m[o.model] = nil end
+	end
 	if self:live(o) then return end
 	-- (the ride never happened at this time: no cooldown, the handle where it was before it)
 	setFlag(o, false)
@@ -246,7 +289,15 @@ function Mountables:startRide(o)
 	local hrp = self.E.char.hrp
 	if not (hrp and o.mount) then return false end
 	setFlag(o, false)
+	local inflate = {}
+	if o.template then
+		for _, d in ipairs(o.template:GetDescendants()) do
+			local v = d:GetAttribute("Inflate")
+			if v ~= nil then inflate[d] = v; d:SetAttribute("Inflate", nil) end
+		end
+	end
 	task.spawn(pcall, o.mount, hrp, true)
+	for d, v in pairs(inflate) do d:SetAttribute("Inflate", v) end
 	return self:live(o)
 end
 
@@ -266,7 +317,7 @@ function Mountables:guard()
 						o.part.AssemblyLinearVelocity = s[2]
 						o.part.AssemblyAngularVelocity = s[3]
 					end
-				else
+				elseif o.kind == "vine" then
 					stopFade(o)
 					o.part.Transparency = 1
 				end
@@ -316,6 +367,29 @@ function Mountables:follow(tl, n, ahead)
 	hrp.CFrame = cf
 	hrp.AssemblyLinearVelocity = ch:linAt(tl, n)
 	hrp.AssemblyAngularVelocity = ch:angAt(tl, n)
+	if o.kind == "balloon" then self:lift(o) end
+end
+
+-- a Balloon ride started again: the kit spawned its balloon at the dispenser; up above the root's rope bar,
+-- the rope tight (as it is while rising), at the root's speed
+function Mountables:lift(o)
+	local hrp = self.E.char.hrp
+	if not hrp then return end
+	for _, w in ipairs(hrp:GetChildren()) do
+		local bar = w:IsA("WeldConstraint") and w.Part1
+		if bar and bar:IsDescendantOf(o.model) then
+			local rope = bar:FindFirstChildOfClass("RopeConstraint")
+			local a0, a1 = rope and rope.Attachment0, rope and rope.Attachment1
+			local main = a1 and a1.Parent
+			local model = main and main.Parent
+			if a0 and main and main:IsA("BasePart") and model and model:IsA("Model") then
+				local d = a0.WorldPosition + Vector3.new(0, rope.Length, 0) - a1.WorldPosition
+				model:PivotTo(model:GetPivot() + d)
+				main.AssemblyLinearVelocity = hrp.AssemblyLinearVelocity
+			end
+			return
+		end
+	end
 end
 
 function Mountables:onBeginRecording(tl, n) self:follow(tl, n) end

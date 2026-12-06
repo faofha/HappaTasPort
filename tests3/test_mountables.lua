@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum: the EToH kit's Swing and Vine (world/kit/mountables.lua).
+-- TASpectrum: the EToH kit's Swing, Vine and Balloon (world/kit/mountables.lua).
 -- Found live (EToH kit 6.1.3 test place, 2026-12-06): the ride is the kit's script (Mountables.Swing / Vine): the
 -- handle (a Vine: a copy of its RopeBar) welded above the root, PlatformStand (Swing only), a jump-off listener on
 -- the kit's JumpButton.JumpEvent, a "busy" flag until the end of a cooldown (task.delay), where a Swing's handle
@@ -159,7 +159,86 @@ local function runVine(model, RopeBar)
 	return S, touched
 end
 
+-- a BalloonDispenser: a Dispenser part, a BalloonConfiguration, the RopeBar and BalloonModel templates (the
+-- kit takes them out of the model); a touch makes copies: the bar carried on the root, the balloon on an
+-- 8-stud rope from it, rising
+local balloonM = Instance.new("Model"); balloonM.Name = "BalloonDispenser"
+local dispenser = part("Dispenser", CFrame.new(-40, 1, 0), Vector3.new(4, 1, 4), balloonM)
+local bcfg = Instance.new("Configuration"); bcfg.Name = "BalloonConfiguration"; bcfg.Parent = balloonM
+local bBar = part("RopeBar", CFrame.new(), Vector3.new(4, 0.4, 0.4), nil)
+local bA0 = Instance.new("Attachment"); bA0.Name = "RopeAttachment"; bA0.Parent = bBar
+local bRope = Instance.new("RopeConstraint"); bRope.Attachment0 = bA0; bRope.Parent = bBar
+local bModel = Instance.new("Model"); bModel.Name = "BalloonModel"
+local bMain = part("Main", CFrame.new(), Vector3.new(2, 2, 2), bModel)
+bMain:SetAttribute("Inflate", true)
+local bAtt = Instance.new("Attachment"); bAtt.Name = "BalloonAttachment"; bAtt.Parent = bMain
+balloonM.Parent = cp
+local BALLOON_ROPE = 8
+
+-- the kit's Balloon (Mountables.Balloon, shortened: dispense's upvalues in the same order)
+local function runBalloon(model, barTemplate, balloonTemplate)
+	local Dispenser = model.Dispenser
+	local S = { allowJump = true, loop = nil }
+	local rideDebounce, mountedCOs = {}, {}
+	local scope = setmetatable({}, { __index = {} }) -- (the kit's scope object: not a plain table)
+	local dispense
+	dispense = function(attachTo, isPlayer)
+		if rideDebounce[attachTo] then return end
+		rideDebounce[attachTo] = true
+		mountedCOs[attachTo] = mountedCOs[attachTo] or {}
+		mountedCOs[attachTo][model] = "Balloon"
+		local bar = barTemplate:Clone()
+		bar.CFrame = attachTo.CFrame + attachTo.CFrame.UpVector * (attachTo.Size.Y / 2)
+		bar.Anchored = false
+		bar.Parent = model
+		lib.Character.carryPart(true, bar, attachTo)
+		local balloon = balloonTemplate:Clone()
+		balloon.Parent = model
+		local main = balloon.Main
+		main.Anchored = false
+		balloon:PivotTo(CFrame.new(Dispenser.Position))
+		local rope = bar:FindFirstChildOfClass("RopeConstraint")
+		rope.Length = BALLOON_ROPE
+		rope.Attachment1 = main.BalloonAttachment
+		for _, bp in ipairs(balloon:GetDescendants()) do
+			if bp:IsA("BasePart") and bp:GetAttribute("Inflate") then bp.Size = Vector3.zero end -- (then tweened)
+		end
+		log[#log + 1] = "balloon dispense"
+		local conn
+		local function dismountBalloon()
+			if conn then conn:Disconnect() end
+			if S.loop then S.loop:Disconnect(); S.loop = nil end
+			lib.Character.carryPart(false, bar, attachTo)
+			bar:Destroy(); balloon:Destroy()
+			if mountedCOs[attachTo] then mountedCOs[attachTo][model] = nil end
+			log[#log + 1] = "balloon dismount"
+			task.delay(0.1, function() rideDebounce[attachTo] = nil; log[#log + 1] = "balloon reset" end)
+		end
+		UP[dismountBalloon] = { get = function() return { bar, attachTo, lib, mountedCOs, model, balloon } end }
+		if S.allowJump then
+			local listener = function(j) if j then dismountBalloon() end end
+			UP[listener] = { get = function() return { dismountBalloon } end }
+			conn = jumpEvent.Event:Connect(listener)
+		end
+		-- (its loop: ends the ride when the mountedCOs entry is gone)
+		S.loop = game:GetService("RunService").Heartbeat:Connect(function()
+			if not (mountedCOs[attachTo] and mountedCOs[attachTo][model]) then dismountBalloon() end
+		end)
+	end
+	UP[dispense] = { get = function() return { Dispenser, rideDebounce, scope, mountedCOs, model, barTemplate, lib,
+		balloonTemplate } end }
+	local touched = function(p)
+		local root = p.Parent and p.Parent:FindFirstChild("HumanoidRootPart")
+		if root then dispense(root, true) end
+	end
+	UP[touched] = { get = function() return { lib, Dispenser, {}, dispense } end }
+	Dispenser.Touched:Connect(touched)
+	S.debounce, S.mounted = rideDebounce, mountedCOs
+	return S, touched
+end
+
 local SW, swingTouch, swingWeld = runSwing(swing)
+local BL, balloonTouch = runBalloon(balloonM, bBar, bModel)
 local VN, vineTouch = runVine(vineM, ropeBar)
 
 check(boot(30), "boots")
@@ -368,5 +447,97 @@ eq(liveOut, 0, "and not after them")
 check(afterRide > 5, "(frames after the ride were played: " .. afterRide .. ")")
 E.modes:request("idle"); M.steps(3)
 check(not live(vn) and not live(sw), "the run ends off the vine: nothing going")
+
+section("balloons: found, recorded, back in the ride, back before it, Test")
+local bl = find("balloon")
+check(bl ~= nil and bl.mount ~= nil, "the BalloonDispenser and its dispense")
+check(bl and bl.debounce == BL.debounce and bl.mounted == BL.mounted, "its busy marks (rideDebounce) and mountedCOs")
+check(bl and bl.template == bModel, "its balloon template")
+local function balloons() local k = 0 for _, c in ipairs(balloonM:GetChildren()) do if c.Name == "BalloonModel" then k = k + 1 end end return k end
+-- a run: 10 frames, the touch, 40 frames rising, the jump off, 10 frames
+E.modes:request("create"); M.steps(2)
+E.modes:seek(tl:count()); M.steps(2)
+E.modes:request("unpause"); M.steps(10)
+hrp.CFrame = CFrame.new(-40, 4, 0)
+balloonTouch(hrp)
+check(live(bl), "the kit's balloon ride started on the touch")
+local bStart = tl:count() + 1
+for k = 1, 40 do
+	hrp.CFrame = CFrame.new(-40, 4 + k * 0.1, 0); hrp.AssemblyLinearVelocity = Vector3.new(0, 5, 0)
+	M.step(1 / 60)
+end
+local bEnd = tl:count()
+jumpEvent.Event:Fire(true)
+check(not live(bl), "jumped off")
+hrp.CFrame = CFrame.new(-50, 4, 0); hrp.AssemblyLinearVelocity = Vector3.zero
+M.steps(10)
+E.modes:request("pause"); M.steps(30)
+eq(tl:getList("Mount", bStart + 5), bl.path, "its frames say the balloon")
+check(tl:getList("Mount", bEnd + 5) == nil, "not after the jump")
+
+-- back into the ride: the kit's dispense again, the balloon full size above the root, the rope tight
+local bMid = bStart + 20
+E.modes:seek(bMid); M.steps(2)
+check(not live(bl), "paused there: no ride going")
+local dis = count("balloon dispense")
+E.modes:request("unpause"); M.step(1 / 60)
+check(live(bl), "unpausing started the ride again")
+eq(count("balloon dispense"), dis + 1, "through the kit's dispense")
+eq(balloons(), 1, "one balloon")
+local nb
+for _, c in ipairs(balloonM:GetChildren()) do if c.Name == "BalloonModel" then nb = c end end
+local nm = nb and nb:FindFirstChild("Main")
+check(nm and nm.Size.Magnitude > 3, "full size (not inflating from nothing: " .. tostring(nm and nm.Size) .. ")")
+eq(bMain:GetAttribute("Inflate"), true, "the template's Inflate attribute put back")
+local nbar
+for _, w in ipairs(hrp:GetChildren()) do if w.ClassName == "WeldConstraint" and w.Part1 and w.Part1.Name == "RopeBar" then nbar = w.Part1 end end
+local r = nbar and nbar:FindFirstChildOfClass("RopeConstraint")
+check(r and math.abs(r.Attachment1.WorldPosition.Y - r.Attachment0.WorldPosition.Y - BALLOON_ROPE) < 0.01
+	and (r.Attachment1.WorldPosition - r.Attachment0.WorldPosition).Magnitude < BALLOON_ROPE + 0.01,
+	"the balloon right above its bar, the rope tight")
+check(BL.debounce[hrp] == true, "busy")
+
+-- the end of an older cooldown during the ride: undone
+BL.debounce[hrp] = nil
+M.step(1 / 60)
+check(BL.debounce[hrp] == true and live(bl), "busy again, still riding")
+
+-- back before the grab: the kit's dismount, no cooldown left, nothing of it left
+E.modes:request("pause"); M.steps(2)
+local dd = count("balloon dismount")
+E.modes:seek(bStart - 5); M.steps(2)
+check(not live(bl), "paused before the grab: no ride")
+eq(count("balloon dismount"), dd + 1, "the kit's way")
+check(BL.debounce[hrp] == nil, "no cooldown")
+eq(balloons(), 0, "its balloon gone")
+
+-- a dispenser whose jump-off is off: the kit's own loop ends it (its mountedCOs entry cleared)
+BL.allowJump = false
+E.modes:seek(bMid); M.steps(2)
+E.modes:request("unpause"); M.step(1 / 60)
+check(live(bl), "riding (no jump-off listener)")
+E.modes:request("pause"); M.steps(2)
+E.modes:seek(bStart - 5); M.steps(3)
+check(not live(bl), "back before the grab: ended through its loop")
+eq(balloons(), 0, "its balloon gone")
+BL.allowJump = true
+
+-- Test: on the recorded frames only
+E.modes:seek(1); M.steps(2)
+E.modes:request("test")
+local bIn, bOut, bAfter = 0, 0, 0
+for k = 1, 600 do
+	M.step(1 / 60)
+	if E.mode ~= 3 then break end
+	local f = E.frame
+	if f > bStart - 10 and f <= tl:count() then
+		if tl:getList("Mount", f) then if live(bl) then bIn = bIn + 1 end
+		elseif f < bStart - 2 then bAfter = bAfter + 1; if live(bl) then bOut = bOut + 1 end end
+	end
+end
+check(bIn > 10, "the balloon ridden on its frames in Test (" .. bIn .. ")")
+check(bAfter > 3, "(frames before the grab played: " .. bAfter .. ")")
+eq(bOut, 0, "and not before them")
+E.modes:request("idle"); M.steps(3)
 
 finish()
