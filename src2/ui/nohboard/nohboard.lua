@@ -40,7 +40,8 @@ function NohBoard.new(E)
 	local self = setmetatable({ E = E, files = NbFiles.new(E.files), uis = Env.svc("UserInputService"),
 		http = Env.svc("HttpService"), overlay = nil, sg = nil, dirty = false, said = nil, wheel = nil, wheelAt = -1,
 		cache = nil, lastMouse = nil, assets = {}, holder = nil, model = nil, placeDirty = false, moveDirty = false,
-		lookDirty = false, drag = nil, keying = {}, keyingN = 0, unkeyable = {} }, NohBoard)
+		lookDirty = false, drag = nil, keying = {}, keyingN = 0, unkeyable = {}, live = Overlay.sampler(), sp = nil,
+		wedgeAsset = nil }, NohBoard)
 	self.phone = Touch.wanted(self.uis)
 	if self.phone then return self end
 	-- (rebuilt on the next frame after one of its settings changes)
@@ -378,6 +379,61 @@ function NohBoard:image(layout, file, style)
 	return a or nil
 end
 
+-- the speed pointer's wedge picture (ui/nohboard/png), written once to TASpectrum/nb (not compressed: made at once);
+-- nil where pictures can't be loaded (the overlay draws a plain bar then)
+local WEDGE = SHORT .. "/wedge1.png"
+function NohBoard:wedge()
+	if self.wedgeAsset == nil then
+		self.wedgeAsset = false
+		local files = self.E.files
+		if Env.getcustomasset then
+			if not files:exists(WEDGE) and (files:isFolder(SHORT) or files:makeFolder(SHORT)) then
+				files:write(WEDGE, Png.encodeStored(Png.wedge(64)))
+			end
+			if files:exists(WEDGE) then
+				local ok, res = pcall(Env.getcustomasset, WEDGE)
+				if ok and type(res) == "string" then self.wedgeAsset = res end
+			end
+		end
+	end
+	return self.wedgeAsset or nil
+end
+
+-- the mouse speed at frame f of a TAS (px / s), smoothed as NohBoard does: the next frame adds one frame's move; any
+-- other frame starts again from the frames covering the last (SAMPLES + 1) samples before it
+local BACK = Overlay.SAMPLE * (Overlay.SAMPLES + 1)
+local function frameMove(tl, i)
+	local dt = tl:get("FrameTime", i, 1)
+	if i < 2 or not (dt and dt > 0) then return 0, 0, dt end
+	local x1, y1 = tl:getN("Mouse", i)
+	local x0, y0 = tl:getN("Mouse", i - 1)
+	return (x1 or 0) - (x0 or 0), (y1 or 0) - (y0 or 0), dt
+end
+function NohBoard:speedAt(tl, f)
+	local c = self.sp
+	if c and c.tl == tl and c.version == tl.version then
+		if c.f == f then return c.vx, c.vy end
+		if f == c.f + 1 then
+			c.sm:add(frameMove(tl, f))
+			c.f = f
+			c.vx, c.vy = c.sm:value()
+			return c.vx, c.vy
+		end
+	end
+	c = c or { sm = Overlay.sampler() }
+	c.tl, c.version, c.f = tl, tl.version, f
+	c.sm:reset()
+	local first, t = f, 0
+	while first > 1 and t < BACK and f - first < 5000 do
+		t = t + (tl:get("FrameTime", first, 1) or 0)
+		first = first - 1
+	end
+	for i = first, f do c.sm:add(frameMove(tl, i)) end
+	c.vx, c.vy = c.sm:value()
+	self.sp = c
+	return c.vx, c.vy
+end
+
 -- a colour setting ("#RRGGBB") as a Color3 (black if it can't be read)
 local function color(v)
 	local ok, c = pcall(function() return Color3.fromHex(tostring(v):sub(2)) end)
@@ -422,7 +478,7 @@ function NohBoard:rebuild()
 	if not model then return self:say("NohBoard: " .. tostring(why)) end
 	if why then self:say("NohBoard: " .. why) end
 	self.overlay = Overlay.new(holder, model, { image = function(file) return self:image(layout, file, style) end,
-		look = self:look() })
+		look = self:look(), wedge = self:wedge() })
 	self.model = model
 	local root = self.overlay.root
 	root.AnchorPoint = Vector2.new(0, 0)
@@ -494,13 +550,9 @@ function NohBoard:update(tl, f)
 	if f then
 		held = self:heldAt(tl, f)
 		wheel = frameWheel(tl, f)
-		local dt = tl:get("FrameTime", f, 1)
-		if f > 1 and dt and dt > 0 then
-			local x1, y1 = tl:getN("Mouse", f)
-			local x0, y0 = tl:getN("Mouse", f - 1)
-			vx, vy = ((x1 or 0) - (x0 or 0)) / dt, ((y1 or 0) - (y0 or 0)) / dt
-		end
+		vx, vy = self:speedAt(tl, f)
 		self.lastMouse = nil
+		self.live:reset()
 	else
 		self.cache = nil
 		held = self.E.inputs.held
@@ -509,16 +561,18 @@ function NohBoard:update(tl, f)
 		local uis = self.uis
 		local locked = uis.MouseBehavior ~= Enum.MouseBehavior.Default
 		local lm = self.lastMouse
+		-- (the way the mouse moved since the last frame, fed to NohBoard's smoothing)
 		if locked then
 			local d = uis:GetMouseDelta()
-			local dt = lm and (now - lm.t) or 0
-			if dt > 0 then vx, vy = d.X / dt, d.Y / dt end
+			if lm then self.live:add(d.X, d.Y, now - lm.t) end
 			self.lastMouse = { t = now }
 		else
 			local p = uis:GetMouseLocation()
-			if lm and lm.x and now > lm.t then vx, vy = (p.X - lm.x) / (now - lm.t), (p.Y - lm.y) / (now - lm.t) end
+			if lm and lm.x then self.live:add(p.X - lm.x, p.Y - lm.y, now - lm.t) end
 			self.lastMouse = { t = now, x = p.X, y = p.Y }
 		end
+		vx, vy = self.live:value()
+		self.sp = nil
 	end
 	o:update(held or {}, wheel, vx or 0, vy or 0)
 end

@@ -82,6 +82,34 @@ eq(Raw.keyGreen(string.char(66, 86, 77, 255)), string.char(66, 86, 77, 255), "a 
 eq(Raw.isGreen(0, 255, 0), true, "pure green is the green screen")
 eq(Raw.isGreen(30, 30, 30), false, "dark grey isn't")
 
+section("written without compression (made at once, no yields)")
+if p then
+	local st = Raw.encodeStored(p.width, p.height, p.rgba)
+	local back = inThread(Raw.decode, st)
+	check(back ~= nil and back.rgba == p.rgba, "read back the same")
+	local t = {}
+	for i = 1, 200 * 100 do t[i] = string.char(i % 256, 3, 7, 255) end
+	local big = table.concat(t)
+	local b2 = inThread(Raw.decode, Raw.encodeStored(200, 100, big))
+	check(b2 ~= nil and b2.rgba == big, "80 000 bytes (two stored blocks): read back the same")
+end
+
+section("the speed indicator's pointer: a 20-degree wedge")
+do
+	local w, h, px = Raw.wedge(64)
+	eq(w, 64, "as long as asked")
+	eq(h, 23, "2 x 64 x sin 10 degrees high, rounded up")
+	local function alpha(x, y) return px:byte(4 * (y * w + x) + 4) end
+	eq(alpha(60, 11), 255, "solid along its middle")
+	eq(alpha(2, 0), 0, "nothing near its tip, off the middle")
+	check(alpha(30, 9) > 0 and alpha(30, 5) == 0, "the slanted edge (" .. alpha(30, 9) .. ", " .. alpha(30, 5) .. ")")
+	local area = 0
+	for i = 4, #px, 4 do area = area + px:byte(i) / 255 end
+	local want = 20 / 360 * math.pi * 64 * 64
+	check(math.abs(area - want) / want < 0.02, "covers a 20-degree slice of a circle (" .. math.floor(area) .. " of " .. math.floor(want) .. " px)")
+	eq(px:byte(4 * (11 * w + 60) + 1), 255, "white (the gradient colours it)")
+end
+
 section("pictures it doesn't read")
 eq(inThread(Raw.decode, "not a png"), nil, "not a PNG")
 eq(inThread(Raw.decode, FX_RGBA:sub(1, 60)), nil, "cut short")

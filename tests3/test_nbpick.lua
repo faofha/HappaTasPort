@@ -339,4 +339,43 @@ byId = {}
 for _, k in ipairs(ov and ov.keys or {}) do byId[k.el.id] = k end
 eq(pic(1), keyed, "on again: the copy made before, at once")
 s:set("showNohBoard", 0)
+
+section("the mouse speed indicator as NohBoard draws it")
+-- (its pointer is a 20-degree wedge picture TASpectrum writes once, TASpectrum/nb/wedge1.png; the speed is smoothed as
+-- NohBoard does, from the TAS's own frames while testing or paused)
+makefolder(ROOT .. "/Pics/mouse")
+M.fs[ROOT .. "/Pics/mouse/keyboard.json"] = '{ "Width": 100, "Height": 100, "Elements": [ { "__type": "MouseSpeedIndicator", '
+	.. '"Id": 9, "Location": { "X": 50, "Y": 50 }, "Radius": 20 } ] }'
+s:set("nohboardLayout", "Pics/mouse")
+s:set("showNohBoard", 1)
+M.steps(3)
+ov = E.nohboard.overlay
+local ptr = ov and ov.root:FindFirstChild("Speed9Pointer")
+eq(ptr and ptr.ClassName, "ImageLabel", "the pointer is a wedge picture")
+eq(ptr and ptr.Image, "rbxasset://custom/TASpectrum/nb/wedge1.png", "loaded from TASpectrum/nb")
+local w = M.fs["TASpectrum/nb/wedge1.png"] and Png.decode(M.fs["TASpectrum/nb/wedge1.png"])
+check(w ~= nil and w.width == 64, "a PNG TASpectrum wrote")
+local FT = 1 / 60
+local function fakeTl(moveAt)
+	return { version = 1, get = function(_, col, f) return col == "FrameTime" and FT or nil end,
+		getN = function(_, col, f) local x = 0 for i = 1, f do x = x + moveAt(i) end return x, 0 end }
+end
+local steady = fakeTl(function() return 2 end)
+local vx = E.nohboard:speedAt(steady, 200)
+check(math.abs(vx - 120) < 1, "2 px a frame at 60 FPS: 120 px/s (" .. vx .. ")")
+vx = E.nohboard:speedAt(steady, 50)
+check(math.abs(vx - 120) < 1, "after a jump back: the same (" .. vx .. ")")
+local stop = fakeTl(function(i) return i <= 100 and 2 or 0 end)
+check(E.nohboard:speedAt(stop, 101) > 50, "just stopped: still fading out")
+eq(E.nohboard:speedAt(stop, 130), 0, "half a second later: 0")
+local jump = fakeTl(function(i) return i == 100 and 30 or 0 end)
+local a, b, c = E.nohboard:speedAt(jump, 99), E.nohboard:speedAt(jump, 101), E.nohboard:speedAt(jump, 112)
+check(a == 0 and b > 100 and c == 0, "one jump shows up, then fades (" .. a .. ", " .. b .. ", " .. c .. ")")
+check(E.nohboard:speedAt(jump, 101) == b, "paused on a frame: the same each time")
+local played = 0
+for f = 90, 101 do played = E.nohboard:speedAt(jump, f) end
+check(played > 100, "played frame by frame up to it: the jump shows too (" .. played .. ")")
+for f = 102, 112 do played = E.nohboard:speedAt(jump, f) end
+eq(played, 0, "and fades out")
+s:set("showNohBoard", 0)
 finish()

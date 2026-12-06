@@ -4,8 +4,12 @@
 --  (exact for rectilinear shapes like NohBoard's L-shaped Enter keys, 2-pixel steps where an edge slants; past
 --  MAX_STRIPS its bounding box). Text is a TextLabel centred on NohBoard's text position. A key's picture (the
 --  style's BackgroundImageFileName) is an ImageLabel when opts.image(file) gives an asset. update() writes only
---  the keys whose state changed. The mouse speed indicator: a circle and a dot that moves towards where the
---  mouse goes, further the faster (SPEED_FULL px/s = the edge).
+--  the keys whose state changed. The mouse speed indicator as NohBoard draws it (MouseSpeedIndicatorDefinition
+--  .Render): a ring and a centre dot (a fifth of the radius) in the inner colour; while the mouse moves, a 20-degree
+--  pointer from the middle (opts.wedge: a wedge picture, else a plain bar) and a dot on the ring, both towards the
+--  mouse's way, the pointer SENSITIVITY x speed (px / ms) x radius long (at most the radius) and fading from the
+--  inner colour to one mixed towards the outer colour by how far it reaches. Overlay.sampler() smooths the speed as
+--  NohBoard's MouseState does (a sample every SAMPLE s, the last SAMPLES averaged).
 --  opts.look (setLook to change it, no rebuild): { bgT, keyT = 0..1 see-through for the background and the keys
 --  (the text stays solid), colors = nil (the style's) or { bg, key, pressed, text, pressedText } (Color3),
 --  removeGreen = the style's background colour with its green screen taken away (pure green: see-through) }.
@@ -18,7 +22,9 @@ Overlay.__index = Overlay
 
 local MAX_STRIPS = 120
 local STEP = 2
-local SPEED_FULL = 2000
+local SENSITIVITY = 0.5 -- (NohBoard's MouseSensitivity 50 / 100)
+local SAMPLE, SAMPLES = 0.033, 5 -- (NohBoard's MouseState updateInterval 33 ms, mouseSmooth 5)
+local HALF_WEDGE = math.rad(10)
 local SHIFT_IDS = { 41, 42 }
 
 -- the x ranges inside the polygon on the line y (even-odd)
@@ -120,23 +126,45 @@ function Overlay.new(parent, model, opts)
 	self:paintBackground()
 	for _, el in ipairs(model.elements) do
 		if el.kind == "speed" then
-			local r = el.radius
-			local c = frame(root, "Speed" .. tostring(el.id), el.cx - r, el.cy - r, 2 * r, 2 * r)
-			c.BackgroundColor3 = model.speed.inner
-			local corner = Instance.new("UICorner")
-			corner.CornerRadius = UDim.new(1, 0)
-			corner.Parent = c
+			local r, sty, name = el.radius, el.style or model.speed, "Speed" .. tostring(el.id)
+			local function round(f)
+				local c = Instance.new("UICorner")
+				c.CornerRadius = UDim.new(1, 0)
+				c.Parent = f
+				return f
+			end
+			local ring = round(frame(root, name, el.cx - r, el.cy - r, 2 * r, 2 * r))
+			ring.BackgroundTransparency = 1
 			local st = Instance.new("UIStroke")
-			st.Color = model.speed.outer
-			st.Thickness = model.speed.outlineWidth
-			st.Parent = c
-			local d = math.max(4, math.floor(r / 3))
-			local dot = frame(c, "Dot", r - d / 2, r - d / 2, d, d)
-			dot.BackgroundColor3 = model.speed.outer
-			local dc = Instance.new("UICorner")
-			dc.CornerRadius = UDim.new(1, 0)
-			dc.Parent = dot
-			self.speed = { dot = dot, r = r, d = d, x = nil, y = nil }
+			st.Color = sty.inner
+			st.Thickness = sty.outlineWidth
+			st.Parent = ring
+			local sr = math.floor(r / 5)
+			local ptr
+			if self.opts.wedge then
+				ptr = Instance.new("ImageLabel")
+				ptr.Name = name .. "Pointer"
+				ptr.BackgroundTransparency = 1
+				ptr.BorderSizePixel = 0
+				ptr.Image = self.opts.wedge
+				ptr.Active = false
+				ptr.Parent = root
+			else
+				ptr = frame(root, name .. "Pointer", 0, 0, 0, 0)
+				ptr.BackgroundColor3 = Color3.new(1, 1, 1)
+			end
+			ptr.AnchorPoint = Vector2.new(0.5, 0.5)
+			ptr.Visible = false
+			ptr.ZIndex = 2
+			local grad = Instance.new("UIGradient")
+			grad.Parent = ptr
+			local edge = round(frame(root, name .. "Edge", 0, 0, 2 * sr, 2 * sr))
+			edge.Visible = false
+			edge.ZIndex = 2
+			local centre = round(frame(root, name .. "Centre", el.cx - sr, el.cy - sr, 2 * sr, 2 * sr))
+			centre.BackgroundColor3 = sty.inner
+			centre.ZIndex = 3
+			self.speed = { el = el, style = sty, r = r, sr = sr, ptr = ptr, grad = grad, edge = edge, len = 0, angle = nil }
 		else
 			local k = { el = el, parts = {}, down = false, shift = false }
 			local rc = el.rect
@@ -257,18 +285,63 @@ function Overlay:update(held, wheel, vx, vy)
 	end
 	local sp = self.speed
 	if sp then
-		local v = math.sqrt(vx * vx + vy * vy)
-		local dx, dy = 0, 0
-		if v > 1 then
-			local f = math.min(1, v / SPEED_FULL) * (sp.r - sp.d / 2)
-			dx, dy = math.floor(vx / v * f + 0.5), math.floor(vy / v * f + 0.5)
-		end
-		if dx ~= sp.x or dy ~= sp.y then
-			sp.x, sp.y = dx, dy
-			sp.dot.Position = UDim2.fromOffset(sp.r - sp.d / 2 + dx, sp.r - sp.d / 2 + dy)
+		vx, vy = vx or 0, vy or 0
+		local r = sp.r
+		-- (NohBoard: (int) Min(Radius, sensitivity x speed x Radius), speed in px / ms)
+		local len = math.floor(math.min(r, SENSITIVITY * math.sqrt(vx * vx + vy * vy) / 1000 * r))
+		local angle = len > 0 and math.atan2(vy, vx) or nil
+		if angle then angle = math.floor(math.deg(angle) * 4 + 0.5) / 4 end -- (a quarter degree is plenty)
+		if len ~= sp.len or angle ~= sp.angle then
+			sp.len, sp.angle = len, angle
+			local show = len > 0
+			sp.ptr.Visible = show
+			sp.edge.Visible = show
+			if show then
+				local a, el, sty = math.rad(angle), sp.el, sp.style
+				local k = len / r
+				local c1, o = sty.inner, sty.outer
+				local function mix(x, y) return math.floor((x * (1 - k) + y * k) * 255) end
+				local c2 = Color3.fromRGB(mix(c1.R, o.R), mix(c1.G, o.G), mix(c1.B, o.B))
+				local ca, sa = math.cos(a), math.sin(a)
+				sp.ptr.Size = UDim2.fromOffset(len, math.ceil(2 * len * math.sin(HALF_WEDGE)))
+				sp.ptr.Position = UDim2.fromOffset(math.floor(el.cx + ca * len / 2 + 0.5), math.floor(el.cy + sa * len / 2 + 0.5))
+				sp.ptr.Rotation = angle
+				sp.grad.Color = ColorSequence.new(c1, c2)
+				sp.edge.BackgroundColor3 = c2
+				sp.edge.Position = UDim2.fromOffset(math.floor(el.cx + ca * r + 0.5) - sp.sr, math.floor(el.cy + sa * r + 0.5) - sp.sr)
+			end
 			self.writes = self.writes + 1
 		end
 	end
+end
+
+-- NohBoard's mouse speed smoothing (MouseState): the way moved over each SAMPLE s is one sample (px / s), the speed
+-- shown is the average of the last SAMPLES (so one jump fades out over SAMPLES samples)
+local Sampler = {}
+Sampler.__index = Sampler
+Overlay.SAMPLE, Overlay.SAMPLES = SAMPLE, SAMPLES
+function Overlay.sampler()
+	local s = setmetatable({}, Sampler)
+	s:reset()
+	return s
+end
+function Sampler:reset()
+	self.dx, self.dy, self.t, self.ring, self.at = 0, 0, 0, {}, 0
+	for i = 1, SAMPLES do self.ring[i] = { 0, 0 } end
+end
+function Sampler:add(dx, dy, dt)
+	if not (dt and dt > 0) then return end
+	self.dx, self.dy, self.t = self.dx + (dx or 0), self.dy + (dy or 0), self.t + dt
+	if self.t >= SAMPLE - 1e-9 then
+		self.at = self.at % SAMPLES + 1
+		self.ring[self.at] = { self.dx / self.t, self.dy / self.t }
+		self.dx, self.dy, self.t = 0, 0, 0
+	end
+end
+function Sampler:value()
+	local x, y = 0, 0
+	for _, s in ipairs(self.ring) do x, y = x + s[1], y + s[2] end
+	return x / SAMPLES, y / SAMPLES
 end
 
 function Overlay:destroy()

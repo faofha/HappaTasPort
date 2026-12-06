@@ -22785,7 +22785,12 @@ __mods["ui/nohboard/layout"] = function(import)
 				if t == "MouseSpeedIndicator" then
 					local loc = type(e.Location) == "table" and e.Location or nil
 					if loc and tonumber(loc.X) and tonumber(loc.Y) then
-						el = { kind = "speed", id = e.Id, cx = tonumber(loc.X), cy = tonumber(loc.Y), radius = tonumber(e.Radius) or 20 }
+						local ps = per[tonumber(e.Id) or e.Id]
+						local own = ps and (ps.InnerColor or ps.OuterColor or ps.OutlineWidth) and {
+							inner = color(ps.InnerColor, Color3.fromRGB(100, 100, 100)), outer = color(ps.OuterColor, Color3.fromRGB(255, 255, 255)),
+							outlineWidth = tonumber(ps.OutlineWidth) or 1 }
+						el = { kind = "speed", id = e.Id, cx = tonumber(loc.X), cy = tonumber(loc.Y), radius = tonumber(e.Radius) or 20,
+							style = own or m.speed }
 					end
 				elseif t == "KeyboardKey" or t == "MouseKey" or t == "MouseScroll" then
 					local rect, poly = shape(e.Boundaries)
@@ -23002,12 +23007,12 @@ __mods["ui/nohboard/png"] = function(import)
 		for i = 1, #s do c = bxor(CRC[band(bxor(c, s:byte(i)), 255)], rshift(c, 8)) end
 		return bxor(c, 0xFFFFFFFF)
 	end
-	local function adler32(b, n)
+	local function adler32(b, n, noYield)
 		local a, s, last = 1, 0, 0
 		for i = 0, n - 1 do
 			a = (a + readu8(b, i)) % 65521
 			s = (s + a) % 65521
-			last = pace(i, last)
+			if not noYield then last = pace(i, last) end
 		end
 		return s * 65536 + a
 	end
@@ -23095,6 +23100,46 @@ __mods["ui/nohboard/png"] = function(import)
 		local z = "\120\1" .. Deflate.compress(buffer.tostring(raw)) .. pack(">I4", adler32(raw, n))
 		return SIG .. chunk("IHDR", pack(">I4I4BBBBB", w, h, 8, 6, 0, 0, 0)) .. chunk("IDAT", z) .. chunk("IEND", "")
 	end
+	function Png.encodeStored(w, h, rgba)
+		local stride = w * 4
+		local rows = {}
+		for y = 0, h - 1 do rows[y + 1] = "\0" .. rgba:sub(y * stride + 1, (y + 1) * stride) end
+		local raw = table.concat(rows)
+		local blocks, n = {}, #raw
+		local pos = 1
+		repeat
+			local part = raw:sub(pos, pos + 65534)
+			pos = pos + #part
+			blocks[#blocks + 1] = pack("<BI2I2", pos > n and 1 or 0, #part, 65535 - #part) .. part
+		until pos > n
+		local b = buffer.fromstring(raw)
+		local z = "\120\1" .. table.concat(blocks) .. pack(">I4", adler32(b, n, true))
+		return SIG .. chunk("IHDR", pack(">I4I4BBBBB", w, h, 8, 6, 0, 0, 0)) .. chunk("IDAT", z) .. chunk("IEND", "")
+	end
+	function Png.wedge(len)
+		local half = math.rad(10)
+		local h = math.ceil(2 * len * math.sin(half))
+		local px = buffer.create(len * h * 4)
+		local tanH, r2 = math.tan(half), len * len
+		for y = 0, h - 1 do
+			for x = 0, len - 1 do
+				local hit = 0
+				for sy = 0, 3 do
+					local oy = y + (sy + 0.5) / 4 - h / 2
+					for sx = 0, 3 do
+						local ox = x + (sx + 0.5) / 4
+						if ox * ox + oy * oy <= r2 and math.abs(oy) <= ox * tanH then hit = hit + 1 end
+					end
+				end
+				local i = (y * len + x) * 4
+				writeu8(px, i, 255)
+				writeu8(px, i + 1, 255)
+				writeu8(px, i + 2, 255)
+				writeu8(px, i + 3, math.floor(hit * 255 / 16 + 0.5))
+			end
+		end
+		return len, h, buffer.tostring(px)
+	end
 	function Png.keyColor(r, g, b)
 		local d = g - math.max(r, b)
 		if d <= SOFT then return r, g, b, 1 end
@@ -23129,7 +23174,9 @@ __mods["ui/nohboard/overlay"] = function(import)
 	Overlay.__index = Overlay
 	local MAX_STRIPS = 120
 	local STEP = 2
-	local SPEED_FULL = 2000
+	local SENSITIVITY = 0.5
+	local SAMPLE, SAMPLES = 0.033, 5
+	local HALF_WEDGE = math.rad(10)
 	local SHIFT_IDS = { 41, 42 }
 	local function spans(pts, y)
 		local xs = {}
@@ -23221,23 +23268,45 @@ __mods["ui/nohboard/overlay"] = function(import)
 		self:paintBackground()
 		for _, el in ipairs(model.elements) do
 			if el.kind == "speed" then
-				local r = el.radius
-				local c = frame(root, "Speed" .. tostring(el.id), el.cx - r, el.cy - r, 2 * r, 2 * r)
-				c.BackgroundColor3 = model.speed.inner
-				local corner = Instance.new("UICorner")
-				corner.CornerRadius = UDim.new(1, 0)
-				corner.Parent = c
+				local r, sty, name = el.radius, el.style or model.speed, "Speed" .. tostring(el.id)
+				local function round(f)
+					local c = Instance.new("UICorner")
+					c.CornerRadius = UDim.new(1, 0)
+					c.Parent = f
+					return f
+				end
+				local ring = round(frame(root, name, el.cx - r, el.cy - r, 2 * r, 2 * r))
+				ring.BackgroundTransparency = 1
 				local st = Instance.new("UIStroke")
-				st.Color = model.speed.outer
-				st.Thickness = model.speed.outlineWidth
-				st.Parent = c
-				local d = math.max(4, math.floor(r / 3))
-				local dot = frame(c, "Dot", r - d / 2, r - d / 2, d, d)
-				dot.BackgroundColor3 = model.speed.outer
-				local dc = Instance.new("UICorner")
-				dc.CornerRadius = UDim.new(1, 0)
-				dc.Parent = dot
-				self.speed = { dot = dot, r = r, d = d, x = nil, y = nil }
+				st.Color = sty.inner
+				st.Thickness = sty.outlineWidth
+				st.Parent = ring
+				local sr = math.floor(r / 5)
+				local ptr
+				if self.opts.wedge then
+					ptr = Instance.new("ImageLabel")
+					ptr.Name = name .. "Pointer"
+					ptr.BackgroundTransparency = 1
+					ptr.BorderSizePixel = 0
+					ptr.Image = self.opts.wedge
+					ptr.Active = false
+					ptr.Parent = root
+				else
+					ptr = frame(root, name .. "Pointer", 0, 0, 0, 0)
+					ptr.BackgroundColor3 = Color3.new(1, 1, 1)
+				end
+				ptr.AnchorPoint = Vector2.new(0.5, 0.5)
+				ptr.Visible = false
+				ptr.ZIndex = 2
+				local grad = Instance.new("UIGradient")
+				grad.Parent = ptr
+				local edge = round(frame(root, name .. "Edge", 0, 0, 2 * sr, 2 * sr))
+				edge.Visible = false
+				edge.ZIndex = 2
+				local centre = round(frame(root, name .. "Centre", el.cx - sr, el.cy - sr, 2 * sr, 2 * sr))
+				centre.BackgroundColor3 = sty.inner
+				centre.ZIndex = 3
+				self.speed = { el = el, style = sty, r = r, sr = sr, ptr = ptr, grad = grad, edge = edge, len = 0, angle = nil }
 			else
 				local k = { el = el, parts = {}, down = false, shift = false }
 				local rc = el.rect
@@ -23350,18 +23419,59 @@ __mods["ui/nohboard/overlay"] = function(import)
 		end
 		local sp = self.speed
 		if sp then
-			local v = math.sqrt(vx * vx + vy * vy)
-			local dx, dy = 0, 0
-			if v > 1 then
-				local f = math.min(1, v / SPEED_FULL) * (sp.r - sp.d / 2)
-				dx, dy = math.floor(vx / v * f + 0.5), math.floor(vy / v * f + 0.5)
-			end
-			if dx ~= sp.x or dy ~= sp.y then
-				sp.x, sp.y = dx, dy
-				sp.dot.Position = UDim2.fromOffset(sp.r - sp.d / 2 + dx, sp.r - sp.d / 2 + dy)
+			vx, vy = vx or 0, vy or 0
+			local r = sp.r
+			local len = math.floor(math.min(r, SENSITIVITY * math.sqrt(vx * vx + vy * vy) / 1000 * r))
+			local angle = len > 0 and math.atan2(vy, vx) or nil
+			if angle then angle = math.floor(math.deg(angle) * 4 + 0.5) / 4 end
+			if len ~= sp.len or angle ~= sp.angle then
+				sp.len, sp.angle = len, angle
+				local show = len > 0
+				sp.ptr.Visible = show
+				sp.edge.Visible = show
+				if show then
+					local a, el, sty = math.rad(angle), sp.el, sp.style
+					local k = len / r
+					local c1, o = sty.inner, sty.outer
+					local function mix(x, y) return math.floor((x * (1 - k) + y * k) * 255) end
+					local c2 = Color3.fromRGB(mix(c1.R, o.R), mix(c1.G, o.G), mix(c1.B, o.B))
+					local ca, sa = math.cos(a), math.sin(a)
+					sp.ptr.Size = UDim2.fromOffset(len, math.ceil(2 * len * math.sin(HALF_WEDGE)))
+					sp.ptr.Position = UDim2.fromOffset(math.floor(el.cx + ca * len / 2 + 0.5), math.floor(el.cy + sa * len / 2 + 0.5))
+					sp.ptr.Rotation = angle
+					sp.grad.Color = ColorSequence.new(c1, c2)
+					sp.edge.BackgroundColor3 = c2
+					sp.edge.Position = UDim2.fromOffset(math.floor(el.cx + ca * r + 0.5) - sp.sr, math.floor(el.cy + sa * r + 0.5) - sp.sr)
+				end
 				self.writes = self.writes + 1
 			end
 		end
+	end
+	local Sampler = {}
+	Sampler.__index = Sampler
+	Overlay.SAMPLE, Overlay.SAMPLES = SAMPLE, SAMPLES
+	function Overlay.sampler()
+		local s = setmetatable({}, Sampler)
+		s:reset()
+		return s
+	end
+	function Sampler:reset()
+		self.dx, self.dy, self.t, self.ring, self.at = 0, 0, 0, {}, 0
+		for i = 1, SAMPLES do self.ring[i] = { 0, 0 } end
+	end
+	function Sampler:add(dx, dy, dt)
+		if not (dt and dt > 0) then return end
+		self.dx, self.dy, self.t = self.dx + (dx or 0), self.dy + (dy or 0), self.t + dt
+		if self.t >= SAMPLE - 1e-9 then
+			self.at = self.at % SAMPLES + 1
+			self.ring[self.at] = { self.dx / self.t, self.dy / self.t }
+			self.dx, self.dy, self.t = 0, 0, 0
+		end
+	end
+	function Sampler:value()
+		local x, y = 0, 0
+		for _, s in ipairs(self.ring) do x, y = x + s[1], y + s[2] end
+		return x / SAMPLES, y / SAMPLES
 	end
 	function Overlay:destroy()
 		if self.root then self.root:Destroy() end
@@ -23392,7 +23502,8 @@ __mods["ui/nohboard/nohboard"] = function(import)
 		local self = setmetatable({ E = E, files = NbFiles.new(E.files), uis = Env.svc("UserInputService"),
 			http = Env.svc("HttpService"), overlay = nil, sg = nil, dirty = false, said = nil, wheel = nil, wheelAt = -1,
 			cache = nil, lastMouse = nil, assets = {}, holder = nil, model = nil, placeDirty = false, moveDirty = false,
-			lookDirty = false, drag = nil, keying = {}, keyingN = 0, unkeyable = {} }, NohBoard)
+			lookDirty = false, drag = nil, keying = {}, keyingN = 0, unkeyable = {}, live = Overlay.sampler(), sp = nil,
+			wedgeAsset = nil }, NohBoard)
 		self.phone = Touch.wanted(self.uis)
 		if self.phone then return self end
 		self.dirty = true
@@ -23684,6 +23795,55 @@ __mods["ui/nohboard/nohboard"] = function(import)
 		end
 		return a or nil
 	end
+	local WEDGE = SHORT .. "/wedge1.png"
+	function NohBoard:wedge()
+		if self.wedgeAsset == nil then
+			self.wedgeAsset = false
+			local files = self.E.files
+			if Env.getcustomasset then
+				if not files:exists(WEDGE) and (files:isFolder(SHORT) or files:makeFolder(SHORT)) then
+					files:write(WEDGE, Png.encodeStored(Png.wedge(64)))
+				end
+				if files:exists(WEDGE) then
+					local ok, res = pcall(Env.getcustomasset, WEDGE)
+					if ok and type(res) == "string" then self.wedgeAsset = res end
+				end
+			end
+		end
+		return self.wedgeAsset or nil
+	end
+	local BACK = Overlay.SAMPLE * (Overlay.SAMPLES + 1)
+	local function frameMove(tl, i)
+		local dt = tl:get("FrameTime", i, 1)
+		if i < 2 or not (dt and dt > 0) then return 0, 0, dt end
+		local x1, y1 = tl:getN("Mouse", i)
+		local x0, y0 = tl:getN("Mouse", i - 1)
+		return (x1 or 0) - (x0 or 0), (y1 or 0) - (y0 or 0), dt
+	end
+	function NohBoard:speedAt(tl, f)
+		local c = self.sp
+		if c and c.tl == tl and c.version == tl.version then
+			if c.f == f then return c.vx, c.vy end
+			if f == c.f + 1 then
+				c.sm:add(frameMove(tl, f))
+				c.f = f
+				c.vx, c.vy = c.sm:value()
+				return c.vx, c.vy
+			end
+		end
+		c = c or { sm = Overlay.sampler() }
+		c.tl, c.version, c.f = tl, tl.version, f
+		c.sm:reset()
+		local first, t = f, 0
+		while first > 1 and t < BACK and f - first < 5000 do
+			t = t + (tl:get("FrameTime", first, 1) or 0)
+			first = first - 1
+		end
+		for i = first, f do c.sm:add(frameMove(tl, i)) end
+		c.vx, c.vy = c.sm:value()
+		self.sp = c
+		return c.vx, c.vy
+	end
 	local function color(v)
 		local ok, c = pcall(function() return Color3.fromHex(tostring(v):sub(2)) end)
 		return ok and c or Color3.new(0, 0, 0)
@@ -23723,7 +23883,7 @@ __mods["ui/nohboard/nohboard"] = function(import)
 		if not model then return self:say("NohBoard: " .. tostring(why)) end
 		if why then self:say("NohBoard: " .. why) end
 		self.overlay = Overlay.new(holder, model, { image = function(file) return self:image(layout, file, style) end,
-			look = self:look() })
+			look = self:look(), wedge = self:wedge() })
 		self.model = model
 		local root = self.overlay.root
 		root.AnchorPoint = Vector2.new(0, 0)
@@ -23789,13 +23949,9 @@ __mods["ui/nohboard/nohboard"] = function(import)
 		if f then
 			held = self:heldAt(tl, f)
 			wheel = frameWheel(tl, f)
-			local dt = tl:get("FrameTime", f, 1)
-			if f > 1 and dt and dt > 0 then
-				local x1, y1 = tl:getN("Mouse", f)
-				local x0, y0 = tl:getN("Mouse", f - 1)
-				vx, vy = ((x1 or 0) - (x0 or 0)) / dt, ((y1 or 0) - (y0 or 0)) / dt
-			end
+			vx, vy = self:speedAt(tl, f)
 			self.lastMouse = nil
+			self.live:reset()
 		else
 			self.cache = nil
 			held = self.E.inputs.held
@@ -23806,14 +23962,15 @@ __mods["ui/nohboard/nohboard"] = function(import)
 			local lm = self.lastMouse
 			if locked then
 				local d = uis:GetMouseDelta()
-				local dt = lm and (now - lm.t) or 0
-				if dt > 0 then vx, vy = d.X / dt, d.Y / dt end
+				if lm then self.live:add(d.X, d.Y, now - lm.t) end
 				self.lastMouse = { t = now }
 			else
 				local p = uis:GetMouseLocation()
-				if lm and lm.x and now > lm.t then vx, vy = (p.X - lm.x) / (now - lm.t), (p.Y - lm.y) / (now - lm.t) end
+				if lm and lm.x then self.live:add(p.X - lm.x, p.Y - lm.y, now - lm.t) end
 				self.lastMouse = { t = now, x = p.X, y = p.Y }
 			end
+			vx, vy = self.live:value()
+			self.sp = nil
 		end
 		o:update(held or {}, wheel, vx or 0, vy or 0)
 	end

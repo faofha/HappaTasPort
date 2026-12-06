@@ -141,7 +141,13 @@ function Layout.build(kb, style)
 			if t == "MouseSpeedIndicator" then
 				local loc = type(e.Location) == "table" and e.Location or nil
 				if loc and tonumber(loc.X) and tonumber(loc.Y) then
-					el = { kind = "speed", id = e.Id, cx = tonumber(loc.X), cy = tonumber(loc.Y), radius = tonumber(e.Radius) or 20 }
+					-- (its own style if the style has one for its Id, else the default: NohBoard's TryGetElementStyle)
+					local ps = per[tonumber(e.Id) or e.Id]
+					local own = ps and (ps.InnerColor or ps.OuterColor or ps.OutlineWidth) and {
+						inner = color(ps.InnerColor, Color3.fromRGB(100, 100, 100)), outer = color(ps.OuterColor, Color3.fromRGB(255, 255, 255)),
+						outlineWidth = tonumber(ps.OutlineWidth) or 1 }
+					el = { kind = "speed", id = e.Id, cx = tonumber(loc.X), cy = tonumber(loc.Y), radius = tonumber(e.Radius) or 20,
+						style = own or m.speed }
 				end
 			elseif t == "KeyboardKey" or t == "MouseKey" or t == "MouseScroll" then
 				local rect, poly = shape(e.Boundaries)
