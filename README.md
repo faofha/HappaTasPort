@@ -265,7 +265,7 @@ The whole log, every version since 2.01, is on HappaTAS's More page and on Tasab
   0.04 on average); no client-object data saved where there are no client objects; Tasability's search bar is laid
   out from its own height, the magnifier on the left and inside the frame; on phones More's Profiler button is now Speed (the speed hack
   on and off, showing the speed); the phone buttons' icons are files in HappaTasPort/Images (about 35 ms to show
-  instead of half a second the first time).
+  instead of half a second the first time); credits updated.
 - **HappaTAS V3.12**: Classic is now called HappaTAS and is the default; the New interface is gone (HappaTAS and
   Tasability are left); Help and the update log speak of the two interfaces only; settings saved with New or
   Classic load as HappaTAS; Tasability's own buttons, switches and tabs click.
@@ -304,5 +304,5 @@ The whole log, every version since 2.01, is on HappaTAS's More page and on Tasab
 - **V2.37 - V2.37.2**: faster and smaller, no keys while typing, bugs found in a real client fixed.
 - **V2.36**: MicroProfiler like Roblox's. **V2.35**: rebuilt into modules.
 
-Credits (HappaTAS: More; Tasability: ABOUT): Happy_Liam/happa (UI design), plusgiant5 (Tasability creator), 9kwr
-(Tasability UI design), TestMicrowaveDinner (scripting help), Skittlesuna (playtester).
+Credits (HappaTAS: More; Tasability: ABOUT): Happy_Liam/happa (creator of HappaTAS), 9kwr (creator of
+Tasability), TestMicrowaveDinner (scripting help), Skittlesuna (playtester).
