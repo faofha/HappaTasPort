@@ -6,6 +6,8 @@
 --  style's BackgroundImageFileName) is an ImageLabel when opts.image(file) gives an asset. update() writes only
 --  the keys whose state changed. The mouse speed indicator: a circle and a dot that moves towards where the
 --  mouse goes, further the faster (SPEED_FULL px/s = the edge).
+--  opts.look (setLook to change it, no rebuild): { bgT, keyT = 0..1 see-through for the background and the keys
+--  (the text stays solid), colors = nil (the style's) or { bg, key, pressed, text, pressedText } (Color3) }.
 -- ================================================================================================
 local Layout = import("ui/nohboard/layout")
 
@@ -97,9 +99,8 @@ end
 -- opts.image(file) -> asset id or nil (pictures from the style)
 function Overlay.new(parent, model, opts)
 	opts = opts or {}
-	local self = setmetatable({ model = model, keys = {}, writes = 0, opts = opts }, Overlay)
+	local self = setmetatable({ model = model, keys = {}, writes = 0, opts = opts, look = opts.look or {} }, Overlay)
 	local root = frame(nil, "NohBoard", 0, 0, model.w, model.h)
-	root.BackgroundColor3 = model.background
 	root.ClipsDescendants = true
 	self.root = root
 	if model.backgroundImage and opts.image then
@@ -111,8 +112,10 @@ function Overlay.new(parent, model, opts)
 			img.Size = UDim2.fromScale(1, 1)
 			img.Image = asset
 			img.Parent = root
+			self.bgImage = img
 		end
 	end
+	self:paintBackground()
 	for _, el in ipairs(model.elements) do
 		if el.kind == "speed" then
 			local r = el.radius
@@ -177,10 +180,30 @@ function Overlay.new(parent, model, opts)
 	return self
 end
 
+-- the background's colour / see-through
+function Overlay:paintBackground()
+	local look = self.look
+	local col = look.colors
+	self.root.BackgroundColor3 = col and col.bg or self.model.background
+	self.root.BackgroundTransparency = look.bgT or 0
+	if self.bgImage then self.bgImage.ImageTransparency = look.bgT or 0 end
+end
+
+-- a new look (colours / see-through): the background and every key repainted
+function Overlay:setLook(look)
+	self.look = look or {}
+	self:paintBackground()
+	for _, k in ipairs(self.keys) do self:paint(k) end
+end
+
 -- the key's colours / picture / text for its state
 function Overlay:paint(k)
 	local st = k.down and k.el.pressed or k.el.loose
-	for _, p in ipairs(k.parts) do p.BackgroundColor3 = st.bg end
+	local look = self.look
+	local col = look.colors
+	local bg = col and (k.down and col.pressed or col.key) or st.bg
+	local keyT = look.keyT or 0
+	for _, p in ipairs(k.parts) do p.BackgroundColor3 = bg end
 	if k.stroke then
 		k.stroke.Color = st.outline
 		k.stroke.Thickness = st.outlineWidth
@@ -191,13 +214,16 @@ function Overlay:paint(k)
 		k.img.Visible = asset ~= nil
 		if asset then
 			k.img.Image = asset
+			k.img.ImageTransparency = keyT
 			for _, p in ipairs(k.parts) do p.BackgroundTransparency = 1 end
 		else
-			for _, p in ipairs(k.parts) do p.BackgroundTransparency = 0 end
+			for _, p in ipairs(k.parts) do p.BackgroundTransparency = keyT end
 		end
+	else
+		for _, p in ipairs(k.parts) do p.BackgroundTransparency = keyT end
 	end
 	local lb = k.label
-	lb.TextColor3 = st.text
+	lb.TextColor3 = col and (k.down and col.pressedText or col.text) or st.text
 	lb.TextSize = st.font.px
 	local face = fontFace(st.font)
 	if face then lb.FontFace = face end

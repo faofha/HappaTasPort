@@ -1497,6 +1497,14 @@ __mods["engine/settings"] = function(import)
 		row("nohboardX", nil, "NohBoard", 0, { kind = NUM, min = 0, max = 100, classicToo = true, desc = "Where it sits across the screen (%): 0 = left edge, 100 = right edge" }),
 		row("nohboardY", nil, "NohBoard", 100, { kind = NUM, min = 0, max = 100, classicToo = true, desc = "Where it sits down the screen (%): 0 = top edge, 100 = bottom edge" }),
 		row("nohboardSize", nil, "NohBoard", 0, { kind = NUM, min = 0, max = 400, classicToo = true, desc = "% of the layout's own size; 0 = fits the screen's corner" }),
+		row("nohboardBackgroundTransparency", nil, "NohBoard", 0, { kind = NUM, min = 0, max = 100, integer = true, classicToo = true, desc = "How see-through the background is (%); 0 = as the style has it" }),
+		row("nohboardKeyTransparency", nil, "NohBoard", 0, { kind = NUM, min = 0, max = 100, integer = true, classicToo = true, desc = "How see-through the keys are (%); the text stays solid" }),
+		row("nohboardOwnColors", nil, "NohBoard", 0, { classicToo = true, desc = "Use the five colours below instead of the style's" }),
+		row("nohboardBackgroundColor", nil, "NohBoard", "#000000", { kind = "color", classicToo = true, desc = "The background (with Own Colours on)" }),
+		row("nohboardKeyColor", nil, "NohBoard", "#3C3C3C", { kind = "color", classicToo = true, desc = "A key that isn't held (with Own Colours on)" }),
+		row("nohboardPressedColor", nil, "NohBoard", "#FFFFFF", { kind = "color", classicToo = true, desc = "A held key (with Own Colours on)" }),
+		row("nohboardTextColor", nil, "NohBoard", "#FFFFFF", { kind = "color", classicToo = true, desc = "The text on a key that isn't held (with Own Colours on)" }),
+		row("nohboardPressedTextColor", nil, "NohBoard", "#000000", { kind = "color", classicToo = true, desc = "The text on a held key (with Own Colours on)" }),
 		row("syncClientObjects", "Sync Client Objects", "World sync", 1, { desc = "Client objects, button timers, lighting and the EToH kit follow the TAS" }),
 		row("smoothClientObjects", "Smooth Client Objects", "World sync", 1, { follows = "syncClientObjects", desc = "Fills the gaps between client object frames smoothly" }),
 		row("frustumCullingCO", "Frustum Culling CO", "World sync", 1, { follows = "syncClientObjects", desc = "Only records client objects on screen or close by" }),
@@ -1555,7 +1563,7 @@ __mods["engine/settings"] = function(import)
 		interface = "Interface", speedHackModes = "Speed Hack In", uiSounds = "Interface sounds", uiSoundVolume = "Sound volume",
 		pausedMouse = "Keep Mouse Position (Paused)", replayChat = "Replay Chat", showTrajectory = "Show Trajectory", trajectoryTime = "Trajectory Time", trajectoryThickness = "Trajectory Thickness", trajectoryColor = "Trajectory Colour", trajectoryJumpColor = "Jump Line Colour", showTrajectoryIn = "Show Trajectory In", showTasPath = "Show TAS Path", tasPathColor = "TAS Path Colour", tasPathJumpColor = "TAS Path Jump Colour", smoothSlowMotion = "Smooth Slow Motion", invisibleMouseSpeed = "NohBoard Mouse Speed",
 		showNohBoard = "Show NohBoard", nohboardLayout = "NohBoard Layout", nohboardStyle = "NohBoard Style", nohboardMove = "Move NohBoard",
-		nohboardX = "NohBoard X (%)", nohboardY = "NohBoard Y (%)", nohboardSize = "NohBoard Size (%)",
+		nohboardX = "NohBoard X (%)", nohboardY = "NohBoard Y (%)", nohboardSize = "NohBoard Size (%)", nohboardBackgroundTransparency = "NohBoard Background Transparency (%)", nohboardKeyTransparency = "NohBoard Key Transparency (%)", nohboardOwnColors = "NohBoard Own Colours", nohboardBackgroundColor = "NohBoard Background Colour", nohboardKeyColor = "NohBoard Key Colour", nohboardPressedColor = "NohBoard Pressed Key Colour", nohboardTextColor = "NohBoard Text Colour", nohboardPressedTextColor = "NohBoard Pressed Text Colour",
 		glideManipulation = "Glide Manipulation", glideChance = "Glide Chance (%)",
 		classicMainColor = "Main Colour", classicWindow = "Window", classicPanel = "Panel", classicButton = "Button", classicShade = "Shade", classicScrollBar = "Scroll Bar", classicLight = "Light Fill", classicText = "Text", classicDarkText = "Dark Text", classicLabelText = "Label Text", classicPlaceholder = "Placeholder Text", classicSectionTitle = "Section Title", classicOutline = "Outline", classicFieldOutline = "Field Outline", classicDivider = "Divider", classicLine = "Line", classicLightOutline = "Light Outline", classicCancel = "Cancel", classicWarning = "Warning", classicMergeOk = "Merge OK", classicToggleOff = "Toggle Off", classicIconButton = "Icon Button", classicSwitchOn = "Switch On", classicSwitchOff = "Switch Off", classicBackground = "Background", classicBackgroundTransparency = "Background Transparency", classicBackgroundFit = "Background Fit",
 	}
@@ -19137,6 +19145,8 @@ __mods["ui/win/helptext"] = function(import)
 			.. "paused.\n\n"
 			.. "Turn on Move NohBoard to drag the keyboard (its bottom-right corner resizes it); clicks on it aren't "
 			.. "recorded while that is on.\n\n"
+			.. "NohBoard Background / Key Transparency make it see-through (the text stays solid). Turn on NohBoard Own "
+			.. "Colours to use your own background, key, pressed key and text colours instead of the style's.\n\n"
 			.. "Keep Mouse Position (Paused) shows a see-through cursor where the mouse was on the frame you are on, and "
 			.. "puts the mouse back there when you unpause.\n\n"
 			.. "Holding right click while paused keeps the cursor locked like in the game, so unpausing with it held "
@@ -22907,9 +22917,8 @@ __mods["ui/nohboard/overlay"] = function(import)
 	end
 	function Overlay.new(parent, model, opts)
 		opts = opts or {}
-		local self = setmetatable({ model = model, keys = {}, writes = 0, opts = opts }, Overlay)
+		local self = setmetatable({ model = model, keys = {}, writes = 0, opts = opts, look = opts.look or {} }, Overlay)
 		local root = frame(nil, "NohBoard", 0, 0, model.w, model.h)
-		root.BackgroundColor3 = model.background
 		root.ClipsDescendants = true
 		self.root = root
 		if model.backgroundImage and opts.image then
@@ -22921,8 +22930,10 @@ __mods["ui/nohboard/overlay"] = function(import)
 				img.Size = UDim2.fromScale(1, 1)
 				img.Image = asset
 				img.Parent = root
+				self.bgImage = img
 			end
 		end
+		self:paintBackground()
 		for _, el in ipairs(model.elements) do
 			if el.kind == "speed" then
 				local r = el.radius
@@ -22986,9 +22997,25 @@ __mods["ui/nohboard/overlay"] = function(import)
 		root.Parent = parent
 		return self
 	end
+	function Overlay:paintBackground()
+		local look = self.look
+		local col = look.colors
+		self.root.BackgroundColor3 = col and col.bg or self.model.background
+		self.root.BackgroundTransparency = look.bgT or 0
+		if self.bgImage then self.bgImage.ImageTransparency = look.bgT or 0 end
+	end
+	function Overlay:setLook(look)
+		self.look = look or {}
+		self:paintBackground()
+		for _, k in ipairs(self.keys) do self:paint(k) end
+	end
 	function Overlay:paint(k)
 		local st = k.down and k.el.pressed or k.el.loose
-		for _, p in ipairs(k.parts) do p.BackgroundColor3 = st.bg end
+		local look = self.look
+		local col = look.colors
+		local bg = col and (k.down and col.pressed or col.key) or st.bg
+		local keyT = look.keyT or 0
+		for _, p in ipairs(k.parts) do p.BackgroundColor3 = bg end
 		if k.stroke then
 			k.stroke.Color = st.outline
 			k.stroke.Thickness = st.outlineWidth
@@ -22999,13 +23026,16 @@ __mods["ui/nohboard/overlay"] = function(import)
 			k.img.Visible = asset ~= nil
 			if asset then
 				k.img.Image = asset
+				k.img.ImageTransparency = keyT
 				for _, p in ipairs(k.parts) do p.BackgroundTransparency = 1 end
 			else
-				for _, p in ipairs(k.parts) do p.BackgroundTransparency = 0 end
+				for _, p in ipairs(k.parts) do p.BackgroundTransparency = keyT end
 			end
+		else
+			for _, p in ipairs(k.parts) do p.BackgroundTransparency = keyT end
 		end
 		local lb = k.label
-		lb.TextColor3 = st.text
+		lb.TextColor3 = col and (k.down and col.pressedText or col.text) or st.text
 		lb.TextSize = st.font.px
 		local face = fontFace(st.font)
 		if face then lb.FontFace = face end
@@ -23059,6 +23089,8 @@ __mods["ui/nohboard/nohboard"] = function(import)
 	local DISPLAY_ORDER = 2147482900
 	local WIDTH_SHARE, HEIGHT_SHARE = 0.45, 0.35
 	local CORNER = 14
+	local LOOK_KEYS = { "nohboardBackgroundTransparency", "nohboardKeyTransparency", "nohboardOwnColors",
+		"nohboardBackgroundColor", "nohboardKeyColor", "nohboardPressedColor", "nohboardTextColor", "nohboardPressedTextColor" }
 	local MIN_SIZE, MAX_SIZE = 10, 400
 	local WHEEL_TIME = 0.12
 	local WHEEL_FRAMES = 6
@@ -23068,7 +23100,7 @@ __mods["ui/nohboard/nohboard"] = function(import)
 		local self = setmetatable({ E = E, files = NbFiles.new(E.files), uis = Env.svc("UserInputService"),
 			http = Env.svc("HttpService"), overlay = nil, sg = nil, dirty = false, said = nil, wheel = nil, wheelAt = -1,
 			cache = nil, lastMouse = nil, assets = {}, holder = nil, model = nil, placeDirty = false, moveDirty = false,
-			drag = nil }, NohBoard)
+			lookDirty = false, drag = nil }, NohBoard)
 		self.phone = Touch.wanted(self.uis)
 		if self.phone then return self end
 		self.dirty = true
@@ -23080,6 +23112,9 @@ __mods["ui/nohboard/nohboard"] = function(import)
 			E.life:own(E.settings:changed(key, function() if not self.drag then self.placeDirty = true; E.nohboardOn = true end end))
 		end
 		E.life:own(E.settings:changed("nohboardMove", function() self.moveDirty = true; E.nohboardOn = true end))
+		for _, key in ipairs(LOOK_KEYS) do
+			E.life:own(E.settings:changed(key, function() self.lookDirty = true; E.nohboardOn = true end))
+		end
 		E.life:connect(self.uis.InputBegan, function(inp) self:dragBegin(inp) end)
 		E.life:connect(self.uis.InputEnded, function(inp)
 			if self.drag and inp.UserInputType == Enum.UserInputType.MouseButton1 then self:dragEnd() end
@@ -23262,6 +23297,21 @@ __mods["ui/nohboard/nohboard"] = function(import)
 		end
 		return a or nil
 	end
+	local function color(v)
+		local ok, c = pcall(function() return Color3.fromHex(tostring(v):sub(2)) end)
+		return ok and c or Color3.new(0, 0, 0)
+	end
+	function NohBoard:look()
+		local s = self.E.settings
+		local function pct(key) return math.clamp((tonumber(s:get(key)) or 0) / 100, 0, 1) end
+		local look = { bgT = pct("nohboardBackgroundTransparency"), keyT = pct("nohboardKeyTransparency") }
+		if s:on("nohboardOwnColors") then
+			look.colors = { bg = color(s:get("nohboardBackgroundColor")), key = color(s:get("nohboardKeyColor")),
+				pressed = color(s:get("nohboardPressedColor")), text = color(s:get("nohboardTextColor")),
+				pressedText = color(s:get("nohboardPressedTextColor")) }
+		end
+		return look
+	end
 	function NohBoard:rebuild()
 		local s = self.E.settings
 		local layout, style = tostring(s:get("nohboardLayout") or ""), tostring(s:get("nohboardStyle") or "")
@@ -23284,7 +23334,8 @@ __mods["ui/nohboard/nohboard"] = function(import)
 		local model, why = self.files:load(layout, style, self.http)
 		if not model then return self:say("NohBoard: " .. tostring(why)) end
 		if why then self:say("NohBoard: " .. why) end
-		self.overlay = Overlay.new(holder, model, { image = function(file) return self:image(layout, file) end })
+		self.overlay = Overlay.new(holder, model, { image = function(file) return self:image(layout, file) end,
+			look = self:look() })
 		self.model = model
 		local root = self.overlay.root
 		root.AnchorPoint = Vector2.new(0, 0)
@@ -23338,12 +23389,13 @@ __mods["ui/nohboard/nohboard"] = function(import)
 			self.dirty = false
 			self:rebuild()
 			self.E.nohboardOn = self.overlay ~= nil
-			self.placeDirty, self.moveDirty = false, false
+			self.placeDirty, self.moveDirty, self.lookDirty = false, false, false
 		end
 		local o = self.overlay
 		if not o then return end
 		if self.placeDirty then self.placeDirty = false; self:place() end
 		if self.moveDirty then self.moveDirty = false; self:own(self.E.settings:on("nohboardMove")) end
+		if self.lookDirty then self.lookDirty = false; o:setLook(self:look()) end
 		if self.drag then self:applyDrag(false) end
 		local held, wheel, vx, vy
 		if f then
