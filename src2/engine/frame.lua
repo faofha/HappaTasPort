@@ -295,11 +295,12 @@ function Frame.start(E)
 		end
 		E.plugins:call("lateRender")
 		E.cam:updateMouseMode()
-		-- the NohBoard cursor, on the frame shown (Test, or paused with a locked camera)
+		-- the NohBoard cursor and keyboard, on the frame shown (Test, or paused with a locked camera)
 		local f = E.frame
 		local shown = (E.mode == 3 or (E.mode == 2 and E.paused and tl:count() > 0 and M_:setCam() and not E.lookAround))
 			and f >= 1 and f <= tl:count()
 		E.cursor:update(tl, shown and f or nil)
+		if E.nohboardOn then E.nohboard:update(tl, shown and f or nil) end -- (NohBoard: the same frame; off: not called)
 	end
 
 	pipe:add("PreRender", 0, "engine.deferred", function() M_:resumeDeferred() end, MOD)

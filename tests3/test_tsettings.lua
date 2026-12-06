@@ -21,7 +21,7 @@ local page = cp.settingsPage
 check(page ~= nil, "the SETTINGS page")
 eq(cp.hosted.settings, nil, "not the New Settings window")
 
-local SECTIONS = { "Appearance", "Playback", "Create", "Speed hack", "Glide", "Trajectory", "Inputs", "World sync", "Interface" }
+local SECTIONS = { "Appearance", "Playback", "Create", "Speed hack", "Glide", "Trajectory", "Inputs", "World sync", "Interface", "NohBoard" }
 local BEZIER = { bezierX1 = true, bezierY1 = true, bezierX2 = true, bezierY2 = true }
 local function shown(def)
 	return table.find(SECTIONS, def.section) and not BEZIER[def.key] and not def.hidden and not def.newOnly
@@ -40,6 +40,7 @@ for _, def in ipairs(Settings.SCHEMA) do
 				or (k == "choice" and r.part.button ~= nil)
 				or (k == "color" and r.part.swatch ~= nil)
 				or (k == "text" and def.key == "theme" and r.part.button ~= nil and r.save ~= nil)
+				or (k == "text" and def.key ~= "theme" and r.part.box ~= nil and r.part.box:IsA("TextBox"))
 				or (k == "multi" and r.parts ~= nil and #r.parts == #def.options)
 			if not ok then wrong[#wrong + 1] = def.key .. ":" .. k end
 		end

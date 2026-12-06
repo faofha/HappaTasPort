@@ -154,6 +154,13 @@ buttons.
   frame shown (it follows Back / Forward) and unpausing puts the real mouse back there, so the recorded mouse
   doesn't jump (Keep Mouse Position (Paused)). Holding right (or middle) click while paused keeps the cursor
   locked, as in the game, so unpausing with it held doesn't turn the camera.
+- **NohBoard** (PC): NohBoard's keyboards drawn inside Roblox. Put NohBoard's zip (from its GitHub releases) in
+  `TASpectrum/NohBoard` (Real can't read files named .zip: rename it, for example to `NohBoard.bin`, or copy the zip's
+  `keyboards` folder there instead); TASpectrum unpacks its layouts, styles and pictures once (never its program files). Turn on
+  Show NohBoard and type a layout as group/layout (for example `Normal/us_intl`) and, if you like, a style (one next to
+  the layout, or `global/<name>`). Live it shows the keys you hold, the mouse wheel and the mouse speed; while testing
+  or paused it shows the frame's keys. Keys of other shapes than a rectangle (the L-shaped Enter) are drawn without
+  their outline.
 - **Unload** (HappaTAS: More > Unload TASpectrum; Tasability: Help > Unload TASpectrum, below the topics) undoes everything: no
   interface, connection, hook or changed property is left. Running the script again unloads the copy already
   running, V2 too, and running V2 (from the history) unloads TASpectrum.
@@ -168,6 +175,7 @@ buttons.
 | Glide | Glide Manipulation, Glide Chance (%) |
 | Trajectory | Show Trajectory, Trajectory Time, Show Trajectory In, Show TAS Path, Trajectory Thickness, Trajectory Colour, Jump Line Colour, TAS Path Colour, TAS Path Jump Colour |
 | Inputs | Replay Keyboard, Replay Mouse Clicks, Replay Mouse Movement, NohBoard Cursor, Keep Mouse Position (Paused), NohBoard Mouse Speed (at most 1), Window Guarding |
+| NohBoard | Show NohBoard, NohBoard Layout, NohBoard Style |
 | World sync | Sync Client Objects (client objects, timed buttons, lighting and the EToH kit; on by default) |
 | Interface | Interface (HappaTAS / Tasability), Show Stats (Idle / Create / Test), Stats Text Size, Show MicroProfiler, MicroProfiler Scale, Interface sounds, Sound volume |
 | Appearance (Tasability) | Theme (saved looks), Accent / Text / Secondary Text / Recording colours, text size, interface scale |

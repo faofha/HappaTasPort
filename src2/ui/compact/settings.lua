@@ -18,7 +18,7 @@ local SettingsWin = import("ui/looks")
 local TSettings = {}
 TSettings.__index = TSettings
 
-local SECTIONS = { "Appearance", "Playback", "Create", "Speed hack", "Glide", "Trajectory", "Inputs", "World sync", "Interface" }
+local SECTIONS = { "Appearance", "Playback", "Create", "Speed hack", "Glide", "Trajectory", "Inputs", "World sync", "Interface", "NohBoard" }
 local BEZIER = { bezierX1 = true, bezierY1 = true, bezierX2 = true, bezierY2 = true }
 local TITLE, PADT, PADB, GAP, SEC_GAP, STRIP = 22, 4, 6, 5, 7, 18
 
@@ -135,6 +135,13 @@ function TSettings.build(cp)
 			save.gui.Position = UDim2.new(0, 0, 0, 22 + GAP)
 			follow(key, function(v) p.options = SettingsWin.lookNames(E); p:set(v) end)
 			r.part, r.save, r.gui = p, save, f
+		elseif def.kind == "text" then
+			local p = keep(P.valueBox(ctx, body, def.name, { onHover = onHover,
+				current = function() return tostring(s:get(key)) end,
+				commit = function(t) return s:set(key, t) ~= false end }))
+			p:set(tostring(s:get(key)))
+			follow(key, function(v) p:set(tostring(v)) end)
+			r.part, r.gui, r.h = p, p.gui, 22
 		else
 			return nil
 		end
