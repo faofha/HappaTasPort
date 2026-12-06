@@ -96,6 +96,8 @@ ui/classic/settingsrows
 ui/classic/controlsrows
 ui/classic/saves
 ui/classic/stats
+ui/classic/icondata
+ui/classic/icons
 ui/classic/mobile
 ui/classic/classic
 ui/compact/kit
