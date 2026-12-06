@@ -55,6 +55,7 @@ world/kit/clock
 world/kit/vanishers
 world/kit/objects
 world/kit/zipline
+world/kit/mountables
 engine/merge
 engine/modes
 engine/frame
