@@ -23456,6 +23456,12 @@ __mods["ui/nohboard/nohboard"] = function(import)
 		if v ~= "" then return v end
 		return key == "nohboardStyle" and "NohBoard's default" or "None"
 	end
+	local SHORT = "TASpectrum/nb"
+	local function shortName(path)
+		local h = 5381
+		for i = 1, #path do h = bit32.band(h * 33 + path:byte(i), 0xFFFFFFFF) end
+		return SHORT .. "/" .. string.format("%08x", h) .. (path:match("(%.[%w]+)$") or "")
+	end
 	function NohBoard:image(layout, file, style)
 		local key = layout .. "|" .. tostring(style) .. "|" .. file
 		local a = self.assets[key]
@@ -23464,6 +23470,13 @@ __mods["ui/nohboard/nohboard"] = function(import)
 			local path = self.files:imagePath(layout, file, style)
 			if path and Env.getcustomasset and self.E.files:exists(path) then
 				local ok, res = pcall(Env.getcustomasset, path)
+				if not (ok and type(res) == "string") then
+					local files, data = self.E.files, self.E.files:read(path)
+					local short = shortName(path)
+					if data and (files:isFolder(SHORT) or files:makeFolder(SHORT)) and files:write(short, data) then
+						ok, res = pcall(Env.getcustomasset, short)
+					end
+				end
 				if ok and type(res) == "string" then a = res end
 			end
 			self.assets[key] = a

@@ -987,7 +987,14 @@ end
 appendfile = function(p, c) M.fs[norm(p)] = (M.fs[norm(p)] or "") .. c end
 lz4compress = function(s) return M.LZ4.compress(s) end
 lz4decompress = function(s, n) return M.LZ4.decompress(s, n) end
-getcustomasset = function(p) return "rbxasset://custom/" .. norm(p) end
+-- M.customAssetMax: like Real on dzr's PC (live 2026-12-06), a path longer than this many characters errors
+-- "Failed to create destination directory" (Real copies the file under Roblox's content folder: 51 worked, 52 didn't)
+getcustomasset = function(p)
+	p = norm(p)
+	if M.customAssetMax and #p > M.customAssetMax then error("Failed to create destination directory") end
+	if M.fs[p] == nil then error("getcustomasset: file does not exist: " .. p) end
+	return "rbxasset://custom/" .. p
+end
 local genvT = {}
 getgenv = function() return genvT end
 M.genv = genvT

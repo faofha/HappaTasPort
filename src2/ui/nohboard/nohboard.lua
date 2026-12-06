@@ -299,6 +299,17 @@ function NohBoard:label(key, v)
 	return key == "nohboardStyle" and "NohBoard's default" or "None"
 end
 
+-- Real's getcustomasset refuses long paths ("Failed to create destination directory": it copies the file under
+-- Roblox's content folder, live on dzr's PC at most 51 characters), and NohBoard's pictures sit deep
+-- (TASpectrum/NohBoard/keyboards/joao7yt/images/keyb.png = 53): such a picture is copied to TASpectrum/nb/<8 hex>
+-- (named by its path) and the copy is loaded
+local SHORT = "TASpectrum/nb"
+local function shortName(path)
+	local h = 5381
+	for i = 1, #path do h = bit32.band(h * 33 + path:byte(i), 0xFFFFFFFF) end
+	return SHORT .. "/" .. string.format("%08x", h) .. (path:match("(%.[%w]+)$") or "")
+end
+
 -- a style's picture as an asset (getcustomasset), remembered
 function NohBoard:image(layout, file, style)
 	local key = layout .. "|" .. tostring(style) .. "|" .. file
@@ -308,6 +319,13 @@ function NohBoard:image(layout, file, style)
 		local path = self.files:imagePath(layout, file, style)
 		if path and Env.getcustomasset and self.E.files:exists(path) then
 			local ok, res = pcall(Env.getcustomasset, path)
+			if not (ok and type(res) == "string") then
+				local files, data = self.E.files, self.E.files:read(path)
+				local short = shortName(path)
+				if data and (files:isFolder(SHORT) or files:makeFolder(SHORT)) and files:write(short, data) then
+					ok, res = pcall(Env.getcustomasset, short)
+				end
+			end
 			if ok and type(res) == "string" then a = res end
 		end
 		self.assets[key] = a

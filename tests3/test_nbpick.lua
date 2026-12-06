@@ -259,4 +259,26 @@ eq(ov and ov.bgImage and ov.bgImage.Image:match("([^/]+)$"), "bg.png", "the keyb
 eq(ov and ov.bgImage and ov.bgImage.Size, UDim2.fromScale(1, 1), "covering the whole keyboard")
 eq(byId[1] and byId[1].img.Size, UDim2.fromScale(1, 1), "a key's picture covers the key")
 s:set("showNohBoard", 0)
+
+section("pictures with long paths (Real: at most 51 characters on dzr's PC)")
+-- (NohBoard's pictures sit deep, e.g. TASpectrum/NohBoard/keyboards/joao7yt/images/keyb.png = 53: copied to a short
+-- path first, the copy loaded)
+M.customAssetMax = 40 -- (51 on dzr's PC; less where Roblox sits in a longer folder)
+E.nohboard.assets = {}
+s:set("showNohBoard", 1)
+M.steps(3)
+ov = E.nohboard.overlay
+byId = {}
+for _, k in ipairs(ov and ov.keys or {}) do byId[k.el.id] = k end
+local img1 = byId[1] and byId[1].img.Visible and byId[1].img.Image or ""
+check(img1:find("rbxasset://custom/", 1, true) == 1, "key 1 has a picture (" .. img1 .. ")")
+local copy = img1:gsub("^rbxasset://custom/", "")
+check(#copy <= 30, "loaded from a short path (" .. copy .. ")")
+eq(M.fs[copy], "_PNG", "an exact copy of one.png")
+eq(byId[3] and shown(byId[3], true), byId[1] and shown(byId[1], true), "the same picture, the same copy")
+check(ov.bgImage ~= nil and ov.bgImage.Image ~= "", "the background picture too")
+
+
+M.customAssetMax = nil
+s:set("showNohBoard", 0)
 finish()
