@@ -160,7 +160,9 @@ buttons.
   Show NohBoard and type a layout as group/layout (for example `Normal/us_intl`) and, if you like, a style (one next to
   the layout, or `global/<name>`). Live it shows the keys you hold, the mouse wheel and the mouse speed; while testing
   or paused it shows the frame's keys. Keys of other shapes than a rectangle (the L-shaped Enter) are drawn without
-  their outline.
+  their outline. It sits in the bottom-left corner; turn on Move NohBoard to drag it somewhere else or drag its
+  bottom-right corner to resize it (clicks on it aren't recorded while Move NohBoard is on), or set NohBoard X / Y
+  (% of the screen) and NohBoard Size (% of the layout, 0 = fits the corner).
 - **Unload** (HappaTAS: More > Unload TASpectrum; Tasability: Help > Unload TASpectrum, below the topics) undoes everything: no
   interface, connection, hook or changed property is left. Running the script again unloads the copy already
   running, V2 too, and running V2 (from the history) unloads TASpectrum.
@@ -175,7 +177,7 @@ buttons.
 | Glide | Glide Manipulation, Glide Chance (%) |
 | Trajectory | Show Trajectory, Trajectory Time, Show Trajectory In, Show TAS Path, Trajectory Thickness, Trajectory Colour, Jump Line Colour, TAS Path Colour, TAS Path Jump Colour |
 | Inputs | Replay Keyboard, Replay Mouse Clicks, Replay Mouse Movement, NohBoard Cursor, Keep Mouse Position (Paused), NohBoard Mouse Speed (at most 1), Window Guarding |
-| NohBoard | Show NohBoard, NohBoard Layout, NohBoard Style |
+| NohBoard | Show NohBoard, NohBoard Layout, NohBoard Style, Move NohBoard, NohBoard X (%), NohBoard Y (%), NohBoard Size (%) |
 | World sync | Sync Client Objects (client objects, timed buttons, lighting and the EToH kit; on by default) |
 | Interface | Interface (HappaTAS / Tasability), Show Stats (Idle / Create / Test), Stats Text Size, Show MicroProfiler, MicroProfiler Scale, Interface sounds, Sound volume |
 | Appearance (Tasability) | Theme (saved looks), Accent / Text / Secondary Text / Recording colours, text size, interface scale |

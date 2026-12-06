@@ -1493,6 +1493,10 @@ __mods["engine/settings"] = function(import)
 		row("showNohBoard", nil, "NohBoard", 0, { classicToo = true, desc = "Shows a NohBoard keyboard with the keys held (the frame's keys while testing or paused)" }),
 		row("nohboardLayout", nil, "NohBoard", "", { kind = "text", maxLength = 200, classicToo = true, desc = "group/layout, e.g. Normal/us_intl (put NohBoard's zip in TASpectrum/NohBoard)" }),
 		row("nohboardStyle", nil, "NohBoard", "", { kind = "text", maxLength = 200, classicToo = true, desc = "A style next to the layout, or global/<name>; empty = NohBoard's default" }),
+		row("nohboardMove", nil, "NohBoard", 0, { classicToo = true, desc = "Drag it to move it, its bottom-right corner to resize it (clicks on it aren't recorded)" }),
+		row("nohboardX", nil, "NohBoard", 0, { kind = NUM, min = 0, max = 100, classicToo = true, desc = "Where it sits across the screen (%): 0 = left edge, 100 = right edge" }),
+		row("nohboardY", nil, "NohBoard", 100, { kind = NUM, min = 0, max = 100, classicToo = true, desc = "Where it sits down the screen (%): 0 = top edge, 100 = bottom edge" }),
+		row("nohboardSize", nil, "NohBoard", 0, { kind = NUM, min = 0, max = 400, classicToo = true, desc = "% of the layout's own size; 0 = fits the screen's corner" }),
 		row("syncClientObjects", "Sync Client Objects", "World sync", 1, { desc = "Client objects, button timers, lighting and the EToH kit follow the TAS" }),
 		row("smoothClientObjects", "Smooth Client Objects", "World sync", 1, { follows = "syncClientObjects", desc = "Fills the gaps between client object frames smoothly" }),
 		row("frustumCullingCO", "Frustum Culling CO", "World sync", 1, { follows = "syncClientObjects", desc = "Only records client objects on screen or close by" }),
@@ -1550,7 +1554,8 @@ __mods["engine/settings"] = function(import)
 		easingDirection = "Easing direction", bezierX1 = "Curve x1", bezierY1 = "Curve y1", bezierX2 = "Curve x2", bezierY2 = "Curve y2",
 		interface = "Interface", speedHackModes = "Speed Hack In", uiSounds = "Interface sounds", uiSoundVolume = "Sound volume",
 		pausedMouse = "Keep Mouse Position (Paused)", replayChat = "Replay Chat", showTrajectory = "Show Trajectory", trajectoryTime = "Trajectory Time", trajectoryThickness = "Trajectory Thickness", trajectoryColor = "Trajectory Colour", trajectoryJumpColor = "Jump Line Colour", showTrajectoryIn = "Show Trajectory In", showTasPath = "Show TAS Path", tasPathColor = "TAS Path Colour", tasPathJumpColor = "TAS Path Jump Colour", smoothSlowMotion = "Smooth Slow Motion", invisibleMouseSpeed = "NohBoard Mouse Speed",
-		showNohBoard = "Show NohBoard", nohboardLayout = "NohBoard Layout", nohboardStyle = "NohBoard Style",
+		showNohBoard = "Show NohBoard", nohboardLayout = "NohBoard Layout", nohboardStyle = "NohBoard Style", nohboardMove = "Move NohBoard",
+		nohboardX = "NohBoard X (%)", nohboardY = "NohBoard Y (%)", nohboardSize = "NohBoard Size (%)",
 		glideManipulation = "Glide Manipulation", glideChance = "Glide Chance (%)",
 		classicMainColor = "Main Colour", classicWindow = "Window", classicPanel = "Panel", classicButton = "Button", classicShade = "Shade", classicScrollBar = "Scroll Bar", classicLight = "Light Fill", classicText = "Text", classicDarkText = "Dark Text", classicLabelText = "Label Text", classicPlaceholder = "Placeholder Text", classicSectionTitle = "Section Title", classicOutline = "Outline", classicFieldOutline = "Field Outline", classicDivider = "Divider", classicLine = "Line", classicLightOutline = "Light Outline", classicCancel = "Cancel", classicWarning = "Warning", classicMergeOk = "Merge OK", classicToggleOff = "Toggle Off", classicIconButton = "Icon Button", classicSwitchOn = "Switch On", classicSwitchOff = "Switch Off", classicBackground = "Background", classicBackgroundTransparency = "Background Transparency", classicBackgroundFit = "Background Fit",
 	}
@@ -19130,6 +19135,8 @@ __mods["ui/win/helptext"] = function(import)
 			.. "rename it to NohBoard.bin), turn on Show NohBoard and type a layout "
 			.. "like Normal/us_intl (and a style if you like). It shows the keys you hold, or the frame's keys while testing or "
 			.. "paused.\n\n"
+			.. "Turn on Move NohBoard to drag the keyboard (its bottom-right corner resizes it); clicks on it aren't "
+			.. "recorded while that is on.\n\n"
 			.. "Keep Mouse Position (Paused) shows a see-through cursor where the mouse was on the frame you are on, and "
 			.. "puts the mouse back there when you unpause.\n\n"
 			.. "Holding right click while paused keeps the cursor locked like in the game, so unpausing with it held "
@@ -23051,7 +23058,8 @@ __mods["ui/nohboard/nohboard"] = function(import)
 	NohBoard.__index = NohBoard
 	local DISPLAY_ORDER = 2147482900
 	local WIDTH_SHARE, HEIGHT_SHARE = 0.45, 0.35
-	local MARGIN = 8
+	local CORNER = 14
+	local MIN_SIZE, MAX_SIZE = 10, 400
 	local WHEEL_TIME = 0.12
 	local WHEEL_FRAMES = 6
 	local SCROLL_BASE = Inputs.SCROLL_BASE
@@ -23059,7 +23067,8 @@ __mods["ui/nohboard/nohboard"] = function(import)
 	function NohBoard.new(E)
 		local self = setmetatable({ E = E, files = NbFiles.new(E.files), uis = Env.svc("UserInputService"),
 			http = Env.svc("HttpService"), overlay = nil, sg = nil, dirty = false, said = nil, wheel = nil, wheelAt = -1,
-			cache = nil, lastMouse = nil, assets = {} }, NohBoard)
+			cache = nil, lastMouse = nil, assets = {}, holder = nil, model = nil, placeDirty = false, moveDirty = false,
+			drag = nil }, NohBoard)
 		self.phone = Touch.wanted(self.uis)
 		if self.phone then return self end
 		self.dirty = true
@@ -23067,13 +23076,25 @@ __mods["ui/nohboard/nohboard"] = function(import)
 		for _, key in ipairs({ "showNohBoard", "nohboardLayout", "nohboardStyle" }) do
 			E.life:own(E.settings:changed(key, function() self.dirty = true; E.nohboardOn = true end))
 		end
+		for _, key in ipairs({ "nohboardX", "nohboardY", "nohboardSize" }) do
+			E.life:own(E.settings:changed(key, function() if not self.drag then self.placeDirty = true; E.nohboardOn = true end end))
+		end
+		E.life:own(E.settings:changed("nohboardMove", function() self.moveDirty = true; E.nohboardOn = true end))
+		E.life:connect(self.uis.InputBegan, function(inp) self:dragBegin(inp) end)
+		E.life:connect(self.uis.InputEnded, function(inp)
+			if self.drag and inp.UserInputType == Enum.UserInputType.MouseButton1 then self:dragEnd() end
+		end)
 		E.life:connect(self.uis.InputChanged, function(inp)
 			if inp.UserInputType == Enum.UserInputType.MouseWheel then
 				self.wheel = { y = inp.Position.Z > 0 and 1 or -1 }
 				self.wheelAt = os.clock()
 			end
 		end)
-		E.life:own(function() self:clear(); if self.sg then self.sg:Destroy(); self.sg = nil end end)
+		E.life:own(function()
+			self:clear()
+			self:own(false)
+			if self.sg then self.sg:Destroy(); self.sg = nil end
+		end)
 		return self
 	end
 	function NohBoard:ensureGui()
@@ -23098,7 +23119,130 @@ __mods["ui/nohboard/nohboard"] = function(import)
 	function NohBoard:clear()
 		if self.overlay then self.overlay:destroy() end
 		self.overlay = nil
+		self.model = nil
+		self.uiScale = nil
 		self.cache = nil
+		self.drag = nil
+		if self.holder then self.holder.Visible = false end
+	end
+	function NohBoard:ensureHolder()
+		local h = self.holder
+		if h and h.Parent == self.sg then return h end
+		h = Instance.new("Frame")
+		h.Name = "NohBoardHolder"
+		h.BackgroundTransparency = 1
+		h.BorderSizePixel = 0
+		local st = Instance.new("UIStroke")
+		st.Name = "MoveOutline"
+		st.Color = Color3.fromRGB(255, 255, 255)
+		st.Thickness = 1
+		st.Transparency = 0.3
+		st.Enabled = false
+		st.Parent = h
+		local grip = Instance.new("Frame")
+		grip.Name = "ResizeGrip"
+		grip.AnchorPoint = Vector2.new(1, 1)
+		grip.Position = UDim2.fromScale(1, 1)
+		grip.Size = UDim2.fromOffset(CORNER - 4, CORNER - 4)
+		grip.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+		grip.BackgroundTransparency = 0.3
+		grip.BorderSizePixel = 0
+		grip.ZIndex = 50
+		grip.Visible = false
+		grip.Parent = h
+		h.Parent = self.sg
+		self.holder = h
+		return h
+	end
+	local function screen(sg)
+		local a = sg and sg.AbsoluteSize
+		if a and a.X > 0 and a.Y > 0 then return a end
+		local cam = workspace.CurrentCamera
+		return cam and cam.ViewportSize or Vector2.new(1920, 1080)
+	end
+	function NohBoard:scale()
+		local m, size = self.model, tonumber(self.E.settings:get("nohboardSize")) or 0
+		if size > 0 then return math.clamp(size, MIN_SIZE, MAX_SIZE) / 100 end
+		local vp = screen(self.sg)
+		return math.min(1, vp.X * WIDTH_SHARE / math.max(1, m.w), vp.Y * HEIGHT_SHARE / math.max(1, m.h))
+	end
+	function NohBoard:place()
+		local h, m = self.holder, self.model
+		if not (h and m) then return end
+		local s = self.E.settings
+		local k = self:scale()
+		local ax = math.clamp((tonumber(s:get("nohboardX")) or 0) / 100, 0, 1)
+		local ay = math.clamp((tonumber(s:get("nohboardY")) or 100) / 100, 0, 1)
+		h.AnchorPoint = Vector2.new(ax, ay)
+		h.Position = UDim2.fromScale(ax, ay)
+		h.Size = UDim2.fromOffset(m.w * k, m.h * k)
+		if self.uiScale then self.uiScale.Scale = k end
+	end
+	function NohBoard:own(on)
+		local list = self.E.inputs and self.E.inputs.ownWindows
+		local h = self.holder
+		if list and h then
+			for i = #list, 1, -1 do if list[i] == h then table.remove(list, i) end end
+			if on then list[#list + 1] = h end
+		end
+		if h then
+			local st, grip = h:FindFirstChild("MoveOutline"), h:FindFirstChild("ResizeGrip")
+			if st then st.Enabled = on end
+			if grip then grip.Visible = on end
+		end
+		if not on then self.drag = nil end
+	end
+	function NohBoard:box()
+		local h = self.holder
+		local p = h.AbsolutePosition - self.sg.AbsolutePosition
+		return p.X, p.Y, h.AbsoluteSize.X, h.AbsoluteSize.Y
+	end
+	function NohBoard:dragBegin(inp)
+		if inp.UserInputType ~= Enum.UserInputType.MouseButton1 or self.phone then return end
+		if not (self.overlay and self.holder and self.holder.Visible and self.E.settings:on("nohboardMove")) then return end
+		local okM, m = pcall(self.uis.GetMouseLocation, self.uis)
+		if not okM then return end
+		local x, y, w, h = self:box()
+		if m.X < x or m.X > x + w or m.Y < y or m.Y > y + h then return end
+		local corner = m.X >= x + w - CORNER and m.Y >= y + h - CORNER
+		self.drag = { resize = corner, mx = m.X, my = m.Y, x = x, y = y, w = w, h = h, k = self:scale() }
+		self.E.nohboardOn = true
+	end
+	function NohBoard:dragged()
+		local d = self.drag
+		local okM, m = pcall(self.uis.GetMouseLocation, self.uis)
+		if not okM then return d.x, d.y, d.k end
+		local dx, dy = m.X - d.mx, m.Y - d.my
+		if not d.resize then return d.x + dx, d.y + dy, d.k end
+		local mo = self.model
+		local k = math.max((d.w + dx) / math.max(1, mo.w), (d.h + dy) / math.max(1, mo.h))
+		return d.x, d.y, math.clamp(k, MIN_SIZE / 100, MAX_SIZE / 100)
+	end
+	function NohBoard:applyDrag(save)
+		local d = self.drag
+		local x, y, k = self:dragged()
+		local vp, mo = screen(self.sg), self.model
+		local w, h = mo.w * k, mo.h * k
+		local function share(left, room) if room <= 0 then return 0 end return math.clamp(left / room, 0, 1) * 100 end
+		local px, py = share(x, vp.X - w), share(y, vp.Y - h)
+		if save then
+			local s = self.E.settings
+			s:set("nohboardX", math.floor(px * 100 + 0.5) / 100)
+			s:set("nohboardY", math.floor(py * 100 + 0.5) / 100)
+			if d.resize then s:set("nohboardSize", math.floor(k * 10000 + 0.5) / 100) end
+			self.drag = nil
+			self:place()
+			return
+		end
+		local hd = self.holder
+		hd.AnchorPoint = Vector2.new(px / 100, py / 100)
+		hd.Position = UDim2.fromScale(px / 100, py / 100)
+		hd.Size = UDim2.fromOffset(w, h)
+		if self.uiScale then self.uiScale.Scale = k end
+	end
+	function NohBoard:dragEnd()
+		if self.drag and self.model then self:applyDrag(true) end
+		self.drag = nil
 	end
 	function NohBoard:say(why)
 		if why and why ~= self.said then self.E.errs:report("nohboard", why) end
@@ -23130,6 +23274,7 @@ __mods["ui/nohboard/nohboard"] = function(import)
 		end
 		if not self:ensureGui() then return self:say("NohBoard: no place for its window") end
 		self.sg.Enabled = true
+		local holder = self:ensureHolder()
 		local imp = self.files:importZips()
 		if imp.error then self:say("NohBoard: " .. imp.error) end
 		if layout == "" then
@@ -23139,18 +23284,17 @@ __mods["ui/nohboard/nohboard"] = function(import)
 		local model, why = self.files:load(layout, style, self.http)
 		if not model then return self:say("NohBoard: " .. tostring(why)) end
 		if why then self:say("NohBoard: " .. why) end
-		self.overlay = Overlay.new(self.sg, model, { image = function(file) return self:image(layout, file) end })
+		self.overlay = Overlay.new(holder, model, { image = function(file) return self:image(layout, file) end })
+		self.model = model
 		local root = self.overlay.root
-		root.AnchorPoint = Vector2.new(0, 1)
-		root.Position = UDim2.new(0, MARGIN, 1, -MARGIN)
-		local cam = workspace.CurrentCamera
-		local vp = cam and cam.ViewportSize or Vector2.new(1920, 1080)
-		local k = math.min(1, vp.X * WIDTH_SHARE / math.max(1, model.w), vp.Y * HEIGHT_SHARE / math.max(1, model.h))
-		if k < 1 then
-			local sc = Instance.new("UIScale")
-			sc.Scale = k
-			sc.Parent = root
-		end
+		root.AnchorPoint = Vector2.new(0, 0)
+		root.Position = UDim2.fromOffset(0, 0)
+		local sc = Instance.new("UIScale")
+		sc.Parent = root
+		self.uiScale = sc
+		holder.Visible = true
+		self:place()
+		self:own(s:on("nohboardMove"))
 		if not why then self.said = nil end
 	end
 	function NohBoard:heldAt(tl, f)
@@ -23194,9 +23338,13 @@ __mods["ui/nohboard/nohboard"] = function(import)
 			self.dirty = false
 			self:rebuild()
 			self.E.nohboardOn = self.overlay ~= nil
+			self.placeDirty, self.moveDirty = false, false
 		end
 		local o = self.overlay
 		if not o then return end
+		if self.placeDirty then self.placeDirty = false; self:place() end
+		if self.moveDirty then self.moveDirty = false; self:own(self.E.settings:on("nohboardMove")) end
+		if self.drag then self:applyDrag(false) end
 		local held, wheel, vx, vy
 		if f then
 			held = self:heldAt(tl, f)
