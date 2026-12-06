@@ -1500,6 +1500,7 @@ __mods["engine/settings"] = function(import)
 		row("showNohBoard", nil, "NohBoard", 0, { classicToo = true, desc = "Shows a NohBoard keyboard with the keys held (the frame's keys while testing or paused)" }),
 		row("nohboardLayout", nil, "NohBoard", "", { kind = "text", pick = true, maxLength = 200, classicToo = true, desc = "Click to pick a keyboard (put NohBoard's zip in TASpectrum/NohBoard first)" }),
 		row("nohboardStyle", nil, "NohBoard", "", { kind = "text", pick = true, maxLength = 200, classicToo = true, desc = "Click to pick a style for the layout (or NohBoard's default)" }),
+		row("nohboardFont", nil, "NohBoard", "Layout", { kind = "choice", options = { "Layout", table.unpack(Settings.FONTS) }, classicToo = true, desc = "The keys' font: Layout = the style's own" }),
 		row("nohboardMove", nil, "NohBoard", 0, { classicToo = true, desc = "Drag it to move it, its bottom-right corner to resize it (clicks on it aren't recorded)" }),
 		row("nohboardX", nil, "NohBoard", 0, { kind = NUM, min = 0, max = 100, classicToo = true, desc = "Where it sits across the screen (%): 0 = left edge, 100 = right edge" }),
 		row("nohboardY", nil, "NohBoard", 100, { kind = NUM, min = 0, max = 100, classicToo = true, desc = "Where it sits down the screen (%): 0 = top edge, 100 = bottom edge" }),
@@ -1570,7 +1571,7 @@ __mods["engine/settings"] = function(import)
 		easingDirection = "Easing direction", bezierX1 = "Curve x1", bezierY1 = "Curve y1", bezierX2 = "Curve x2", bezierY2 = "Curve y2",
 		interface = "Interface", speedHackModes = "Speed Hack In", uiSounds = "Interface sounds", uiSoundVolume = "Sound volume",
 		pausedMouse = "Keep Mouse Position (Paused)", replayChat = "Replay Chat", showTrajectory = "Show Trajectory", trajectoryTime = "Trajectory Time", trajectoryThickness = "Trajectory Thickness", trajectoryColor = "Trajectory Colour", trajectoryJumpColor = "Jump Line Colour", showTrajectoryIn = "Show Trajectory In", showTasPath = "Show TAS Path", tasPathColor = "TAS Path Colour", tasPathJumpColor = "TAS Path Jump Colour", smoothSlowMotion = "Smooth Slow Motion", invisibleMouseSpeed = "NohBoard Mouse Speed",
-		showNohBoard = "Show NohBoard", nohboardLayout = "NohBoard Layout", nohboardStyle = "NohBoard Style", nohboardMove = "Move NohBoard",
+		showNohBoard = "Show NohBoard", nohboardLayout = "NohBoard Layout", nohboardStyle = "NohBoard Style", nohboardFont = "NohBoard Font", nohboardMove = "Move NohBoard",
 		nohboardX = "NohBoard X (%)", nohboardY = "NohBoard Y (%)", nohboardSize = "NohBoard Size (%)", nohboardBackgroundTransparency = "NohBoard Background Transparency (%)", nohboardKeyTransparency = "NohBoard Key Transparency (%)", nohboardRemoveGreen = "NohBoard Remove Green Screen", nohboardOwnColors = "NohBoard Own Colours", nohboardBackgroundColor = "NohBoard Background Colour", nohboardKeyColor = "NohBoard Key Colour", nohboardPressedColor = "NohBoard Pressed Key Colour", nohboardTextColor = "NohBoard Text Colour", nohboardPressedTextColor = "NohBoard Pressed Text Colour",
 		glideManipulation = "Glide Manipulation", glideChance = "Glide Chance (%)",
 		classicMainColor = "Main Colour", classicWindow = "Window", classicPanel = "Panel", classicButton = "Button", classicShade = "Shade", classicScrollBar = "Scroll Bar", classicLight = "Light Fill", classicText = "Text", classicDarkText = "Dark Text", classicLabelText = "Label Text", classicPlaceholder = "Placeholder Text", classicSectionTitle = "Section Title", classicOutline = "Outline", classicFieldOutline = "Field Outline", classicDivider = "Divider", classicLine = "Line", classicLightOutline = "Light Outline", classicCancel = "Cancel", classicWarning = "Warning", classicMergeOk = "Merge OK", classicToggleOff = "Toggle Off", classicIconButton = "Icon Button", classicSwitchOn = "Switch On", classicSwitchOff = "Switch Off", classicBackground = "Background", classicBackgroundTransparency = "Background Transparency", classicBackgroundFit = "Background Fit",
@@ -19310,6 +19311,8 @@ __mods["ui/win/helptext"] = function(import)
 			.. "paused.\n\n"
 			.. "Turn on Move NohBoard to drag the keyboard (its bottom-right corner resizes it); clicks on it aren't "
 			.. "recorded while that is on.\n\n"
+			.. "NohBoard Font changes the keys' font (Layout = the style's own). With Caps Lock on, letter keys show capitals, "
+			.. "as in NohBoard.\n\n"
 			.. "NohBoard Background / Key Transparency make it see-through (the text stays solid). Turn on NohBoard Own "
 			.. "Colours to use your own background, key, pressed key and text colours instead of the style's.\n\n"
 			.. "NohBoard Remove Green Screen (on) makes the pure green in NohBoard's pictures and backgrounds see-through "
@@ -23549,13 +23552,13 @@ __mods["ui/nohboard/overlay"] = function(import)
 		local lb = k.label
 		lb.TextColor3 = col and (k.down and col.pressedText or col.text) or st.text
 		lb.TextSize = st.font.px
-		local face = fontFace(st.font)
+		local face = fontFace(look.font and { roblox = look.font, bold = st.font.bold, italic = st.font.italic } or st.font)
 		if face then lb.FontFace = face end
 		lb.Text = k.shift and k.el.shiftText or k.el.text
 		self.writes = self.writes + 1
 	end
-	function Overlay:update(held, wheel, vx, vy)
-		local shift = held[SHIFT_IDS[1]] == true or held[SHIFT_IDS[2]] == true
+	function Overlay:update(held, wheel, vx, vy, caps)
+		local shiftHeld = held[SHIFT_IDS[1]] == true or held[SHIFT_IDS[2]] == true
 		for _, k in ipairs(self.keys) do
 			local el = k.el
 			local down
@@ -23564,6 +23567,8 @@ __mods["ui/nohboard/overlay"] = function(import)
 			else
 				down = Layout.down(el, held)
 			end
+			local shift = shiftHeld
+			if caps and el.changeOnCaps then shift = not shift end
 			if down ~= k.down or shift ~= k.shift then
 				k.down, k.shift = down, shift
 				self:paint(k)
@@ -23638,12 +23643,14 @@ __mods["ui/nohboard/nohboard"] = function(import)
 	local Overlay = import("ui/nohboard/overlay")
 	local Touch = import("ui/touch")
 	local Inputs = import("world/inputs")
+	local Settings = import("engine/settings")
+	local CAPS_ID = Inputs.idOf({ UserInputType = Enum.UserInputType.Keyboard, KeyCode = Enum.KeyCode.CapsLock })
 	local NohBoard = { name = "nohboard", order = 61 }
 	NohBoard.__index = NohBoard
 	local DISPLAY_ORDER = 2147482900
 	local WIDTH_SHARE, HEIGHT_SHARE = 0.45, 0.35
 	local CORNER = 14
-	local LOOK_KEYS = { "nohboardBackgroundTransparency", "nohboardKeyTransparency", "nohboardOwnColors",
+	local LOOK_KEYS = { "nohboardFont", "nohboardBackgroundTransparency", "nohboardKeyTransparency", "nohboardOwnColors",
 		"nohboardBackgroundColor", "nohboardKeyColor", "nohboardPressedColor", "nohboardTextColor", "nohboardPressedTextColor" }
 	local MIN_SIZE, MAX_SIZE = 10, 400
 	local WHEEL_TIME = 0.12
@@ -23655,6 +23662,7 @@ __mods["ui/nohboard/nohboard"] = function(import)
 			http = Env.svc("HttpService"), overlay = nil, sg = nil, dirty = false, said = nil, wheel = nil, wheelAt = -1,
 			cache = nil, lastMouse = nil, assets = {}, holder = nil, model = nil, placeDirty = false, moveDirty = false,
 			lookDirty = false, drag = nil, keying = {}, keyingN = 0, unkeyable = {}, live = Overlay.sampler(), sp = nil,
+			capsOn = false, cp = nil,
 			wedgeAsset = nil }, NohBoard)
 		self.phone = Touch.wanted(self.uis)
 		if self.phone then return self end
@@ -23671,7 +23679,10 @@ __mods["ui/nohboard/nohboard"] = function(import)
 		for _, key in ipairs(LOOK_KEYS) do
 			E.life:own(E.settings:changed(key, function() self.lookDirty = true; E.nohboardOn = true end))
 		end
-		E.life:connect(self.uis.InputBegan, function(inp) self:dragBegin(inp) end)
+		E.life:connect(self.uis.InputBegan, function(inp)
+			if inp.KeyCode == Enum.KeyCode.CapsLock then self.capsOn = not self.capsOn end
+			self:dragBegin(inp)
+		end)
 		E.life:connect(self.uis.InputEnded, function(inp)
 			if self.drag and inp.UserInputType == Enum.UserInputType.MouseButton1 then self:dragEnd() end
 		end)
@@ -24050,6 +24061,8 @@ __mods["ui/nohboard/nohboard"] = function(import)
 		local function pct(key) return math.clamp((tonumber(s:get(key)) or 0) / 100, 0, 1) end
 		local look = { bgT = pct("nohboardBackgroundTransparency"), keyT = pct("nohboardKeyTransparency"),
 			removeGreen = s:on("nohboardRemoveGreen") }
+		local f = s:get("nohboardFont")
+		if f ~= "Layout" and table.find(Settings.FONTS, f) then look.font = f end
 		if s:on("nohboardOwnColors") then
 			look.colors = { bg = color(s:get("nohboardBackgroundColor")), key = color(s:get("nohboardKeyColor")),
 				pressed = color(s:get("nohboardPressedColor")), text = color(s:get("nohboardTextColor")),
@@ -24115,6 +24128,29 @@ __mods["ui/nohboard/nohboard"] = function(import)
 		self.cache = c
 		return c.set
 	end
+	function NohBoard:capsAt(tl, f)
+		if not CAPS_ID then return false end
+		local c = self.cp
+		local function presses(i)
+			local ev = tl:getList("Input", i)
+			local n = 0
+			if ev then for k = 1, #ev do if ev[k] == CAPS_ID then n = n + 1 end end end
+			return n
+		end
+		if c and c.tl == tl and c.version == tl.version then
+			if c.f == f then return c.on end
+			if f == c.f + 1 then
+				if presses(f) % 2 == 1 then c.on = not c.on end
+				c.f = f
+				return c.on
+			end
+		end
+		local n = 0
+		for i = 1, f do n = n + presses(i) end
+		c = { tl = tl, version = tl.version, f = f, on = n % 2 == 1 }
+		self.cp = c
+		return c.on
+	end
 	local function frameWheel(tl, f)
 		for i = f, math.max(1, f - WHEEL_FRAMES + 1), -1 do
 			local ev = tl:getList("Input", i)
@@ -24142,9 +24178,10 @@ __mods["ui/nohboard/nohboard"] = function(import)
 		if self.moveDirty then self.moveDirty = false; self:own(self.E.settings:on("nohboardMove")) end
 		if self.lookDirty then self.lookDirty = false; o:setLook(self:look()) end
 		if self.drag then self:applyDrag(false) end
-		local held, wheel, vx, vy
+		local held, wheel, vx, vy, caps
 		if f then
 			held = self:heldAt(tl, f)
+			caps = self:capsAt(tl, f)
 			wheel = frameWheel(tl, f)
 			vx, vy = self:speedAt(tl, f)
 			self.lastMouse = nil
@@ -24152,6 +24189,7 @@ __mods["ui/nohboard/nohboard"] = function(import)
 		else
 			self.cache = nil
 			held = self.E.inputs.held
+			caps = self.capsOn
 			wheel = (os.clock() - self.wheelAt <= WHEEL_TIME) and self.wheel or nil
 			local now = os.clock()
 			local uis = self.uis
@@ -24169,7 +24207,7 @@ __mods["ui/nohboard/nohboard"] = function(import)
 			vx, vy = self.live:value()
 			self.sp = nil
 		end
-		o:update(held or {}, wheel, vx or 0, vy or 0)
+		o:update(held or {}, wheel, vx or 0, vy or 0, caps)
 	end
 	return NohBoard
 end
