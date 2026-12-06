@@ -13,10 +13,8 @@ local HelpText = {}
 HelpText.CREDITS = {
 	"Happy_Liam/happa - Creator of HappaTAS",
 	"9kwr - Creator of Tasability",
-	"TestMicrowaveDinner - Scripting Help",
-	"Skittlesuna - Playtester",
 }
-HelpText.PORT = "Executor port - client side script"
+HelpText.PORT = "HappaTAS fork - client side script"
 
 local TOPICS = {
 	{ "start", "Getting started",
@@ -230,7 +228,7 @@ local TOPICS = {
 		.. "puts every key back. Two actions on one key are marked; hover one to see the other.\n\n"
 		.. "It uses your accent colour, text colours and text size. Move through your TAS with the keys (Back / "
 		.. "Forward, Return)." },
-	{ "settings", "Executor Port Settings",
+	{ "settings", "HappaTAS Fork Settings",
 		"Ignore Game Processed: TASpectrum's keys work even when Roblox says the game already used the key. The Menu "
 		.. "key always works.\n\n"
 		.. "No TASpectrum key does anything while you are typing.\n\n"

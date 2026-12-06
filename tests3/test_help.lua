@@ -53,7 +53,7 @@ local V2_TITLES = {
 	"Restart When Testing", "Stats Text Size", "Playback Speed", "Interpolate Playback", "MicroProfiler",
 	"Death & Respawn Recording", "Tool Actions Support", "Button & Obby Mechanism Sync",
 	"Speed Hack (Slow Motion)", "EToH Kit Objects",
-	"Saving and Loading", "Merging a TAS", "Keyboard and Mouse Inputs", "Client Objects", "Executor Port Settings",
+	"Saving and Loading", "Merging a TAS", "Keyboard and Mouse Inputs", "Client Objects", "HappaTAS Fork Settings",
 }
 -- (V3.1: Mouse UV Normalization and Frustum Culling & Sandboxing are no settings any more: always on)
 local topics = HelpText.topics(E)

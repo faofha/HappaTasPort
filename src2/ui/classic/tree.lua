@@ -283,8 +283,9 @@ do -- (the style / tree helpers are locals of this block, as in V2)
 						-- (every version since 2.01, ui/updatelog; names keep the order: the frame lists by name)
 						local kids = {}
 						for i, e in ipairs(UpdateLog.ENTRIES) do
-							kids[#kids + 1] = LV(string.format("%03d", i), e.heading)
-							for j, b in ipairs(e.bullets) do kids[#kids + 1] = LI(string.format("%03d_%03d", i, j), b) end
+							-- (one space in, like the credits: flush left, the rounded corner cut the text)
+							kids[#kids + 1] = LV(string.format("%03d", i), " " .. e.heading)
+							for j, b in ipairs(e.bullets) do kids[#kids + 1] = LI(string.format("%03d_%03d", i, j), " " .. b) end
 						end
 						kids[#kids + 1] = UL9
 						kids[#kids + 1] = UC -- (rounded like the credits above it)

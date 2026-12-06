@@ -329,5 +329,5 @@ below.
 - **V2.37 - V2.37.2**: faster and smaller, no keys while typing, bugs found in a real client fixed.
 - **V2.36**: MicroProfiler like Roblox's. **V2.35**: rebuilt into modules.
 
-Credits (HappaTAS: More; Tasability: ABOUT): Happy_Liam/happa (creator of HappaTAS), 9kwr (creator of
-Tasability), TestMicrowaveDinner (scripting help), Skittlesuna (playtester).
+Credits (HappaTAS: More; Tasability: ABOUT): Happy_Liam/happa (creator of HappaTAS) and 9kwr (creator of
+Tasability).
