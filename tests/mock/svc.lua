@@ -382,8 +382,17 @@ C.Workspace.Methods.FindPartOnRayWithIgnoreList = function() return nil, Vector3
 C.Workspace.Methods.Blockcast = function() return nil end
 C.Workspace.Methods.Spherecast = function() return nil end
 C.Workspace.Methods.Shapecast = function() return nil end
+-- (one engine call for many parts: counted as one write; M.bulkMoves = calls, M.bulkParts = parts moved, the log
+-- names the writes "CFrame@bulk")
+M.bulkMoves, M.bulkParts = 0, 0
 C.Workspace.Methods.BulkMoveTo = function(_, parts, cfs)
-	for i, p in ipairs(parts) do p.CFrame = cfs[i] end
+	assert(#parts == #cfs, "BulkMoveTo: as many CFrames as parts")
+	M.bulkMoves, M.bulkParts = M.bulkMoves + 1, M.bulkParts + #parts
+	M.propWrites = M.propWrites + 1
+	M.inBulk = true
+	local ok, err = pcall(function() for i, p in ipairs(parts) do p.CFrame = cfs[i] end end)
+	M.inBulk = false
+	if not ok then error(err, 2) end
 end
 C.Model.Methods.GetPivot = function(self)
 	local pp = self.PrimaryPart

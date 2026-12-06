@@ -2333,12 +2333,15 @@ do
 	M.steps(2)
 	hum:Move(Vector3.new(1, 0, 0))
 	M.steps(2)
+	-- (a curve: new keys every frame, so no line drawn can be kept)
+	local a = 0
+	local function curve() a = a + 0.05; hum:Move(Vector3.new(math.cos(a), 0, math.sin(a))); M.step(1 / 60) end
 	local r0 = TR.runs
-	for _ = 1, 60 do M.step(1 / 60) end
+	for _ = 1, 60 do curve() end
 	local pc = TR.runs - r0
 	TR.touchOnly = true
 	r0 = TR.runs
-	for _ = 1, 60 do M.step(1 / 60) end
+	for _ = 1, 60 do curve() end
 	local tc = TR.runs - r0
 	TR.touchOnly = false
 	check(pc >= 55, "a PC: every frame while moving (" .. pc .. ")")
@@ -2385,6 +2388,48 @@ do
 	TR.budget, TR.touchOnly = nil, false
 	hum:Move(Vector3.zero)
 	M.steps(2)
+end
+
+section("walking straight on: the line drawn is kept while the character is on it (live: 2.6 ms a frame redoing it)")
+-- (the same keys, the same velocity and the character still on the line: working it out again gives the same line;
+-- it is redone at least every 0.1 s of game time, and at once when the keys, the speed or the path change)
+do
+	s:set("showTrajectory", 1)
+	place(Vector3.new(-60, 3, 0))
+	M.steps(2)
+	hum:Move(Vector3.new(1, 0, 0))
+	M.steps(30) -- (up to walking speed)
+	local runs0 = TR.runs
+	for _ = 1, 60 do M.step(1 / 60) end
+	local runs = TR.runs - runs0
+	check(runs >= 8 and runs <= 14, "1 s walking straight at 60 FPS: the line worked out 8 - 14 times, not 60 (" .. runs .. ")")
+	-- (what is shown is what a fresh line would show)
+	local kept = TR.lines.green
+	local keptEnd = kept[#kept]
+	local keptRed = TR.lines.red and TR.lines.red[#TR.lines.red]
+	TR.key = nil
+	M.step(1 / 60)
+	local fresh = TR.lines.green
+	local d = (fresh[#fresh] - keptEnd).Magnitude
+	check(d < 0.6, "the kept line ends where a fresh one does (" .. string.format("%.3f", d) .. " studs, one frame's walk 0.27)")
+	local dr = keptRed and TR.lines.red and (TR.lines.red[#TR.lines.red] - keptRed).Magnitude or 99
+	check(dr < 0.6, "the kept jump arc lands where a fresh one does (" .. string.format("%.3f", dr) .. " studs)")
+	-- (new keys: a new line on that frame)
+	M.steps(3)
+	local r1 = TR.runs
+	hum:Move(Vector3.new(0, 0, 1))
+	M.step(1 / 60)
+	check(TR.runs > r1, "a new direction: a new line at once")
+	-- (a jump: the velocity changes, a new line every frame while it does)
+	hum:Move(Vector3.new(1, 0, 0))
+	M.steps(30)
+	local r2 = TR.runs
+	hum.Jump = true
+	for _ = 1, 10 do M.step(1 / 60) end
+	hum.Jump = false
+	check(TR.runs - r2 >= 9, "in the air the speed changes: a new line every frame (" .. (TR.runs - r2) .. " of 10)")
+	hum:Move(Vector3.zero)
+	M.steps(40)
 end
 
 section("review: long lines stay at most 60 segments")
@@ -2656,9 +2701,14 @@ do
 		place(Vector3.new(0, 3, 0))
 		hum:Move(Vector3.new(0, 0, 1))
 		M.steps(4)
-		local runs = TR.runs
-		M.steps(8)
-		eq(TR.runs - runs, 8, "walking: 8 frames, 8 predictions")
+		-- (walking straight the line may be kept: what is drawn still moves with the character every frame)
+		local moved, last = 0, TR.lines.green
+		for _ = 1, 8 do
+			M.step(1 / 60)
+			if TR.lines.green ~= last and TR.lines.green[1] ~= last[1] then moved = moved + 1 end
+			last = TR.lines.green
+		end
+		eq(moved, 8, "walking: 8 frames, the lines drawn moved 8 times")
 		hum:Move(Vector3.zero)
 		M.steps(4)
 	end

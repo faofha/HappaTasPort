@@ -5,7 +5,8 @@
 --      local P = loadfile("HappaTasTest/perfmatrix.lua")()
 --      P.load("HappaTasTest/tp.lua")
 --      P.spawn(500, 20)          -- 500 spinning client objects (folder "Spinners") + 20 loose boxes, near the character
---      P.run({ name = "base", settings = {...}, touch = false, seconds = 3 }) -> { idle, rec, paused, test }
+--      P.run({ name = "base", settings = {...}, touch = false, straight = false, seconds = 3 }) -> { idle, rec, paused, test }
+--          (straight: walks back and forth along X instead of a slow circle)
 --      P.done()                  -- unload, parts removed, settings put back, controls on
 --  Each mode's result: us of TASpectrum frame handlers per frame (total + per signal), Stats.RenderCPUFrameTime ms,
 --  frame time ms. The character walks (Humanoid:Move with the ControlModule off) in idle / rec, stands paused.
@@ -141,7 +142,7 @@ local function window(sec, stage)
 end
 
 local walking = false
-local function walk(on)
+local function walk(on, straight)
 	walking = on
 	if not on then return end
 	local hum = player.Character.Humanoid
@@ -149,8 +150,10 @@ local function walk(on)
 		local t0 = clock()
 		while walking do
 			-- (a slow circle: stays near the parts, keeps the lines changing)
+			-- (straight: back and forth along X, turning every 2 s)
 			local a = (clock() - t0) * 0.8
-			hum:Move(Vector3.new(math.cos(a), 0, math.sin(a)), false)
+			local dir = straight and Vector3.new(math.floor((clock() - t0) / 2) % 2 == 0 and 1 or -1, 0, 0) or Vector3.new(math.cos(a), 0, math.sin(a))
+			hum:Move(dir, false)
 			RS.RenderStepped:Wait()
 		end
 		hum:Move(Vector3.zero)
@@ -185,7 +188,7 @@ function P.run(spec)
 		set(spec.settings)
 		if E.trajectory then E.trajectory.touchOnly = spec.touch == true end
 		local sec = spec.seconds or 3
-		walk(true)
+		walk(true, spec.straight)
 		task.wait(0.5)
 		out.idle = window(sec, "idle")
 		req("create")
