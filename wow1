@@ -23965,19 +23965,59 @@ __mods["ui/nohboard/nohboard"] = function(import)
 		return self.wedgeAsset or nil
 	end
 	local BACK = Overlay.SAMPLE * (Overlay.SAMPLES + 1)
-	local function frameMove(tl, i)
+	local ID_M2 = 97
+	local FIRST_PERSON = 0.55
+	local function rmbAfter(rmb, tl, i)
+		local list = tl:getList("Input", i)
+		if list then
+			for _, v in ipairs(list) do
+				if v == ID_M2 then rmb = true elseif v == -ID_M2 then rmb = false end
+			end
+		end
+		return rmb
+	end
+	local function rmbBefore(tl, i)
+		for k = i - 1, math.max(1, i - 20000), -1 do
+			local list = tl:getList("Input", k)
+			if list then
+				for j = #list, 1, -1 do
+					local v = list[j]
+					if v == ID_M2 then return true elseif v == -ID_M2 then return false end
+				end
+			end
+		end
+		return false
+	end
+	local function camAngles(tl, i)
+		local s, p, c = tl:get("CamCframe", i, 6), tl:get("CamCframe", i, 9), tl:get("CamCframe", i, 12)
+		if not (s and p and c) then return nil end
+		return math.atan2(s, c), math.asin(math.clamp(-p, -1, 1))
+	end
+	local function frameMove(tl, i, sens, rmb)
 		local dt = tl:get("FrameTime", i, 1)
 		if i < 2 or not (dt and dt > 0) then return 0, 0, dt end
+		if rmb or tl:get("ShiftLock", i, 1) == 1 or (tl:get("Zoom", i, 1) or FIRST_PERSON + 1) <= FIRST_PERSON then
+			local y1, p1 = camAngles(tl, i)
+			local y0, p0 = camAngles(tl, i - 1)
+			if y1 and y0 then
+				local dy = y1 - y0
+				if dy > math.pi then dy = dy - 2 * math.pi elseif dy < -math.pi then dy = dy + 2 * math.pi end
+				return -dy / (0.002 * math.pi * sens), -(p1 - p0) / (0.0015 * math.pi * sens), dt
+			end
+		end
 		local x1, y1 = tl:getN("Mouse", i)
 		local x0, y0 = tl:getN("Mouse", i - 1)
 		return (x1 or 0) - (x0 or 0), (y1 or 0) - (y0 or 0), dt
 	end
 	function NohBoard:speedAt(tl, f)
 		local c = self.sp
+		local sens = 1
+		pcall(function() sens = self.E.cursor:sensitivity() end)
 		if c and c.tl == tl and c.version == tl.version then
 			if c.f == f then return c.vx, c.vy end
 			if f == c.f + 1 then
-				c.sm:add(frameMove(tl, f))
+				c.rmb = rmbAfter(c.rmb, tl, f)
+				c.sm:add(frameMove(tl, f, sens, c.rmb))
 				c.f = f
 				c.vx, c.vy = c.sm:value()
 				return c.vx, c.vy
@@ -23991,7 +24031,12 @@ __mods["ui/nohboard/nohboard"] = function(import)
 			t = t + (tl:get("FrameTime", first, 1) or 0)
 			first = first - 1
 		end
-		for i = first, f do c.sm:add(frameMove(tl, i)) end
+		local rmb = rmbBefore(tl, first)
+		for i = first, f do
+			rmb = rmbAfter(rmb, tl, i)
+			c.sm:add(frameMove(tl, i, sens, rmb))
+		end
+		c.rmb = rmb
 		c.vx, c.vy = c.sm:value()
 		self.sp = c
 		return c.vx, c.vy
