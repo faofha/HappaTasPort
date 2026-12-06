@@ -216,4 +216,47 @@ local pic
 for _, d in ipairs(game:GetDescendants()) do if d.Name == "Picture" and d:IsA("ImageLabel") and d.Visible then pic = d end end
 check(pic ~= nil and pic.Image:find("global/images/k.png", 1, true) ~= nil, "the key shows global/images/k.png (" .. tostring(pic and pic.Image) .. ")")
 s:set("showNohBoard", 0)
+
+section("pictures as NohBoard picks them")
+-- (NohBoard's KeyboardKeyDefinition.Render: the key's own style, else the style's DefaultKeyStyle, for Loose and
+-- Pressed apart; KeySubStyle: a picture whose file is missing gives the colour; the style's background picture
+-- covers the keyboard)
+local function key(id, x)
+	return '{ "__type": "KeyboardKey", "Id": ' .. id .. ', "Boundaries": [ { "X": ' .. x .. ', "Y": 0 }, { "X": ' .. (x + 40)
+		.. ', "Y": 0 }, { "X": ' .. (x + 40) .. ', "Y": 40 }, { "X": ' .. x .. ', "Y": 40 } ], "KeyCodes": [ ' .. (64 + id)
+		.. ' ], "Text": "K", "ShiftText": "K", "ChangeOnCaps": false, "TextPosition": { "X": ' .. (x + 20) .. ', "Y": 20 } }'
+end
+makefolder(ROOT .. "/Pics/two")
+M.fs[ROOT .. "/Pics/two/keyboard.json"] = '{ "Width": 200, "Height": 50, "Elements": [ ' .. key(1, 0) .. ', ' .. key(2, 50) .. ', ' .. key(3, 100) .. ' ] }'
+M.fs[ROOT .. "/Pics/two/tex.style"] = '{ "BackgroundImageFileName": "bg.png", '
+	.. '"DefaultKeyStyle": { "Loose": { "BackgroundImageFileName": "up.png" }, "Pressed": { "BackgroundImageFileName": "down.png" } }, '
+	.. '"ElementStyles": [ { "Key": 1, "Value": { "Loose": { "BackgroundImageFileName": "one.png" } } }, '
+	.. '{ "Key": 2, "Value": { "Loose": { "BackgroundImageFileName": "gone.png" }, "Pressed": { "BackgroundImageFileName": "twodown.png" } } } ] }'
+makefolder(ROOT .. "/Pics/images")
+for _, f in ipairs({ "bg.png", "up.png", "down.png", "one.png", "twodown.png" }) do M.fs[ROOT .. "/Pics/images/" .. f] = "_PNG" end
+s:set("showNohBoard", 1)
+s:set("nohboardLayout", "Pics/two")
+s:set("nohboardStyle", "tex")
+M.steps(3)
+local ov = E.nohboard.overlay
+local function shown(k, down)
+	k.down = down
+	ov:paint(k)
+	local f = k.img and k.img.Visible and k.img.Image:match("([^/]+)$") or "colour"
+	k.down = false
+	ov:paint(k)
+	return f
+end
+local byId = {}
+for _, k in ipairs(ov and ov.keys or {}) do byId[k.el.id] = k end
+eq(byId[1] and shown(byId[1], false), "one.png", "key 1 loose: its own picture")
+eq(byId[1] and shown(byId[1], true), "down.png", "key 1 pressed: none of its own, the default's")
+eq(byId[2] and shown(byId[2], false), "colour", "key 2 loose: its picture is missing, the colour")
+eq(byId[2] and shown(byId[2], true), "twodown.png", "key 2 pressed: its own")
+eq(byId[3] and shown(byId[3], false), "up.png", "key 3: the default's loose picture")
+eq(byId[3] and shown(byId[3], true), "down.png", "and pressed")
+eq(ov and ov.bgImage and ov.bgImage.Image:match("([^/]+)$"), "bg.png", "the keyboard's background picture")
+eq(ov and ov.bgImage and ov.bgImage.Size, UDim2.fromScale(1, 1), "covering the whole keyboard")
+eq(byId[1] and byId[1].img.Size, UDim2.fromScale(1, 1), "a key's picture covers the key")
+s:set("showNohBoard", 0)
 finish()
