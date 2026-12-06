@@ -357,7 +357,7 @@ local w = M.fs["TASpectrum/nb/wedge1.png"] and Png.decode(M.fs["TASpectrum/nb/we
 check(w ~= nil and w.width == 64, "a PNG TASpectrum wrote")
 local FT = 1 / 60
 local function fakeTl(moveAt)
-	return { version = 1, get = function(_, col, f) return col == "FrameTime" and FT or nil end,
+	return { version = 1, get = function(_, col, f) return col == "FrameTime" and FT or nil end, getList = function() return nil end,
 		getN = function(_, col, f) local x = 0 for i = 1, f do x = x + moveAt(i) end return x, 0 end }
 end
 local steady = fakeTl(function() return 2 end)
@@ -377,5 +377,43 @@ for f = 90, 101 do played = E.nohboard:speedAt(jump, f) end
 check(played > 100, "played frame by frame up to it: the jump shows too (" .. played .. ")")
 for f = 102, 112 do played = E.nohboard:speedAt(jump, f) end
 eq(played, 0, "and fades out")
+
+section("live keys: typing and Show All Keys")
+do
+	local InputsM = __T3("world/inputs")
+	local function idOf(kc) return InputsM.idOf({ UserInputType = Enum.UserInputType.Keyboard, KeyCode = kc }) end
+	local H, A, T = idOf(Enum.KeyCode.H), idOf(Enum.KeyCode.Z), idOf(Enum.KeyCode.T) -- (T: the Forward control)
+	local ovl = E.nohboard.overlay
+	local shownKeys = {}
+	local realUpdate = ovl.update
+	ovl.update = function(o2, held, ...) shownKeys = held or {}; return realUpdate(o2, held, ...) end
+	E.modes:request("idle"); M.steps(2)
+	eq(s:get("nohboardAllKeys"), 0, "Show All Keys: off by default")
+	eq(s:get("nohboardMouseSmoothing"), 50, "Mouse Smoothing: 50 ms by default")
+	M.pressKey(Enum.KeyCode.H); M.pressKey(Enum.KeyCode.T); M.steps(2)
+	check(shownKeys[H] == true, "a key held: shown")
+	check(not shownKeys[T], "a control key: not shown (not recorded)")
+	M.releaseKey(Enum.KeyCode.H); M.releaseKey(Enum.KeyCode.T); M.steps(2)
+	-- typing in a text box (chat): Inputs records nothing, the keyboard shows the real keys
+	local box = Instance.new("TextBox"); box.Parent = M.player.PlayerGui
+	M.focus(box)
+	M.pressKey(Enum.KeyCode.Z, true); M.steps(2)
+	check(shownKeys[A] == true, "typing: the key typed shown")
+	check(not E.inputs.held[A], "(and not recorded)")
+	M.releaseKey(Enum.KeyCode.Z, true); M.steps(2)
+	check(not shownKeys[A], "typing: released, gone")
+	M.focus(nil); M.steps(2)
+	-- Show All Keys: control keys too
+	s:set("nohboardAllKeys", 1)
+	M.pressKey(Enum.KeyCode.T); M.steps(2)
+	check(shownKeys[T] == true, "Show All Keys: a control key shown")
+	M.releaseKey(Enum.KeyCode.T); M.steps(2)
+	check(not shownKeys[T], "and gone when released")
+	s:set("nohboardAllKeys", 0)
+	M.pressKey(Enum.KeyCode.T); M.steps(2)
+	check(not shownKeys[T], "off again: not shown")
+	M.releaseKey(Enum.KeyCode.T); M.steps(2)
+	ovl.update = nil
+end
 s:set("showNohBoard", 0)
 finish()
