@@ -1498,8 +1498,8 @@ __mods["engine/settings"] = function(import)
 		row("invisibleMouseSpeed", "Invisible Mouse Speed Multiplier", "Inputs", 1, { kind = NUM, min = 0.01, max = 1, desc = "How fast the hidden mouse moves when the camera is locked" }),
 		row("windowGuarding", "Window Guarding", "Inputs", 1, { desc = "Stops replayed input when the Roblox window isn't focused" }),
 		row("showNohBoard", nil, "NohBoard", 0, { classicToo = true, desc = "Shows a NohBoard keyboard with the keys held (the frame's keys while testing or paused)" }),
-		row("nohboardLayout", nil, "NohBoard", "", { kind = "text", maxLength = 200, classicToo = true, desc = "group/layout, e.g. Normal/us_intl (put NohBoard's zip in TASpectrum/NohBoard)" }),
-		row("nohboardStyle", nil, "NohBoard", "", { kind = "text", maxLength = 200, classicToo = true, desc = "A style next to the layout, or global/<name>; empty = NohBoard's default" }),
+		row("nohboardLayout", nil, "NohBoard", "", { kind = "text", pick = true, maxLength = 200, classicToo = true, desc = "Click to pick a keyboard (put NohBoard's zip in TASpectrum/NohBoard first)" }),
+		row("nohboardStyle", nil, "NohBoard", "", { kind = "text", pick = true, maxLength = 200, classicToo = true, desc = "Click to pick a style for the layout (or NohBoard's default)" }),
 		row("nohboardMove", nil, "NohBoard", 0, { classicToo = true, desc = "Drag it to move it, its bottom-right corner to resize it (clicks on it aren't recorded)" }),
 		row("nohboardX", nil, "NohBoard", 0, { kind = NUM, min = 0, max = 100, classicToo = true, desc = "Where it sits across the screen (%): 0 = left edge, 100 = right edge" }),
 		row("nohboardY", nil, "NohBoard", 100, { kind = NUM, min = 0, max = 100, classicToo = true, desc = "Where it sits down the screen (%): 0 = top edge, 100 = bottom edge" }),
@@ -19152,8 +19152,8 @@ __mods["ui/win/helptext"] = function(import)
 			.. "NohBoard Cursor draws a still cursor while the camera is locked (right click, shift lock, first person). "
 			.. "NohBoard Mouse Speed (at most 1) sets how fast the hidden cursor moves.\n\n"
 			.. "NohBoard keyboard (PC): put NohBoard's zip in TASpectrum/NohBoard (if your executor can't read .zip files, "
-			.. "rename it to NohBoard.bin), turn on Show NohBoard and type a layout "
-			.. "like Normal/us_intl (and a style if you like). It shows the keys you hold, or the frame's keys while testing or "
+			.. "rename it to NohBoard.bin), turn on Show NohBoard, click NohBoard "
+			.. "Layout and pick a keyboard (and a style under NohBoard Style if you like). It shows the keys you hold, or the frame's keys while testing or "
 			.. "paused.\n\n"
 			.. "Turn on Move NohBoard to drag the keyboard (its bottom-right corner resizes it); clicks on it aren't "
 			.. "recorded while that is on.\n\n"
@@ -20638,6 +20638,70 @@ __mods["ui/classic/settingsrows"] = function(import)
 			{ "Frame", "Border", 39, { Position = u(0, 0, 1, 0), Size = u(1, 0, 0, 1), AnchorPoint = v2(0, 1) } },
 		} }
 	end
+	local function pickRow(def, order)
+		local label = LABELS[def.key] or def.name
+		return { "Frame", def.key, 34, { Size = u(1, 0, 0, ROW_H), LayoutOrder = order }, {
+			{ "UICorner", "UICorner", 5, {} },
+			{ "TextButton", "Pick", 20, { Position = u(0.79, 0, 0.5, 0), Size = u(0.37, 0, 0.7, 0), AnchorPoint = v2(0.5, 0.5), Text = "", TextSize = 13, TextTruncate = Enum.TextTruncate.AtEnd }, {
+				{ "UICorner", "UICorner", 5, {} },
+				{ "UIStroke", "UIStroke", 41, {} },
+			} },
+			{ "TextLabel", "N", 35, { Position = u(0, 10, 0, 0), Size = u(0.55, 0, 1, 0), Text = label, TextSize = (#label > 24) and 13 or 16 } },
+			{ "Frame", "Border", 39, { Position = u(0, 0, 1, 0), Size = u(1, 0, 0, 1), AnchorPoint = v2(0, 1) } },
+		} }
+	end
+	local PICK_ROWS, PICK_H = 8, 22
+	local function openPick(classic, r, key, options, labelOf)
+		local s, life = classic.E.settings, classic.ui.life
+		local main = classic.byPath["MainMenu"] or r.frame
+		local btn = r.pick
+		local n = #options
+		local holder = Instance.new("Frame")
+		holder.Name = "PickList"
+		holder.BorderSizePixel = 0
+		holder.BackgroundColor3 = btn.BackgroundColor3
+		holder.ZIndex = 60
+		local at = btn.AbsolutePosition - main.AbsolutePosition
+		holder.Position = u(0, at.X, 0, at.Y + btn.AbsoluteSize.Y + 2)
+		holder.Size = u(0, math.max(btn.AbsoluteSize.X, 160), 0, PICK_H * math.min(math.max(n, 1), PICK_ROWS) + 4)
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 5)
+		corner.Parent = holder
+		local sf = Instance.new("ScrollingFrame")
+		sf.Name = "Scroll"
+		sf.BackgroundTransparency = 1
+		sf.BorderSizePixel = 0
+		sf.ScrollBarThickness = 4
+		sf.ZIndex = 61
+		sf.Position = u(0, 0, 0, 2)
+		sf.Size = u(1, 0, 1, -4)
+		sf.CanvasSize = u(0, 0, 0, PICK_H * n)
+		sf.Parent = holder
+		for i, v in ipairs(options) do
+			local b = Instance.new("TextButton")
+			b.Name = "Option"
+			b.BorderSizePixel = 0
+			b.BackgroundTransparency = 1
+			b.AutoButtonColor = false
+			b.Size = u(1, -6, 0, PICK_H)
+			b.Position = u(0, 3, 0, PICK_H * (i - 1))
+			b.TextSize, b.TextColor3 = 13, btn.TextColor3
+			pcall(function() b.FontFace = btn.FontFace end)
+			b.TextTruncate = Enum.TextTruncate.AtEnd
+			b.Text = labelOf(v)
+			b.ZIndex = 62
+			b.Parent = sf
+			life:connect(b.MouseEnter, function() b.BackgroundTransparency = 0.85 end)
+			life:connect(b.MouseLeave, function() b.BackgroundTransparency = 1 end)
+			life:connect(b.MouseButton1Click, function()
+				s:set(key, v)
+				if r.list == holder then r.list = nil end
+				holder:Destroy()
+			end)
+		end
+		holder.Parent = main
+		return holder
+	end
 	function SettingsRows.build(classic)
 		local E, life = classic.E, classic.ui.life
 		local s = E.settings
@@ -20707,7 +20771,27 @@ __mods["ui/classic/settingsrows"] = function(import)
 			order = order + 1
 			local key = def.key
 			local r
-			if def.kind == "choice" then
+			if def.kind == "text" and def.pick then
+				local f = ClassicBuild.node(pickRow(def, order), ClassicTree.STYLES)
+				f.Parent = list
+				r = { frame = f, label = f.N, pick = f.Pick }
+				local function labelOf(v)
+					return E.nohboard and E.nohboard:label(key, v) or tostring(v or "")
+				end
+				local row = r
+				local function closeList()
+					if row.list then pcall(function() row.list:Destroy() end) end
+					row.list = nil
+				end
+				row.pick.Text = labelOf(s:get(key))
+				life:connect(row.pick.MouseButton1Click, function()
+					if row.list then closeList() return end
+					row.list = openPick(classic, row, key, E.nohboard and E.nohboard:options(key) or {}, labelOf)
+				end)
+				life:connect(scroller:GetPropertyChangedSignal("CanvasPosition"), closeList)
+				classic.offs[#classic.offs + 1] = function() closeList() end
+				classic.offs[#classic.offs + 1] = s:changed(key, function(v) row.pick.Text = labelOf(v) end)
+			elseif def.kind == "choice" then
 				local f = ClassicBuild.node(cycleRow(def, order), ClassicTree.STYLES)
 				f.Parent = list
 				r = { frame = f, label = f.N, cycle = f.Cycle }
@@ -21978,6 +22062,7 @@ __mods["ui/compact/parts"] = function(import)
 		K.rect(self, { gui = box, onRelease = function(_, clicked) if clicked then box:CaptureFocus() end end })
 		return self
 	end
+	local MAX_ROWS = 8
 	function P.dropdown(ctx, parent, label, options, opts)
 		opts = opts or {}
 		local self = K.new(ctx, Part)
@@ -22001,26 +22086,43 @@ __mods["ui/compact/parts"] = function(import)
 			paintText(arrow, th, 9, th.c.text2)
 		end
 		K.style(self, paint)
+		local function shown(val) return opts.label and opts.label(val) or tostring(val or "") end
 		function self.set(_, val)
 			self.value = val
-			W.set(v, "Text", tostring(val or ""))
+			W.set(v, "Text", shown(val))
 		end
 		function self.close()
 			if self.pop then self.pop:close() end
 		end
 		local function open()
-			local n = #self.options
-			local pop = Popover.open(ctx, button, button.AbsoluteSize.X / uiScale(ctx), 20 * math.min(n, 8) + 4)
+			local list = type(self.options) == "function" and self.options() or self.options
+			local n = #list
+			local pop = Popover.open(ctx, button, button.AbsoluteSize.X / uiScale(ctx), 20 * math.min(n, MAX_ROWS) + 4)
 			self.pop, self.list = pop, pop.frame
-			for i, opt in ipairs(self.options) do
-				local item = K.frame("Item", pop.frame, Color3.new(1, 1, 1))
+			local into, clip = pop.frame, nil
+			if n > MAX_ROWS then
+				local sf = Instance.new("ScrollingFrame")
+				sf.Name = "Scroll"
+				sf.BackgroundTransparency = 1
+				sf.BorderSizePixel = 0
+				sf.ScrollBarThickness = 3
+				sf.Size = UDim2.new(1, 0, 1, 0)
+				sf.CanvasSize = UDim2.new(0, 0, 0, 20 * n + 4)
+				sf.ZIndex = 3
+				sf.Parent = pop.frame
+				into, clip = sf, sf
+				local conn = ctx.ui.life:connect(sf:GetPropertyChangedSignal("CanvasPosition"), function() W.bump() end)
+				pop.conns[#pop.conns + 1] = conn
+			end
+			for i, opt in ipairs(list) do
+				local item = K.frame("Item", into, Color3.new(1, 1, 1))
 				item.BackgroundTransparency = 1
 				item.Position, item.Size = UDim2.new(0, 2, 0, 2 + (i - 1) * 20), UDim2.new(1, -4, 0, 20)
 				item.ZIndex = 3
-				local l = text(item, "Label", tostring(opt))
+				local l = text(item, "Label", shown(opt))
 				l.Position, l.Size, l.ZIndex = UDim2.new(0, 6, 0, 0), UDim2.new(1, -8, 1, 0), 3
 				paintText(l, ctx.theme, 11, ctx.theme.c.text2)
-				pop:add({ gui = item,
+				pop:add({ gui = item, clip = clip,
 					onHover = function(on)
 						W.set(item, "BackgroundTransparency", on and 0.85 or 1)
 						W.set(l, "TextColor3", on and ctx.theme.c.accent or ctx.theme.c.text2)
@@ -22341,6 +22443,14 @@ __mods["ui/compact/settings"] = function(import)
 				save.gui.Position = UDim2.new(0, 0, 0, 22 + GAP)
 				follow(key, function(v) p.options = SettingsWin.lookNames(E); p:set(v) end)
 				r.part, r.save, r.gui = p, save, f
+			elseif def.kind == "text" and def.pick then
+				local p = keep(P.dropdown(ctx, body, def.name, function() return E.nohboard and E.nohboard:options(key) or {} end, { onHover = onHover,
+					label = function(v) return E.nohboard and E.nohboard:label(key, v) or tostring(v or "") end,
+					onChange = function(v) s:set(key, v) end }))
+				p:set(s:get(key))
+				follow(key, function(v) p:set(v) end)
+				self.dropdowns[#self.dropdowns + 1] = p
+				r.part, r.gui, r.h = p, p.gui, 22
 			elseif def.kind == "text" then
 				local p = keep(P.valueBox(ctx, body, def.name, { onHover = onHover,
 					current = function() return tostring(s:get(key)) end,
@@ -23294,6 +23404,24 @@ __mods["ui/nohboard/nohboard"] = function(import)
 	function NohBoard:say(why)
 		if why and why ~= self.said then self.E.errs:report("nohboard", why) end
 		self.said = why
+	end
+	function NohBoard:options(key)
+		if self.phone then return {} end
+		if key == "nohboardLayout" then
+			self.files:importZips()
+			return self.files:layouts()
+		elseif key == "nohboardStyle" then
+			local layout = tostring(self.E.settings:get("nohboardLayout") or "")
+			local out = { "" }
+			for _, st in ipairs(self.files:styles(layout)) do out[#out + 1] = st end
+			return out
+		end
+		return {}
+	end
+	function NohBoard:label(key, v)
+		v = tostring(v or "")
+		if v ~= "" then return v end
+		return key == "nohboardStyle" and "NohBoard's default" or "None"
 	end
 	function NohBoard:image(layout, file)
 		local key = layout .. "|" .. file

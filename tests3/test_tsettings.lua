@@ -40,7 +40,8 @@ for _, def in ipairs(Settings.SCHEMA) do
 				or (k == "choice" and r.part.button ~= nil)
 				or (k == "color" and r.part.swatch ~= nil)
 				or (k == "text" and def.key == "theme" and r.part.button ~= nil and r.save ~= nil)
-				or (k == "text" and def.key ~= "theme" and r.part.box ~= nil and r.part.box:IsA("TextBox"))
+				or (k == "text" and def.pick and r.part.button ~= nil)
+				or (k == "text" and def.key ~= "theme" and not def.pick and r.part.box ~= nil and r.part.box:IsA("TextBox"))
 				or (k == "multi" and r.parts ~= nil and #r.parts == #def.options)
 			if not ok then wrong[#wrong + 1] = def.key .. ":" .. k end
 		end

@@ -4,6 +4,7 @@
 --  kind "toggle" = 0 / 1, "number" = clamped to min / max (integer: rounded; nonzero: 0 refused),
 --  "choice" = one of `options` (matched without case, stored as written there), "color" = "#RRGGBB",
 --  "autocolor" = "Auto" or "#RRGGBB" (colours also typed as "r, g, b"),
+--  (a text row with pick = true is chosen from a list both interfaces get from E.nohboard:options / :label),
 --  "text" = a string of at most 40 characters (or the row's maxLength), "multi" = some of `options`, stored "A,B" in their order ("" for
 --  none; Settings:has(key, option) reads one). Every row has a `desc` (the line under its name in the
 --  Settings window). Defaults are V2.38.16's; the Appearance rows (phase 5a, no V2 name) come from the mockup.
@@ -110,8 +111,8 @@ Settings.SCHEMA = {
 
 	-- (NohBoard inside Roblox, PC only: NohBoard's own keyboards, from its zip put in TASpectrum/NohBoard)
 	row("showNohBoard", nil, "NohBoard", 0, { classicToo = true, desc = "Shows a NohBoard keyboard with the keys held (the frame's keys while testing or paused)" }),
-	row("nohboardLayout", nil, "NohBoard", "", { kind = "text", maxLength = 200, classicToo = true, desc = "group/layout, e.g. Normal/us_intl (put NohBoard's zip in TASpectrum/NohBoard)" }),
-	row("nohboardStyle", nil, "NohBoard", "", { kind = "text", maxLength = 200, classicToo = true, desc = "A style next to the layout, or global/<name>; empty = NohBoard's default" }),
+	row("nohboardLayout", nil, "NohBoard", "", { kind = "text", pick = true, maxLength = 200, classicToo = true, desc = "Click to pick a keyboard (put NohBoard's zip in TASpectrum/NohBoard first)" }),
+	row("nohboardStyle", nil, "NohBoard", "", { kind = "text", pick = true, maxLength = 200, classicToo = true, desc = "Click to pick a style for the layout (or NohBoard's default)" }),
 	row("nohboardMove", nil, "NohBoard", 0, { classicToo = true, desc = "Drag it to move it, its bottom-right corner to resize it (clicks on it aren't recorded)" }),
 	row("nohboardX", nil, "NohBoard", 0, { kind = NUM, min = 0, max = 100, classicToo = true, desc = "Where it sits across the screen (%): 0 = left edge, 100 = right edge" }),
 	row("nohboardY", nil, "NohBoard", 100, { kind = NUM, min = 0, max = 100, classicToo = true, desc = "Where it sits down the screen (%): 0 = top edge, 100 = bottom edge" }),

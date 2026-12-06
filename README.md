@@ -157,8 +157,8 @@ buttons.
 - **NohBoard** (PC): NohBoard's keyboards drawn inside Roblox. Put NohBoard's zip (from its GitHub releases) in
   `TASpectrum/NohBoard` (Real can't read files named .zip: rename it, for example to `NohBoard.bin`, or copy the zip's
   `keyboards` folder there instead); TASpectrum unpacks its layouts, styles and pictures once (never its program files). Turn on
-  Show NohBoard and type a layout as group/layout (for example `Normal/us_intl`) and, if you like, a style (one next to
-  the layout, or `global/<name>`). Live it shows the keys you hold, the mouse wheel and the mouse speed; while testing
+  Show NohBoard, click NohBoard Layout and pick a keyboard from the list (for example `Normal/us_intl`) and, if you like,
+  pick a style the same way under NohBoard Style (the layout's own styles and the `global` ones). Live it shows the keys you hold, the mouse wheel and the mouse speed; while testing
   or paused it shows the frame's keys. Keys of other shapes than a rectangle (the L-shaped Enter) are drawn without
   their outline. It sits in the bottom-left corner; turn on Move NohBoard to drag it somewhere else or drag its
   bottom-right corner to resize it (clicks on it aren't recorded while Move NohBoard is on), or set NohBoard X / Y
