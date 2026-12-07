@@ -1230,13 +1230,24 @@ function M.input(kind, kc, state, pos)
 	return setmetatable({ UserInputType = kind, KeyCode = kc or Enum.KeyCode.Unknown, UserInputState = state or Enum.UserInputState.Begin,
 		Position = pos or Vector3.new(M.mouse.X, M.mouse.Y - M.inset, 0), Delta = Vector3.zero, IsA = function(_, n) return n == "InputObject" end }, inputMt)
 end
+-- M.reuseKeyInputs: one InputObject per key for every press, as the Roblox client does (checked live: every
+-- press of K is the same object); off by default (older suites keep a press's object)
+M.reuseKeyInputs = false
+M.keyInputs = {}
+local function keyInput(kc, state)
+	if not M.reuseKeyInputs then return M.input(Enum.UserInputType.Keyboard, kc, state) end
+	local inp = M.keyInputs[kc]
+	if not inp then inp = M.input(Enum.UserInputType.Keyboard, kc, state); M.keyInputs[kc] = inp end
+	rawset(inp, "UserInputState", state)
+	return inp
+end
 function M.pressKey(kc, proc)
 	M.keysDown[kc] = true
-	services.UserInputService.InputBegan:Fire(M.input(Enum.UserInputType.Keyboard, kc, Enum.UserInputState.Begin), proc or false)
+	services.UserInputService.InputBegan:Fire(keyInput(kc, Enum.UserInputState.Begin), proc or false)
 end
 function M.releaseKey(kc, proc)
 	M.keysDown[kc] = nil
-	services.UserInputService.InputEnded:Fire(M.input(Enum.UserInputType.Keyboard, kc, Enum.UserInputState.End), proc or false)
+	services.UserInputService.InputEnded:Fire(keyInput(kc, Enum.UserInputState.End), proc or false)
 end
 
 -- mouse: x, y are screen pixels (UIS:GetMouseLocation space). The InputObjects carry

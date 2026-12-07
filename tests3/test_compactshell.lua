@@ -28,10 +28,52 @@ check(UIH.find(cp.titleBar, "LIBRARY") ~= nil and UIH.find(cp.titleBar, "INSPECT
 check(cp.search ~= nil and cp.search.box:IsDescendantOf(cp.titleBar), "the search box")
 check(cp.status ~= nil and cp.status.gui:IsDescendantOf(cp.titleBar), "the status chip")
 check(cp.minimise ~= nil, "the minimise chip")
-for _, name in ipairs({ "CONTROLS", "SETTINGS", "HELP", "ABOUT" }) do check(UIH.find(cp.gui, name) ~= nil, "a tab " .. name) end
+for _, name in ipairs({ "CONTROLS", "SETTINGS", "HELP", "MORE" }) do check(UIH.find(cp.gui, name) ~= nil, "a tab " .. name) end
 eq(cp.tab, "controls", "CONTROLS first")
 eq(cp.pages.controls.Visible, true, "its page shown")
 eq(E.modal, true, "the window frees the mouse")
+
+section("the title bar: nothing overlaps (live: TASPECTRUM ran into the version chip)")
+do
+	local function span(gui, barW)
+		local x = gui.Position.X.Scale * barW + gui.Position.X.Offset - gui.AnchorPoint.X * gui.Size.X.Offset
+		return x, x + gui.Size.X.Offset
+	end
+	local function noOverlap(tag)
+		local barW = cp.w
+		local nameL = cp.name.Position.X.Offset
+		local items = { { "TASPECTRUM", nameL, nameL + cp.name.TextBounds.X } }
+		for _, it in ipairs({ { "version", cp.version.gui }, { "LIBRARY", cp.libraryChip.gui }, { "INSPECTOR", cp.inspectorChip.gui },
+			{ "search", cp.search.gui }, { "status", cp.status.gui }, { "minimise", cp.minimise.gui } }) do
+			local l, r = span(it[2], barW)
+			items[#items + 1] = { it[1], l, r }
+		end
+		for i = 2, #items do
+			local a, b = items[i - 1], items[i]
+			check(a[3] + 2 <= b[2], string.format("%s: %s ends (%.0f) before %s starts (%.0f)", tag, a[1], a[3], b[1], b[2]))
+		end
+		check(items[#items][3] <= barW, tag .. ": all inside the bar")
+		check(cp.search.gui.Size.X.Offset >= 90, tag .. ": the search box keeps room to type")
+	end
+	-- (Gotham SSm's real width, measured live: TASPECTRUM in bold 13 is 83 px; the mock's default 0.5 em made it 65)
+	local adv, advB = M.fontFamilyAdvance.GothamSSm, M.fontFamilyAdvance.GothamBold
+	M.fontFamilyAdvance.GothamSSm, M.fontFamilyAdvance.GothamBold = 83 / (10 * 13), 83 / (10 * 13)
+	E.settings:set("textSize", 14)
+	E.settings:set("textSize", 13)
+	M.steps(2)
+	noOverlap("700 wide")
+	cp:place(cp.x, cp.y, 560, cp.h)
+	M.steps(1)
+	noOverlap("560 wide (the smallest)")
+	E.settings:set("textSize", 16)
+	M.steps(2)
+	noOverlap("560 wide, Text size 16")
+	E.settings:set("textSize", 13)
+	cp:place(nil, nil, 700, 500)
+	M.steps(2)
+	noOverlap("back to 700")
+	M.fontFamilyAdvance.GothamSSm, M.fontFamilyAdvance.GothamBold = adv, advB
+end
 
 section("the search boxes have Tasability's frame (live: flat, no outline)")
 -- (Roblox draws no border on a GUI object with a UICorner, even at radius 0: the fields' 2 px inner edge never showed,
@@ -43,7 +85,7 @@ do
 	check(cp.search.icon ~= nil and cp.search.icon.Parent == cp.search.gui, "its magnifier")
 	UIH.click(cp.tabs.help.gui)
 	M.steps(2)
-	local hw = cp.hosted.help and cp.hosted.help.obj
+	local hw = cp.helpPage
 	check(hw and hw.search and corner(hw.search) == nil and hw.search.gui.BorderSizePixel == 2, "Help's search: the same frame")
 	E.settings:set("interface", "HappaTAS")
 	M.steps(2)

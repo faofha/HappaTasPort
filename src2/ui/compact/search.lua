@@ -1,9 +1,9 @@
 -- ================================================================================================
 --  SEARCH  (Tasability's title bar): the kit's search field laid out again from the bar's real height. The kit's
 --  field is drawn for a 32 px box (a 14 px magnifier on the right, 13.5 text); squeezed into Tasability's 18 px bar its
---  handle crossed the frame and the text touched it. Here the magnifier sits on the left as a square of the height
---  less the padding, the lens and handle sized from it, the text box between it and the right padding with a text size
---  that fits. The HappaTAS interface's fields keep the kit's look (ui/kit/field isn't changed).
+--  handle crossed the frame and the text touched it. Here the magnifier sits on the right inside the box as a square of
+--  the height less the padding, the lens and handle sized from it, the text box between the left padding and it with a
+--  text size that fits. The HappaTAS interface's fields keep the kit's look (ui/kit/field isn't changed).
 -- ================================================================================================
 local W = import("ui/write")
 local K = import("ui/kit/base")
@@ -20,8 +20,8 @@ function Search.new(ctx, parent, opts)
 	f.gui.Size = UDim2.new(0, w, 0, h)
 	local isz = h - 2 * pad
 	local icon, box = f.icon, f.box
-	icon.AnchorPoint = Vector2.new(0, 0.5)
-	icon.Position = UDim2.new(0, pad, 0.5, 0)
+	icon.AnchorPoint = Vector2.new(1, 0.5)
+	icon.Position = UDim2.new(1, -pad, 0.5, 0)
 	icon.Size = UDim2.new(0, isz, 0, isz)
 	-- (the lens: a ring in the top left part of the icon, its 1 px outline inside the square)
 	local lens, handle = icon:FindFirstChild("Lens"), icon:FindFirstChild("Handle")
@@ -35,8 +35,8 @@ function Search.new(ctx, parent, opts)
 	local ext = (hl / 2 + 0.5) * math.cos(math.rad(45))
 	handle.Size = UDim2.new(0, hl, 0, 1)
 	handle.Position = UDim2.new(0, isz - 0.5 - ext, 0, isz - 0.5 - ext)
-	box.Position = UDim2.new(0, 2 * pad + isz, 0, 0)
-	box.Size = UDim2.new(1, -(3 * pad + isz), 1, 0)
+	box.Position = UDim2.new(0, 2 * pad, 0, 0)
+	box.Size = UDim2.new(1, -(4 * pad + isz), 1, 0)
 	box.TextXAlignment = Enum.TextXAlignment.Left
 	-- (after the field's own style, which sets its 13.5 text: on every theme change too)
 	K.style(f, function(th)

@@ -130,7 +130,7 @@ if row then
 end
 M.steps(1)
 eq(hw.shown, "library", "shows the clicked topic")
-check(hw.title.Text:find("Library", 1, true) ~= nil, "its title")
+check(hw.title.Text:upper():find("LIBRARY", 1, true) ~= nil, "its title (the section's capitals)")
 
 section("what's new (phase 7; the About window shows it since V3.1)")
 do

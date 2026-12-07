@@ -3,8 +3,8 @@
 --  or has the Roblox menu open. GetFocusedTextBox() doesn't see text boxes inside CoreGui, like the new
 --  chat bar (TextChatService) or TASpectrum's own boxes (under gethui()), so those are checked directly:
 --  ChatInputBarConfiguration.IsFocused and the Focused / FocusLost events of our own boxes.
---  rebinding: a control waits for its new key. boundInput: the press that gave it the new key (Roblox
---  doesn't promise the order of InputBegan handlers; live, the press also ran the old control).
+--  rebinding: a control waits for its new key. boundInput: the press that gave it the new key, until its release
+--  (Roblox doesn't promise the order of InputBegan handlers; live, the press also ran the old control).
 -- ================================================================================================
 local Env = import("platform/env")
 
@@ -12,8 +12,14 @@ local Typing = {}
 Typing.__index = Typing
 
 function Typing.new(life)
-	return setmetatable({ life = life, own = nil, bar = nil, rebinding = false, boundInput = nil,
+	local self = setmetatable({ life = life, own = nil, bar = nil, rebinding = false, boundInput = nil,
 		uis = Env.svc("UserInputService"), gui = Env.svc("GuiService"), chat = Env.svc("TextChatService") }, Typing)
+	-- (the binding press is only that one press: Roblox gives a key the same InputObject for every press, so a
+	-- boundInput kept after its release blocked the new key itself; live, until Roblox made a new object)
+	if life and self.uis then
+		life:connect(self.uis.InputEnded, function(inp) if inp == self.boundInput then self.boundInput = nil end end)
+	end
+	return self
 end
 
 -- every TextBox under root, also ones added later, counts as one of ours

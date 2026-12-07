@@ -115,7 +115,7 @@ E.modes:request("unpause")
 M.steps(3)
 check(E.mode == 2 and not E.paused, "recording")
 local n0 = E.tl:count()
-for _, id in ipairs({ "settings", "help", "about", "controls" }) do
+for _, id in ipairs({ "settings", "help", "more", "controls" }) do
 	UIH.click(cp.tabs[id].gui)
 	M.steps(1)
 	UIH.click(UIH.center(cp.pages[id]))

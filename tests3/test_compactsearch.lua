@@ -1,7 +1,7 @@
 -- needs: ui
 -- ================================================================================================
--- TASpectrum, Tasability's title-bar search: laid out from its real height (18 px), the magnifier on the left and
--- fully inside, the text between it and the right padding at a size that fits (headless mock)
+-- TASpectrum, Tasability's title-bar search: laid out from its real height (18 px), the magnifier on the right and
+-- fully inside, the text between the left padding and it at a size that fits (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
 local T = getgenv().__TASpectrum_T
@@ -18,10 +18,10 @@ local H, PAD = 18, 3
 local function layout(tag)
 	local gui, icon, box = s.gui, s.icon, s.box
 	eq(gui.Size.X.Offset .. "x" .. gui.Size.Y.Offset, "160x" .. H, tag .. ": the bar is 160 x 18")
-	-- the icon: on the left, a square of the height less the padding, centred up and down
-	eq(icon.AnchorPoint.X, 0, tag .. ": the icon is anchored on the left")
-	eq(icon.Position.X.Scale, 0, tag .. ": placed from the left edge")
-	eq(icon.Position.X.Offset, PAD, tag .. ": PAD from it")
+	-- the icon: on the right inside the box, a square of the height less the padding, centred up and down
+	eq(icon.AnchorPoint.X, 1, tag .. ": the icon is anchored on the right")
+	eq(icon.Position.X.Scale, 1, tag .. ": placed from the right edge")
+	eq(icon.Position.X.Offset, -PAD, tag .. ": PAD from it")
 	eq(icon.Size.X.Offset, H - 2 * PAD, tag .. ": icon width = height - 2 x padding")
 	eq(icon.Size.Y.Offset, H - 2 * PAD, tag .. ": icon height = height - 2 x padding")
 	eq(icon.AnchorPoint.Y, 0.5, tag .. ": centred up and down")
@@ -35,9 +35,9 @@ local function layout(tag)
 	local ext = (handle.Size.X.Offset / 2 + handle.Size.Y.Offset / 2) * c45
 	check(handle.Position.X.Offset + ext <= isz + 1e-6 and handle.Position.Y.Offset + ext <= isz + 1e-6,
 		string.format("%s: the handle ends inside the icon (%.2f of %d)", tag, handle.Position.X.Offset + ext, isz))
-	-- the text: after the icon, up to the right padding, left aligned (it grows away from the icon)
-	eq(box.Position.X.Offset, 2 * PAD + isz, tag .. ": the text starts after the icon")
-	eq(box.Size.X.Offset, -(3 * PAD + isz), tag .. ": and ends PAD from the right")
+	-- the text: from the left padding up to PAD before the icon, left aligned
+	eq(box.Position.X.Offset, 2 * PAD, tag .. ": the text starts 2 x PAD from the left")
+	eq(box.Size.X.Offset, -(4 * PAD + isz), tag .. ": and ends PAD before the icon")
 	eq(box.TextXAlignment, Enum.TextXAlignment.Left, tag .. ": left aligned")
 	check(box.TextSize <= H - 2 * PAD, string.format("%s: the text size fits the bar (%.1f)", tag, box.TextSize))
 	check(box.TextSize >= 9, string.format("%s: and is still readable (%.1f)", tag, box.TextSize))

@@ -295,8 +295,12 @@ __mods["platform/typing"] = function(import)
 	local Typing = {}
 	Typing.__index = Typing
 	function Typing.new(life)
-		return setmetatable({ life = life, own = nil, bar = nil, rebinding = false, boundInput = nil,
+		local self = setmetatable({ life = life, own = nil, bar = nil, rebinding = false, boundInput = nil,
 			uis = Env.svc("UserInputService"), gui = Env.svc("GuiService"), chat = Env.svc("TextChatService") }, Typing)
+		if life and self.uis then
+			life:connect(self.uis.InputEnded, function(inp) if inp == self.boundInput then self.boundInput = nil end end)
+		end
+		return self
 	end
 	function Typing:watch(root)
 		local function add(d)
@@ -19914,7 +19918,8 @@ __mods["ui/win/helptext"] = function(import)
 			.. "version, the mode (and whether you are paused or recording), a search box that finds settings, and "
 			.. "minimise (_), which folds the window down to its title bar.\n\n"
 			.. "The tabs: CONTROLS (your TAS, the speed hack, your keys, the MicroProfiler and Unload), SETTINGS, HELP "
-			.. "and ABOUT. LIBRARY opens your saved TAS files on the left, INSPECTOR the frame's numbers on the right.\n\n"
+			.. "and MORE (the version, credits, update log, Toggle MicroProfiler and Unload). LIBRARY opens your saved TAS "
+			.. "files on the left, INSPECTOR the frame's numbers on the right.\n\n"
 			.. "In SETTINGS, tick a box to turn a setting on, type a number and press Enter, pick from a list (▼), or "
 			.. "click a colour's swatch for the picker. RESET puts a section back to its defaults. Hover a row to read "
 			.. "what it does.\n\n"
@@ -19972,266 +19977,6 @@ __mods["ui/win/helptext"] = function(import)
 		return out
 	end
 	return HelpText
-end
-__mods["ui/win/help"] = function(import)
-	local Env = import("platform/env")
-	local W = import("ui/write")
-	local K = import("ui/kit/base")
-	local Field = import("ui/kit/field")
-	local Button = import("ui/kit/button")
-	local HelpText = import("ui/win/helptext")
-	local HelpWin = {}
-	local SIDE, PAD, ROW_H = 200, 14, 24
-	function HelpWin.build(ui, body, win)
-		local E, ctx, th = ui.E, win.ctx, ui.theme
-		local hw = { ui = ui, E = E, offs = {}, topicRows = {}, listed = {}, shown = nil, query = "" }
-		hw.search = Field.new(ctx, body, { search = true, w = SIDE - PAD, placeholder = "Search help" })
-		hw.search.gui.Position = UDim2.new(0, PAD, 0, 10)
-		local list = Instance.new("ScrollingFrame")
-		list.Name = "Topics"
-		list.BackgroundTransparency = 1
-		list.BorderSizePixel = 0
-		list.ScrollBarThickness = 4
-		list.Position = UDim2.new(0, 8, 0, 50)
-		list.Size = UDim2.new(0, SIDE, 1, -58 - 40)
-		list.Parent = body
-		hw.list = list
-		local lctx = {}
-		for k, v in pairs(ctx) do lctx[k] = v end
-		lctx.pointer = { add = function(r, z) r.clip = list; return ctx.pointer.add(r, z) end, remove = ctx.pointer.remove }
-		local conn = list:GetPropertyChangedSignal("CanvasPosition"):Connect(function() W.bump() end)
-		hw.offs[#hw.offs + 1] = function() conn:Disconnect() end
-		hw.unload = Button.new(ctx, body, { text = "Unload TASpectrum", kind = "plain", w = SIDE - PAD })
-		hw.unload.gui.Position = UDim2.new(0, PAD, 1, -40)
-		hw.unload.onClick = function()
-			local h = Env.genv.__TASpectrum
-			if h and h.Unload then task.spawn(h.Unload) end
-		end
-		local page = Instance.new("ScrollingFrame")
-		page.Name = "Page"
-		page.BackgroundTransparency = 1
-		page.BorderSizePixel = 0
-		page.ScrollBarThickness = 4
-		page.Position = UDim2.new(0, SIDE + 18, 0, 10)
-		page.Size = UDim2.new(1, -SIDE - 18 - PAD, 1, -18)
-		page.CanvasSize = UDim2.new(0, 0, 0, 0)
-		page.Parent = body
-		hw.page = page
-		local title = K.text("TextLabel", "Title", page)
-		title.Size = UDim2.new(1, -8, 0, 28)
-		title.TextXAlignment = Enum.TextXAlignment.Left
-		hw.title = title
-		local text = K.text("TextLabel", "Body", page)
-		text.Position = UDim2.new(0, 0, 0, 34)
-		text.Size = UDim2.new(1, -8, 0, 100000)
-		text.TextWrapped = true
-		text.TextXAlignment = Enum.TextXAlignment.Left
-		text.TextYAlignment = Enum.TextYAlignment.Top
-		hw.body = text
-		local function fitNow()
-			if text.Parent then W.set(page, "CanvasSize", UDim2.new(0, 0, 0, 34 + math.ceil(text.TextBounds.Y) + 8)) end
-		end
-		local function fitText()
-			fitNow()
-			task.spawn(function() for _ = 1, 3 do task.wait(); fitNow() end end)
-		end
-		page:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitText)
-		local function paintText()
-			W.set(title, "FontFace", th.font("bold"))
-			W.set(title, "TextSize", th.size(16))
-			W.set(title, "TextColor3", th.c.text)
-			W.set(text, "FontFace", th.font("text"))
-			W.set(text, "TextSize", th.size(13))
-			W.set(text, "TextColor3", th.c.text)
-			W.set(text, "LineHeight", 1.15)
-			fitText()
-		end
-		paintText()
-		local function topicsNow() return HelpText.topics(E) end
-		function hw:show(id)
-			for _, t in ipairs(topicsNow()) do
-				if t.id == id then
-					self.shown = id
-					W.set(title, "Text", t.title)
-					W.set(text, "Text", t.body)
-					fitText()
-					W.set(page, "CanvasPosition", Vector2.new(0, 0))
-					for _, r in ipairs(self.topicRows) do
-						W.set(r.gui, "BackgroundTransparency", (r.id == id) and 0.84 or 1)
-					end
-					return
-				end
-			end
-		end
-		for i, t in ipairs(topicsNow()) do
-			local gui = K.frame("Topic", list, Color3.new(1, 1, 1))
-			gui.BackgroundTransparency = 1
-			gui.Size = UDim2.new(1, -6, 0, ROW_H)
-			K.corner(gui, 8)
-			local l = K.text("TextLabel", "Label", gui)
-			l.Position = UDim2.new(0, 10, 0, 0)
-			l.Size = UDim2.new(1, -14, 1, 0)
-			l.TextXAlignment = Enum.TextXAlignment.Left
-			l.TextTruncate = Enum.TextTruncate.AtEnd
-			l.Text = t.title
-			local r = { id = t.id, gui = gui, label = l, index = i }
-			r.rect = lctx.pointer.add({ gui = gui, onRelease = function(_, clicked) if clicked then hw:show(t.id) end end }, 1)
-			hw.topicRows[#hw.topicRows + 1] = r
-		end
-		local function paintRows()
-			for _, r in ipairs(hw.topicRows) do
-				W.set(r.label, "FontFace", th.font("text"))
-				W.set(r.label, "TextSize", th.size(12.5))
-				W.set(r.label, "TextColor3", th.c.text)
-			end
-		end
-		paintRows()
-		function hw:filter()
-			local q = string.lower(self.query or "")
-			local listed, show = {}, {}
-			for _, t in ipairs(topicsNow()) do
-				if q == "" or string.lower(t.title):find(q, 1, true) or string.lower(t.body):find(q, 1, true) then
-					listed[#listed + 1] = t
-					show[t.id] = true
-				end
-			end
-			self.listed = listed
-			local y = 0
-			for _, r in ipairs(self.topicRows) do
-				local on = show[r.id] == true
-				W.set(r.gui, "Visible", on)
-				if on then
-					W.set(r.gui, "Position", UDim2.new(0, 0, 0, y))
-					y = y + ROW_H + 2
-				end
-			end
-			W.set(list, "CanvasSize", UDim2.new(0, 0, 0, y))
-			if #listed > 0 and not show[self.shown or ""] then self:show(listed[1].id) end
-		end
-		hw.search.onInput = function(t)
-			hw.query = t or ""
-			hw:filter()
-		end
-		hw.offs[#hw.offs + 1] = ui.wm:changed(function(id, open)
-			if id == "help" and open and hw.shown then hw:show(hw.shown) end
-		end)
-		hw.offs[#hw.offs + 1] = E.controls:changed(function() if win.open and hw.shown then hw:show(hw.shown) end end)
-		hw.offs[#hw.offs + 1] = th:changed(function()
-			paintText()
-			paintRows()
-		end)
-		ui.life:own(function() for _, off in ipairs(hw.offs) do off() end end)
-		hw:filter()
-		hw:show("start")
-		return hw
-	end
-	return HelpWin
-end
-__mods["ui/win/about"] = function(import)
-	local W = import("ui/write")
-	local K = import("ui/kit/base")
-	local HelpText = import("ui/win/helptext")
-	local UpdateLog = import("ui/updatelog")
-	local CONFIG = import("config")
-	local AboutWin = {}
-	local PAD = 16
-	function AboutWin.logText() return UpdateLog.text() end
-	function AboutWin.build(ui, body, win)
-		local th = ui.theme
-		local aw = { ui = ui, offs = {}, labels = {}, panels = {} }
-		local page = Instance.new("ScrollingFrame")
-		page.Name = "Page"
-		page.BackgroundTransparency = 1
-		page.BorderSizePixel = 0
-		page.ScrollBarThickness = 4
-		page.Position = UDim2.new(0, PAD, 0, 10)
-		page.Size = UDim2.new(1, -PAD * 2 + 6, 1, -18)
-		page.AutomaticCanvasSize = Enum.AutomaticSize.Y
-		page.CanvasSize = UDim2.new(0, 0, 0, 0)
-		page.Parent = body
-		aw.page = page
-		local list = Instance.new("UIListLayout")
-		list.SortOrder = Enum.SortOrder.LayoutOrder
-		list.Padding = UDim.new(0, 8)
-		list.Parent = page
-		local order = 0
-		local function label(name, parent, text, kind)
-			order = order + 1
-			local l = K.text("TextLabel", name, parent)
-			l.LayoutOrder = order
-			l.Size = UDim2.new(1, -8, 0, 0)
-			l.AutomaticSize = Enum.AutomaticSize.Y
-			l.TextWrapped = true
-			l.TextXAlignment = Enum.TextXAlignment.Left
-			l.TextYAlignment = Enum.TextYAlignment.Top
-			l.Text = text
-			aw.labels[#aw.labels + 1] = { gui = l, kind = kind }
-			return l
-		end
-		local function panel(name, text)
-			order = order + 1
-			local p = K.frame(name, page, Color3.new(1, 1, 1))
-			p.LayoutOrder = order
-			p.BackgroundTransparency = 0.92
-			p.Size = UDim2.new(1, -8, 0, 0)
-			p.AutomaticSize = Enum.AutomaticSize.Y
-			K.corner(p, 10)
-			K.redrawOnGrow(p, page)
-			local pad = Instance.new("UIPadding")
-			pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 12), UDim.new(0, 12)
-			pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 10), UDim.new(0, 10)
-			pad.Parent = p
-			aw.panels[name] = p
-			local l = label("Text", p, text, "body")
-			l.Size = UDim2.new(1, 0, 0, 0)
-			return p, l
-		end
-		aw.title = label("Title", page, "TASpectrum " .. CONFIG.LABEL, "title")
-		aw.port = label("Port", page, HelpText.PORT, "small")
-		label("CreditsTitle", page, "Credits", "heading")
-		aw.credits, aw.creditsText = panel("Credits", table.concat(HelpText.CREDITS, "\n"))
-		label("LogTitle", page, "Update log", "heading")
-		local lines = {}
-		for _, e in ipairs(UpdateLog.ENTRIES) do
-			lines[#lines + 1] = { e.heading, "heading" }
-			for _, b in ipairs(e.bullets) do lines[#lines + 1] = { b, "body" } end
-		end
-		aw.log, aw.logLabels = panel("UpdateLog", lines[1][1]), {}
-		local first = aw.log:FindFirstChild("Text")
-		first.Name = "Line0001"
-		first.LayoutOrder = 1
-		aw.labels[#aw.labels].kind = "heading"
-		aw.logLabels[1] = first
-		local list = Instance.new("UIListLayout")
-		list.SortOrder = Enum.SortOrder.LayoutOrder
-		list.Padding = UDim.new(0, 2)
-		list.Parent = aw.log
-		for i = 2, #lines do
-			local l = label(string.format("Line%04d", i), aw.log, lines[i][1], lines[i][2])
-			l.Size = UDim2.new(1, 0, 0, 0)
-			l.LayoutOrder = i
-			aw.logLabels[i] = l
-		end
-		function aw.logAll()
-			local out = {}
-			for i, l in ipairs(aw.logLabels) do out[i] = l.Text end
-			return table.concat(out, "\n")
-		end
-		local function paint()
-			for _, it in ipairs(aw.labels) do
-				local g, kind = it.gui, it.kind
-				W.set(g, "FontFace", th.font((kind == "title" or kind == "heading") and "bold" or "text"))
-				W.set(g, "TextSize", th.size(kind == "title" and 16 or kind == "heading" and 13.5 or kind == "small" and 12 or 13))
-				W.set(g, "TextColor3", kind == "small" and th.c.text2 or th.c.text)
-				W.set(g, "LineHeight", 1.15)
-			end
-		end
-		paint()
-		aw.offs[#aw.offs + 1] = th:changed(paint)
-		ui.life:own(function() for _, off in ipairs(aw.offs) do off() end end)
-		return aw
-	end
-	return AboutWin
 end
 __mods["ui/touch"] = function(import)
 	local Env = import("platform/env")
@@ -24829,8 +24574,8 @@ __mods["ui/compact/search"] = function(import)
 		f.gui.Size = UDim2.new(0, w, 0, h)
 		local isz = h - 2 * pad
 		local icon, box = f.icon, f.box
-		icon.AnchorPoint = Vector2.new(0, 0.5)
-		icon.Position = UDim2.new(0, pad, 0.5, 0)
+		icon.AnchorPoint = Vector2.new(1, 0.5)
+		icon.Position = UDim2.new(1, -pad, 0.5, 0)
 		icon.Size = UDim2.new(0, isz, 0, isz)
 		local lens, handle = icon:FindFirstChild("Lens"), icon:FindFirstChild("Handle")
 		local lsz = math.floor(isz * 0.6 + 0.5)
@@ -24842,8 +24587,8 @@ __mods["ui/compact/search"] = function(import)
 		local ext = (hl / 2 + 0.5) * math.cos(math.rad(45))
 		handle.Size = UDim2.new(0, hl, 0, 1)
 		handle.Position = UDim2.new(0, isz - 0.5 - ext, 0, isz - 0.5 - ext)
-		box.Position = UDim2.new(0, 2 * pad + isz, 0, 0)
-		box.Size = UDim2.new(1, -(3 * pad + isz), 1, 0)
+		box.Position = UDim2.new(0, 2 * pad, 0, 0)
+		box.Size = UDim2.new(1, -(4 * pad + isz), 1, 0)
 		box.TextXAlignment = Enum.TextXAlignment.Left
 		K.style(f, function(th)
 			W.set(box, "TextSize", math.min(th.size(Search.TEXT), isz))
@@ -25091,6 +24836,383 @@ __mods["ui/compact/controls"] = function(import)
 	end
 	return Controls
 end
+__mods["ui/compact/help"] = function(import)
+	local Env = import("platform/env")
+	local W = import("ui/write")
+	local K = import("ui/kit/base")
+	local CK = import("ui/compact/kit")
+	local P = import("ui/compact/parts")
+	local Search = import("ui/compact/search")
+	local HelpText = import("ui/win/helptext")
+	local THelp = {}
+	THelp.__index = THelp
+	THelp.SIDE, THelp.ROW = 190, 18
+	local SIDE, ROW, GAP, TITLE, PAD, BTN = THelp.SIDE, THelp.ROW, 2, 22, 6, 22
+	local function sh(th) return th.shades or {} end
+	local function plainSection(cp, parent, title)
+		local sec = CK.section(cp.ctx, parent, title)
+		cp.pieces[#cp.pieces + 1] = sec
+		sec.gui.AutomaticSize = Enum.AutomaticSize.None
+		sec.body.AutomaticSize = Enum.AutomaticSize.None
+		sec.body.Size = UDim2.new(1, 0, 1, -TITLE)
+		for _, ch in ipairs(sec.body:GetChildren()) do
+			if ch:IsA("UIListLayout") or ch:IsA("UIPadding") then ch:Destroy() end
+		end
+		return sec
+	end
+	local function scroller(name, parent)
+		local s = Instance.new("ScrollingFrame")
+		s.Name = name
+		s.BackgroundTransparency = 1
+		s.BorderSizePixel = 0
+		s.ScrollBarThickness = 2
+		s.CanvasSize = UDim2.new(0, 0, 0, 0)
+		s.Parent = parent
+		return s
+	end
+	function THelp.build(cp)
+		local ui, E = cp.ui, cp.E
+		local th = ui.theme
+		local root = cp.pages.help
+		local self = setmetatable({ cp = cp, ui = ui, E = E, topicRows = {}, listed = {}, shown = nil, query = "", offs = {},
+			parts = {} }, THelp)
+		local topics = plainSection(cp, root, "Topics")
+		topics.gui.Position = UDim2.new(0, PAD, 0, PAD)
+		topics.gui.Size = UDim2.new(0, SIDE, 1, -(2 * PAD + BTN + PAD))
+		self.topics = topics
+		local search = Search.new(cp.ctx, topics.body, { w = SIDE - 16, h = 18, placeholder = "search help..." })
+		search.gui.Position = UDim2.new(0, 8, 0, 4)
+		cp.pieces[#cp.pieces + 1] = search
+		self.search = search
+		local list = scroller("Topics", topics.body)
+		list.Position = UDim2.new(0, 4, 0, 28)
+		list.Size = UDim2.new(1, -6, 1, -32)
+		self.list = list
+		local lctx = cp:clippedCtx(list)
+		local conn = list:GetPropertyChangedSignal("CanvasPosition"):Connect(function() W.bump() end)
+		self.offs[#self.offs + 1] = function() conn:Disconnect() end
+		local unload = P.button(cp.ctx, root, "Unload TASpectrum", { onClick = function()
+			local h = Env.genv.__TASpectrum
+			if h and h.Unload then task.spawn(h.Unload) end
+		end })
+		unload.gui.Position = UDim2.new(0, PAD, 1, -(PAD + BTN))
+		unload.gui.Size = UDim2.new(0, SIDE, 0, BTN)
+		self.parts[#self.parts + 1] = unload
+		self.unload = unload
+		local topic = plainSection(cp, root, "")
+		topic.gui.Position = UDim2.new(0, SIDE + 2 * PAD, 0, PAD)
+		topic.gui.Size = UDim2.new(1, -(SIDE + 3 * PAD), 1, -2 * PAD)
+		self.topic = topic
+		self.title = topic.title
+		local page = scroller("Page", topic.body)
+		page.Position = UDim2.new(0, 8, 0, 4)
+		page.Size = UDim2.new(1, -10, 1, -10)
+		self.page = page
+		local text = K.text("TextLabel", "Body", page)
+		text.Size = UDim2.new(1, -10, 0, 100000)
+		text.TextWrapped = true
+		text.TextXAlignment = Enum.TextXAlignment.Left
+		text.TextYAlignment = Enum.TextYAlignment.Top
+		self.body = text
+		local function fitNow()
+			if text.Parent then W.set(page, "CanvasSize", UDim2.new(0, 0, 0, math.ceil(text.TextBounds.Y) + 8)) end
+		end
+		local function fitText()
+			fitNow()
+			task.spawn(function() for _ = 1, 3 do task.wait(); fitNow() end end)
+		end
+		local sizeConn = page:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitText)
+		self.offs[#self.offs + 1] = function() sizeConn:Disconnect() end
+		self.fitText = fitText
+		for i, t in ipairs(HelpText.topics(E)) do
+			local gui = K.frame("Topic", list, Color3.new(0, 0, 0))
+			gui.Size = UDim2.new(1, -4, 0, ROW)
+			local mark = K.frame("Mark", gui, Color3.new(1, 1, 1))
+			mark.Size = UDim2.new(0, 2, 1, 0)
+			local l = K.text("TextLabel", "Label", gui)
+			l.Position = UDim2.new(0, 8, 0, 0)
+			l.Size = UDim2.new(1, -10, 1, 0)
+			l.TextXAlignment = Enum.TextXAlignment.Left
+			l.TextTruncate = Enum.TextTruncate.AtEnd
+			l.Text = t.title
+			K.stroke(l, Color3.new(0, 0, 0), 0, 1)
+			local r = { id = t.id, gui = gui, mark = mark, label = l, index = i, hover = false }
+			r.rect = lctx.pointer.add({ gui = gui,
+				onHover = function(on) r.hover = on; self:paintRow(r) end,
+				onRelease = function(_, clicked)
+					if not clicked then return end
+					K.sound({ ctx = cp.ctx }, "click")
+					self:show(t.id)
+				end }, 1)
+			self.topicRows[#self.topicRows + 1] = r
+		end
+		search.onInput = function(q)
+			self.query = q or ""
+			self:filter()
+		end
+		self.offs[#self.offs + 1] = E.controls:changed(function() if self.shown then self:show(self.shown, true) end end)
+		self.offs[#self.offs + 1] = th:changed(function() self:paint() end)
+		self:paint()
+		self:filter()
+		self:show("start")
+		return self
+	end
+	function THelp:paintRow(r)
+		local th = self.ui.theme
+		local s = sh(th)
+		local on = r.id == self.shown
+		W.set(r.gui, "BackgroundTransparency", (on or r.hover) and 0 or 1)
+		local bg = on and s.element or s.hover
+		if bg then W.set(r.gui, "BackgroundColor3", bg) end
+		W.set(r.mark, "BackgroundColor3", th.c.accent)
+		W.set(r.mark, "Visible", on)
+		W.set(r.label, "FontFace", th.font(on and "bold" or "text"))
+		W.set(r.label, "TextSize", th.size(11))
+		W.set(r.label, "TextColor3", (on or r.hover) and th.c.accent or th.c.text)
+	end
+	function THelp:paint()
+		local th = self.ui.theme
+		local text = self.body
+		W.set(text, "FontFace", th.font("text"))
+		W.set(text, "TextSize", th.size(11.5))
+		W.set(text, "TextColor3", th.c.text)
+		W.set(text, "LineHeight", 1.15)
+		W.set(self.list, "ScrollBarImageColor3", th.c.accent)
+		W.set(self.page, "ScrollBarImageColor3", th.c.accent)
+		for _, r in ipairs(self.topicRows) do self:paintRow(r) end
+		self.fitText()
+	end
+	function THelp:show(id, keep)
+		for _, t in ipairs(HelpText.topics(self.E)) do
+			if t.id == id then
+				self.shown = id
+				W.set(self.title, "Text", string.upper(t.title))
+				W.set(self.body, "Text", t.body)
+				self.fitText()
+				if not keep then W.set(self.page, "CanvasPosition", Vector2.new(0, 0)) end
+				for _, r in ipairs(self.topicRows) do self:paintRow(r) end
+				return true
+			end
+		end
+		return false
+	end
+	function THelp:refresh()
+		if self.shown then self:show(self.shown, true) end
+	end
+	function THelp:filter()
+		local q = string.lower(self.query or "")
+		local listed, match = {}, {}
+		for _, t in ipairs(HelpText.topics(self.E)) do
+			if q == "" or string.lower(t.title):find(q, 1, true) or string.lower(t.body):find(q, 1, true) then
+				listed[#listed + 1] = t
+				match[t.id] = true
+			end
+		end
+		self.listed = listed
+		local y = 0
+		for _, r in ipairs(self.topicRows) do
+			local on = match[r.id] == true
+			W.set(r.gui, "Visible", on)
+			if on then
+				W.set(r.gui, "Position", UDim2.new(0, 0, 0, y))
+				y = y + ROW + GAP
+			end
+		end
+		W.set(self.list, "CanvasSize", UDim2.new(0, 0, 0, y))
+		if #listed > 0 and not match[self.shown or ""] then self:show(listed[1].id) end
+	end
+	function THelp:destroy()
+		for _, off in ipairs(self.offs) do pcall(off) end
+		self.offs = {}
+		for _, p in ipairs(self.parts) do pcall(function() p:destroy() end) end
+		self.parts = {}
+		for _, r in ipairs(self.topicRows) do pcall(function() self.cp:removeRect(r.rect) end) end
+	end
+	return THelp
+end
+__mods["ui/compact/more"] = function(import)
+	local Env = import("platform/env")
+	local W = import("ui/write")
+	local K = import("ui/kit/base")
+	local CK = import("ui/compact/kit")
+	local P = import("ui/compact/parts")
+	local HelpText = import("ui/win/helptext")
+	local UpdateLog = import("ui/updatelog")
+	local CONFIG = import("config")
+	local TMore = {}
+	TMore.__index = TMore
+	local TITLE, PAD, BTN, ROW, LINE_GAP, ENTRY_GAP = 22, 6, 22, 18, 2, 8
+	local function plainSection(cp, parent, title)
+		local sec = CK.section(cp.ctx, parent, title)
+		cp.pieces[#cp.pieces + 1] = sec
+		sec.gui.AutomaticSize = Enum.AutomaticSize.None
+		sec.body.AutomaticSize = Enum.AutomaticSize.None
+		sec.body.Size = UDim2.new(1, 0, 1, -TITLE)
+		for _, ch in ipairs(sec.body:GetChildren()) do
+			if ch:IsA("UIListLayout") or ch:IsA("UIPadding") then ch:Destroy() end
+		end
+		return sec
+	end
+	local function label(parent, name, text, align)
+		local l = K.text("TextLabel", name, parent)
+		l.Text = text or ""
+		l.TextXAlignment = align or Enum.TextXAlignment.Left
+		l.TextTruncate = Enum.TextTruncate.AtEnd
+		K.stroke(l, Color3.new(0, 0, 0), 0, 1)
+		return l
+	end
+	function TMore.splitCredit(line)
+		local name, role = string.match(line, "^(.-)%s+%-%s+(.+)$")
+		if name then return name, role end
+		return line, ""
+	end
+	function TMore.build(cp)
+		local ui, E = cp.ui, cp.E
+		local th = ui.theme
+		local root = cp.pages.more
+		local self = setmetatable({ cp = cp, ui = ui, E = E, offs = {}, parts = {}, creditRows = {}, logLabels = {} }, TMore)
+		local about = plainSection(cp, root, "TASpectrum")
+		local aboutH = TITLE + 4 + ROW + 16 + 8 + BTN + 8
+		about.gui.Position = UDim2.new(0, PAD, 0, PAD)
+		about.gui.Size = UDim2.new(0.45, -PAD, 0, aboutH)
+		self.about = about
+		local title = label(about.body, "Title", "TASpectrum " .. CONFIG.LABEL)
+		title.Position, title.Size = UDim2.new(0, 8, 0, 4), UDim2.new(1, -16, 0, ROW)
+		self.title = title
+		local port = label(about.body, "Port", HelpText.PORT)
+		port.Position, port.Size = UDim2.new(0, 8, 0, 4 + ROW), UDim2.new(1, -16, 0, 16)
+		self.port = port
+		local y = 4 + ROW + 16 + 8
+		local profiler = P.button(cp.ctx, about.body, "Toggle MicroProfiler", { onClick = function()
+			E.settings:set("showMicroProfiler", E.settings:on("showMicroProfiler") and 0 or 1)
+		end })
+		profiler.gui.Position, profiler.gui.Size = UDim2.new(0, 8, 0, y), UDim2.new(0.5, -11, 0, BTN)
+		local unload = P.button(cp.ctx, about.body, "Unload TASpectrum", { onClick = function()
+			local h = Env.genv.__TASpectrum
+			if h and h.Unload then task.spawn(h.Unload) end
+		end })
+		unload.gui.Position, unload.gui.Size = UDim2.new(0.5, 3, 0, y), UDim2.new(0.5, -11, 0, BTN)
+		self.parts[#self.parts + 1] = profiler
+		self.parts[#self.parts + 1] = unload
+		self.profiler, self.unload = profiler, unload
+		local credits = plainSection(cp, root, "Credits")
+		local cy = 4
+		for i, line in ipairs(HelpText.CREDITS) do
+			local name, role = TMore.splitCredit(line)
+			local row = K.frame("Credit" .. i, credits.body)
+			row.Position, row.Size = UDim2.new(0, 8, 0, cy), UDim2.new(1, -16, 0, ROW)
+			local n = label(row, "Name", name)
+			n.Size = UDim2.new(0.45, -4, 1, 0)
+			local r = label(row, "Role", role)
+			r.Position, r.Size = UDim2.new(0.45, 0, 0, 0), UDim2.new(0.55, 0, 1, 0)
+			self.creditRows[i] = { gui = row, name = n, role = r, line = line }
+			cy = cy + ROW + LINE_GAP
+		end
+		credits.gui.Position = UDim2.new(0, PAD, 0, PAD + aboutH + 7)
+		credits.gui.Size = UDim2.new(0.45, -PAD, 0, TITLE + cy - LINE_GAP + 6)
+		self.credits = credits
+		local log = plainSection(cp, root, "Update log")
+		log.gui.Position = UDim2.new(0.45, PAD, 0, PAD)
+		log.gui.Size = UDim2.new(0.55, -2 * PAD, 1, -2 * PAD)
+		self.log = log
+		local page = Instance.new("ScrollingFrame")
+		page.Name = "Page"
+		page.BackgroundTransparency = 1
+		page.BorderSizePixel = 0
+		page.ScrollBarThickness = 2
+		page.CanvasSize = UDim2.new(0, 0, 0, 0)
+		page.Position = UDim2.new(0, 8, 0, 4)
+		page.Size = UDim2.new(1, -10, 1, -10)
+		page.Parent = log.body
+		self.page = page
+		local n = 0
+		for _, e in ipairs(UpdateLog.ENTRIES) do
+			n = n + 1
+			local h = K.text("TextLabel", string.format("Line%04d", n), page)
+			h.Text = e.heading
+			h.TextXAlignment = Enum.TextXAlignment.Left
+			h.TextWrapped = true
+			K.stroke(h, Color3.new(0, 0, 0), 0, 1)
+			self.logLabels[n] = { gui = h, kind = "heading", text = e.heading }
+			for _, b in ipairs(e.bullets) do
+				n = n + 1
+				local l = K.text("TextLabel", string.format("Line%04d", n), page)
+				l.Text = "• " .. b
+				l.TextXAlignment = Enum.TextXAlignment.Left
+				l.TextYAlignment = Enum.TextYAlignment.Top
+				l.TextWrapped = true
+				self.logLabels[n] = { gui = l, kind = "line", text = b }
+			end
+		end
+		local done = { w = nil, y = nil, n = 0 }
+		local function placeNow()
+			if not page.Parent then return end
+			local w = page.AbsoluteSize.X
+			if done.w == w and done.n >= 2 then return end
+			local y2 = 0
+			for i, it in ipairs(self.logLabels) do
+				if it.kind == "heading" and i > 1 then y2 = y2 + ENTRY_GAP end
+				local g = it.gui
+				W.set(g, "Size", UDim2.new(1, -8, 0, 1000))
+				local hgt = math.max(it.kind == "heading" and 16 or 14, math.ceil(g.TextBounds.Y))
+				W.set(g, "Position", UDim2.new(0, 0, 0, y2))
+				W.set(g, "Size", UDim2.new(1, -8, 0, hgt))
+				y2 = y2 + hgt + LINE_GAP
+			end
+			W.set(page, "CanvasSize", UDim2.new(0, 0, 0, y2 + 4))
+			if done.w == w and done.y == y2 then done.n = done.n + 1 else done.w, done.y, done.n = w, y2, 1 end
+		end
+		local function place()
+			placeNow()
+			task.spawn(function() for _ = 1, 3 do task.wait(); placeNow() end end)
+		end
+		self.place = place
+		self.replace = function() done.w = nil; place() end
+		local sizeConn = page:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+		self.offs[#self.offs + 1] = function() sizeConn:Disconnect() end
+		function self.logAll() return TMore.logText(self) end
+		self.offs[#self.offs + 1] = th:changed(function() self:paint() end)
+		self:paint()
+		return self
+	end
+	function TMore:paint()
+		local th = self.ui.theme
+		local function txt(l, size, color, bold)
+			W.set(l, "FontFace", th.font(bold and "bold" or "text"))
+			W.set(l, "TextSize", th.size(size))
+			W.set(l, "TextColor3", color)
+		end
+		txt(self.title, 13, th.c.text, true)
+		txt(self.port, 10.5, th.c.text2)
+		for _, r in ipairs(self.creditRows) do
+			txt(r.name, 11, th.c.text, true)
+			txt(r.role, 11, th.c.text2)
+		end
+		for _, it in ipairs(self.logLabels) do
+			if it.kind == "heading" then txt(it.gui, 11, th.c.accent, true) else txt(it.gui, 11, th.c.text) end
+			W.set(it.gui, "LineHeight", 1.1)
+		end
+		W.set(self.page, "ScrollBarImageColor3", th.c.accent)
+		self.replace()
+	end
+	function TMore.logText(self)
+		local out = {}
+		for i, it in ipairs(self.logLabels) do out[i] = it.text end
+		return table.concat(out, "\n")
+	end
+	function TMore:creditsText()
+		local out = {}
+		for i, r in ipairs(self.creditRows) do out[i] = r.line end
+		return table.concat(out, "\n")
+	end
+	function TMore:destroy()
+		for _, off in ipairs(self.offs) do pcall(off) end
+		self.offs = {}
+		for _, p in ipairs(self.parts) do pcall(function() p:destroy() end) end
+		self.parts = {}
+	end
+	return TMore
+end
 __mods["ui/compact/compact"] = function(import)
 	local W = import("ui/write")
 	local K = import("ui/kit/base")
@@ -25101,16 +25223,17 @@ __mods["ui/compact/compact"] = function(import)
 	local Controls = import("ui/compact/controls")
 	local TSettings = import("ui/compact/settings")
 	local TKeys = import("ui/compact/keys")
-	local HelpWin = import("ui/win/help")
-	local AboutWin = import("ui/win/about")
+	local THelp = import("ui/compact/help")
+	local TMore = import("ui/compact/more")
 	local LibraryWin = import("ui/win/library")
 	local InspectorWin = import("ui/win/inspector")
 	local Compact = {}
 	Compact.__index = Compact
 	Compact.W, Compact.H, Compact.MIN_W, Compact.MIN_H = 700, 500, 560, 400
 	Compact.TITLE_H = 28
+	Compact.SEARCH_W, Compact.SEARCH_MIN, Compact.STATUS_W, Compact.STATUS_MIN = 160, 90, 118, 70
 	Compact.LIB_W, Compact.INS_W, Compact.GAP = 320, 260, 8
-	Compact.TABS = { "controls", "settings", "help", "about" }
+	Compact.TABS = { "controls", "settings", "help", "more" }
 	local Z = 20
 	function Compact.new(ui)
 		local self = setmetatable({ ui = ui, E = ui.E, live = false, folded = false, tab = "controls", rects = {}, offs = {},
@@ -25133,6 +25256,10 @@ __mods["ui/compact/compact"] = function(import)
 		self.pieces[#self.pieces + 1] = self.settingsPage
 		self.keys = TKeys.build(self, self.keysFrame, self:clippedCtx(self.pages.controls))
 		self.pieces[#self.pieces + 1] = self.keys
+		self.helpPage = THelp.build(self)
+		self.pieces[#self.pieces + 1] = self.helpPage
+		self.morePage = TMore.build(self)
+		self.pieces[#self.pieces + 1] = self.morePage
 		self:buildPanel("library", "LIBRARY", Compact.LIB_W, -1)
 		self:buildPanel("inspector", "INSPECTOR", Compact.INS_W, 1)
 		self.offs[#self.offs + 1] = th:changed(function() self:paint() end)
@@ -25193,6 +25320,8 @@ __mods["ui/compact/compact"] = function(import)
 		name.TextXAlignment = Enum.TextXAlignment.Left
 		K.stroke(name, Color3.new(0, 0, 0), 0, 1)
 		self.name = name
+		local tb = name:GetPropertyChangedSignal("TextBounds"):Connect(function() self:layoutBar() end)
+		self.offs[#self.offs + 1] = function() tb:Disconnect() end
 		local function chip(text, x, w, opts)
 			local c = CK.chip(ctx, bar, text, opts)
 			c.gui.Position = UDim2.new(x < 0 and 1 or 0, x, 0, 5)
@@ -25208,8 +25337,7 @@ __mods["ui/compact/compact"] = function(import)
 		self.status.label.TextXAlignment = Enum.TextXAlignment.Left
 		self.status.label.Position = UDim2.new(0, 6, 0, 0)
 		self.minimise = chip("_", -30, 22, { button = true, onClick = function() self:setFolded(not self.folded) end })
-		local search = Search.new(ctx, bar, { w = 160, h = 18, placeholder = "search settings..." })
-		search.gui.Position = UDim2.new(1, -322, 0, 5)
+		local search = Search.new(ctx, bar, { w = Compact.SEARCH_W, h = 18, placeholder = "search settings..." })
 		search.gui.ZIndex = 3
 		self.search = search
 		self.pieces[#self.pieces + 1] = search
@@ -25334,6 +25462,7 @@ __mods["ui/compact/compact"] = function(import)
 		W.set(self.name, "FontFace", th.font("bold"))
 		W.set(self.name, "TextSize", th.size(13))
 		W.set(self.name, "TextColor3", th.c.accent)
+		self:layoutBar()
 		W.set(self.inline, "BackgroundColor3", s.inline)
 		CK.paintBorder(self.inline, self.inlineStroke, th)
 		W.set(self.content, "BackgroundColor3", s.deep)
@@ -25366,6 +25495,27 @@ __mods["ui/compact/compact"] = function(import)
 		W.set(self.gui, "Position", UDim2.new(0, x, 0, y))
 		W.set(self.gui, "Size", UDim2.new(0, w, 0, self:shownH()))
 		for _, p in pairs(self.panels) do W.set(p.gui, "Size", UDim2.new(0, p.width, 0, h)) end
+		self:layoutBar()
+	end
+	function Compact:layoutBar()
+		if not (self.version and self.search and self.w) then return end
+		local bw = self.w
+		local nw = math.max(78, math.ceil(self.name.TextBounds.X))
+		W.set(self.name, "Size", UDim2.new(0, nw, 1, 0))
+		local x = 8 + nw + 8
+		for _, c in ipairs({ { self.version, 56 }, { self.libraryChip, 64 }, { self.inspectorChip, 74 } }) do
+			W.set(c[1].gui, "Position", UDim2.new(0, x, 0, 5))
+			x = x + c[2] + 6
+		end
+		local right = bw - 36
+		local avail = right - (x + 2) - 8
+		local sw, stw = Compact.SEARCH_W, Compact.STATUS_W
+		if sw + stw > avail then sw = math.max(Compact.SEARCH_MIN, avail - stw) end
+		if sw + stw > avail then stw = math.max(Compact.STATUS_MIN, avail - sw) end
+		W.set(self.status.gui, "Position", UDim2.new(0, right - stw, 0, 5))
+		W.set(self.status.gui, "Size", UDim2.new(0, stw, 0, 18))
+		W.set(self.search.gui, "Position", UDim2.new(0, right - stw - 8 - sw, 0, 5))
+		W.set(self.search.gui, "Size", UDim2.new(0, sw, 0, 18))
 	end
 	function Compact:applyVisible()
 		local on = self.live
@@ -25386,9 +25536,6 @@ __mods["ui/compact/compact"] = function(import)
 		if self.controls then self.controls:follow(self.live and self.ui.shown ~= false) end
 	end
 	function Compact:hostSpec(id)
-		local p = self.pages
-		if id == "help" then return HelpWin.build, p.help end
-		if id == "about" then return AboutWin.build, p.about end
 		if id == "library" then return LibraryWin.build, self.panels.library.body, { narrow = true, group = self.panels.library.gui } end
 		if id == "inspector" then return InspectorWin.build, self.panels.inspector.body, { group = self.panels.inspector.gui } end
 		return nil
@@ -25426,6 +25573,7 @@ __mods["ui/compact/compact"] = function(import)
 		self.tab = id
 		for name, page in pairs(self.pages) do W.set(page, "Visible", name == id) end
 		for name, t in pairs(self.tabs) do t:setActive(name == id) end
+		if id == "help" and self.helpPage then self.helpPage:refresh() end
 		self:syncHosted()
 		if self.onTab then self.onTab(id) end
 		self:save()
@@ -25457,7 +25605,8 @@ __mods["ui/compact/compact"] = function(import)
 		self.folded = t.folded == true
 		self.panels.library.open = t.library == true
 		self:place(t.x, t.y, t.w, t.h)
-		local tab = (type(t.tab) == "string" and self.pages[t.tab]) and t.tab or "controls"
+		local saved = (t.tab == "about") and "more" or t.tab
+		local tab = (type(saved) == "string" and self.pages[saved]) and saved or "controls"
 		self.tab = tab
 		for name, page in pairs(self.pages) do page.Visible = name == tab end
 		for name, tb in pairs(self.tabs) do tb:setActive(name == tab) end
