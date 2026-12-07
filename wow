@@ -356,6 +356,7 @@ __mods["platform/camerascript"] = function(import)
 		local cameras, activeCamCtrl, zoomModTbl, transparencyCtrl, patchedModule, mouseLockCtrl = nil, nil, nil, nil, nil, nil
 		local originals = {}
 		local rotate, shiftlockBlocked, freeMouse, camFreeze, camFreezeZoom, forceLockCenter, snapZoom = true, false, false, false, false, false, false
+		local ownZoom = false
 		local zoomSpring
 		local pendingRestore = nil
 		local holdCursor = false
@@ -437,7 +438,9 @@ __mods["platform/camerascript"] = function(import)
 										if type(pr.zoom) == "number" and pr.zoom > 0 then
 											self.currentSubjectDistance = pr.zoom < FIRST_PERSON and 0.5 or pr.zoom
 											if type(self.SetCameraToSubjectDistance) == "function" then
-												self:SetCameraToSubjectDistance(pr.zoom)
+												ownZoom = true
+												pcall(self.SetCameraToSubjectDistance, self, pr.zoom)
+												ownZoom = false
 											end
 											if pr.zoom < FIRST_PERSON then
 												if type(self.EnterFirstPerson) == "function" then self:EnterFirstPerson() else self.inFirstPerson = true end
@@ -495,6 +498,17 @@ __mods["platform/camerascript"] = function(import)
 							return res
 						end
 					end)
+					if type(BaseCamera.SetCameraToSubjectDistance) == "function" then
+						patch(BaseCamera, "SetCameraToSubjectDistance", function(orig)
+							return function(self, ...)
+								if camFreezeZoom and not ownZoom and type(self) == "table"
+									and type(rawget(self, "currentSubjectDistance")) == "number" then
+									return self.currentSubjectDistance
+								end
+								return orig(self, ...)
+							end
+						end)
+					end
 					if type(BaseCamera.CalculateNewLookCFrameFromArg) == "function" then
 						patch(BaseCamera, "CalculateNewLookCFrameFromArg", function(orig)
 							return function(self, suppliedLookVector, rotateInput, ...)
@@ -712,9 +726,9 @@ __mods["platform/camerascript"] = function(import)
 		function cs:zoomSpring()
 			local s = zoomSpring
 			if not s then return nil end
-			local x, v = rawget(s, "x"), rawget(s, "v")
+			local x, v, g = rawget(s, "x"), rawget(s, "v"), rawget(s, "goal")
 			if type(x) ~= "number" or type(v) ~= "number" then return nil end
-			return x, v
+			return x, v, (type(g) == "number" and g == g and g > 0) and g or nil
 		end
 		function cs:setZoomSpring(zoom, x, v)
 			local s = zoomSpring
@@ -750,7 +764,11 @@ __mods["platform/camerascript"] = function(import)
 			end
 			forEachCamController(function(c)
 				if rawget(c, "currentSubjectDistance") ~= nil then c.currentSubjectDistance = targetZ end
-				if type(c.SetCameraToSubjectDistance) == "function" then c:SetCameraToSubjectDistance(targetZ) end
+				if type(c.SetCameraToSubjectDistance) == "function" then
+					ownZoom = true
+					pcall(c.SetCameraToSubjectDistance, c, targetZ)
+					ownZoom = false
+				end
 				if zoom < FIRST_PERSON then
 					if type(c.EnterFirstPerson) == "function" then
 						c:EnterFirstPerson()
@@ -4728,7 +4746,7 @@ __mods["world/camera"] = function(import)
 		tl:addColumn("CamCframe", "f64", 12, { key = "CamCframe", keepOnChange = true })
 		tl:addColumn("Zoom", "f64", 1, { key = "Zoom" })
 		tl:addColumn("ShiftLock", "u8", 1, { key = "ShiftLock" })
-		tl:addColumn("ZoomSpring", "f64", 2, { save = false, toV2 = noop, fromV2 = noop })
+		tl:addColumn("ZoomSpring", "f64", 3, { save = false, toV2 = noop, fromV2 = noop })
 		E.life:connect(Env.svc("UserInputService").InputChanged, function(io)
 			if io.UserInputType == Enum.UserInputType.MouseWheel then self.wheelAt = os.clock() end
 		end)
@@ -4745,14 +4763,14 @@ __mods["world/camera"] = function(import)
 			round(d, 1000), round(e, 1000), round(f, 1000), round(g, 1000), round(h, 1000), round(k, 1000))
 		tl:set("ShiftLock", i, 1, cs:isShiftlocked() and 1 or 0)
 		tl:set("Zoom", i, 1, round(cs:getZoom(), 1000))
-		local sx, sv = cs:zoomSpring()
-		if sx then tl:setN("ZoomSpring", i, sx, sv) end
+		local sx, sv, sg = cs:zoomSpring()
+		if sx then tl:setN("ZoomSpring", i, sx, sv, sg or 0) end
 	end
 	function Camera:zoomAt(tl, i) return tl:get("Zoom", i, 1) end
 	function Camera:restoreZoom(tl, i)
 		local z = self:zoomAt(tl, i)
-		local sx, sv = tl:getN("ZoomSpring", i)
-		if sx > 0 and self.E.cs:setZoomSpring(z, sx, sv) then return z end
+		local sx, sv, sg = tl:getN("ZoomSpring", i)
+		if sx > 0 and self.E.cs:setZoomSpring((sg and sg > 0) and sg or z, sx, sv) then return z end
 		self.E.cs:setZoom(z, true)
 		return z
 	end
@@ -4804,7 +4822,10 @@ __mods["world/camera"] = function(import)
 		if not (cam and f and E.modes:setCam()) then return end
 		local z = self:zoomAt(tl, i)
 		if not z or z < 1 then return end
-		self.guard = { n = GUARD_FRAMES, dist = (cam.CFrame.Position - f).Magnitude, zoom = z, t0 = os.clock() }
+		local _, _, goal = tl:getN("ZoomSpring", i)
+		if not goal or goal < 1 then goal = z end
+		self.guard = { n = GUARD_FRAMES, dist = (cam.CFrame.Position - f).Magnitude, zoom = goal, near = math.min(z, goal),
+			t0 = os.clock() }
 	end
 	function Camera:onFrameEnd()
 		local g = self.guard
@@ -4816,7 +4837,7 @@ __mods["world/camera"] = function(import)
 		if not (cam and f) then return end
 		if self.wheelAt and self.wheelAt >= g.t0 then self.guard = nil return end
 		local off = cam.CFrame.Position - f
-		if off.Magnitude >= math.min(g.dist, g.zoom) - 0.5 or off.Magnitude < 1e-3 then return end
+		if off.Magnitude >= math.min(g.dist, g.near) - 0.5 or off.Magnitude < 1e-3 then return end
 		rayParams.FilterDescendantsInstances = { E.char.model }
 		if workspace:Raycast(f, off.Unit * g.dist, rayParams) then return end
 		E.cs:setZoom(g.zoom, true)
