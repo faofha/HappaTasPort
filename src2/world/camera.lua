@@ -20,9 +20,10 @@ function Camera.new(E)
 	tl:addColumn("CamCframe", "f64", 12, { key = "CamCframe", keepOnChange = true })
 	tl:addColumn("Zoom", "f64", 1, { key = "Zoom" })
 	tl:addColumn("ShiftLock", "u8", 1, { key = "ShiftLock" })
-	-- (the zoom spring's distance and speed when the frame started: memory only, an unpause goes on with a tween.
-	-- 0 = not kept, e.g. a frame loaded from a file: the zoom lands at once then)
-	tl:addColumn("ZoomSpring", "f64", 2, { save = false, toV2 = noop, fromV2 = noop })
+	-- (the zoom spring's distance, speed and goal when the frame started: memory only, an unpause goes on with a
+	-- tween to the goal (Zoom is the distance: Roblox's GetZoomRadius). 0 = not kept, e.g. a frame loaded from a
+	-- file: the zoom lands at once then)
+	tl:addColumn("ZoomSpring", "f64", 3, { save = false, toV2 = noop, fromV2 = noop })
 	-- (a mouse wheel turn ends the unpause guard below: the zoom is yours again)
 	E.life:connect(Env.svc("UserInputService").InputChanged, function(io)
 		if io.UserInputType == Enum.UserInputType.MouseWheel then self.wheelAt = os.clock() end
@@ -42,8 +43,8 @@ function Camera:begin(tl, i)
 		round(d, 1000), round(e, 1000), round(f, 1000), round(g, 1000), round(h, 1000), round(k, 1000))
 	tl:set("ShiftLock", i, 1, cs:isShiftlocked() and 1 or 0)
 	tl:set("Zoom", i, 1, round(cs:getZoom(), 1000))
-	local sx, sv = cs:zoomSpring()
-	if sx then tl:setN("ZoomSpring", i, sx, sv) end
+	local sx, sv, sg = cs:zoomSpring()
+	if sx then tl:setN("ZoomSpring", i, sx, sv, sg or 0) end
 end
 
 function Camera:zoomAt(tl, i) return tl:get("Zoom", i, 1) end
@@ -51,8 +52,8 @@ function Camera:zoomAt(tl, i) return tl:get("Zoom", i, 1) end
 -- unpausing on frame i: the zoom as it was then, a tween in progress going on (else landing at once)
 function Camera:restoreZoom(tl, i)
 	local z = self:zoomAt(tl, i)
-	local sx, sv = tl:getN("ZoomSpring", i)
-	if sx > 0 and self.E.cs:setZoomSpring(z, sx, sv) then return z end
+	local sx, sv, sg = tl:getN("ZoomSpring", i)
+	if sx > 0 and self.E.cs:setZoomSpring((sg and sg > 0) and sg or z, sx, sv) then return z end
 	self.E.cs:setZoom(z, true)
 	return z
 end
@@ -116,7 +117,12 @@ function Camera:onRestoreUnpause(tl, i)
 	if not (cam and f and E.modes:setCam()) then return end
 	local z = self:zoomAt(tl, i)
 	if not z or z < 1 then return end -- (first person: no distance to keep)
-	self.guard = { n = GUARD_FRAMES, dist = (cam.CFrame.Position - f).Magnitude, zoom = z, t0 = os.clock() }
+	-- (a tween in progress: Zoom is where the camera was, the goal where it is going; a tween inward may come in
+	-- to the goal, and a pull-in is put back on the goal)
+	local _, _, goal = tl:getN("ZoomSpring", i)
+	if not goal or goal < 1 then goal = z end
+	self.guard = { n = GUARD_FRAMES, dist = (cam.CFrame.Position - f).Magnitude, zoom = goal, near = math.min(z, goal),
+		t0 = os.clock() }
 end
 
 function Camera:onFrameEnd()
@@ -130,7 +136,7 @@ function Camera:onFrameEnd()
 	if self.wheelAt and self.wheelAt >= g.t0 then self.guard = nil return end -- (you zoomed since)
 	local off = cam.CFrame.Position - f
 	-- (a tween inward comes in to the zoom: only closer than both counts as pulled in)
-	if off.Magnitude >= math.min(g.dist, g.zoom) - 0.5 or off.Magnitude < 1e-3 then return end
+	if off.Magnitude >= math.min(g.dist, g.near) - 0.5 or off.Magnitude < 1e-3 then return end
 	rayParams.FilterDescendantsInstances = { E.char.model }
 	if workspace:Raycast(f, off.Unit * g.dist, rayParams) then return end
 	E.cs:setZoom(g.zoom, true)
