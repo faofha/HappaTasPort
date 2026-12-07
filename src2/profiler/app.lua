@@ -13,6 +13,7 @@
 -- ================================================================================================
 local CONFIG = import("config")
 local Env = import("platform/env")
+local Touch = import("ui/touch")
 local Files = import("platform/files")
 local Settings = import("engine/settings")
 local Plugins = import("engine/plugins")
@@ -52,6 +53,8 @@ local function tryParent(gui, parent)
 end
 
 function ProfilerApp.start(E)
+	-- (a phone: not started at all, E.profiler stays nil; it needs a keyboard and a mouse)
+	if Touch.wanted(Env.svc("UserInputService")) then return end
 	local life = E.life:scope("profiler")
 	local s = E.settings
 	local ctx = {}

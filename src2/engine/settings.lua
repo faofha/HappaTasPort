@@ -7,6 +7,7 @@
 --  (a text row with pick = true is chosen from a list both interfaces get from E.nohboard:options / :label),
 --  "text" = a string of at most 40 characters (or the row's maxLength), "multi" = some of `options`, stored "A,B" in their order ("" for
 --  none; Settings:has(key, option) reads one). Every row has a `desc` (the line under its name in the
+--  Settings window). pcOnly = a keyboard and mouse thing (NohBoard, the MicroProfiler): no row on a phone.
 --  Settings window). Defaults are V2.38.16's; the Appearance rows (phase 5a, no V2 name) come from the mockup.
 -- ================================================================================================
 local Settings = {}
@@ -104,31 +105,31 @@ Settings.SCHEMA = {
 	row("replayMouseMovement", "Replay Mouse Movement", "Inputs", 1, { desc = "Moves the real mouse to the recorded spots while testing" }),
 	row("replayChat", nil, "Inputs", 1, { classicToo = true, desc = "Types the recorded chat into the chat bar again while testing" }),
 	row("normalizeMouseUV", "Normalize Mouse UV", "Inputs", 1, { hidden = true, desc = "Mouse positions follow the screen size" }),
-	row("nohboardCursor", "NohBoard Cursor", "Inputs", 1, { desc = "Shows a cursor where the mouse is, for key overlays" }),
+	row("nohboardCursor", "NohBoard Cursor", "Inputs", 1, { pcOnly = true, desc = "Shows a cursor where the mouse is, for key overlays" }),
 	row("pausedMouse", nil, "Inputs", 1, { desc = "Paused: a cursor image shows the frame's mouse; unpausing puts the mouse back there" }),
-	row("invisibleMouseSpeed", "Invisible Mouse Speed Multiplier", "Inputs", 1, { kind = NUM, min = 0.01, max = 1, desc = "How fast the hidden mouse moves when the camera is locked" }),
+	row("invisibleMouseSpeed", "Invisible Mouse Speed Multiplier", "Inputs", 1, { pcOnly = true, kind = NUM, min = 0.01, max = 1, desc = "How fast the hidden mouse moves when the camera is locked" }),
 	row("windowGuarding", "Window Guarding", "Inputs", 1, { desc = "Stops replayed input when the Roblox window isn't focused" }),
 
 	-- (NohBoard inside Roblox, PC only: NohBoard's own keyboards, from its zip put in TASpectrum/NohBoard)
-	row("showNohBoard", nil, "NohBoard", 0, { classicToo = true, desc = "Shows a NohBoard keyboard with the keys held (the frame's keys while testing or paused)" }),
-	row("nohboardLayout", nil, "NohBoard", "", { kind = "text", pick = true, maxLength = 200, classicToo = true, desc = "Click to pick a keyboard (put NohBoard's zip in TASpectrum/NohBoard first)" }),
-	row("nohboardStyle", nil, "NohBoard", "", { kind = "text", pick = true, maxLength = 200, classicToo = true, desc = "Click to pick a style for the layout (or NohBoard's default)" }),
-	row("nohboardFont", nil, "NohBoard", "Layout", { kind = "choice", options = { "Layout", table.unpack(Settings.FONTS) }, classicToo = true, desc = "The keys' font: Layout = the style's own" }),
-	row("nohboardAllKeys", nil, "NohBoard", 0, { classicToo = true, desc = "Live: shows every key you hold, TASpectrum's own control keys too" }),
-	row("nohboardMouseSmoothing", nil, "NohBoard", 50, { kind = NUM, min = 0, max = 500, integer = true, classicToo = true, desc = "Mouse speed arrow averaging (ms): lower reacts faster, 165 = about NohBoard's own" }),
-	row("nohboardMove", nil, "NohBoard", 0, { classicToo = true, desc = "Drag it to move it, its bottom-right corner to resize it (clicks on it aren't recorded)" }),
-	row("nohboardX", nil, "NohBoard", 0, { kind = NUM, min = 0, max = 100, classicToo = true, desc = "Where it sits across the screen (%): 0 = left edge, 100 = right edge" }),
-	row("nohboardY", nil, "NohBoard", 100, { kind = NUM, min = 0, max = 100, classicToo = true, desc = "Where it sits down the screen (%): 0 = top edge, 100 = bottom edge" }),
-	row("nohboardSize", nil, "NohBoard", 0, { kind = NUM, min = 0, max = 400, classicToo = true, desc = "% of the layout's own size; 0 = fits the screen's corner" }),
-	row("nohboardBackgroundTransparency", nil, "NohBoard", 0, { kind = NUM, min = 0, max = 100, integer = true, classicToo = true, desc = "How see-through the background is (%); 0 = as the style has it" }),
-	row("nohboardKeyTransparency", nil, "NohBoard", 0, { kind = NUM, min = 0, max = 100, integer = true, classicToo = true, desc = "How see-through the keys are (%); the text stays solid" }),
-	row("nohboardRemoveGreen", nil, "NohBoard", 1, { classicToo = true, desc = "Makes NohBoard's green screen (the pure green in its pictures and backgrounds) see-through" }),
-	row("nohboardOwnColors", nil, "NohBoard", 0, { classicToo = true, desc = "Use the five colours below instead of the style's" }),
-	row("nohboardBackgroundColor", nil, "NohBoard", "#000000", { kind = "color", classicToo = true, desc = "The background (with Own Colours on)" }),
-	row("nohboardKeyColor", nil, "NohBoard", "#3C3C3C", { kind = "color", classicToo = true, desc = "A key that isn't held (with Own Colours on)" }),
-	row("nohboardPressedColor", nil, "NohBoard", "#FFFFFF", { kind = "color", classicToo = true, desc = "A held key (with Own Colours on)" }),
-	row("nohboardTextColor", nil, "NohBoard", "#FFFFFF", { kind = "color", classicToo = true, desc = "The text on a key that isn't held (with Own Colours on)" }),
-	row("nohboardPressedTextColor", nil, "NohBoard", "#000000", { kind = "color", classicToo = true, desc = "The text on a held key (with Own Colours on)" }),
+	row("showNohBoard", nil, "NohBoard", 0, { pcOnly = true, classicToo = true, desc = "Shows a NohBoard keyboard with the keys held (the frame's keys while testing or paused)" }),
+	row("nohboardLayout", nil, "NohBoard", "", { pcOnly = true, kind = "text", pick = true, maxLength = 200, classicToo = true, desc = "Click to pick a keyboard (put NohBoard's zip in TASpectrum/NohBoard first)" }),
+	row("nohboardStyle", nil, "NohBoard", "", { pcOnly = true, kind = "text", pick = true, maxLength = 200, classicToo = true, desc = "Click to pick a style for the layout (or NohBoard's default)" }),
+	row("nohboardFont", nil, "NohBoard", "Layout", { pcOnly = true, kind = "choice", options = { "Layout", table.unpack(Settings.FONTS) }, classicToo = true, desc = "The keys' font: Layout = the style's own" }),
+	row("nohboardAllKeys", nil, "NohBoard", 0, { pcOnly = true, classicToo = true, desc = "Live: shows every key you hold, TASpectrum's own control keys too" }),
+	row("nohboardMouseSmoothing", nil, "NohBoard", 50, { pcOnly = true, kind = NUM, min = 0, max = 500, integer = true, classicToo = true, desc = "Mouse speed arrow averaging (ms): lower reacts faster, 165 = about NohBoard's own" }),
+	row("nohboardMove", nil, "NohBoard", 0, { pcOnly = true, classicToo = true, desc = "Drag it to move it, its bottom-right corner to resize it (clicks on it aren't recorded)" }),
+	row("nohboardX", nil, "NohBoard", 0, { pcOnly = true, kind = NUM, min = 0, max = 100, classicToo = true, desc = "Where it sits across the screen (%): 0 = left edge, 100 = right edge" }),
+	row("nohboardY", nil, "NohBoard", 100, { pcOnly = true, kind = NUM, min = 0, max = 100, classicToo = true, desc = "Where it sits down the screen (%): 0 = top edge, 100 = bottom edge" }),
+	row("nohboardSize", nil, "NohBoard", 0, { pcOnly = true, kind = NUM, min = 0, max = 400, classicToo = true, desc = "% of the layout's own size; 0 = fits the screen's corner" }),
+	row("nohboardBackgroundTransparency", nil, "NohBoard", 0, { pcOnly = true, kind = NUM, min = 0, max = 100, integer = true, classicToo = true, desc = "How see-through the background is (%); 0 = as the style has it" }),
+	row("nohboardKeyTransparency", nil, "NohBoard", 0, { pcOnly = true, kind = NUM, min = 0, max = 100, integer = true, classicToo = true, desc = "How see-through the keys are (%); the text stays solid" }),
+	row("nohboardRemoveGreen", nil, "NohBoard", 1, { pcOnly = true, classicToo = true, desc = "Makes NohBoard's green screen (the pure green in its pictures and backgrounds) see-through" }),
+	row("nohboardOwnColors", nil, "NohBoard", 0, { pcOnly = true, classicToo = true, desc = "Use the five colours below instead of the style's" }),
+	row("nohboardBackgroundColor", nil, "NohBoard", "#000000", { pcOnly = true, kind = "color", classicToo = true, desc = "The background (with Own Colours on)" }),
+	row("nohboardKeyColor", nil, "NohBoard", "#3C3C3C", { pcOnly = true, kind = "color", classicToo = true, desc = "A key that isn't held (with Own Colours on)" }),
+	row("nohboardPressedColor", nil, "NohBoard", "#FFFFFF", { pcOnly = true, kind = "color", classicToo = true, desc = "A held key (with Own Colours on)" }),
+	row("nohboardTextColor", nil, "NohBoard", "#FFFFFF", { pcOnly = true, kind = "color", classicToo = true, desc = "The text on a key that isn't held (with Own Colours on)" }),
+	row("nohboardPressedTextColor", nil, "NohBoard", "#000000", { pcOnly = true, kind = "color", classicToo = true, desc = "The text on a held key (with Own Colours on)" }),
 
 	row("syncClientObjects", "Sync Client Objects", "World sync", 1, { desc = "Client objects, button timers, lighting and the EToH kit follow the TAS" }),
 	row("smoothClientObjects", "Smooth Client Objects", "World sync", 1, { follows = "syncClientObjects", desc = "Fills the gaps between client object frames smoothly" }),
@@ -150,9 +151,9 @@ Settings.SCHEMA = {
 	row("uiSounds", nil, "Interface", 1, { desc = "Clicks, windows opening / closing and status messages make a sound" }),
 	row("uiSoundVolume", nil, "Interface", 50, { kind = NUM, min = 0, max = 100, integer = true, desc = "How loud the interface sounds are" }),
 	row("statsTextSize", "Stats Text Size", "Interface", 11, { kind = NUM, min = 6, max = 30, integer = true, desc = "The size of the stats text" }),
-	row("showMicroProfiler", "Show MicroProfiler", "Interface", 0, { desc = "Shows the MicroProfiler" }),
-	row("microProfilerScale", "MicroProfiler Scale", "Interface", 1, { kind = NUM, min = 0.5, max = 4, desc = "The size of the MicroProfiler" }),
-	row("microProfilerTextOffset", "MicroProfiler Text Offset", "Interface", 0, { kind = NUM, min = -6, max = 6, integer = true, hidden = true, desc = "Moves the MicroProfiler's text up or down" }),
+	row("showMicroProfiler", "Show MicroProfiler", "Interface", 0, { pcOnly = true, desc = "Shows the MicroProfiler" }),
+	row("microProfilerScale", "MicroProfiler Scale", "Interface", 1, { pcOnly = true, kind = NUM, min = 0.5, max = 4, desc = "The size of the MicroProfiler" }),
+	row("microProfilerTextOffset", "MicroProfiler Text Offset", "Interface", 0, { pcOnly = true, kind = NUM, min = -6, max = 6, integer = true, hidden = true, desc = "Moves the MicroProfiler's text up or down" }),
 	row("allowPlayerGuiInterface", "Allow PlayerGui Interface", "Interface", 0, { hidden = true, desc = "Lets the interface sit where game scripts can see it" }),
 	-- (HappaTAS Look: the HappaTAS interface's own colours and background; only its Settings tab shows them.
 	-- A colour row is "Auto" (follows the Main Colour, ui/classic/palette) or a colour typed / picked)

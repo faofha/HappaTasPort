@@ -67,7 +67,8 @@ chat or a text box.
 Pick one in Settings > Interface > Interface (in HappaTAS, click the box to go to the next one). Both read one
 settings store: a setting changed in one shows in the other at once. Settings saved with the old New or Classic
 interface load as HappaTAS. Phones (a touch screen without a keyboard) always get HappaTAS, with V2's mobile
-buttons.
+buttons. NohBoard and the MicroProfiler need a keyboard and a mouse, so phones don't have them: no settings,
+key, More button or help topic for them, and the MicroProfiler never starts there.
 
 ## What it does
 

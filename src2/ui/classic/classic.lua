@@ -137,6 +137,7 @@ function Classic:wire()
 		local h = Env.genv.__TASpectrum
 		if h and h.Unload then task.spawn(h.Unload) end
 	end)
+	b["MainMenu.MoreFrame.List.ToggleMicroProfiler"].Visible = not ui.classicOnly -- (a phone has no MicroProfiler)
 	life:connect(b["MainMenu.MoreFrame.List.ToggleMicroProfiler"].MouseButton1Click, function()
 		E.settings:set("showMicroProfiler", E.settings:on("showMicroProfiler") and 0 or 1)
 	end)
@@ -227,7 +228,11 @@ end
 function Classic:buildHelp()
 	local list = self.byPath["MainMenu.HelpFrame.List"]
 	local spacer = self.byPath["MainMenu.HelpFrame.List.Spacer"]
-	for i, t in ipairs(HelpText.topics(self.E)) do
+	local topics = {}
+	for _, t in ipairs(HelpText.topics(self.E)) do
+		if not (self.ui.classicOnly and t.id == "profiler") then topics[#topics + 1] = t end -- (a phone has no MicroProfiler)
+	end
+	for i, t in ipairs(topics) do
 		local lines = 0
 		for para in (t.body .. "\n"):gmatch("([^\n]*)\n") do lines = lines + math.max(1, math.ceil(#para / 46)) end
 		local h = lines * 17 + 30

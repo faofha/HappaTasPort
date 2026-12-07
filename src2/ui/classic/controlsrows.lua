@@ -32,7 +32,12 @@ function ControlsRows.build(classic)
 		if r then r.key.Text = c:get(r.ctl.key) end
 	end
 	classic.stopWaiting = stop
-	for i, ctl in ipairs(Controls.LIST) do
+	-- (on a phone the MicroProfiler never starts: no key for it)
+	local shown = {}
+	for _, ctl in ipairs(Controls.LIST) do
+		if not (classic.ui.classicOnly and ctl.key == "microProfiler") then shown[#shown + 1] = ctl end
+	end
+	for i, ctl in ipairs(shown) do
 		local f = ClassicBuild.node(ClassicTree.TEMPLATES.Control, ClassicTree.STYLES)
 		f.Name = ctl.key
 		f.LayoutOrder = i
@@ -73,8 +78,8 @@ function ControlsRows.build(classic)
 		end
 	end)
 	classic.offs[#classic.offs + 1] = stop
-	list.Size = UDim2.new(0, 360, 0, #Controls.LIST * ROW_H)
-	classic.byPath["MainMenu.ControlsFrame"].CanvasSize = UDim2.new(0, 0, 0, #Controls.LIST * ROW_H + 60)
+	list.Size = UDim2.new(0, 360, 0, #shown * ROW_H)
+	classic.byPath["MainMenu.ControlsFrame"].CanvasSize = UDim2.new(0, 0, 0, #shown * ROW_H + 60)
 	return rows
 end
 
