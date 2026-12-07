@@ -59,8 +59,9 @@ Env.mouse2press, Env.mouse2release = fn(mouse2press, mouse2down), fn(mouse2relea
 Env.mousemoveabs, Env.mousemoverel, Env.mousescroll = fn(mousemoveabs), fn(mousemoverel), fn(mousescroll)
 Env.getcustomasset = fn(getcustomasset, getsynasset)
 Env.delfile = fn(delfile)
--- game:HttpGet(url) -> ok, body (or the error). TASpectrum's only network call: the Classic Look background link
--- the user typed (ui/classic/background), downloaded once. It yields.
+-- game:HttpGet(url) -> ok, body (or the error). TASpectrum's only network calls: the Classic Look background link
+-- the user typed (ui/classic/background) and NohBoard's release when there are no keyboards (ui/nohboard), each
+-- downloaded once. It yields.
 function Env.httpGet(url)
 	return pcall(function() return game:HttpGet(url) end)
 end

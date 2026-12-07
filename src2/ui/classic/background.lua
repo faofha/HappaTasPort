@@ -3,7 +3,7 @@
 --  the Background setting:
 --    ""                                  none
 --    http:// or https:// link            a picture, downloaded ONCE into TASpectrum/Backgrounds/<hash>.<ext>
---                                        (game:HttpGet: TASpectrum's only network call), then loaded with
+--                                        (game:HttpGet, see Env.httpGet), then loaded with
 --                                        getcustomasset; the saved file is used from then on
 --    123 or rbxassetid://123             a Roblox image
 --    video:123 or video:rbxassetid://123 a Roblox video, looped and muted

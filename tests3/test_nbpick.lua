@@ -76,7 +76,9 @@ local saved = {}
 for p, c in pairs(M.fs) do if p:sub(1, #ROOT + 1) == ROOT .. "/" then saved[p] = c end end
 wipe(ROOT)
 eq(#E.nohboard:options("nohboardLayout"), 0, "an empty list")
-check(#statuses == 1 and statuses[1]:find("TASpectrum/NohBoard", 1, true) ~= nil, "says where to put NohBoard's zip (" .. tostring(statuses[1]) .. ")")
+-- (NohBoard's download is tried first: here it fails, test_nbdownload has the rest)
+M.steps(3)
+check(statuses[#statuses] and statuses[#statuses]:find("TASpectrum/NohBoard", 1, true) ~= nil, "says where to put NohBoard's zip (" .. tostring(statuses[#statuses]) .. ")")
 makefolder(ROOT)
 for p, c in pairs(saved) do
 	local dir = p:match("^(.*)/[^/]+$")

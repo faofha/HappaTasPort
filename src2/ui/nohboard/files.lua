@@ -93,6 +93,33 @@ function NbFiles:importZips(again)
 	return out
 end
 
+-- NohBoard's own release (GPL-2.0, github.com/ThoNohT/NohBoard), downloaded by itself when there are no keyboards
+-- (nohboard.lua): saved under its own name as .bin (Real refuses to read .zip files) and unpacked like a zip put
+-- here by hand. Each user gets it from NohBoard's page; TASpectrum ships none of NohBoard's files
+NbFiles.URL = "https://github.com/ThoNohT/NohBoard/releases/download/v1.3.0/NohBoard-ReWrite-v1.3.0.zip"
+NbFiles.SAVED = ROOT .. "/NohBoard-ReWrite-v1.3.0.bin"
+NbFiles.DEFAULT_LAYOUT = "joao7yt/fps"
+-- get(url) -> ok, body (Env.httpGet; it yields). true, or false and why; a download that isn't a zip with
+-- keyboards in it is not kept. stillWanted() false (Unload meanwhile): nothing is written
+function NbFiles:download(get, stillWanted)
+	local ok, body = get(NbFiles.URL)
+	if stillWanted and not stillWanted() then return false, "stopped" end
+	if not ok then return false, "the download failed (" .. tostring(body):sub(1, 60) .. ")" end
+	if type(body) ~= "string" or body:sub(1, 4) ~= "PK\3\4" or not Zip.open(body) then
+		return false, "the download wasn't NohBoard's zip"
+	end
+	local files = self.files
+	if not files:isFolder(ROOT) then files:makeFolder(ROOT) end
+	if not files:write(NbFiles.SAVED, body) then return false, "couldn't save it in " .. ROOT end
+	self:importZips()
+	if #self:layouts() == 0 then
+		files:delete(NbFiles.SAVED)
+		files:delete(NbFiles.SAVED .. ".imported")
+		return false, "the download had no keyboards in it"
+	end
+	return true
+end
+
 -- every layout as "group/layout", sorted
 function NbFiles:layouts()
 	local files, out = self.files, {}

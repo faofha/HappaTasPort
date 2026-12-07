@@ -54,7 +54,7 @@ chat or a text box.
   `M` with Controls, Settings, Saves, Help and More, and V2's stats panels. Its own **HappaTAS Look** (in its
   Settings tab): a Main Colour that every colour on Auto follows, a row (and a colour picker) for each of the 23
   colours it draws, and a background: a picture link (downloaded once into `TASpectrum/Backgrounds`,
-  TASpectrum's only network use), a Roblox image id or a Roblox video id (`video:123`; video files from links
+  one of TASpectrum's two network uses, with NohBoard's download), a Roblox image id or a Roblox video id (`video:123`; video files from links
   don't play in Roblox).
 - **Tasability** (in Tasability's style; no code or assets taken from it): one main window with a title bar
   (version, the mode, a settings search, minimise to the title bar), tabs CONTROLS / SETTINGS / HELP / ABOUT and
@@ -161,7 +161,10 @@ buttons.
   frame shown (it follows Back / Forward) and unpausing puts the real mouse back there, so the recorded mouse
   doesn't jump (Keep Mouse Position (Paused)). Holding right (or middle) click while paused keeps the cursor
   locked, as in the game, so unpausing with it held doesn't turn the camera.
-- **NohBoard** (PC): NohBoard's keyboards drawn inside Roblox. Put NohBoard's zip (from its GitHub releases) in
+- **NohBoard** (PC): NohBoard's keyboards drawn inside Roblox. The first time Show NohBoard is turned on (or the
+  NohBoard Layout list is opened) with no keyboards in `TASpectrum/NohBoard`, TASpectrum downloads NohBoard's own
+  release (v1.3.0, 1.2 MB, from github.com/ThoNohT/NohBoard; one of TASpectrum's two network uses) into that folder
+  and unpacks it, and picks `joao7yt/fps` if no layout was chosen. If the download fails, put NohBoard's zip (from its GitHub releases) in
   `TASpectrum/NohBoard` as it is (Real can't read files named .zip, so TASpectrum renames it to .bin itself; if your
   executor can't rename files, rename it by hand, for example to `NohBoard.bin`, or copy the zip's `keyboards` folder
   there instead); every layout in it shows up in the NohBoard Layout list. TASpectrum unpacks its layouts, styles and pictures once (never its program files). Turn on
