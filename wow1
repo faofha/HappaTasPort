@@ -19701,8 +19701,10 @@ __mods["ui/win/helptext"] = function(import)
 			.. "The cursor is saved as a fraction of the screen, so your TAS aims the same at another window size.\n\n"
 			.. "NohBoard Cursor draws a still cursor while the camera is locked (right click, shift lock, first person). "
 			.. "NohBoard Mouse Speed (at most 1) sets how fast the hidden cursor moves.\n\n"
-			.. "NohBoard keyboard (PC): put NohBoard's zip in TASpectrum/NohBoard (if your "
-			.. "executor can't rename it to .bin, do it by hand), turn on Show NohBoard, click NohBoard "
+			.. "NohBoard keyboard (PC): turn on Show NohBoard. The first time, TASpectrum downloads NohBoard's keyboards "
+			.. "(1.2 MB, from NohBoard's GitHub page) into TASpectrum/NohBoard. If that fails, put NohBoard's zip there "
+			.. "yourself (if your executor can't rename it to .bin, do it by hand).\n\n"
+			.. "Click NohBoard "
 			.. "Layout and pick a keyboard (and a style under NohBoard Style if you like). It shows the keys you hold, or the frame's keys while testing or "
 			.. "paused.\n\n"
 			.. "While you type in chat or a text box it shows the keys you type (they are not recorded). NohBoard Show All Keys "
@@ -23471,6 +23473,27 @@ __mods["ui/nohboard/files"] = function(import)
 		end
 		return out
 	end
+	NbFiles.URL = "https://github.com/ThoNohT/NohBoard/releases/download/v1.3.0/NohBoard-ReWrite-v1.3.0.zip"
+	NbFiles.SAVED = ROOT .. "/NohBoard-ReWrite-v1.3.0.bin"
+	NbFiles.DEFAULT_LAYOUT = "joao7yt/fps"
+	function NbFiles:download(get, stillWanted)
+		local ok, body = get(NbFiles.URL)
+		if stillWanted and not stillWanted() then return false, "stopped" end
+		if not ok then return false, "the download failed (" .. tostring(body):sub(1, 60) .. ")" end
+		if type(body) ~= "string" or body:sub(1, 4) ~= "PK\3\4" or not Zip.open(body) then
+			return false, "the download wasn't NohBoard's zip"
+		end
+		local files = self.files
+		if not files:isFolder(ROOT) then files:makeFolder(ROOT) end
+		if not files:write(NbFiles.SAVED, body) then return false, "couldn't save it in " .. ROOT end
+		self:importZips()
+		if #self:layouts() == 0 then
+			files:delete(NbFiles.SAVED)
+			files:delete(NbFiles.SAVED .. ".imported")
+			return false, "the download had no keyboards in it"
+		end
+		return true
+	end
 	function NbFiles:layouts()
 		local files, out = self.files, {}
 		for _, g in ipairs(files:listFolders(KB)) do
@@ -24118,6 +24141,7 @@ __mods["ui/nohboard/nohboard"] = function(import)
 			end
 		end)
 		E.life:own(function()
+			self.gone = true
 			self:clear()
 			self:own(false)
 			if self.sg then self.sg:Destroy(); self.sg = nil end
@@ -24275,6 +24299,29 @@ __mods["ui/nohboard/nohboard"] = function(import)
 		if why and why ~= self.said then self.E.errs:report("nohboard", why) end
 		self.said = why
 	end
+	function NohBoard:fetch()
+		if self.phone or self.fetched then return end
+		self.fetched = true
+		local E = self.E
+		if E.bus then E.bus:emit("status", "Downloading NohBoard's keyboards (1.2 MB, only once)...") end
+		self:say("NohBoard: downloading its keyboards...")
+		task.spawn(function()
+			local ok, why = self.files:download(Env.httpGet, function() return not self.gone end)
+			if self.gone then return end
+			if not ok then
+				local text = "NohBoard: " .. tostring(why) .. ". Put NohBoard's zip in " .. NbFiles.ROOT .. " by hand"
+				if E.bus then E.bus:emit("status", text, true) end
+				return self:say(text)
+			end
+			local list = self.files:layouts()
+			local s = E.settings
+			local cur = tostring(s:get("nohboardLayout") or "")
+			if (cur == "" or cur == "0") and table.find(list, NbFiles.DEFAULT_LAYOUT) then s:set("nohboardLayout", NbFiles.DEFAULT_LAYOUT) end
+			if E.bus then E.bus:emit("status", "NohBoard downloaded: " .. #list .. " keyboards") end
+			self.dirty = true
+			E.nohboardOn = true
+		end)
+	end
 	function NohBoard:options(key)
 		if self.phone then return {} end
 		if key == "nohboardLayout" then
@@ -24284,8 +24331,12 @@ __mods["ui/nohboard/nohboard"] = function(import)
 				r = self.files:importZips(true)
 				list = self.files:layouts()
 			end
-			if #list == 0 and self.E.bus then
-				self.E.bus:emit("status", r.error or "No NohBoard keyboards yet: put NohBoard's zip in TASpectrum/NohBoard", true)
+			if #list == 0 then
+				if not self.fetched then
+					self:fetch()
+				elseif self.E.bus then
+					self.E.bus:emit("status", r.error or "No NohBoard keyboards yet: put NohBoard's zip in TASpectrum/NohBoard", true)
+				end
 			end
 			return list
 		elseif key == "nohboardStyle" then
@@ -24514,8 +24565,13 @@ __mods["ui/nohboard/nohboard"] = function(import)
 		local holder = self:ensureHolder()
 		local imp = self.files:importZips()
 		if imp.error then self:say("NohBoard: " .. imp.error) end
+		local list = self.files:layouts()
+		if #list == 0 and not self.fetched then
+			self.files:importZips(true)
+			list = self.files:layouts()
+			if #list == 0 then return self:fetch() end
+		end
 		if layout == "" then
-			local list = self.files:layouts()
 			return self:say(#list > 0 and ("NohBoard: choose a layout, e.g. " .. list[1]) or "NohBoard: put NohBoard's zip in TASpectrum/NohBoard")
 		end
 		local model, why = self.files:load(layout, style, self.http)
