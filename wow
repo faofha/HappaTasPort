@@ -7068,45 +7068,38 @@ __mods["world/co/registry"] = function(import)
 			end
 		end
 	end
+	local DIRTY = { Transparency = true, CanCollide = true, Color = true, BrickColor = true, Size = true, Material = true }
+	local MOVED = { CFrame = true, Position = true, Orientation = true, Rotation = true, Pivot = true }
 	function Registry:watchProps(part, s)
-		local list = {}
-		local function dirty() s.pd, s.vd = true, true end
-		local function anchoredChanged()
-			s.an = part.Anchored
-			if not s.an and self.orig[part] ~= nil then
-				s.lost = true
-				self.lost[part] = true
+		local function changed(prop)
+			if DIRTY[prop] then
+				s.pd, s.vd, s.skip = true, true, 0
+			elseif MOVED[prop] then
+				s.skip = 0
+			elseif prop == "Anchored" then
+				s.an, s.skip = part.Anchored, 0
+				if not s.an and self.orig[part] ~= nil then
+					s.lost = true
+					self.lost[part] = true
+				end
 			end
 		end
-		for _, n in ipairs(PROP_NAMES) do
-			local ok, cn = pcall(function() return part:GetPropertyChangedSignal(n):Connect(dirty) end)
-			if ok and cn then list[#list + 1] = cn end
-		end
-		local ok, cn = pcall(function() return part:GetPropertyChangedSignal("Anchored"):Connect(anchoredChanged) end)
-		if ok and cn then list[#list + 1] = cn end
-		s.cn = list
+		local ok, cn = pcall(function() return part.Changed:Connect(changed) end)
+		s.cn = ok and cn or nil
 	end
 	local function unwatchProps(s)
 		if not s or not s.cn then return end
-		for _, cn in ipairs(s.cn) do cn:Disconnect() end
+		s.cn:Disconnect()
 		s.cn = nil
 	end
 	local function newRecState(part)
-		local cp = {}
-		readProps(part, cp)
 		local rv = {}
-		for i = 1, 9 do rv[i] = cp[i] end
-		local cf0 = part.CFrame
+		readProps(part, rv)
 		return {
-			rc = { cf0:GetComponents() }, rcf = cf0, pd = false, vd = true, an = part.Anchored, rad = 0, tr = 0,
-			propsOff = false,
-			rv = rv, cp = cp,
-			kp = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
-			lq = { 0, 0, 0 }, aq = { 0, 0, 0 },
-			pv = { 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+			rcf = part.CFrame, pd = false, vd = true, an = part.Anchored, rad = 0, tr = 0,
+			propsOff = false, rv = rv, cp = rv,
 			dyn = false, kT = 0, clk = 3, moved = false, needBase = true, chain = -1, gen = 0,
-			prevCF = nil, prevFrame = -10,
-			fit = { 0, 0, 0, 0 }, esp = { 0, 0, 0, 0 }, hcf = {}, h1 = {}, h3 = {}, h4 = {}, hp = 0, hn = 0,
+			prevCF = nil, prevFrame = -10, hp = 0, hn = 0, skip = 0,
 		}
 	end
 	function Registry:setActive(id, active)
@@ -7324,6 +7317,14 @@ __mods["world/co/recorder"] = function(import)
 		self.starts.log, self.starts.tl = {}, nil
 		self.forceFull = true
 	end
+	local SKIP_MAX = 5
+	local V = { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, ux = 0, uy = 0, uz = 0, lx = 0, ly = 0, lz = 0, f = 0, hx = 0, hy = 0 }
+	local function project(pos)
+		local dx, dy, dz = pos.X - V.x, pos.Y - V.y, pos.Z - V.z
+		local z = dx * V.lx + dy * V.ly + dz * V.lz
+		local k = V.f / z
+		return V.hx + (dx * V.rx + dy * V.ry + dz * V.rz) * k, V.hy - (dx * V.ux + dy * V.uy + dz * V.uz) * k, z
+	end
 	local function isVisible(R, part, s, ppos, cam, camPos, vpX, vpY, tanHalf, strict)
 		if s.vd then
 			s.vd = false
@@ -7335,55 +7336,74 @@ __mods["world/co/recorder"] = function(import)
 		local d2 = dx * dx + dy * dy + dz * dz
 		local rad = s.rad
 		local maxR = R.RADIUS + rad
-		if d2 > maxR * maxR then return false end
+		if d2 > maxR * maxR then return false, sqrt(d2) - maxR end
 		if strict then
 			if d2 <= 625 then return true end
 			if s.tr >= 1 and part.LocalTransparencyModifier >= 1 then return false end
 			if not cam then return true end
-			local sp, onScreen = cam:WorldToViewportPoint(pos)
-			return onScreen and sp.Z > 0
+			local x, y, z = project(pos)
+			return z > 0 and x >= 0 and x <= vpX and y >= 0 and y <= vpY
 		end
 		local d = sqrt(d2)
 		if d - rad <= R.ALWAYS then return true end
 		if not cam then return true end
 		if (pos - camPos).Magnitude <= rad * 1.2 + 6 then return true end
-		local sp = cam:WorldToViewportPoint(pos)
-		local z = sp.Z
+		local x, y, z = project(pos)
 		if z <= 0 then return false end
 		local rpx = rad * vpY / (2 * tanHalf * z)
 		local mx, my = vpX * 0.25 + rpx, vpY * 0.25 + rpx
-		return sp.X >= -mx and sp.X <= vpX + mx and sp.Y >= -my and sp.Y <= vpY + my
+		return x >= -mx and x <= vpX + mx and y >= -my and y <= vpY + my
 	end
 	function Recorder:updateVisibility(ppos, full)
 		local R = self.R
 		local plist = R.plist
 		local n = #plist
 		if n == 0 then return end
+		local last = self.lastPpos
+		if last then self.odo = (self.odo or 0) + (ppos - last).Magnitude end
+		self.lastPpos = ppos
+		local odo = self.odo or 0
 		local cam = workspace.CurrentCamera
 		local camPos, vpX, vpY, tanHalf
 		if cam then
-			camPos = cam.CFrame.Position
+			local cf = cam.CFrame
+			camPos = cf.Position
 			local vp = cam.ViewportSize
 			vpX, vpY = vp.X, vp.Y
-			tanHalf = math.tan(math.rad(cam.FieldOfView) * 0.5)
+			local fov = math.rad(cam.FieldOfView) * 0.5
+			local r, u, l = cf.RightVector, cf.UpVector, cf.LookVector
+			V.x, V.y, V.z = camPos.X, camPos.Y, camPos.Z
+			V.rx, V.ry, V.rz, V.ux, V.uy, V.uz, V.lx, V.ly, V.lz = r.X, r.Y, r.Z, u.X, u.Y, u.Z, l.X, l.Y, l.Z
+			V.hx, V.hy, V.f = vpX / 2, vpY / 2, (vpY / 2) / math.tan(fov)
+			tanHalf = math.tan(fov)
 			if tanHalf < 0.01 then tanHalf = 0.01 end
 		end
 		local strict = self.co.settings:on("frustumCullingCO")
 		local count = full and n or math.min(n, math.ceil(n / self.VIS_EVERY))
-		local parts, S = R.parts, R.S
+		local parts, S, actPos = R.parts, R.S, R.actPos
+		local cursor = self.visCursor
 		for _ = 1, count do
-			if self.visCursor > #plist then self.visCursor = 1 end
-			local id = plist[self.visCursor]
-			self.visCursor = self.visCursor + 1
+			if cursor > #plist then cursor = 1 end
+			local id = plist[cursor]
+			cursor = cursor + 1
 			if id then
 				local part, s = parts[id], S[id]
-				if part and s and part.Parent then
-					R:setActive(id, isVisible(R, part, s, ppos, cam, camPos, vpX, vpY, tanHalf, strict))
-				else
+				if s and s.skip > 0 and odo < s.skipOdo and not full then
+					s.skip = s.skip - 1
+				elseif part and s and part.Parent then
+					local vis, gap = isVisible(R, part, s, ppos, cam, camPos, vpX, vpY, tanHalf, strict)
+					if gap and s.an then
+						s.skip, s.skipOdo = SKIP_MAX, odo + gap
+					else
+						s.skip = 0
+					end
+					if (actPos[id] ~= nil) ~= vis then R:setActive(id, vis) end
+				elseif actPos[id] ~= nil then
 					R:setActive(id, false)
 				end
 			end
 		end
+		self.visCursor = cursor
 	end
 	local function playerPosNow()
 		local plr = game:GetService("Players").LocalPlayer
@@ -7391,8 +7411,22 @@ __mods["world/co/recorder"] = function(import)
 		local root = char and char:FindFirstChild("HumanoidRootPart")
 		return root and root.Position or ZV
 	end
+	local RC = {}
+	local function startComponents(s)
+		RC[1], RC[2], RC[3], RC[4], RC[5], RC[6], RC[7], RC[8], RC[9], RC[10], RC[11], RC[12] = s.rcf:GetComponents()
+		return RC
+	end
+	local function recTables(s)
+		if s.kp then return end
+		s.kp = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+		s.lq, s.aq = { 0, 0, 0 }, { 0, 0, 0 }
+		s.pv = { 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+		s.fit, s.esp = { 0, 0, 0, 0 }, { 0, 0, 0, 0 }
+		s.hcf, s.h1, s.h3, s.h4 = {}, {}, {}, {}
+	end
+	Recorder.recTables = recTables
 	local function startRecord(id, s)
-		local out, rc, rvv = {}, s.rc, s.rv
+		local out, rc, rvv = {}, startComponents(s), s.rv
 		putVar(out, id)
 		putVar(out, K_KEY + K_ROT + K_TR + K_CC + (rvv[2] == 1 and K_CCV or 0) + K_COL + K_SZ + K_MAT)
 		for i = 1, 12 do putZig(out, floor(rc[i] * 1000 + 0.5)) end
@@ -7421,7 +7455,8 @@ __mods["world/co/recorder"] = function(import)
 		R.reg.used[id] = true
 		if co.onStartsAdded then co.onStartsAdded() end
 		if inChain then
-			local kp, pv, rc, rvv = s.kp, s.pv, s.rc, s.rv
+			recTables(s)
+			local kp, pv, rc, rvv = s.kp, s.pv, startComponents(s), s.rv
 			for i = 1, 12 do kp[i] = floor(rc[i] * 1000 + 0.5) end
 			for i = 1, 9 do pv[i] = rvv[i] end
 			s.lq[1], s.lq[2], s.lq[3], s.aq[1], s.aq[2], s.aq[3] = 0, 0, 0, 0, 0, 0
@@ -7504,6 +7539,7 @@ __mods["world/co/recorder"] = function(import)
 		local cp = s.cp
 		if s.pd then
 			s.pd = false
+			if cp == s.rv then cp = {}; s.cp = cp end
 			readProps(part, cp)
 			local rvv, off = s.rv, false
 			for i = 1, 9 do
@@ -7517,6 +7553,7 @@ __mods["world/co/recorder"] = function(import)
 			s.atStart = true
 			return
 		end
+		recTables(s)
 		if anchored then self:trackScripted(s, cf) end
 		s.prevCF, s.prevFrame = cf, R.frameNo
 		local filled = false
@@ -7525,7 +7562,7 @@ __mods["world/co/recorder"] = function(import)
 			if cf ~= s.rcf then
 				A[1], A[2], A[3], A[4], A[5], A[6], A[7], A[8], A[9], A[10], A[11], A[12] = cf:GetComponents()
 				filled = true
-				local rcv = s.rc
+				local rcv = startComponents(s)
 				local dx, dy, dz = A[1] - rcv[1], A[2] - rcv[2], A[3] - rcv[3]
 				dev = dx * dx + dy * dy + dz * dz > POS_TOL2
 				if not dev then
@@ -13017,6 +13054,8 @@ __mods["world/kit/clock"] = function(import)
 		local waiting = {}
 		local waitingFor = setmetatable({}, { __mode = "k" })
 		local frameNo = 0
+		local minTarget = math.huge
+		KC.scans = 0
 		local function kitWait(d)
 			d = tonumber(d) or 0
 			if d ~= d or d < 0 then d = 0 end
@@ -13025,6 +13064,7 @@ __mods["world/kit/clock"] = function(import)
 			local e = { co = co, target = now + d, start = now, frame = frameNo }
 			waitingFor[co] = e
 			waiting[#waiting + 1] = e
+			if e.target < minTarget then minTarget = e.target end
 			local res = table.pack(coroutine.yield())
 			if waitingFor[co] == e then waitingFor[co] = nil end
 			return table.unpack(res, 1, res.n)
@@ -13272,6 +13312,7 @@ __mods["world/kit/clock"] = function(import)
 			local now = KC.Now()
 			local list = waiting
 			waiting = {}
+			minTarget = math.huge
 			for _, e in ipairs(list) do
 				if waitingFor[e.co] == e then
 					waitingFor[e.co] = nil
@@ -13360,9 +13401,11 @@ __mods["world/kit/clock"] = function(import)
 		function KC.Step()
 			frameNo = frameNo + 1
 			local n = #waiting
-			if n > 0 then
-				local now = KC.Now()
+			local now = n > 0 and KC.Now()
+			if n > 0 and now >= minTarget - 1e-9 then
+				KC.scans = KC.scans + 1
 				local due, keep = nil, 0
+				local low = math.huge
 				for i = 1, n do
 					local e = waiting[i]
 					if waitingFor[e.co] ~= e then
@@ -13372,9 +13415,11 @@ __mods["world/kit/clock"] = function(import)
 					else
 						keep = keep + 1
 						waiting[keep] = e
+						if e.target < low then low = e.target end
 					end
 				end
 				for i = keep + 1, n do waiting[i] = nil end
+				minTarget = low
 				if due then
 					for _, e in ipairs(due) do
 						waitingFor[e.co] = nil
@@ -13455,6 +13500,7 @@ __mods["world/kit/vanishers"] = function(import)
 		return g ~= nil and g.last ~= nil and groupOf[g.cfg] == g
 	end
 	local MODES = { Fade = true, Blink = true, Constant = true }
+	local WATCHED = { Transparency = true, CanCollide = true, CanTouch = true, Color3 = true, LineThickness = true }
 	local params = OverlapParams.new()
 	local function attr(inst, name, def)
 		if not inst then return def end
@@ -13485,7 +13531,7 @@ __mods["world/kit/vanishers"] = function(import)
 			style = attr(tween, "Style", Enum.EasingStyle.Quad), dir = attr(tween, "Direction", Enum.EasingDirection.Out),
 			respawn = tonumber(attr(cfg, "RespawnTime", 2)) or 2, respawnFade = attr(cfg, "RespawnFade", false) == true,
 			blinks = tonumber(attr(cfg, "BlinkCount", 3)) or 3, noRecovery = attr(cfg, "ConstantNoRecovery", false) == true,
-			outline = attr(cfg, "OutlineColor", Color3.fromRGB(255, 0, 0)), events = nil, last = nil }
+			outline = attr(cfg, "OutlineColor", Color3.fromRGB(255, 0, 0)), events = nil, last = nil, dirty = true, conns = {} }
 		local list = obj:IsA("BasePart") and { obj } or obj:GetChildren()
 		for _, p in ipairs(list) do
 			if p:IsA("BasePart") then
@@ -13511,6 +13557,13 @@ __mods["world/kit/vanishers"] = function(import)
 			end
 		end
 		if #g.parts == 0 then return nil end
+		local function changed(prop) if WATCHED[prop] then g.dirty = true end end
+		g.alive = cfg:IsDescendantOf(workspace)
+		g.conns[#g.conns + 1] = cfg.AncestryChanged:Connect(function() g.alive = cfg:IsDescendantOf(workspace) end)
+		for _, vp in ipairs(g.parts) do
+			g.conns[#g.conns + 1] = vp.part.Changed:Connect(changed)
+			if vp.sel then g.conns[#g.conns + 1] = vp.sel.Changed:Connect(changed) end
+		end
 		groupOf[cfg] = g
 		groups[#groups + 1] = g
 		return g
@@ -13584,6 +13637,8 @@ __mods["world/kit/vanishers"] = function(import)
 		if inst[prop] ~= v then inst[prop] = v end
 	end
 	local function write(g, phase, a, blinkT)
+		local last = g.last
+		if not g.dirty and last and last[1] == phase and last[2] == a and last[3] == blinkT then return end
 		for _, vp in ipairs(g.parts) do
 			local p = vp.part
 			if p.Parent then
@@ -13614,13 +13669,15 @@ __mods["world/kit/vanishers"] = function(import)
 				end
 			end
 		end
-		g.last = { phase, a, blinkT }
+		if last then last[1], last[2], last[3] = phase, a, blinkT else g.last = { phase, a, blinkT } end
+		g.dirty = false
 	end
-	local function touching(g, ch)
+	local function touching(g, ch, reach)
 		if not ch then return false end
 		for _, vp in ipairs(g.parts) do
 			local p = vp.part
-			if p.Parent then
+			if p.Parent and (not reach
+				or (p.Position - reach[1]).Magnitude <= reach[2] + p.Size.Magnitude * 0.5 + 0.1) then
 				local ok, hits = pcall(workspace.GetPartBoundsInBox, workspace, p.CFrame, p.Size + Vector3.one * 0.1, params)
 				if ok then
 					for _, h in ipairs(hits) do if h:IsDescendantOf(ch) then return true end end
@@ -13632,16 +13689,22 @@ __mods["world/kit/vanishers"] = function(import)
 	function Vanishers.frame(data, f, t, rec, addEvent)
 		if #groups == 0 then return end
 		local ch = rec and Players.LocalPlayer and Players.LocalPlayer.Character
-		if rec and ch then params.FilterType = Enum.RaycastFilterType.Include; params.FilterDescendantsInstances = { ch } end
+		local reach = nil
+		if rec and ch then
+			params.FilterType = Enum.RaycastFilterType.Include; params.FilterDescendantsInstances = { ch }
+			local ok, cf, size = pcall(ch.GetBoundingBox, ch)
+			if ok and cf and size then reach = { cf.Position, size.Magnitude * 0.5 } end
+		end
 		for i = #groups, 1, -1 do
 			local g = groups[i]
-			if not g.cfg:IsDescendantOf(workspace) then
+			if not g.alive then
+				for _, c in ipairs(g.conns) do c:Disconnect() end
 				groupOf[g.cfg] = nil
 				table.remove(groups, i)
 			else
 				if rec and #data > 0 then
 					local phase = stateAt(g, data, t)
-					local hit = touching(g, ch)
+					local hit = touching(g, ch, reach)
 					if g.mode == "Constant" then
 						local ev = eventsOf(g, data)
 						local lastOn = false
@@ -13667,6 +13730,12 @@ __mods["world/kit/vanishers"] = function(import)
 	end
 	function Vanishers.release()
 		for _, g in ipairs(groups) do g.last = nil end
+	end
+	function Vanishers.unload()
+		for _, g in ipairs(groups) do
+			for _, c in ipairs(g.conns) do c:Disconnect() end
+			g.conns = {}
+		end
 	end
 	return Vanishers
 end
@@ -14610,6 +14679,7 @@ __mods["world/kit/objects"] = function(import)
 				for _, t in ipairs(turrets) do for _, c in ipairs(t.conns) do c:Disconnect() end end
 				for _, s in ipairs(spawners) do for _, c in ipairs(s.conns) do c:Disconnect() end end
 				for _, o in ipairs(fxObjects) do for _, c in ipairs(o.conns) do c:Disconnect() end end
+				Vanishers.unload()
 				if holder then pcall(function() holder:Destroy() end) end
 			end)
 		end
@@ -14912,14 +14982,21 @@ __mods["world/kit/mountables"] = function(import)
 		end
 		return best
 	end
-	function Mountables:live(o)
+	function Mountables:held()
 		local hrp = self.E.char.hrp
-		if not hrp then return false end
+		local out = {}
+		if not hrp then return out end
 		for _, w in ipairs(hrp:GetChildren()) do
 			if w:IsA("WeldConstraint") then
 				local p = w.Part1
-				if p and (p == o.part or p:IsDescendantOf(o.model)) then return true end
+				if p then out[#out + 1] = p end
 			end
+		end
+		return out
+	end
+	function Mountables:live(o, held)
+		for _, p in ipairs(held or self:held()) do
+			if p == o.part or p:IsDescendantOf(o.model) then return true end
 		end
 		return false
 	end
@@ -14960,8 +15037,10 @@ __mods["world/kit/mountables"] = function(import)
 	end
 	function Mountables:endAll(except)
 		local ended = false
+		local held = self:held()
+		if #held == 0 then return false end
 		for _, o in ipairs(self:objects()) do
-			if o ~= except and self:live(o) then self:endRide(o); ended = true end
+			if o ~= except and self:live(o, held) then self:endRide(o); ended = true end
 		end
 		return ended
 	end
@@ -14974,8 +15053,9 @@ __mods["world/kit/mountables"] = function(import)
 	end
 	function Mountables:guard()
 		if not self.list then return end
+		local held = self:held()
 		for _, o in ipairs(self.list) do
-			if o.mount and self:live(o) then
+			if o.mount and self:live(o, held) then
 				if flagOf(o) == false then
 					setFlag(o, true)
 					if o.kind == "swing" then
@@ -15001,8 +15081,10 @@ __mods["world/kit/mountables"] = function(import)
 	end
 	function Mountables:fill(tl, i)
 		tl.meta.mounts = true
+		local held = self:held()
+		if #held == 0 then return end
 		for _, o in ipairs(self.list or self:objects()) do
-			if self:live(o) then tl:setList("Mount", i, o.path) return end
+			if self:live(o, held) then tl:setList("Mount", i, o.path) return end
 		end
 	end
 	function Mountables:onShowFrame(tl, i)
