@@ -48,6 +48,8 @@ function CameraScript.new(life, errs, hooks)
 	local cameras, activeCamCtrl, zoomModTbl, transparencyCtrl, patchedModule, mouseLockCtrl = nil, nil, nil, nil, nil, nil
 	local originals = {}
 	local rotate, shiftlockBlocked, freeMouse, camFreeze, camFreezeZoom, forceLockCenter, snapZoom = true, false, false, false, false, false, false
+	-- (TASpectrum itself is setting the camera's zoom: let it through while the zoom is held)
+	local ownZoom = false
 	local zoomSpring
 	local pendingRestore = nil
 	-- the camera is held (paused) and the right / middle button is down: the cursor stays locked (see cs:setHoldCursor)
@@ -135,7 +137,9 @@ function CameraScript.new(life, errs, hooks)
 									if type(pr.zoom) == "number" and pr.zoom > 0 then
 										self.currentSubjectDistance = pr.zoom < FIRST_PERSON and 0.5 or pr.zoom
 										if type(self.SetCameraToSubjectDistance) == "function" then
-											self:SetCameraToSubjectDistance(pr.zoom)
+											ownZoom = true
+											pcall(self.SetCameraToSubjectDistance, self, pr.zoom)
+											ownZoom = false
 										end
 										if pr.zoom < FIRST_PERSON then
 											if type(self.EnterFirstPerson) == "function" then self:EnterFirstPerson() else self.inFirstPerson = true end
@@ -193,6 +197,20 @@ function CameraScript.new(life, errs, hooks)
 						return res
 					end
 				end)
+				-- (paused with the camera held, the mouse wheel doesn't zoom: older camera scripts have no
+				-- CameraInput.getZoomDelta and zoom straight through SetCameraToSubjectDistance; TASpectrum put the
+				-- frame's zoom back every frame, and the two fought while you scrolled and went back / forward)
+				if type(BaseCamera.SetCameraToSubjectDistance) == "function" then
+					patch(BaseCamera, "SetCameraToSubjectDistance", function(orig)
+						return function(self, ...)
+							if camFreezeZoom and not ownZoom and type(self) == "table"
+								and type(rawget(self, "currentSubjectDistance")) == "number" then
+								return self.currentSubjectDistance
+							end
+							return orig(self, ...)
+						end
+					end)
+				end
 				if type(BaseCamera.CalculateNewLookCFrameFromArg) == "function" then
 					patch(BaseCamera, "CalculateNewLookCFrameFromArg", function(orig)
 						return function(self, suppliedLookVector, rotateInput, ...)
@@ -425,13 +443,14 @@ function CameraScript.new(life, errs, hooks)
 		snapZoom = true
 	end
 
-	-- the zoom spring's distance and speed (nil when the game's ZoomController has no spring TASpectrum can read)
+	-- the zoom spring's distance, speed and goal (nil when the game's ZoomController has no spring TASpectrum can
+	-- read). Roblox's GetZoomRadius() is the distance (x): the goal is where the zoom is going (where you scrolled to)
 	function cs:zoomSpring()
 		local s = zoomSpring
 		if not s then return nil end
-		local x, v = rawget(s, "x"), rawget(s, "v")
+		local x, v, g = rawget(s, "x"), rawget(s, "v"), rawget(s, "goal")
 		if type(x) ~= "number" or type(v) ~= "number" then return nil end
-		return x, v
+		return x, v, (type(g) == "number" and g == g and g > 0) and g or nil
 	end
 
 	-- the zoom with its spring part way (a tween in progress): the camera's next updates go on from x / v toward
@@ -474,7 +493,11 @@ function CameraScript.new(life, errs, hooks)
 		end
 		forEachCamController(function(c)
 			if rawget(c, "currentSubjectDistance") ~= nil then c.currentSubjectDistance = targetZ end
-			if type(c.SetCameraToSubjectDistance) == "function" then c:SetCameraToSubjectDistance(targetZ) end
+			if type(c.SetCameraToSubjectDistance) == "function" then
+				ownZoom = true
+				pcall(c.SetCameraToSubjectDistance, c, targetZ)
+				ownZoom = false
+			end
 			if zoom < FIRST_PERSON then
 				if type(c.EnterFirstPerson) == "function" then
 					c:EnterFirstPerson()
