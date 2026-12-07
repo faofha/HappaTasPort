@@ -131,6 +131,8 @@ local TOPICS = {
 		.. "While you type in chat or a text box it shows the keys you type (they are not recorded). NohBoard Show All Keys "
 		.. "also shows TASpectrum's own control keys. NohBoard Mouse Smoothing (ms) sets how long the mouse speed "
 		.. "arrow averages the mouse: lower reacts faster, 165 is about NohBoard's own.\n\n"
+		.. "In shift lock, first person or with right click held the arrow barely moves, as in NohBoard itself: Roblox "
+		.. "holds the cursor still there, so only a quick change of way shows a small flick.\n\n"
 		.. "Turn on Move NohBoard to drag the keyboard (its bottom-right corner resizes it); clicks on it aren't "
 		.. "recorded while that is on.\n\n"
 		.. "NohBoard Font changes the keys' font (Layout = the style's own). With Caps Lock on, letter keys show capitals, "

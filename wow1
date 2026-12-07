@@ -19710,6 +19710,8 @@ __mods["ui/win/helptext"] = function(import)
 			.. "While you type in chat or a text box it shows the keys you type (they are not recorded). NohBoard Show All Keys "
 			.. "also shows TASpectrum's own control keys. NohBoard Mouse Smoothing (ms) sets how long the mouse speed "
 			.. "arrow averages the mouse: lower reacts faster, 165 is about NohBoard's own.\n\n"
+			.. "In shift lock, first person or with right click held the arrow barely moves, as in NohBoard itself: Roblox "
+			.. "holds the cursor still there, so only a quick change of way shows a small flick.\n\n"
 			.. "Turn on Move NohBoard to drag the keyboard (its bottom-right corner resizes it); clicks on it aren't "
 			.. "recorded while that is on.\n\n"
 			.. "NohBoard Font changes the keys' font (Layout = the style's own). With Caps Lock on, letter keys show capitals, "
@@ -24451,6 +24453,11 @@ __mods["ui/nohboard/nohboard"] = function(import)
 		end
 		return self.wedgeAsset or nil
 	end
+	local REPORTS = 1000
+	local function seenOffset(dx, dy, dt)
+		local n = math.max(1, (dt or 0) * REPORTS)
+		return dx / n, dy / n
+	end
 	function NohBoard:window()
 		return math.clamp((tonumber(self.E.settings:get("nohboardMouseSmoothing")) or Overlay.WINDOW * 1000) / 1000, 0, 1)
 	end
@@ -24482,21 +24489,22 @@ __mods["ui/nohboard/nohboard"] = function(import)
 		if not (s and p and c) then return nil end
 		return math.atan2(s, c), math.asin(math.clamp(-p, -1, 1))
 	end
-	local function frameMove(tl, i, sens, rmb)
+	local function frameSeen(tl, i, sens, rmb)
 		local dt = tl:get("FrameTime", i, 1)
-		if i < 2 or not (dt and dt > 0) then return 0, 0, dt end
-		if rmb or tl:get("ShiftLock", i, 1) == 1 or (tl:get("Zoom", i, 1) or FIRST_PERSON + 1) <= FIRST_PERSON then
+		local x, y = tl:getN("Mouse", i)
+		x, y = x or 0, y or 0
+		if i >= 2 and dt and dt > 0
+			and (rmb or tl:get("ShiftLock", i, 1) == 1 or (tl:get("Zoom", i, 1) or FIRST_PERSON + 1) <= FIRST_PERSON) then
 			local y1, p1 = camAngles(tl, i)
 			local y0, p0 = camAngles(tl, i - 1)
 			if y1 and y0 then
 				local dy = y1 - y0
 				if dy > math.pi then dy = dy - 2 * math.pi elseif dy < -math.pi then dy = dy + 2 * math.pi end
-				return -dy / (0.002 * math.pi * sens), -(p1 - p0) / (0.0015 * math.pi * sens), dt
+				local ox, oy = seenOffset(-dy / (0.002 * math.pi * sens), -(p1 - p0) / (0.0015 * math.pi * sens), dt)
+				x, y = x + ox, y + oy
 			end
 		end
-		local x1, y1 = tl:getN("Mouse", i)
-		local x0, y0 = tl:getN("Mouse", i - 1)
-		return (x1 or 0) - (x0 or 0), (y1 or 0) - (y0 or 0), dt
+		return x, y, dt
 	end
 	function NohBoard:speedAt(tl, f)
 		local c = self.sp
@@ -24507,8 +24515,9 @@ __mods["ui/nohboard/nohboard"] = function(import)
 			if c.f == f then return c.vx, c.vy end
 			if f == c.f + 1 then
 				c.rmb = rmbAfter(c.rmb, tl, f)
-				c.sm:add(frameMove(tl, f, sens, c.rmb))
-				c.f = f
+				local x, y, dt = frameSeen(tl, f, sens, c.rmb)
+				c.sm:add(x - c.x, y - c.y, dt)
+				c.f, c.x, c.y = f, x, y
 				c.vx, c.vy = c.sm:value()
 				return c.vx, c.vy
 			end
@@ -24523,14 +24532,32 @@ __mods["ui/nohboard/nohboard"] = function(import)
 			first = first - 1
 		end
 		local rmb = rmbBefore(tl, first)
+		local px, py
+		if first > 1 then px, py = frameSeen(tl, first - 1, sens, rmb) end
 		for i = first, f do
 			rmb = rmbAfter(rmb, tl, i)
-			c.sm:add(frameMove(tl, i, sens, rmb))
+			local x, y, dt = frameSeen(tl, i, sens, rmb)
+			if px then c.sm:add(x - px, y - py, dt) else c.sm:add(0, 0, dt) end
+			px, py = x, y
 		end
-		c.rmb = rmb
+		c.rmb, c.x, c.y = rmb, px, py
 		c.vx, c.vy = c.sm:value()
 		self.sp = c
 		return c.vx, c.vy
+	end
+	function NohBoard:liveMove(now)
+		local uis = self.uis
+		local p = uis:GetMouseLocation()
+		local x, y = p.X, p.Y
+		local lm = self.lastMouse
+		if lm and uis.MouseBehavior ~= Enum.MouseBehavior.Default then
+			local d = uis:GetMouseDelta()
+			local ox, oy = seenOffset(d.X, d.Y, now - lm.t)
+			x, y = x + ox, y + oy
+		end
+		self.live:setWindow(self:window())
+		if lm then self.live:add(x - lm.x, y - lm.y, now - lm.t) end
+		self.lastMouse = { t = now, x = x, y = y }
 	end
 	local function color(v)
 		local ok, c = pcall(function() return Color3.fromHex(tostring(v):sub(2)) end)
@@ -24678,20 +24705,7 @@ __mods["ui/nohboard/nohboard"] = function(import)
 			else held = E.inputs.held end
 			caps = self.capsOn
 			wheel = (os.clock() - self.wheelAt <= WHEEL_TIME) and self.wheel or nil
-			local now = os.clock()
-			local uis = self.uis
-			local locked = uis.MouseBehavior ~= Enum.MouseBehavior.Default
-			local lm = self.lastMouse
-			self.live:setWindow(self:window())
-			if locked then
-				local d = uis:GetMouseDelta()
-				if lm then self.live:add(d.X, d.Y, now - lm.t) end
-				self.lastMouse = { t = now }
-			else
-				local p = uis:GetMouseLocation()
-				if lm and lm.x then self.live:add(p.X - lm.x, p.Y - lm.y, now - lm.t) end
-				self.lastMouse = { t = now, x = p.X, y = p.Y }
-			end
+			self:liveMove(os.clock())
 			vx, vy = self.live:value()
 			self.sp = nil
 		end
