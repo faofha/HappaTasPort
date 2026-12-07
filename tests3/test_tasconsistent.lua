@@ -46,7 +46,7 @@ local cp = ui.compact
 cp:setPanel("library", true)
 cp:setPanel("inspector", true)
 local allRounded, allEdgeless, allOutlineless = {}, {}, {}
-for _, tab in ipairs({ "controls", "settings", "help", "about" }) do
+for _, tab in ipairs({ "controls", "settings", "help", "more" }) do
 	cp:showTab(tab)
 	M.steps(2)
 	local r, e, o = audit(cp.gui)

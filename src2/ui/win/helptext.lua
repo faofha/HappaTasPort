@@ -3,13 +3,13 @@
 --  topic has a home here: its title, or named in a body). topics(E) -> { { id, title, body } }; a body's
 --  {key:<control>} becomes the control's key as bound now, in brackets. "missing" lists Env.notes. Text uses
 --  only characters every listed font has (ASCII and × ▼ ← … •). The credits and what's new aren't Help
---  topics: Tasability's ABOUT tab and HappaTAS's More page show them (the credits here, the log in ui/updatelog).
+--  topics: Tasability's MORE tab and HappaTAS's More page show them (the credits here, the log in ui/updatelog).
 -- ================================================================================================
 local Env = import("platform/env")
 
 local HelpText = {}
 
--- the credits, in order (Tasability's ABOUT tab and HappaTAS's More page)
+-- the credits, in order (Tasability's MORE tab and HappaTAS's More page)
 HelpText.CREDITS = {
 	"Happy_Liam/happa - Creator of HappaTAS",
 	"9kwr - Creator of Tasability",
@@ -232,7 +232,8 @@ local TOPICS = {
 		.. "version, the mode (and whether you are paused or recording), a search box that finds settings, and "
 		.. "minimise (_), which folds the window down to its title bar.\n\n"
 		.. "The tabs: CONTROLS (your TAS, the speed hack, your keys, the MicroProfiler and Unload), SETTINGS, HELP "
-		.. "and ABOUT. LIBRARY opens your saved TAS files on the left, INSPECTOR the frame's numbers on the right.\n\n"
+		.. "and MORE (the version, credits, update log, Toggle MicroProfiler and Unload). LIBRARY opens your saved TAS "
+		.. "files on the left, INSPECTOR the frame's numbers on the right.\n\n"
 		.. "In SETTINGS, tick a box to turn a setting on, type a number and press Enter, pick from a list (▼), or "
 		.. "click a colour's swatch for the picker. RESET puts a section back to its defaults. Hover a row to read "
 		.. "what it does.\n\n"

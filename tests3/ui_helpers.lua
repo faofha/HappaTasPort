@@ -71,8 +71,11 @@ function UIH.hosted(E, id)
 	local cp = E.ui.compact
 	cp.gui.Visible = true -- (UIH.sharedRoot may have hidden it)
 	if cp.folded then cp:setFolded(false) end
-	if id == "library" or id == "inspector" then cp:setPanel(id, true) else cp:showTab(id) end
+	if id == "library" or id == "inspector" then cp:setPanel(id, true) else cp:showTab(id == "about" and "more" or id) end
 	M.steps(2)
+	-- (HELP and MORE are Tasability pages of their own, not hosted windows; "about" is MORE's old name)
+	if id == "help" then return cp.helpPage end
+	if id == "more" or id == "about" then return cp.morePage end
 	local h = cp.hosted[id]
 	return h and h.obj, h
 end

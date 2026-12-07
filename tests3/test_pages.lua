@@ -29,20 +29,19 @@ for _, line in ipairs(HelpText.CREDITS) do check(not line:find("plusgiant5", 1, 
 for _, line in ipairs(HelpText.CREDITS) do check(not line:find("Rilon", 1, true), "no Rilon: " .. line) end
 for i, line in ipairs(CREDITS) do eq(HelpText.CREDITS[i], line, "line " .. i) end
 
-section("the About window (Tasability's ABOUT tab)")
-local aw = UIH.hosted(E, "about")
+section("Tasability's MORE tab (was ABOUT)")
+local aw = UIH.hosted(E, "more")
 check(aw ~= nil, "built")
 eq(aw.title.Text, "TASpectrum " .. __T3("config").LABEL, "the version")
-eq(aw.creditsText.Text, table.concat(CREDITS, "\n"), "the credits, word for word")
+eq(aw:creditsText(), table.concat(CREDITS, "\n"), "the credits, word for word")
 local log = aw.logAll()
 local UL = __T3("ui/updatelog").ENTRIES
 check(log:find(UL[1].heading, 1, true) == 1, "the log starts with the newest version")
 for _, item in ipairs(UL[1].bullets) do check(log:find(item, 1, true) ~= nil, "log: " .. item) end
-for _, p in ipairs({ aw.credits, aw.log }) do
-	check(p:FindFirstChildOfClass("UICorner") ~= nil, p.Name .. ": a rounded panel")
-	eq(aw.creditsText.TextWrapped, true, p.Name .. ": the text wraps")
+for _, sec in ipairs({ aw.credits, aw.log }) do
+	check(sec.gui:FindFirstChildOfClass("UICorner") == nil, sec.title.Text .. ": a square Tasability section")
 end
-check(aw.page:IsA("ScrollingFrame") and aw.page.AutomaticCanvasSize == Enum.AutomaticSize.Y, "the page scrolls as far as its content")
+check(aw.page:IsA("ScrollingFrame") and aw.page.CanvasSize.Y.Offset > 0, "the log scrolls as far as its lines")
 
 section("credits and what's new leave Help")
 local topics = HelpText.topics(E)

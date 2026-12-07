@@ -2,7 +2,7 @@
 --  COMPACT  (TASpectrum ui, V3.1): the third interface (docs/superpowers/specs/2026-11-22-third-interface-
 --  design.md): one main window in the theme's compact look (ui/theme compact mode, ui/compact/kit): a title bar
 --  (TASPECTRUM, the version, LIBRARY and INSPECTOR chips that open the docked side panels, a search box, the
---  status chip, minimise), capital tabs (CONTROLS, SETTINGS, HELP, ABOUT) over scrolling pages, a corner grip.
+--  status chip, minimise), capital tabs (CONTROLS, SETTINGS, HELP, MORE) over scrolling pages, a corner grip.
 --  Drag it by the title bar; minimise folds it to the title bar (the panels close with it). Its rect, tab, the
 --  Library panel and the fold are saved in the settings file's ui.compact. Kept on screen at load and when the
 --  screen changes. It lives in the root's layer with the New interface's bar, toasts and Merge window, which
@@ -17,8 +17,8 @@ local Host = import("ui/compact/host")
 local Controls = import("ui/compact/controls")
 local TSettings = import("ui/compact/settings")
 local TKeys = import("ui/compact/keys")
-local HelpWin = import("ui/win/help")
-local AboutWin = import("ui/win/about")
+local THelp = import("ui/compact/help")
+local TMore = import("ui/compact/more")
 local LibraryWin = import("ui/win/library")
 local InspectorWin = import("ui/win/inspector")
 
@@ -27,9 +27,10 @@ Compact.__index = Compact
 
 Compact.W, Compact.H, Compact.MIN_W, Compact.MIN_H = 700, 500, 560, 400
 Compact.TITLE_H = 28
+Compact.SEARCH_W, Compact.SEARCH_MIN, Compact.STATUS_W, Compact.STATUS_MIN = 160, 90, 118, 70
 -- (the Library's narrow layout needs ~320; 260 is the Inspector's own minimum)
 Compact.LIB_W, Compact.INS_W, Compact.GAP = 320, 260, 8
-Compact.TABS = { "controls", "settings", "help", "about" }
+Compact.TABS = { "controls", "settings", "help", "more" }
 local Z = 20 -- (pointer z: under every New window, so the shared Merge window is above it)
 
 function Compact.new(ui)
@@ -56,6 +57,11 @@ function Compact.new(ui)
 	-- (KEYS: its own key boxes, V3.1)
 	self.keys = TKeys.build(self, self.keysFrame, self:clippedCtx(self.pages.controls))
 	self.pieces[#self.pieces + 1] = self.keys
+	-- (HELP and MORE: their own pages in Tasability's style; MORE was ABOUT, a hosted window)
+	self.helpPage = THelp.build(self)
+	self.pieces[#self.pieces + 1] = self.helpPage
+	self.morePage = TMore.build(self)
+	self.pieces[#self.pieces + 1] = self.morePage
 	self:buildPanel("library", "LIBRARY", Compact.LIB_W, -1)
 	self:buildPanel("inspector", "INSPECTOR", Compact.INS_W, 1)
 	self.offs[#self.offs + 1] = th:changed(function() self:paint() end)
@@ -126,6 +132,8 @@ function Compact:buildTitleBar()
 	name.TextXAlignment = Enum.TextXAlignment.Left
 	K.stroke(name, Color3.new(0, 0, 0), 0, 1)
 	self.name = name
+	local tb = name:GetPropertyChangedSignal("TextBounds"):Connect(function() self:layoutBar() end)
+	self.offs[#self.offs + 1] = function() tb:Disconnect() end
 	local function chip(text, x, w, opts)
 		local c = CK.chip(ctx, bar, text, opts)
 		c.gui.Position = UDim2.new(x < 0 and 1 or 0, x, 0, 5)
@@ -141,8 +149,7 @@ function Compact:buildTitleBar()
 	self.status.label.TextXAlignment = Enum.TextXAlignment.Left
 	self.status.label.Position = UDim2.new(0, 6, 0, 0)
 	self.minimise = chip("_", -30, 22, { button = true, onClick = function() self:setFolded(not self.folded) end })
-	local search = Search.new(ctx, bar, { w = 160, h = 18, placeholder = "search settings..." })
-	search.gui.Position = UDim2.new(1, -322, 0, 5)
+	local search = Search.new(ctx, bar, { w = Compact.SEARCH_W, h = 18, placeholder = "search settings..." })
 	search.gui.ZIndex = 3
 	self.search = search
 	self.pieces[#self.pieces + 1] = search
@@ -277,6 +284,7 @@ function Compact:paint()
 	W.set(self.name, "FontFace", th.font("bold"))
 	W.set(self.name, "TextSize", th.size(13))
 	W.set(self.name, "TextColor3", th.c.accent)
+	self:layoutBar()
 	W.set(self.inline, "BackgroundColor3", s.inline)
 	CK.paintBorder(self.inline, self.inlineStroke, th)
 	W.set(self.content, "BackgroundColor3", s.deep)
@@ -314,6 +322,31 @@ function Compact:place(x, y, w, h)
 	W.set(self.gui, "Position", UDim2.new(0, x, 0, y))
 	W.set(self.gui, "Size", UDim2.new(0, w, 0, self:shownH()))
 	for _, p in pairs(self.panels) do W.set(p.gui, "Size", UDim2.new(0, p.width, 0, h)) end
+	self:layoutBar()
+end
+
+-- the title bar from left to right: TASPECTRUM as wide as its text, the version and panel chips after it; the search
+-- box, status and minimise on the right. When the window is narrow the search box, then the status chip, give way
+-- (live: TASPECTRUM is 83 px in bold 13 and ran into the version chip; at 560 wide the search covered INSPECTOR)
+function Compact:layoutBar()
+	if not (self.version and self.search and self.w) then return end
+	local bw = self.w
+	local nw = math.max(78, math.ceil(self.name.TextBounds.X)) -- (78: before Roblox has measured it)
+	W.set(self.name, "Size", UDim2.new(0, nw, 1, 0))
+	local x = 8 + nw + 8
+	for _, c in ipairs({ { self.version, 56 }, { self.libraryChip, 64 }, { self.inspectorChip, 74 } }) do
+		W.set(c[1].gui, "Position", UDim2.new(0, x, 0, 5))
+		x = x + c[2] + 6
+	end
+	local right = bw - 36 -- (the minimise chip and its gap)
+	local avail = right - (x + 2) - 8
+	local sw, stw = Compact.SEARCH_W, Compact.STATUS_W
+	if sw + stw > avail then sw = math.max(Compact.SEARCH_MIN, avail - stw) end
+	if sw + stw > avail then stw = math.max(Compact.STATUS_MIN, avail - sw) end
+	W.set(self.status.gui, "Position", UDim2.new(0, right - stw, 0, 5))
+	W.set(self.status.gui, "Size", UDim2.new(0, stw, 0, 18))
+	W.set(self.search.gui, "Position", UDim2.new(0, right - stw - 8 - sw, 0, 5))
+	W.set(self.search.gui, "Size", UDim2.new(0, sw, 0, 18))
 end
 
 function Compact:applyVisible()
@@ -342,9 +375,6 @@ end
 -- ------------------------------------------------------------------------------------------------ hosting
 -- what each hosted window is built from and where it goes
 function Compact:hostSpec(id)
-	local p = self.pages
-	if id == "help" then return HelpWin.build, p.help end
-	if id == "about" then return AboutWin.build, p.about end
 	if id == "library" then return LibraryWin.build, self.panels.library.body, { narrow = true, group = self.panels.library.gui } end
 	if id == "inspector" then return InspectorWin.build, self.panels.inspector.body, { group = self.panels.inspector.gui } end
 	return nil
@@ -389,6 +419,7 @@ function Compact:showTab(id)
 	self.tab = id
 	for name, page in pairs(self.pages) do W.set(page, "Visible", name == id) end
 	for name, t in pairs(self.tabs) do t:setActive(name == id) end
+	if id == "help" and self.helpPage then self.helpPage:refresh() end
 	self:syncHosted()
 	if self.onTab then self.onTab(id) end
 	self:save()
@@ -428,7 +459,8 @@ function Compact:load()
 	self.folded = t.folded == true
 	self.panels.library.open = t.library == true
 	self:place(t.x, t.y, t.w, t.h)
-	local tab = (type(t.tab) == "string" and self.pages[t.tab]) and t.tab or "controls"
+	local saved = (t.tab == "about") and "more" or t.tab -- (MORE was ABOUT)
+	local tab = (type(saved) == "string" and self.pages[saved]) and saved or "controls"
 	self.tab = tab
 	for name, page in pairs(self.pages) do page.Visible = name == tab end
 	for name, tb in pairs(self.tabs) do tb:setActive(name == tab) end

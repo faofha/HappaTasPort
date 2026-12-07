@@ -57,7 +57,7 @@ chat or a text box.
   one of TASpectrum's two network uses, with NohBoard's download), a Roblox image id or a Roblox video id (`video:123`; video files from links
   don't play in Roblox).
 - **Tasability** (in Tasability's style; no code or assets taken from it): one main window with a title bar
-  (version, the mode, a settings search, minimise to the title bar), tabs CONTROLS / SETTINGS / HELP / ABOUT and
+  (version, the mode, a settings search, minimise to the title bar), tabs CONTROLS / SETTINGS / HELP / MORE and
   two side panels docked to it, LIBRARY on the left and INSPECTOR on the right (the frame's live numbers:
   character, camera, inputs, pinned or folded). Square, dark, with the accent colour on its edges and section
   titles. Its SETTINGS tab and KEYS list: checkboxes, value boxes, dropdowns, colour boxes and key boxes in two
@@ -290,7 +290,7 @@ of V2's size. Versions 1 - 5 are V2's (v5: kit events and the speed hack factor,
 
 ## Version history (short)
 
-The update log in the script (HappaTAS's More page, Tasability's ABOUT tab) just says "Release"; the history is
+The update log in the script (HappaTAS's More page, Tasability's MORE tab) just says "Release"; the history is
 below.
 
 - **HappaTAS V3.13**: Show Trajectory rebuilt on Roblox's frame structure: the humanoid's state, its floor sensor
@@ -341,5 +341,5 @@ below.
 - **V2.37 - V2.37.2**: faster and smaller, no keys while typing, bugs found in a real client fixed.
 - **V2.36**: MicroProfiler like Roblox's. **V2.35**: rebuilt into modules.
 
-Credits (HappaTAS: More; Tasability: ABOUT): Happy_Liam/happa (creator of HappaTAS) and 9kwr (creator of
+Credits (HappaTAS: More; Tasability: MORE): Happy_Liam/happa (creator of HappaTAS) and 9kwr (creator of
 Tasability).

@@ -23,12 +23,14 @@ local function nudged(panel, scroller)
 	return n
 end
 
-section("Tasability: ABOUT's panels")
-local aw = UIH.hosted(E, "about")
-local before = aw.page.CanvasPosition
-check(nudged(aw.log, aw.page) >= 2, "the update log growing moves the page's canvas and back")
-eq(aw.page.CanvasPosition, before, "the page stays where it was")
-check(nudged(aw.credits, aw.page) >= 2, "the credits panel too")
+section("Tasability: MORE has no self-sizing panels (each line is placed from its measured height)")
+local aw = UIH.hosted(E, "more")
+local grows = {}
+for _, d in ipairs(ui.compact.pages.more:GetDescendants()) do
+	if d:IsA("GuiObject") and d.AutomaticSize ~= Enum.AutomaticSize.None then grows[#grows + 1] = d.Name end
+end
+eq(#grows, 0, "nothing grows by itself (" .. table.concat(grows, ", ") .. ")")
+check(aw.page.CanvasSize.Y.Offset > 0, "the log's page is as tall as its lines")
 
 section("TASpectrum: credits and update log")
 E.settings:set("interface", "HappaTAS")

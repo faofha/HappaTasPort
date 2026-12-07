@@ -87,8 +87,6 @@ ui/win/library
 ui/win/merge
 ui/updatelog
 ui/win/helptext
-ui/win/help
-ui/win/about
 ui/touch
 ui/classic/tree
 ui/classic/build
@@ -117,6 +115,8 @@ ui/nohboard/nohboard
 ui/compact/search
 ui/compact/host
 ui/compact/controls
+ui/compact/help
+ui/compact/more
 ui/compact/compact
 ui/app
 profiler/profiler
