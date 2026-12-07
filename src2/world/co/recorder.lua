@@ -59,6 +59,24 @@ function Recorder:reset()
 end
 
 -- ------------------------------------------------------------------------------------------------ visibility
+-- The camera's projection is worked out in Lua (WorldToViewportPoint's own maths: the distance along the look
+-- vector, x / y over it, scaled by the vertical field of view): the engine call cost ~1.9 us a part live, in a
+-- tower with ~1400 client objects in reach. A still part out of reach can't come into reach before the
+-- character has moved the distance it is out of reach by: it is skipped until then (or until a script moves,
+-- resizes or un-anchors it: Registry's Changed listener sets s.skip = 0), at most SKIP_MAX rounds in a row (a
+-- part moved without a change event, e.g. welded to a moved anchored part, is seen a few rounds later at most)
+local SKIP_MAX = 5
+local V = { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, ux = 0, uy = 0, uz = 0, lx = 0, ly = 0, lz = 0, f = 0, hx = 0, hy = 0 }
+
+-- the viewport point of pos: x, y, depth (= Camera:WorldToViewportPoint's)
+local function project(pos)
+	local dx, dy, dz = pos.X - V.x, pos.Y - V.y, pos.Z - V.z
+	local z = dx * V.lx + dy * V.ly + dz * V.lz
+	local k = V.f / z
+	return V.hx + (dx * V.rx + dy * V.ry + dz * V.rz) * k, V.hy - (dx * V.ux + dy * V.uy + dz * V.uz) * k, z
+end
+
+-- (out = true: out of reach, by gap studs)
 local function isVisible(R, part, s, ppos, cam, camPos, vpX, vpY, tanHalf, strict)
 	if s.vd then -- size / transparency changed (or never read)
 		s.vd = false
@@ -70,25 +88,24 @@ local function isVisible(R, part, s, ppos, cam, camPos, vpX, vpY, tanHalf, stric
 	local d2 = dx * dx + dy * dy + dz * dz
 	local rad = s.rad
 	local maxR = R.RADIUS + rad
-	if d2 > maxR * maxR then return false end
+	if d2 > maxR * maxR then return false, sqrt(d2) - maxR end
 	if strict then
 		-- Frustum Culling CO: close parts always, otherwise only visible parts on screen
 		if d2 <= 625 then return true end
 		if s.tr >= 1 and part.LocalTransparencyModifier >= 1 then return false end
 		if not cam then return true end
-		local sp, onScreen = cam:WorldToViewportPoint(pos)
-		return onScreen and sp.Z > 0
+		local x, y, z = project(pos)
+		return z > 0 and x >= 0 and x <= vpX and y >= 0 and y <= vpY
 	end
 	local d = sqrt(d2)
 	if d - rad <= R.ALWAYS then return true end
 	if not cam then return true end
 	if (pos - camPos).Magnitude <= rad * 1.2 + 6 then return true end
-	local sp = cam:WorldToViewportPoint(pos)
-	local z = sp.Z
+	local x, y, z = project(pos)
 	if z <= 0 then return false end
 	local rpx = rad * vpY / (2 * tanHalf * z)
 	local mx, my = vpX * 0.25 + rpx, vpY * 0.25 + rpx
-	return sp.X >= -mx and sp.X <= vpX + mx and sp.Y >= -my and sp.Y <= vpY + my
+	return x >= -mx and x <= vpX + mx and y >= -my and y <= vpY + my
 end
 
 function Recorder:updateVisibility(ppos, full)
@@ -96,31 +113,52 @@ function Recorder:updateVisibility(ppos, full)
 	local plist = R.plist
 	local n = #plist
 	if n == 0 then return end
+	-- (how far the character has moved, in all: a skipped part is looked at again once it could be in reach)
+	local last = self.lastPpos
+	if last then self.odo = (self.odo or 0) + (ppos - last).Magnitude end
+	self.lastPpos = ppos
+	local odo = self.odo or 0
 	local cam = workspace.CurrentCamera
 	local camPos, vpX, vpY, tanHalf
 	if cam then
-		camPos = cam.CFrame.Position
+		local cf = cam.CFrame
+		camPos = cf.Position
 		local vp = cam.ViewportSize
 		vpX, vpY = vp.X, vp.Y
-		tanHalf = math.tan(math.rad(cam.FieldOfView) * 0.5)
+		local fov = math.rad(cam.FieldOfView) * 0.5
+		local r, u, l = cf.RightVector, cf.UpVector, cf.LookVector
+		V.x, V.y, V.z = camPos.X, camPos.Y, camPos.Z
+		V.rx, V.ry, V.rz, V.ux, V.uy, V.uz, V.lx, V.ly, V.lz = r.X, r.Y, r.Z, u.X, u.Y, u.Z, l.X, l.Y, l.Z
+		V.hx, V.hy, V.f = vpX / 2, vpY / 2, (vpY / 2) / math.tan(fov)
+		tanHalf = math.tan(fov)
 		if tanHalf < 0.01 then tanHalf = 0.01 end
 	end
 	local strict = self.co.settings:on("frustumCullingCO")
 	local count = full and n or math.min(n, math.ceil(n / self.VIS_EVERY))
-	local parts, S = R.parts, R.S
+	local parts, S, actPos = R.parts, R.S, R.actPos
+	local cursor = self.visCursor
 	for _ = 1, count do
-		if self.visCursor > #plist then self.visCursor = 1 end
-		local id = plist[self.visCursor]
-		self.visCursor = self.visCursor + 1
+		if cursor > #plist then cursor = 1 end
+		local id = plist[cursor]
+		cursor = cursor + 1
 		if id then
 			local part, s = parts[id], S[id]
-			if part and s and part.Parent then
-				R:setActive(id, isVisible(R, part, s, ppos, cam, camPos, vpX, vpY, tanHalf, strict))
-			else
+			if s and s.skip > 0 and odo < s.skipOdo and not full then
+				s.skip = s.skip - 1 -- (still out of reach: inactive already)
+			elseif part and s and part.Parent then
+				local vis, gap = isVisible(R, part, s, ppos, cam, camPos, vpX, vpY, tanHalf, strict)
+				if gap and s.an then
+					s.skip, s.skipOdo = SKIP_MAX, odo + gap
+				else
+					s.skip = 0
+				end
+				if (actPos[id] ~= nil) ~= vis then R:setActive(id, vis) end
+			elseif actPos[id] ~= nil then
 				R:setActive(id, false)
 			end
 		end
 	end
+	self.visCursor = cursor
 end
 
 local function playerPosNow()
@@ -132,8 +170,25 @@ end
 
 -- ------------------------------------------------------------------------------------------------ start states
 -- the record of a part's start state, as a full snapshot holds it (whole values: from nothing)
+local RC = {} -- (a part's start CFrame components, worked out when needed)
+local function startComponents(s)
+	RC[1], RC[2], RC[3], RC[4], RC[5], RC[6], RC[7], RC[8], RC[9], RC[10], RC[11], RC[12] = s.rcf:GetComponents()
+	return RC
+end
+
+-- a part's recorder tables, made when it first changes (most parts never do)
+local function recTables(s)
+	if s.kp then return end
+	s.kp = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+	s.lq, s.aq = { 0, 0, 0 }, { 0, 0, 0 }
+	s.pv = { 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+	s.fit, s.esp = { 0, 0, 0, 0 }, { 0, 0, 0, 0 }
+	s.hcf, s.h1, s.h3, s.h4 = {}, {}, {}, {}
+end
+Recorder.recTables = recTables
+
 local function startRecord(id, s)
-	local out, rc, rvv = {}, s.rc, s.rv
+	local out, rc, rvv = {}, startComponents(s), s.rv
 	putVar(out, id)
 	putVar(out, K_KEY + K_ROT + K_TR + K_CC + (rvv[2] == 1 and K_CCV or 0) + K_COL + K_SZ + K_MAT)
 	for i = 1, 12 do putZig(out, floor(rc[i] * 1000 + 0.5)) end
@@ -164,7 +219,8 @@ function Recorder:startsAdd(id, s)
 	if co.onStartsAdded then co.onStartsAdded() end
 	if inChain then
 		-- this chain starts with the start state now: the part's records go on from it
-		local kp, pv, rc, rvv = s.kp, s.pv, s.rc, s.rv
+		recTables(s)
+		local kp, pv, rc, rvv = s.kp, s.pv, startComponents(s), s.rv
 		for i = 1, 12 do kp[i] = floor(rc[i] * 1000 + 0.5) end
 		for i = 1, 9 do pv[i] = rvv[i] end
 		s.lq[1], s.lq[2], s.lq[3], s.aq[1], s.aq[2], s.aq[3] = 0, 0, 0, 0, 0, 0
@@ -263,6 +319,7 @@ function Recorder:recordObject(out, id, part, s)
 	-- the properties are re-read only when one of them changed since the last read
 	if s.pd then
 		s.pd = false
+		if cp == s.rv then cp = {}; s.cp = cp end -- (the first change: its own table)
 		readProps(part, cp)
 		local rvv, off = s.rv, false
 		for i = 1, 9 do
@@ -279,6 +336,7 @@ function Recorder:recordObject(out, id, part, s)
 		s.atStart = true
 		return
 	end
+	recTables(s)
 	if anchored then self:trackScripted(s, cf) end
 	s.prevCF, s.prevFrame = cf, R.frameNo
 
@@ -288,7 +346,7 @@ function Recorder:recordObject(out, id, part, s)
 		if cf ~= s.rcf then -- the exact start CFrame can't be outside the tolerance
 			A[1], A[2], A[3], A[4], A[5], A[6], A[7], A[8], A[9], A[10], A[11], A[12] = cf:GetComponents()
 			filled = true
-			local rcv = s.rc
+			local rcv = startComponents(s)
 			local dx, dy, dz = A[1] - rcv[1], A[2] - rcv[2], A[3] - rcv[3]
 			dev = dx * dx + dy * dy + dz * dz > POS_TOL2
 			if not dev then

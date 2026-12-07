@@ -5,8 +5,8 @@
 --  A part is a candidate when it isn't anchored, belongs to a constraint / body mover, has the kit's
 --  beat / vanisher markers, or sits in one of the kit's folders (or a folder whose name hints at one).
 --  Anchored parts that aren't candidates are watched: un-anchored later (a falling platform), they are
---  registered then. Each registered part has 6 change listeners (Transparency, CanCollide, Color, Size,
---  Material: re-read when one changed; Anchored kept in s.an), so a part at rest costs nothing.
+--  registered then. Each registered part has one Changed listener (the 5 recorded properties re-read
+--  when one changed; Anchored kept in s.an), so a part at rest costs nothing.
 --  Ids come from the part's workspace path ("Folder/Part#2" for the second sibling of that name), stable
 --  between sessions, so a saved run finds its parts again.
 -- ================================================================================================
@@ -232,52 +232,49 @@ function Registry:noteConstraint(c)
 	end
 end
 
--- Change signals instead of reading every frame: the 5 recorded properties are re-read when one
--- of them changed (pd = for the recorder, vd = for the visibility test), Anchored is kept in s.an
+-- One Changed listener per part instead of a listener per property (a tower's ~5000 client objects had 30000):
+-- the 5 recorded properties are re-read when one of them changed (pd = for the recorder, vd = for the
+-- visibility test), Anchored is kept in s.an, and a script moving the part ends a visibility skip (s.skip)
+local DIRTY = { Transparency = true, CanCollide = true, Color = true, BrickColor = true, Size = true, Material = true }
+local MOVED = { CFrame = true, Position = true, Orientation = true, Rotation = true, Pivot = true }
 function Registry:watchProps(part, s)
-	local list = {}
-	local function dirty() s.pd, s.vd = true, true end
-	local function anchoredChanged()
-		s.an = part.Anchored
-		-- a game script let go of a part TASpectrum holds (the EToH kit's DistanceCulling sets the
-		-- PrimaryPart's Anchored every 0.2 s): anchor it again and write its pose on the next pass
-		if not s.an and self.orig[part] ~= nil then
-			s.lost = true
-			self.lost[part] = true
+	local function changed(prop)
+		if DIRTY[prop] then
+			s.pd, s.vd, s.skip = true, true, 0
+		elseif MOVED[prop] then
+			s.skip = 0
+		elseif prop == "Anchored" then
+			s.an, s.skip = part.Anchored, 0
+			-- a game script let go of a part TASpectrum holds (the EToH kit's DistanceCulling sets the
+			-- PrimaryPart's Anchored every 0.2 s): anchor it again and write its pose on the next pass
+			if not s.an and self.orig[part] ~= nil then
+				s.lost = true
+				self.lost[part] = true
+			end
 		end
 	end
-	for _, n in ipairs(PROP_NAMES) do
-		local ok, cn = pcall(function() return part:GetPropertyChangedSignal(n):Connect(dirty) end)
-		if ok and cn then list[#list + 1] = cn end
-	end
-	local ok, cn = pcall(function() return part:GetPropertyChangedSignal("Anchored"):Connect(anchoredChanged) end)
-	if ok and cn then list[#list + 1] = cn end
-	s.cn = list
+	local ok, cn = pcall(function() return part.Changed:Connect(changed) end)
+	s.cn = ok and cn or nil
 end
 
 local function unwatchProps(s)
 	if not s or not s.cn then return end
-	for _, cn in ipairs(s.cn) do cn:Disconnect() end
+	s.cn:Disconnect()
 	s.cn = nil
 end
 
+-- the per-part state: only what every part needs. The recorder's tables (key pose, last written properties,
+-- clock fits, the pose ring) are made when the part first changes (Recorder: recTables); cp (the properties
+-- as last read) is the start values' table until a property changes; the start CFrame's components come
+-- from rcf when needed
 local function newRecState(part)
-	local cp = {}
-	readProps(part, cp)
 	local rv = {}
-	for i = 1, 9 do rv[i] = cp[i] end
-	local cf0 = part.CFrame
+	readProps(part, rv)
 	return {
-		rc = { cf0:GetComponents() }, rcf = cf0, pd = false, vd = true, an = part.Anchored, rad = 0, tr = 0,
-		propsOff = false,
-		rv = rv, cp = cp,
-		kp = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
-		lq = { 0, 0, 0 }, aq = { 0, 0, 0 },
-		pv = { 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+		rcf = part.CFrame, pd = false, vd = true, an = part.Anchored, rad = 0, tr = 0,
+		propsOff = false, rv = rv, cp = rv,
 		dyn = false, kT = 0, clk = 3, moved = false, needBase = true, chain = -1, gen = 0,
-		prevCF = nil, prevFrame = -10,
-		-- scripted parts: clock fitness / speed per clock, the last poses with their clock readings
-		fit = { 0, 0, 0, 0 }, esp = { 0, 0, 0, 0 }, hcf = {}, h1 = {}, h3 = {}, h4 = {}, hp = 0, hn = 0,
+		prevCF = nil, prevFrame = -10, hp = 0, hn = 0, skip = 0,
 	}
 end
 

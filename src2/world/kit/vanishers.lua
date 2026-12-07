@@ -25,6 +25,10 @@ import("world/co/registry").kitOwns = function(part)
 	return g ~= nil and g.last ~= nil and groupOf[g.cfg] == g
 end
 local MODES = { Fade = true, Blink = true, Constant = true }
+-- (the properties TASpectrum writes: a write to one of them since the last pass makes the group "dirty", so a
+-- group showing the same state as last time is only written again when something wrote to it; a tower had 148
+-- vanishers, each read 3 times a frame)
+local WATCHED = { Transparency = true, CanCollide = true, CanTouch = true, Color3 = true, LineThickness = true }
 local params = OverlapParams.new()
 
 local function attr(inst, name, def)
@@ -62,7 +66,7 @@ function Vanishers.add(cfg, key, id)
 		style = attr(tween, "Style", Enum.EasingStyle.Quad), dir = attr(tween, "Direction", Enum.EasingDirection.Out),
 		respawn = tonumber(attr(cfg, "RespawnTime", 2)) or 2, respawnFade = attr(cfg, "RespawnFade", false) == true,
 		blinks = tonumber(attr(cfg, "BlinkCount", 3)) or 3, noRecovery = attr(cfg, "ConstantNoRecovery", false) == true,
-		outline = attr(cfg, "OutlineColor", Color3.fromRGB(255, 0, 0)), events = nil, last = nil }
+		outline = attr(cfg, "OutlineColor", Color3.fromRGB(255, 0, 0)), events = nil, last = nil, dirty = true, conns = {} }
 	local list = obj:IsA("BasePart") and { obj } or obj:GetChildren()
 	for _, p in ipairs(list) do
 		if p:IsA("BasePart") then
@@ -90,6 +94,14 @@ function Vanishers.add(cfg, key, id)
 		end
 	end
 	if #g.parts == 0 then return nil end
+	local function changed(prop) if WATCHED[prop] then g.dirty = true end end
+	-- (whether the configuration is still in the game: told by its ancestry changes, not asked every frame)
+	g.alive = cfg:IsDescendantOf(workspace)
+	g.conns[#g.conns + 1] = cfg.AncestryChanged:Connect(function() g.alive = cfg:IsDescendantOf(workspace) end)
+	for _, vp in ipairs(g.parts) do
+		g.conns[#g.conns + 1] = vp.part.Changed:Connect(changed)
+		if vp.sel then g.conns[#g.conns + 1] = vp.sel.Changed:Connect(changed) end
+	end
 	groupOf[cfg] = g
 	groups[#groups + 1] = g
 	return g
@@ -176,6 +188,8 @@ local function setIf(inst, prop, v)
 end
 
 local function write(g, phase, a, blinkT)
+	local last = g.last
+	if not g.dirty and last and last[1] == phase and last[2] == a and last[3] == blinkT then return end
 	for _, vp in ipairs(g.parts) do
 		local p = vp.part
 		if p.Parent then
@@ -208,15 +222,18 @@ local function write(g, phase, a, blinkT)
 			end
 		end
 	end
-	g.last = { phase, a, blinkT }
+	if last then last[1], last[2], last[3] = phase, a, blinkT else g.last = { phase, a, blinkT } end
+	g.dirty = false
 end
 
--- your character touches the group (the kit: a box 0.1 bigger than each part)
-local function touching(g, ch)
+-- your character touches the group (the kit: a box 0.1 bigger than each part). reach = the character's bounding
+-- box (centre, half diagonal): a part farther than both half diagonals can't touch it (no box query)
+local function touching(g, ch, reach)
 	if not ch then return false end
 	for _, vp in ipairs(g.parts) do
 		local p = vp.part
-		if p.Parent then
+		if p.Parent and (not reach
+			or (p.Position - reach[1]).Magnitude <= reach[2] + p.Size.Magnitude * 0.5 + 0.1) then
 			local ok, hits = pcall(workspace.GetPartBoundsInBox, workspace, p.CFrame, p.Size + Vector3.one * 0.1, params)
 			if ok then
 				for _, h in ipairs(hits) do if h:IsDescendantOf(ch) then return true end end
@@ -230,16 +247,22 @@ end
 function Vanishers.frame(data, f, t, rec, addEvent)
 	if #groups == 0 then return end -- (no reads at all without vanishers: the bench counts every one)
 	local ch = rec and Players.LocalPlayer and Players.LocalPlayer.Character
-	if rec and ch then params.FilterType = Enum.RaycastFilterType.Include; params.FilterDescendantsInstances = { ch } end
+	local reach = nil
+	if rec and ch then
+		params.FilterType = Enum.RaycastFilterType.Include; params.FilterDescendantsInstances = { ch }
+		local ok, cf, size = pcall(ch.GetBoundingBox, ch)
+		if ok and cf and size then reach = { cf.Position, size.Magnitude * 0.5 } end
+	end
 	for i = #groups, 1, -1 do
 		local g = groups[i]
-		if not g.cfg:IsDescendantOf(workspace) then
+		if not g.alive then
+			for _, c in ipairs(g.conns) do c:Disconnect() end
 			groupOf[g.cfg] = nil
 			table.remove(groups, i)
 		else
 			if rec and #data > 0 then
 				local phase = stateAt(g, data, t)
-				local hit = touching(g, ch)
+				local hit = touching(g, ch, reach)
 				if g.mode == "Constant" then
 					local ev = eventsOf(g, data)
 					local lastOn = false
@@ -270,6 +293,14 @@ end
 -- Idle / Sync Kit Objects off: the kit's again (left as last shown)
 function Vanishers.release()
 	for _, g in ipairs(groups) do g.last = nil end
+end
+
+-- unload: every listener goes
+function Vanishers.unload()
+	for _, g in ipairs(groups) do
+		for _, c in ipairs(g.conns) do c:Disconnect() end
+		g.conns = {}
+	end
 end
 
 return Vanishers
