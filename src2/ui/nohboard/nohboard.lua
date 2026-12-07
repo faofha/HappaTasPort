@@ -90,6 +90,7 @@ function NohBoard.new(E)
 		end
 	end)
 	E.life:own(function()
+		self.gone = true -- (a download still running writes nothing)
 		self:clear()
 		self:own(false)
 		if self.sg then self.sg:Destroy(); self.sg = nil end
@@ -269,6 +270,32 @@ function NohBoard:say(why)
 	self.said = why
 end
 
+-- no keyboards in TASpectrum/NohBoard: NohBoard's release is downloaded in a thread of its own (NbFiles.download),
+-- once a session; with no layout chosen yet NbFiles.DEFAULT_LAYOUT is picked, then the keyboard is rebuilt
+function NohBoard:fetch()
+	if self.phone or self.fetched then return end
+	self.fetched = true
+	local E = self.E
+	if E.bus then E.bus:emit("status", "Downloading NohBoard's keyboards (1.2 MB, only once)...") end
+	self:say("NohBoard: downloading its keyboards...")
+	task.spawn(function()
+		local ok, why = self.files:download(Env.httpGet, function() return not self.gone end)
+		if self.gone then return end
+		if not ok then
+			local text = "NohBoard: " .. tostring(why) .. ". Put NohBoard's zip in " .. NbFiles.ROOT .. " by hand"
+			if E.bus then E.bus:emit("status", text, true) end
+			return self:say(text)
+		end
+		local list = self.files:layouts()
+		local s = E.settings
+		local cur = tostring(s:get("nohboardLayout") or "")
+		if (cur == "" or cur == "0") and table.find(list, NbFiles.DEFAULT_LAYOUT) then s:set("nohboardLayout", NbFiles.DEFAULT_LAYOUT) end
+		if E.bus then E.bus:emit("status", "NohBoard downloaded: " .. #list .. " keyboards") end
+		self.dirty = true
+		E.nohboardOn = true
+	end)
+end
+
 -- the values a picked row offers (NohBoard Layout / Style), for the settings lists: the layouts found (a zip
 -- in TASpectrum/NohBoard is unpacked first), or the current layout's styles in NohBoard's order (NohBoard's
 -- default, "", only when there are none)
@@ -282,8 +309,12 @@ function NohBoard:options(key)
 			r = self.files:importZips(true)
 			list = self.files:layouts()
 		end
-		if #list == 0 and self.E.bus then
-			self.E.bus:emit("status", r.error or "No NohBoard keyboards yet: put NohBoard's zip in TASpectrum/NohBoard", true)
+		if #list == 0 then
+			if not self.fetched then
+				self:fetch()
+			elseif self.E.bus then
+				self.E.bus:emit("status", r.error or "No NohBoard keyboards yet: put NohBoard's zip in TASpectrum/NohBoard", true)
+			end
 		end
 		return list
 	elseif key == "nohboardStyle" then
@@ -545,8 +576,14 @@ function NohBoard:rebuild()
 	local holder = self:ensureHolder()
 	local imp = self.files:importZips()
 	if imp.error then self:say("NohBoard: " .. imp.error) end
+	local list = self.files:layouts()
+	if #list == 0 and not self.fetched then
+		-- (unpacked before but the keyboards folder is gone: the zips again, else NohBoard's download)
+		self.files:importZips(true)
+		list = self.files:layouts()
+		if #list == 0 then return self:fetch() end
+	end
 	if layout == "" then
-		local list = self.files:layouts()
 		return self:say(#list > 0 and ("NohBoard: choose a layout, e.g. " .. list[1]) or "NohBoard: put NohBoard's zip in TASpectrum/NohBoard")
 	end
 	local model, why = self.files:load(layout, style, self.http)
