@@ -451,9 +451,16 @@ end
 
 -- the mouse speed at frame f of a TAS (px / s), smoothed as NohBoard does: the next frame adds one frame's move; any
 -- other frame starts again from the frames covering the last (SAMPLES + 1) samples before it.
--- With the mouse locked (shift lock, first person, right click held) Roblox keeps the cursor still and the mouse
--- turns the camera: the mouse's way is the recorded camera turn in pixels (Roblox: 0.002 pi rad a pixel sideways,
--- 0.0015 pi up / down, x the mouse sensitivity; as the cursor's hidden mouse in Test)
+-- NohBoard reads where Windows' cursor is. With the mouse locked (shift lock, first person, right click held) Roblox
+-- puts the cursor back after every mouse event, so NohBoard sees it one event's move away from where it is held
+-- (measured live: 1 - 2 % of a free mouse's speed): the cursor it sees = the held position + the frame's move / the
+-- mouse's events in the frame (REPORTS a second). The frame's move is the recorded camera turn in pixels (Roblox:
+-- 0.002 pi rad a pixel sideways, 0.0015 pi up / down, x the mouse sensitivity; as the cursor's hidden mouse in Test)
+local REPORTS = 1000
+local function seenOffset(dx, dy, dt)
+	local n = math.max(1, (dt or 0) * REPORTS)
+	return dx / n, dy / n
+end
 -- the smoothing NohBoard Mouse Smoothing asks for (s)
 function NohBoard:window()
 	return math.clamp((tonumber(self.E.settings:get("nohboardMouseSmoothing")) or Overlay.WINDOW * 1000) / 1000, 0, 1)
@@ -487,21 +494,23 @@ local function camAngles(tl, i)
 	if not (s and p and c) then return nil end
 	return math.atan2(s, c), math.asin(math.clamp(-p, -1, 1))
 end
-local function frameMove(tl, i, sens, rmb)
+-- where NohBoard sees the cursor at frame i (and the frame's time)
+local function frameSeen(tl, i, sens, rmb)
 	local dt = tl:get("FrameTime", i, 1)
-	if i < 2 or not (dt and dt > 0) then return 0, 0, dt end
-	if rmb or tl:get("ShiftLock", i, 1) == 1 or (tl:get("Zoom", i, 1) or FIRST_PERSON + 1) <= FIRST_PERSON then
+	local x, y = tl:getN("Mouse", i)
+	x, y = x or 0, y or 0
+	if i >= 2 and dt and dt > 0
+		and (rmb or tl:get("ShiftLock", i, 1) == 1 or (tl:get("Zoom", i, 1) or FIRST_PERSON + 1) <= FIRST_PERSON) then
 		local y1, p1 = camAngles(tl, i)
 		local y0, p0 = camAngles(tl, i - 1)
 		if y1 and y0 then
 			local dy = y1 - y0
 			if dy > math.pi then dy = dy - 2 * math.pi elseif dy < -math.pi then dy = dy + 2 * math.pi end
-			return -dy / (0.002 * math.pi * sens), -(p1 - p0) / (0.0015 * math.pi * sens), dt
+			local ox, oy = seenOffset(-dy / (0.002 * math.pi * sens), -(p1 - p0) / (0.0015 * math.pi * sens), dt)
+			x, y = x + ox, y + oy
 		end
 	end
-	local x1, y1 = tl:getN("Mouse", i)
-	local x0, y0 = tl:getN("Mouse", i - 1)
-	return (x1 or 0) - (x0 or 0), (y1 or 0) - (y0 or 0), dt
+	return x, y, dt
 end
 function NohBoard:speedAt(tl, f)
 	local c = self.sp
@@ -512,8 +521,9 @@ function NohBoard:speedAt(tl, f)
 		if c.f == f then return c.vx, c.vy end
 		if f == c.f + 1 then
 			c.rmb = rmbAfter(c.rmb, tl, f)
-			c.sm:add(frameMove(tl, f, sens, c.rmb))
-			c.f = f
+			local x, y, dt = frameSeen(tl, f, sens, c.rmb)
+			c.sm:add(x - c.x, y - c.y, dt)
+			c.f, c.x, c.y = f, x, y
 			c.vx, c.vy = c.sm:value()
 			return c.vx, c.vy
 		end
@@ -527,15 +537,36 @@ function NohBoard:speedAt(tl, f)
 		t = t + (tl:get("FrameTime", first, 1) or 0)
 		first = first - 1
 	end
+	-- (the right button before `first` = its state through frame first - 1)
 	local rmb = rmbBefore(tl, first)
+	local px, py
+	if first > 1 then px, py = frameSeen(tl, first - 1, sens, rmb) end
 	for i = first, f do
 		rmb = rmbAfter(rmb, tl, i)
-		c.sm:add(frameMove(tl, i, sens, rmb))
+		local x, y, dt = frameSeen(tl, i, sens, rmb)
+		if px then c.sm:add(x - px, y - py, dt) else c.sm:add(0, 0, dt) end
+		px, py = x, y
 	end
-	c.rmb = rmb
+	c.rmb, c.x, c.y = rmb, px, py
 	c.vx, c.vy = c.sm:value()
 	self.sp = c
 	return c.vx, c.vy
+end
+
+-- live: where NohBoard sees the cursor this frame, its move since the last frame fed to the smoothing
+function NohBoard:liveMove(now)
+	local uis = self.uis
+	local p = uis:GetMouseLocation()
+	local x, y = p.X, p.Y
+	local lm = self.lastMouse
+	if lm and uis.MouseBehavior ~= Enum.MouseBehavior.Default then
+		local d = uis:GetMouseDelta()
+		local ox, oy = seenOffset(d.X, d.Y, now - lm.t)
+		x, y = x + ox, y + oy
+	end
+	self.live:setWindow(self:window())
+	if lm then self.live:add(x - lm.x, y - lm.y, now - lm.t) end
+	self.lastMouse = { t = now, x = x, y = y }
 end
 
 -- a colour setting ("#RRGGBB") as a Color3 (black if it can't be read)
@@ -698,21 +729,7 @@ function NohBoard:update(tl, f)
 		else held = E.inputs.held end
 		caps = self.capsOn
 		wheel = (os.clock() - self.wheelAt <= WHEEL_TIME) and self.wheel or nil
-		local now = os.clock()
-		local uis = self.uis
-		local locked = uis.MouseBehavior ~= Enum.MouseBehavior.Default
-		local lm = self.lastMouse
-		self.live:setWindow(self:window())
-		-- (the way the mouse moved since the last frame, fed to the smoothing)
-		if locked then
-			local d = uis:GetMouseDelta()
-			if lm then self.live:add(d.X, d.Y, now - lm.t) end
-			self.lastMouse = { t = now }
-		else
-			local p = uis:GetMouseLocation()
-			if lm and lm.x then self.live:add(p.X - lm.x, p.Y - lm.y, now - lm.t) end
-			self.lastMouse = { t = now, x = p.X, y = p.Y }
-		end
+		self:liveMove(os.clock())
 		vx, vy = self.live:value()
 		self.sp = nil
 	end

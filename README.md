@@ -178,7 +178,7 @@ buttons.
   they are) and the key shows its colour until the copy is ready. Live it shows the keys you hold, the mouse wheel and the mouse speed (drawn as NohBoard does: a ring, and a pointer towards where the mouse goes); while testing
   or paused it shows the frame's keys. While you type in chat or a text box it shows the keys you type (they are not
   recorded); NohBoard Show All Keys shows TASpectrum's own control keys too. The mouse speed arrow averages the mouse over
-  NohBoard Mouse Smoothing (ms, 50 by default, updated every frame; 165 is about NohBoard's own, 0 = each frame alone). NohBoard Font draws the keys' text in another font (Layout = the style's own).
+  NohBoard Mouse Smoothing (ms, 50 by default, updated every frame; 165 is about NohBoard's own, 0 = each frame alone); in shift lock, first person or with right click held it barely moves, as in NohBoard itself (Roblox holds the cursor still, so only a quick change of way shows a small flick). NohBoard Font draws the keys' text in another font (Layout = the style's own).
   Caps Lock works as in NohBoard: while it is on, letter keys show capitals (a -> A; Shift with it shows small
   letters again). Live every Caps Lock press switches it (Roblox can't tell whether it was already on when
   TASpectrum started); testing or paused, the Caps Lock presses recorded up to the frame shown. Keys of other shapes than a rectangle (the L-shaped Enter) are drawn without
