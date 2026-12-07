@@ -169,6 +169,32 @@ do
 	M.steps(2)
 end
 
+section("a phone: no NohBoard and no MicroProfiler (both need a keyboard and mouse)")
+do
+	local sl = ui.classic.byPath["MainMenu.SettingsFrame.List"]
+	for _, key in ipairs({ "showNohBoard", "nohboardLayout", "nohboardStyle", "nohboardMove", "nohboardCursor", "invisibleMouseSpeed", "showMicroProfiler", "microProfilerScale" }) do
+		eq(sl:FindFirstChild(key), nil, "no " .. key .. " row")
+	end
+	local secs = {}
+	for _, c in ipairs(sl:GetChildren()) do if c.Name:find("^Section_") then secs[c.Name] = true end end
+	eq(secs.Section_NohBoard, nil, "no NohBoard section title")
+	eq(ui.classic.byPath["MainMenu.ControlsFrame.List"]:FindFirstChild("microProfiler"), nil, "no MicroProfiler key")
+	check(ui.classic.byPath["MainMenu.ControlsFrame.List"]:FindFirstChild("create") ~= nil, "(the other keys are there)")
+	eq(ui.classic.byPath["MainMenu.MoreFrame.List.ToggleMicroProfiler"].Visible, false, "no Toggle MicroProfiler button in More")
+	eq(E.profiler, nil, "the MicroProfiler never starts")
+	for _, r in ipairs(ui.classic.helpRows) do check(r.id ~= "profiler", "no MicroProfiler help topic") end
+	check(#ui.classic.helpRows > 5, "(the other help topics are there)")
+	E.settings:set("showMicroProfiler", 1) -- (a Settings file from a PC with it on)
+	M.steps(3)
+	eq(M.services.CoreGui:FindFirstChild("TASpectrumProfiler"), nil, "nothing shows with it on in the file")
+	eq(M.hui:FindFirstChild("TASpectrumProfiler"), nil, "(nor under gethui)")
+	E.settings:set("showMicroProfiler", 0)
+	E.settings:set("showNohBoard", 1)
+	M.steps(3)
+	eq(E.nohboard.sg, nil, "NohBoard builds nothing with it on in the file")
+	E.settings:set("showNohBoard", 0)
+end
+
 section("a touch laptop (touch and keyboard): the choice stays")
 uis.TouchEnabled, uis.KeyboardEnabled = true, true
 check(boot(30), "runs again")
@@ -182,5 +208,16 @@ eq(ui.live, "Tasability", "Tasability can be picked")
 E2.settings:set("interface", "HappaTAS")
 M.steps(2)
 check(ui.classic.byPath["MainMenu.SettingsFrame.List"]:FindFirstChild("interface") ~= nil, "the Interface row is there")
+for _, key in ipairs({ "showNohBoard", "nohboardLayout", "nohboardStyle", "nohboardMove", "nohboardCursor", "invisibleMouseSpeed", "showMicroProfiler", "microProfilerScale" }) do
+	check(ui.classic.byPath["MainMenu.SettingsFrame.List"]:FindFirstChild(key) ~= nil, "a keyboard: the " .. key .. " row is there")
+end
+check(ui.classic.byPath["MainMenu.ControlsFrame.List"]:FindFirstChild("microProfiler") ~= nil, "a keyboard: the MicroProfiler key")
+eq(ui.classic.byPath["MainMenu.MoreFrame.List.ToggleMicroProfiler"].Visible, true, "a keyboard: Toggle MicroProfiler")
+check(E2.profiler ~= nil, "a keyboard: the MicroProfiler starts")
+do
+	local found = false
+	for _, r in ipairs(ui.classic.helpRows) do if r.id == "profiler" then found = true end end
+	check(found, "a keyboard: the MicroProfiler help topic")
+end
 uis.TouchEnabled, uis.KeyboardEnabled = false, true
 finish()

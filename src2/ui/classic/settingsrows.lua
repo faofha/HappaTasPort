@@ -174,8 +174,9 @@ function SettingsRows.build(classic)
 			if r.knob and r.on ~= nil then r.knob.BackgroundColor3 = look:color(r.on and "classicSwitchOn" or "classicSwitchOff") end
 		end
 	end)
-	-- (on a phone there is no choice of interface: Classic only)
-	local function here(def) return shownHere(def) and not (def.key == "interface" and classic.ui.classicOnly) end
+	-- (on a phone there is no choice of interface: Classic only; nor NohBoard or the MicroProfiler: pcOnly)
+	local phone = classic.ui.classicOnly == true
+	local function here(def) return shownHere(def) and not (phone and (def.key == "interface" or def.pcOnly)) end
 	for _, def in ipairs(Settings.SCHEMA) do
 		if not here(def) then
 			-- (the New interface's only; on a phone there is no choice of interface)
