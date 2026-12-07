@@ -369,4 +369,20 @@ check(afterRide > 5, "(frames after the ride were played: " .. afterRide .. ")")
 E.modes:request("idle"); M.steps(3)
 check(not live(vn) and not live(sw), "the run ends off the vine: nothing going")
 
+section("a frame without a ride looks at the root's welds once a hook, not once an object")
+do
+	-- (a tower had 6 vines: each hook went through the root's children once for each of them)
+	E.modes:request("create"); M.steps(2)
+	hrp.CFrame = CFrame.new(90, 4, 0)
+	E.modes:request("unpause"); M.steps(3)
+	local log = {}
+	M.readLog = log
+	M.steps(10)
+	M.readLog = nil
+	local looks = 0
+	for _, r in ipairs(log) do if r == "Part.GetChildren" then looks = looks + 1 end end
+	check(looks <= 30, "at most once a hook (3 a frame): " .. looks .. " in 10 frames")
+	E.modes:request("idle"); M.steps(3)
+end
+
 finish()

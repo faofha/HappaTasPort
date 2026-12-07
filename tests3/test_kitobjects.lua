@@ -777,6 +777,26 @@ rec(1)
 check(vPart.Transparency < 0.5, "a write of the kit's is undone (" .. vPart.Transparency .. ")")
 hrp.CFrame = CFrame.new(0, 3, 40) -- (off it)
 rec(220)
+-- (a tower had 148 vanishers: each was looked at 3 times a frame, with a box query each while recording)
+do
+	local log = {}
+	M.readLog = log
+	rec(10)
+	M.readLog = nil
+	local touchReads, boxes, desc = 0, 0, 0
+	for _, r in ipairs(log) do
+		if r == "Part.CanTouch" then touchReads = touchReads + 1 end
+		if r == "Workspace.GetPartBoundsInBox" then boxes = boxes + 1 end
+		if r == "Configuration.IsDescendantOf" then desc = desc + 1 end
+	end
+	eq(desc, 0, "no IsDescendantOf a frame (~2.7 us each live): an ancestry listener says when it left")
+	-- (one CanTouch read a frame is the turrets' hit check; the vanisher read it 3 times a frame)
+	check(touchReads <= 10, "a vanisher nothing wrote to since isn't read again (" .. touchReads .. " reads in 10 frames)")
+	eq(boxes, 0, "no touch query for a vanisher the character is far from")
+	vPart.Transparency = 0.6 -- (a kit write while it is back)
+	rec(1)
+	eq(vPart.Transparency, 0, "a kit write is still undone")
+end
 click()
 steps(2)
 local function truthAt(t) local b for _, r in ipairs(truth) do if r[1] <= t + 1e-9 then b = r end end return b end

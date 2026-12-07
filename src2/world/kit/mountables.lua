@@ -177,15 +177,26 @@ function Mountables:ridingAt(tl, i)
 	return best
 end
 
--- whether a ride on o is going (carryPart's weld on the root holds a part of o)
-function Mountables:live(o)
+-- the parts the root's welds hold (carryPart's weld holds the ridden object's part): looked at once per hook,
+-- then each object checked against them (a tower had 6 vines: the root's children were gone through 6 times)
+function Mountables:held()
 	local hrp = self.E.char.hrp
-	if not hrp then return false end
+	local out = {}
+	if not hrp then return out end
 	for _, w in ipairs(hrp:GetChildren()) do
 		if w:IsA("WeldConstraint") then
 			local p = w.Part1
-			if p and (p == o.part or p:IsDescendantOf(o.model)) then return true end
+			if p then out[#out + 1] = p end
 		end
+	end
+	return out
+end
+
+-- whether a ride on o is going (carryPart's weld on the root holds a part of o); held = Mountables:held() when
+-- the caller already has it
+function Mountables:live(o, held)
+	for _, p in ipairs(held or self:held()) do
+		if p == o.part or p:IsDescendantOf(o.model) then return true end
 	end
 	return false
 end
@@ -235,8 +246,10 @@ end
 
 function Mountables:endAll(except)
 	local ended = false
+	local held = self:held()
+	if #held == 0 then return false end
 	for _, o in ipairs(self:objects()) do
-		if o ~= except and self:live(o) then self:endRide(o); ended = true end
+		if o ~= except and self:live(o, held) then self:endRide(o); ended = true end
 	end
 	return ended
 end
@@ -254,8 +267,9 @@ end
 -- character back where they were a moment before, the hinge free)
 function Mountables:guard()
 	if not self.list then return end
+	local held = self:held()
 	for _, o in ipairs(self.list) do
-		if o.mount and self:live(o) then
+		if o.mount and self:live(o, held) then
 			if flagOf(o) == false then
 				setFlag(o, true)
 				if o.kind == "swing" then
@@ -285,8 +299,10 @@ end
 function Mountables:fill(tl, i)
 	tl.meta.mounts = true
 	-- (the list found when recording began: no ClientParts scan inside the frame)
+	local held = self:held()
+	if #held == 0 then return end
 	for _, o in ipairs(self.list or self:objects()) do
-		if self:live(o) then tl:setList("Mount", i, o.path) return end
+		if self:live(o, held) then tl:setList("Mount", i, o.path) return end
 	end
 end
 

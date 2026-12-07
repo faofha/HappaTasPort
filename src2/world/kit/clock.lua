@@ -77,6 +77,11 @@ do
 	local waiting = {}
 	local waitingFor = setmetatable({}, { __mode = "k" })
 	local frameNo = 0
+	-- (the earliest kit time a waiting thread wants: before it nothing can be due, so the list isn't gone through
+	-- (a tower's kit had hundreds of threads waiting, gone through every frame, also while paused). KC.scans
+	-- counts the times it is)
+	local minTarget = math.huge
+	KC.scans = 0
 	local function kitWait(d)
 		d = tonumber(d) or 0
 		if d ~= d or d < 0 then d = 0 end
@@ -85,6 +90,7 @@ do
 		local e = { co = co, target = now + d, start = now, frame = frameNo }
 		waitingFor[co] = e
 		waiting[#waiting + 1] = e
+		if e.target < minTarget then minTarget = e.target end
 		local res = table.pack(coroutine.yield())
 		if waitingFor[co] == e then waitingFor[co] = nil end
 		return table.unpack(res, 1, res.n)
@@ -353,6 +359,7 @@ do
 		local now = KC.Now()
 		local list = waiting
 		waiting = {}
+		minTarget = math.huge
 		for _, e in ipairs(list) do
 			if waitingFor[e.co] == e then
 				waitingFor[e.co] = nil
@@ -455,9 +462,11 @@ do
 	function KC.Step()
 		frameNo = frameNo + 1
 		local n = #waiting
-		if n > 0 then
-			local now = KC.Now()
+		local now = n > 0 and KC.Now()
+		if n > 0 and now >= minTarget - 1e-9 then
+			KC.scans = KC.scans + 1
 			local due, keep = nil, 0
+			local low = math.huge
 			for i = 1, n do
 				local e = waiting[i]
 				if waitingFor[e.co] ~= e then
@@ -468,9 +477,11 @@ do
 				else
 					keep = keep + 1
 					waiting[keep] = e
+					if e.target < low then low = e.target end
 				end
 			end
 			for i = keep + 1, n do waiting[i] = nil end
+			minTarget = low
 			if due then
 				for _, e in ipairs(due) do
 					waitingFor[e.co] = nil

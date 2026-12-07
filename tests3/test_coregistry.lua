@@ -23,12 +23,6 @@ local function folder(name, parent)
 	f.Parent = parent or workspace
 	return f
 end
-local PROPS = { "Transparency", "CanCollide", "Color", "Size", "Material", "Anchored" }
-local function listeners(p)
-	local n = 0
-	for _, k in ipairs(PROPS) do n = n + #p:GetPropertyChangedSignal(k)._conns end
-	return n
-end
 local function waitReady(R)
 	local g = 0
 	while not R:isReady() and g < 600 do M.step(1 / 60); g = g + 1 end
@@ -118,7 +112,7 @@ do
 	floorP.Anchored = false
 	check(R.ids[floorP] ~= nil, "un-anchored: registered")
 	eq(R.watchConns[floorP], nil, "and no longer watched")
-	eq(listeners(a), 6, "a registered part has 6 change listeners")
+	eq(#a.Changed._conns, 1, "a registered part has one Changed listener")
 	local s = R.S[R.ids[a]]
 	s.pd = false
 	a.Transparency = 0.5
@@ -136,7 +130,7 @@ do
 	local c = part("C", cof)
 	eq(R.ids[c], nil, "no more than MaxRegistered")
 	R:disable()
-	eq(listeners(b), 0, "disable removes every listener")
+	eq(#b.Changed._conns, 0, "disable removes every listener")
 	eq(#workspace.DescendantAdded._conns, addConns0, "and the workspace connections")
 	eq(R.nWatched, 0, "and the watches")
 	plain:Destroy()

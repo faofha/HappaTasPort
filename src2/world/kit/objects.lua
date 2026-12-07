@@ -1063,6 +1063,7 @@ do
 			for _, t in ipairs(turrets) do for _, c in ipairs(t.conns) do c:Disconnect() end end
 			for _, s in ipairs(spawners) do for _, c in ipairs(s.conns) do c:Disconnect() end end
 			for _, o in ipairs(fxObjects) do for _, c in ipairs(o.conns) do c:Disconnect() end end
+			Vanishers.unload()
 			if holder then pcall(function() holder:Destroy() end) end
 		end)
 	end

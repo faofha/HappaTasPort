@@ -235,11 +235,16 @@ local n = #Timer.ticks
 check(n >= 5 and n <= 6, "Idle: a 0.5 s kit wait comes back every 0.5 s (" .. n .. " in 3 s)")
 local gap = Timer.ticks[n] - Timer.ticks[n - 1]
 near(gap, 0.5, 1 / 60 + 1e-6, "Idle: 0.5 s apart")
+check((KC.scans or 0) > 0 and (KC.scans or 0) < 180, "Idle: the waiting list is gone through only when a wait can be due (" .. tostring(KC.scans) .. " of 180 frames)")
 newTAS()
 create()
 local before = #Timer.ticks
 local kc0 = Timer.Clock()
-steps(120)
+steps(2)
+local scans0 = KC.scans or 0
+steps(118)
+-- (a tower's kit had hundreds of threads waiting: the list was gone through every frame, also while paused)
+eq((KC.scans or 0) - scans0, 0, "Create, paused: the waiting list isn't gone through (nothing can be due)")
 eq(#Timer.ticks, before, "Create, paused: the kit's waits stop")
 near(Timer.Clock(), kc0, 1e-9, "Create, paused: the kit's os.clock stands still")
 eq(KC.rate, 0, "kit clock rate 0 while paused")
