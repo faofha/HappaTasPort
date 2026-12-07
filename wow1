@@ -1517,29 +1517,29 @@ __mods["engine/settings"] = function(import)
 		row("replayMouseMovement", "Replay Mouse Movement", "Inputs", 1, { desc = "Moves the real mouse to the recorded spots while testing" }),
 		row("replayChat", nil, "Inputs", 1, { classicToo = true, desc = "Types the recorded chat into the chat bar again while testing" }),
 		row("normalizeMouseUV", "Normalize Mouse UV", "Inputs", 1, { hidden = true, desc = "Mouse positions follow the screen size" }),
-		row("nohboardCursor", "NohBoard Cursor", "Inputs", 1, { desc = "Shows a cursor where the mouse is, for key overlays" }),
+		row("nohboardCursor", "NohBoard Cursor", "Inputs", 1, { pcOnly = true, desc = "Shows a cursor where the mouse is, for key overlays" }),
 		row("pausedMouse", nil, "Inputs", 1, { desc = "Paused: a cursor image shows the frame's mouse; unpausing puts the mouse back there" }),
-		row("invisibleMouseSpeed", "Invisible Mouse Speed Multiplier", "Inputs", 1, { kind = NUM, min = 0.01, max = 1, desc = "How fast the hidden mouse moves when the camera is locked" }),
+		row("invisibleMouseSpeed", "Invisible Mouse Speed Multiplier", "Inputs", 1, { pcOnly = true, kind = NUM, min = 0.01, max = 1, desc = "How fast the hidden mouse moves when the camera is locked" }),
 		row("windowGuarding", "Window Guarding", "Inputs", 1, { desc = "Stops replayed input when the Roblox window isn't focused" }),
-		row("showNohBoard", nil, "NohBoard", 0, { classicToo = true, desc = "Shows a NohBoard keyboard with the keys held (the frame's keys while testing or paused)" }),
-		row("nohboardLayout", nil, "NohBoard", "", { kind = "text", pick = true, maxLength = 200, classicToo = true, desc = "Click to pick a keyboard (put NohBoard's zip in TASpectrum/NohBoard first)" }),
-		row("nohboardStyle", nil, "NohBoard", "", { kind = "text", pick = true, maxLength = 200, classicToo = true, desc = "Click to pick a style for the layout (or NohBoard's default)" }),
-		row("nohboardFont", nil, "NohBoard", "Layout", { kind = "choice", options = { "Layout", table.unpack(Settings.FONTS) }, classicToo = true, desc = "The keys' font: Layout = the style's own" }),
-		row("nohboardAllKeys", nil, "NohBoard", 0, { classicToo = true, desc = "Live: shows every key you hold, TASpectrum's own control keys too" }),
-		row("nohboardMouseSmoothing", nil, "NohBoard", 50, { kind = NUM, min = 0, max = 500, integer = true, classicToo = true, desc = "Mouse speed arrow averaging (ms): lower reacts faster, 165 = about NohBoard's own" }),
-		row("nohboardMove", nil, "NohBoard", 0, { classicToo = true, desc = "Drag it to move it, its bottom-right corner to resize it (clicks on it aren't recorded)" }),
-		row("nohboardX", nil, "NohBoard", 0, { kind = NUM, min = 0, max = 100, classicToo = true, desc = "Where it sits across the screen (%): 0 = left edge, 100 = right edge" }),
-		row("nohboardY", nil, "NohBoard", 100, { kind = NUM, min = 0, max = 100, classicToo = true, desc = "Where it sits down the screen (%): 0 = top edge, 100 = bottom edge" }),
-		row("nohboardSize", nil, "NohBoard", 0, { kind = NUM, min = 0, max = 400, classicToo = true, desc = "% of the layout's own size; 0 = fits the screen's corner" }),
-		row("nohboardBackgroundTransparency", nil, "NohBoard", 0, { kind = NUM, min = 0, max = 100, integer = true, classicToo = true, desc = "How see-through the background is (%); 0 = as the style has it" }),
-		row("nohboardKeyTransparency", nil, "NohBoard", 0, { kind = NUM, min = 0, max = 100, integer = true, classicToo = true, desc = "How see-through the keys are (%); the text stays solid" }),
-		row("nohboardRemoveGreen", nil, "NohBoard", 1, { classicToo = true, desc = "Makes NohBoard's green screen (the pure green in its pictures and backgrounds) see-through" }),
-		row("nohboardOwnColors", nil, "NohBoard", 0, { classicToo = true, desc = "Use the five colours below instead of the style's" }),
-		row("nohboardBackgroundColor", nil, "NohBoard", "#000000", { kind = "color", classicToo = true, desc = "The background (with Own Colours on)" }),
-		row("nohboardKeyColor", nil, "NohBoard", "#3C3C3C", { kind = "color", classicToo = true, desc = "A key that isn't held (with Own Colours on)" }),
-		row("nohboardPressedColor", nil, "NohBoard", "#FFFFFF", { kind = "color", classicToo = true, desc = "A held key (with Own Colours on)" }),
-		row("nohboardTextColor", nil, "NohBoard", "#FFFFFF", { kind = "color", classicToo = true, desc = "The text on a key that isn't held (with Own Colours on)" }),
-		row("nohboardPressedTextColor", nil, "NohBoard", "#000000", { kind = "color", classicToo = true, desc = "The text on a held key (with Own Colours on)" }),
+		row("showNohBoard", nil, "NohBoard", 0, { pcOnly = true, classicToo = true, desc = "Shows a NohBoard keyboard with the keys held (the frame's keys while testing or paused)" }),
+		row("nohboardLayout", nil, "NohBoard", "", { pcOnly = true, kind = "text", pick = true, maxLength = 200, classicToo = true, desc = "Click to pick a keyboard (put NohBoard's zip in TASpectrum/NohBoard first)" }),
+		row("nohboardStyle", nil, "NohBoard", "", { pcOnly = true, kind = "text", pick = true, maxLength = 200, classicToo = true, desc = "Click to pick a style for the layout (or NohBoard's default)" }),
+		row("nohboardFont", nil, "NohBoard", "Layout", { pcOnly = true, kind = "choice", options = { "Layout", table.unpack(Settings.FONTS) }, classicToo = true, desc = "The keys' font: Layout = the style's own" }),
+		row("nohboardAllKeys", nil, "NohBoard", 0, { pcOnly = true, classicToo = true, desc = "Live: shows every key you hold, TASpectrum's own control keys too" }),
+		row("nohboardMouseSmoothing", nil, "NohBoard", 50, { pcOnly = true, kind = NUM, min = 0, max = 500, integer = true, classicToo = true, desc = "Mouse speed arrow averaging (ms): lower reacts faster, 165 = about NohBoard's own" }),
+		row("nohboardMove", nil, "NohBoard", 0, { pcOnly = true, classicToo = true, desc = "Drag it to move it, its bottom-right corner to resize it (clicks on it aren't recorded)" }),
+		row("nohboardX", nil, "NohBoard", 0, { pcOnly = true, kind = NUM, min = 0, max = 100, classicToo = true, desc = "Where it sits across the screen (%): 0 = left edge, 100 = right edge" }),
+		row("nohboardY", nil, "NohBoard", 100, { pcOnly = true, kind = NUM, min = 0, max = 100, classicToo = true, desc = "Where it sits down the screen (%): 0 = top edge, 100 = bottom edge" }),
+		row("nohboardSize", nil, "NohBoard", 0, { pcOnly = true, kind = NUM, min = 0, max = 400, classicToo = true, desc = "% of the layout's own size; 0 = fits the screen's corner" }),
+		row("nohboardBackgroundTransparency", nil, "NohBoard", 0, { pcOnly = true, kind = NUM, min = 0, max = 100, integer = true, classicToo = true, desc = "How see-through the background is (%); 0 = as the style has it" }),
+		row("nohboardKeyTransparency", nil, "NohBoard", 0, { pcOnly = true, kind = NUM, min = 0, max = 100, integer = true, classicToo = true, desc = "How see-through the keys are (%); the text stays solid" }),
+		row("nohboardRemoveGreen", nil, "NohBoard", 1, { pcOnly = true, classicToo = true, desc = "Makes NohBoard's green screen (the pure green in its pictures and backgrounds) see-through" }),
+		row("nohboardOwnColors", nil, "NohBoard", 0, { pcOnly = true, classicToo = true, desc = "Use the five colours below instead of the style's" }),
+		row("nohboardBackgroundColor", nil, "NohBoard", "#000000", { pcOnly = true, kind = "color", classicToo = true, desc = "The background (with Own Colours on)" }),
+		row("nohboardKeyColor", nil, "NohBoard", "#3C3C3C", { pcOnly = true, kind = "color", classicToo = true, desc = "A key that isn't held (with Own Colours on)" }),
+		row("nohboardPressedColor", nil, "NohBoard", "#FFFFFF", { pcOnly = true, kind = "color", classicToo = true, desc = "A held key (with Own Colours on)" }),
+		row("nohboardTextColor", nil, "NohBoard", "#FFFFFF", { pcOnly = true, kind = "color", classicToo = true, desc = "The text on a key that isn't held (with Own Colours on)" }),
+		row("nohboardPressedTextColor", nil, "NohBoard", "#000000", { pcOnly = true, kind = "color", classicToo = true, desc = "The text on a held key (with Own Colours on)" }),
 		row("syncClientObjects", "Sync Client Objects", "World sync", 1, { desc = "Client objects, button timers, lighting and the EToH kit follow the TAS" }),
 		row("smoothClientObjects", "Smooth Client Objects", "World sync", 1, { follows = "syncClientObjects", desc = "Fills the gaps between client object frames smoothly" }),
 		row("frustumCullingCO", "Frustum Culling CO", "World sync", 1, { follows = "syncClientObjects", desc = "Only records client objects on screen or close by" }),
@@ -1556,9 +1556,9 @@ __mods["engine/settings"] = function(import)
 		row("uiSounds", nil, "Interface", 1, { desc = "Clicks, windows opening / closing and status messages make a sound" }),
 		row("uiSoundVolume", nil, "Interface", 50, { kind = NUM, min = 0, max = 100, integer = true, desc = "How loud the interface sounds are" }),
 		row("statsTextSize", "Stats Text Size", "Interface", 11, { kind = NUM, min = 6, max = 30, integer = true, desc = "The size of the stats text" }),
-		row("showMicroProfiler", "Show MicroProfiler", "Interface", 0, { desc = "Shows the MicroProfiler" }),
-		row("microProfilerScale", "MicroProfiler Scale", "Interface", 1, { kind = NUM, min = 0.5, max = 4, desc = "The size of the MicroProfiler" }),
-		row("microProfilerTextOffset", "MicroProfiler Text Offset", "Interface", 0, { kind = NUM, min = -6, max = 6, integer = true, hidden = true, desc = "Moves the MicroProfiler's text up or down" }),
+		row("showMicroProfiler", "Show MicroProfiler", "Interface", 0, { pcOnly = true, desc = "Shows the MicroProfiler" }),
+		row("microProfilerScale", "MicroProfiler Scale", "Interface", 1, { pcOnly = true, kind = NUM, min = 0.5, max = 4, desc = "The size of the MicroProfiler" }),
+		row("microProfilerTextOffset", "MicroProfiler Text Offset", "Interface", 0, { pcOnly = true, kind = NUM, min = -6, max = 6, integer = true, hidden = true, desc = "Moves the MicroProfiler's text up or down" }),
 		row("allowPlayerGuiInterface", "Allow PlayerGui Interface", "Interface", 0, { hidden = true, desc = "Lets the interface sit where game scripts can see it" }),
 		row("classicMainColor", nil, "HappaTAS look", "#003481", { kind = "color", classicOnly = true, desc = "The colour every Auto colour follows (darker parts stay darker)" }),
 		row("classicWindow", nil, "HappaTAS look", "Auto", { kind = "autocolor", classicOnly = true, desc = "The main menu, stats panels, merge dialog and join message" }),
@@ -19904,6 +19904,7 @@ __mods["ui/win/helptext"] = function(import)
 			"Settings > Interface switches between the HappaTAS and the Tasability interface. HappaTAS is the menu with "
 			.. "Controls, Settings, Saves, Help and More tabs, the stats panels, and V2's mobile buttons on phones. "
 			.. "On a phone, More shows Delete, Optimize and Speed (it switches the speed hack on and off, at Speed Hack Speed).\n\n"
+			.. "NohBoard and the MicroProfiler aren't on phones (they need a keyboard and a mouse).\n\n"
 			.. "HappaTAS Look (in its Settings tab) sets its colours and background.\n\n"
 			.. "Main Colour: every colour set to Auto follows it.\n\n"
 			.. "Each of the 23 colours has its own row: type #RRGGBB or r, g, b, clear the box for Auto, or click the "
@@ -21132,7 +21133,8 @@ __mods["ui/classic/settingsrows"] = function(import)
 				if r.knob and r.on ~= nil then r.knob.BackgroundColor3 = look:color(r.on and "classicSwitchOn" or "classicSwitchOff") end
 			end
 		end)
-		local function here(def) return shownHere(def) and not (def.key == "interface" and classic.ui.classicOnly) end
+		local phone = classic.ui.classicOnly == true
+		local function here(def) return shownHere(def) and not (phone and (def.key == "interface" or def.pcOnly)) end
 		for _, def in ipairs(Settings.SCHEMA) do
 			if not here(def) then
 			elseif def.section ~= last then
@@ -21313,7 +21315,11 @@ __mods["ui/classic/controlsrows"] = function(import)
 			if r then r.key.Text = c:get(r.ctl.key) end
 		end
 		classic.stopWaiting = stop
-		for i, ctl in ipairs(Controls.LIST) do
+		local shown = {}
+		for _, ctl in ipairs(Controls.LIST) do
+			if not (classic.ui.classicOnly and ctl.key == "microProfiler") then shown[#shown + 1] = ctl end
+		end
+		for i, ctl in ipairs(shown) do
 			local f = ClassicBuild.node(ClassicTree.TEMPLATES.Control, ClassicTree.STYLES)
 			f.Name = ctl.key
 			f.LayoutOrder = i
@@ -21353,8 +21359,8 @@ __mods["ui/classic/controlsrows"] = function(import)
 			end
 		end)
 		classic.offs[#classic.offs + 1] = stop
-		list.Size = UDim2.new(0, 360, 0, #Controls.LIST * ROW_H)
-		classic.byPath["MainMenu.ControlsFrame"].CanvasSize = UDim2.new(0, 0, 0, #Controls.LIST * ROW_H + 60)
+		list.Size = UDim2.new(0, 360, 0, #shown * ROW_H)
+		classic.byPath["MainMenu.ControlsFrame"].CanvasSize = UDim2.new(0, 0, 0, #shown * ROW_H + 60)
 		return rows
 	end
 	return ControlsRows
@@ -22002,6 +22008,7 @@ __mods["ui/classic/classic"] = function(import)
 			local h = Env.genv.__TASpectrum
 			if h and h.Unload then task.spawn(h.Unload) end
 		end)
+		b["MainMenu.MoreFrame.List.ToggleMicroProfiler"].Visible = not ui.classicOnly
 		life:connect(b["MainMenu.MoreFrame.List.ToggleMicroProfiler"].MouseButton1Click, function()
 			E.settings:set("showMicroProfiler", E.settings:on("showMicroProfiler") and 0 or 1)
 		end)
@@ -22079,7 +22086,11 @@ __mods["ui/classic/classic"] = function(import)
 	function Classic:buildHelp()
 		local list = self.byPath["MainMenu.HelpFrame.List"]
 		local spacer = self.byPath["MainMenu.HelpFrame.List.Spacer"]
-		for i, t in ipairs(HelpText.topics(self.E)) do
+		local topics = {}
+		for _, t in ipairs(HelpText.topics(self.E)) do
+			if not (self.ui.classicOnly and t.id == "profiler") then topics[#topics + 1] = t end
+		end
+		for i, t in ipairs(topics) do
 			local lines = 0
 			for para in (t.body .. "\n"):gmatch("([^\n]*)\n") do lines = lines + math.max(1, math.ceil(#para / 46)) end
 			local h = lines * 17 + 30
@@ -28498,6 +28509,7 @@ end
 __mods["profiler/app"] = function(import)
 	local CONFIG = import("config")
 	local Env = import("platform/env")
+	local Touch = import("ui/touch")
 	local Files = import("platform/files")
 	local Settings = import("engine/settings")
 	local Plugins = import("engine/plugins")
@@ -28524,6 +28536,7 @@ __mods["profiler/app"] = function(import)
 		return ok and gui.Parent ~= nil
 	end
 	function ProfilerApp.start(E)
+		if Touch.wanted(Env.svc("UserInputService")) then return end
 		local life = E.life:scope("profiler")
 		local s = E.settings
 		local ctx = {}
