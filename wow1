@@ -1906,6 +1906,28 @@ __mods["engine/timeline"] = function(import)
 	function Timeline:getList(name, i) return self.cols[name].list[i] end
 	function Timeline:isFilled(i) return buffer.readu8(self.cols._filled.buf, i - 1) == 1 end
 	function Timeline:setFilled(i) buffer.writeu8(self.cols._filled.buf, i - 1, 1) end
+	local KEEP_BUMPS = 16
+	local function bump(self, kept)
+		local v = self.version + 1
+		self.version = v
+		local b = self.bumps
+		if not b then b = {}; self.bumps = b end
+		b[v] = kept
+		b[v - KEEP_BUMPS] = nil
+	end
+	function Timeline:keptSince(v)
+		if v == self.version then return math.huge end
+		if type(v) ~= "number" or v > self.version then return nil end
+		local b = self.bumps
+		if not b then return nil end
+		local m = math.huge
+		for k = v + 1, self.version do
+			local kept = b[k]
+			if not kept then return nil end
+			if kept < m then m = kept end
+		end
+		return m
+	end
 	local function dropListsAfter(self, n)
 		for _, col in ipairs(self.order) do
 			if col.list then
@@ -1920,7 +1942,7 @@ __mods["engine/timeline"] = function(import)
 		if n >= self.n then return end
 		self.n = n
 		dropListsAfter(self, n)
-		self.version = self.version + 1
+		bump(self, n)
 	end
 	function Timeline:removeLast()
 		if self.n > 0 then self:cut(self.n - 1) end
@@ -1957,7 +1979,7 @@ __mods["engine/timeline"] = function(import)
 		self.n = n
 		if n > self.used then self.used = n end
 		buffer.fill(self.cols._filled.buf, 0, 1, n)
-		self.version = self.version + 1
+		bump(self, false)
 	end
 	function Timeline:adopt(other)
 		reserve(self, other.cap, 0)
@@ -1984,7 +2006,7 @@ __mods["engine/timeline"] = function(import)
 		self.n = other.n
 		if self.n > self.used then self.used = self.n end
 		self.meta = other.meta or {}
-		self.version = self.version + 1
+		bump(self, false)
 	end
 	local function sub(frame, key)
 		local t = frame[key]
@@ -2089,7 +2111,7 @@ __mods["engine/timeline"] = function(import)
 			end
 			self:setFilled(i)
 		end
-		self.version = self.version + 1
+		bump(self, false)
 	end
 	local function sameAs(col, a, b, comps)
 		local buf, stride = col.buf, col.stride
@@ -2146,7 +2168,7 @@ __mods["engine/timeline"] = function(import)
 				self:set("TotalTime", j, 1, total)
 			end
 		end
-		self.version = self.version + 1
+		bump(self, false)
 		return n
 	end
 	return Timeline
@@ -5136,6 +5158,19 @@ __mods["world/inputs"] = function(import)
 	local CHECK_EVERY = 64
 	local function checkpoint(self, tl, upTo)
 		local c = self.checks
+		if c and c.tl == tl and c.version ~= tl.version then
+			local kept = tl:keptSince(c.version)
+			if kept then
+				local keep = math.max(0, math.floor((math.min(kept, tl:count()) - 1) / CHECK_EVERY))
+				if keep < c.last then
+					for j = keep + 1, c.last do c.sets[j] = nil end
+					c.last = keep
+					c.running = {}
+					if keep > 0 then for id in pairs(c.sets[keep]) do c.running[id] = true end end
+				end
+				c.version = tl.version
+			end
+		end
 		if not c or c.tl ~= tl or c.version ~= tl.version then
 			c = { tl = tl, version = tl.version, sets = {}, last = 0, running = {} }
 			self.checks = c
@@ -7930,7 +7965,7 @@ __mods["world/co/player"] = function(import)
 		self.t, self.curT, self.nextT = 0, 0, 0
 		self.next, self.nextFor = {}, nil
 		self.run, self.cv, self.nv = { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 }
-		self.hasData, self.hasVer, self.has, self.hasLen = nil, nil, nil, nil
+		self.hasData, self.hasVer, self.hasTlVer, self.has, self.hasLen = nil, nil, nil, nil, nil
 		self.R.playActive = false
 	end
 	function Player:setActive(on)
@@ -8419,12 +8454,14 @@ __mods["world/co/player"] = function(import)
 	function Player:hasCOData(tl)
 		local n = tl:count()
 		local ver = self.co.dataVersion
-		if self.hasData ~= tl or self.hasVer ~= ver or (not self.has and self.hasLen ~= n) then
-			local any = false
-			for i = 1, n do
-				if tl:getList("v2CO", i) then any = true break end
+		if self.hasData ~= tl or self.hasVer ~= ver or self.hasTlVer ~= tl.version then
+			self.hasData, self.hasVer, self.hasTlVer, self.has, self.hasLen = tl, ver, tl.version, false, 0
+		end
+		if not self.has and self.hasLen ~= n then
+			for i = math.max(1, math.min(self.hasLen, n)), n do
+				if tl:getList("v2CO", i) then self.has = true break end
 			end
-			self.hasData, self.hasVer, self.has, self.hasLen = tl, ver, any, n
+			self.hasLen = n
 		end
 		return self.has
 	end
@@ -8692,7 +8729,10 @@ __mods["world/buttons"] = function(import)
 	local lastCanTouchState = nil
 	local dirtyButtons = {}
 	local idx, idxData, idxVer, idxCount = nil, nil, -1, -1
+	local idxTlVer = -1
+	local dirtyFrom = math.huge
 	local dataVersion = 0
+	local function markDirty(f) if f < dirtyFrom then dirtyFrom = f end end
 	local applied = 0
 	local tNowCache = 0
 	local keyOfFn = nil
@@ -10169,7 +10209,6 @@ __mods["world/buttons"] = function(import)
 					end
 				end
 			end
-			if out then dataVersion = dataVersion + 1; idx = nil end
 		end
 		if #pending > 0 then
 			out = out or {}
@@ -10183,8 +10222,6 @@ __mods["world/buttons"] = function(import)
 				end
 			end
 			table.clear(pending)
-			dataVersion = dataVersion + 1
-			idx = nil
 		end
 		return out
 	end
@@ -10198,9 +10235,18 @@ __mods["world/buttons"] = function(import)
 	end
 	local function buildIndex(data)
 		local n = data:count()
-		if idx and idxData == data and idxVer == dataVersion and idxCount == n then return idx end
-		idx = { byId = {} }
-		for f = 1, n do
+		local from = 1
+		if idx and idxData == data and idxVer == dataVersion and idxTlVer == data.version then
+			from = math.min(dirtyFrom, idxCount + 1, n + 1)
+			if from > n and idxCount == n then return idx end
+			for id, list in pairs(idx.byId) do
+				while #list > 0 and list[#list][1] >= from do list[#list] = nil end
+				if #list == 0 then idx.byId[id] = nil end
+			end
+		else
+			idx = { byId = {} }
+		end
+		for f = from, n do
 			local bt = data:getList("v2BT", f)
 			if bt then
 				for _, e in ipairs(bt) do
@@ -10212,7 +10258,7 @@ __mods["world/buttons"] = function(import)
 				end
 			end
 		end
-		idxData, idxVer, idxCount = data, dataVersion, n
+		idxData, idxVer, idxCount, idxTlVer, dirtyFrom = data, dataVersion, n, data.version, math.huge
 		return idx
 	end
 	local seekCandidates = {}
@@ -10273,10 +10319,9 @@ __mods["world/buttons"] = function(import)
 					end
 				end
 				data:setList("v2BT", idxFrame, out)
+				markDirty(idxFrame)
 			end
 			table.clear(pending)
-			dataVersion = dataVersion + 1
-			idx = nil
 		end
 	end
 	function B.ShowFrame(data, f)
@@ -10306,8 +10351,6 @@ __mods["world/buttons"] = function(import)
 			if not b.currentPressed then clearOurLabels(b) end
 		end
 		table.clear(pending)
-		dataVersion = dataVersion + 1
-		idx = nil
 	end
 	function B.Pause(tNow)
 		if not enabled then return end
@@ -10315,8 +10358,6 @@ __mods["world/buttons"] = function(import)
 		tNowCache = tNow or tNowCache
 		local data = engine and engine.tl
 		if data and data:count() > 0 then flushPending(data, tNowCache) end
-		dataVersion = dataVersion + 1
-		idx = nil
 		setAllCanTouch(false)
 		if not data or data:count() == 0 then
 			local clock = os.clock()
@@ -10453,7 +10494,10 @@ __mods["world/buttons"] = function(import)
 		if E.settings:on("syncButtonTimers") then B.Enable() end
 		return self
 	end
-	function Buttons:fill(tl, n) tl:setList("v2BT", n, B.RecordFrame(tl:get("TotalTime", n, 1), n == 1)) end
+	function Buttons:fill(tl, n)
+		tl:setList("v2BT", n, B.RecordFrame(tl:get("TotalTime", n, 1), n == 1))
+		markDirty(n)
+	end
 	function Buttons:onStep(t) B.Step(t) end
 	function Buttons:lateRender() B.RenderStep() end
 	function Buttons:onShowFrame(tl, i) B.ShowFrame(tl, i) end
@@ -12824,7 +12868,8 @@ __mods["world/trajectory"] = function(import)
 	local PATH_BREAK = 20
 	local PATH_TICK = 1.5
 	local JUMPING_VALUE = Enum.HumanoidStateType.Jumping.Value
-	local function thin(pos, a, b, out)
+	local PATH_CHUNK = 256
+	local function thin(pos, a, b, out, skipFirst)
 		local keep = { [a] = true, [b] = true }
 		local stack = { a, b }
 		while #stack > 0 do
@@ -12851,27 +12896,69 @@ __mods["world/trajectory"] = function(import)
 				end
 			end
 		end
-		for k = a, b do if keep[k] then out[#out + 1] = pos[k] end end
+		for k = skipFirst and a + 1 or a, b do if keep[k] then out[#out + 1] = pos[k] end end
+	end
+	function Trajectory.newPath()
+		return { pos = {}, states = {}, n = 0, closed = {}, jumps = {}, s = 1, c0 = 1, marks = {} }
+	end
+	local function mark(P)
+		local marks = P.marks
+		marks[#marks + 1] = { n = P.n, closed = #P.closed, jumps = #P.jumps, s = P.s, c0 = P.c0 }
+	end
+	function Trajectory.pathCut(P, m)
+		if m >= P.n then return end
+		local marks = P.marks
+		while #marks > 0 and marks[#marks].n > m do marks[#marks] = nil end
+		local mk = marks[#marks]
+		local from = mk and mk.n or 0
+		local pos, states = P.pos, P.states
+		local again, againS = table.move(pos, from + 1, m, 1, {}), table.move(states, from + 1, m, 1, {})
+		for f = from + 1, P.n do pos[f], states[f] = nil, nil end
+		if mk then
+			P.n, P.s, P.c0 = mk.n, mk.s, mk.c0
+			local closed, jumps = P.closed, P.jumps
+			for i = #closed, mk.closed + 1, -1 do closed[i] = nil end
+			for i = #jumps, mk.jumps + 1, -1 do jumps[i] = nil end
+		else
+			P.n, P.s, P.c0, P.closed, P.jumps = 0, 1, 1, {}, {}
+		end
+		for i = 1, m - from do Trajectory.pathAdd(P, again[i], againS[i]) end
+	end
+	function Trajectory.pathAdd(P, p, state)
+		local f = P.n + 1
+		local pos = P.pos
+		pos[f], P.states[f] = p, state
+		P.n = f
+		if state == JUMPING_VALUE and (f == 1 or P.states[f - 1] ~= JUMPING_VALUE) then
+			local jumps = P.jumps
+			if #jumps > 0 then jumps[#jumps + 1] = false end
+			jumps[#jumps + 1] = p
+			jumps[#jumps + 1] = p + Vector3.new(0, PATH_TICK, 0)
+		end
+		if f > 1 and (p - pos[f - 1]).Magnitude > PATH_BREAK then
+			if P.c0 == P.s and #P.closed > 0 then P.closed[#P.closed + 1] = false end
+			thin(pos, P.c0, f - 1, P.closed, P.c0 > P.s)
+			P.s, P.c0 = f, f
+			mark(P)
+		elseif f - P.c0 >= PATH_CHUNK then
+			if P.c0 == P.s and #P.closed > 0 then P.closed[#P.closed + 1] = false end
+			thin(pos, P.c0, f, P.closed, P.c0 > P.s)
+			P.c0 = f
+			mark(P)
+		end
+	end
+	function Trajectory.pathResult(P)
+		local out = table.clone(P.closed)
+		if P.n >= P.c0 and not (P.c0 > P.s and P.n == P.c0) then
+			if P.c0 == P.s and #out > 0 then out[#out + 1] = false end
+			thin(P.pos, P.c0, P.n, out, P.c0 > P.s)
+		end
+		return { points = out, jumps = table.clone(P.jumps) }
 	end
 	function Trajectory.pathPoints(pos, states)
-		local out, jumps = {}, {}
-		local n = #pos
-		local a = 1
-		for i = 2, n + 1 do
-			if i > n or (pos[i] - pos[i - 1]).Magnitude > PATH_BREAK then
-				if #out > 0 then out[#out + 1] = false end
-				thin(pos, a, i - 1, out)
-				a = i
-			end
-		end
-		for i = 1, n do
-			if states and states[i] == JUMPING_VALUE and (i == 1 or states[i - 1] ~= JUMPING_VALUE) then
-				if #jumps > 0 then jumps[#jumps + 1] = false end
-				jumps[#jumps + 1] = pos[i]
-				jumps[#jumps + 1] = pos[i] + Vector3.new(0, PATH_TICK, 0)
-			end
-		end
-		return { points = out, jumps = jumps }
+		local P = Trajectory.newPath()
+		for i = 1, #pos do Trajectory.pathAdd(P, pos[i], states and states[i]) end
+		return Trajectory.pathResult(P)
 	end
 	function Trajectory:updatePath()
 		local E = self.E
@@ -12889,12 +12976,19 @@ __mods["world/trajectory"] = function(import)
 			.. "|" .. tostring(E.settings:get("tasPathColor")) .. "|" .. tostring(E.settings:get("tasPathJumpColor"))
 		if self.pathShown and key == self.pathKey then return end
 		self.pathKey = key
-		local pos, states = {}, {}
-		for f = 1, tl:count() do
-			pos[f] = E.char:cframeAt(tl, f).Position
-			states[f] = tl:get("State", f, 1)
+		local n = tl:count()
+		local P = self.pathData
+		local kept = P and P.tl == tl and tl:keptSince(P.version)
+		if not kept then
+			P = Trajectory.newPath()
+			P.tl = tl
+			self.pathData = P
+		else
+			Trajectory.pathCut(P, math.min(kept, n))
 		end
-		self.path = Trajectory.pathPoints(pos, states)
+		P.version = tl.version
+		for f = P.n + 1, n do Trajectory.pathAdd(P, E.char:cframeAt(tl, f).Position, tl:get("State", f, 1)) end
+		self.path = Trajectory.pathResult(P)
 		self:paint()
 		local th = E.settings:get("trajectoryThickness")
 		self.draw:line("path", self.path.points, colorOf(E.settings, "tasPathColor", PATH_COLOR), th, false)
@@ -13660,6 +13754,12 @@ __mods["world/kit/vanishers"] = function(import)
 	end
 	function Vanishers.count() return #groups end
 	function Vanishers.invalidate() for _, g in ipairs(groups) do g.events = nil end end
+	function Vanishers.cut(m)
+		for _, g in ipairs(groups) do
+			local ev = g.events
+			if ev then while #ev > 0 and ev[#ev][3] > m do ev[#ev] = nil end end
+		end
+	end
 	local function ease(g, a)
 		a = math.clamp(a, 0, 1)
 		local ok, v = pcall(TweenService.GetValue, TweenService, a, g.style, g.dir)
@@ -13673,7 +13773,7 @@ __mods["world/kit/vanishers"] = function(import)
 			local ke = fr.KE
 			if ke then
 				for _, e in ipairs(ke) do
-					if e[1] == 5 and e[2] == g.id then ev[#ev + 1] = { fr.TotalTime, e[3] } end
+					if e[1] == 5 and e[2] == g.id then ev[#ev + 1] = { fr.TotalTime, e[3], i } end
 				end
 			end
 		end
@@ -13801,11 +13901,12 @@ __mods["world/kit/vanishers"] = function(import)
 						for _, e in ipairs(ev) do if e[1] <= t then lastOn = e[2] == 2 end end
 						if phase ~= "gone" and hit ~= lastOn then
 							addEvent(data[#data], { 5, g.id, hit and 2 or 3 })
-							g.events = nil
+							ev[#ev + 1] = { data[#data].TotalTime, hit and 2 or 3, #data }
 						end
 					elseif hit and phase == "idle" then
 						addEvent(data[#data], { 5, g.id, 1 })
-						g.events = nil
+						local ev = eventsOf(g, data)
+						ev[#ev + 1] = { data[#data].TotalTime, 1, #data }
 					end
 				end
 				local phase, a, extra = stateAt(g, data, t)
@@ -13836,6 +13937,7 @@ __mods["world/kit/objects"] = function(import)
 	local engine = nil
 	local KitObjects = {}
 	local views = setmetatable({}, { __mode = "k" })
+	local viewTl = setmetatable({}, { __mode = "k" })
 	local function framesOf(tl)
 		local v = views[tl]
 		if v then return v end
@@ -13869,6 +13971,7 @@ __mods["world/kit/objects"] = function(import)
 			end,
 		})
 		views[tl] = v
+		viewTl[v] = tl
 		return v
 	end
 	do
@@ -14252,6 +14355,7 @@ __mods["world/kit/objects"] = function(import)
 		end
 		local function buildIndex(data)
 			idx.data, idx.list, idx.bySeq, idx.nextSeq, idx.valid, idx.maxLife, idx.firstSpawn = data, {}, {}, 1, true, 0, {}
+			idx.ver = data and viewTl[data] and viewTl[data].version
 			if not data then return end
 			for f = 1, #data do
 				local fr = data[f]
@@ -14656,9 +14760,33 @@ __mods["world/kit/objects"] = function(import)
 			replayedTo = nil
 		end
 		KO.Release = release
+		local function trimIndex(m)
+			local list, bySeq = idx.list, idx.bySeq
+			while #list > 0 and list[#list].f > m do
+				bySeq[list[#list].seq] = nil
+				list[#list] = nil
+			end
+			local nextSeq, maxLife = 1, 0
+			for _, b in ipairs(list) do
+				if b.endF and b.endF > m then b.endF, b.dmg = nil, 0 end
+				if b.seq >= nextSeq then nextSeq = b.seq + 1 end
+				if b.life > maxLife then maxLife = b.life end
+			end
+			idx.nextSeq, idx.maxLife = nextSeq, maxLife
+			for id, sf in pairs(idx.firstSpawn) do if sf > m then idx.firstSpawn[id] = nil end end
+		end
 		function KO.Invalidate()
-			idx.valid = false
-			Vanishers.invalidate()
+			local tl = idx.valid and idx.data and viewTl[idx.data]
+			local kept = tl and idx.ver and tl:keptSince(idx.ver)
+			if kept then
+				local m = math.min(kept, tl:count())
+				if kept ~= math.huge then trimIndex(m) end
+				idx.ver = tl.version
+				Vanishers.cut(m)
+			else
+				idx.valid = false
+				Vanishers.invalidate()
+			end
 		end
 		function KO.Frame(mode, data, f, t, rec)
 			cur.mode, cur.data, cur.f, cur.t, cur.rec = mode, data, f, t, rec
@@ -14695,6 +14823,13 @@ __mods["world/kit/objects"] = function(import)
 			if #beats > 0 then beatStep(cur.t, false) end
 			if cur.data and KO.VersionOf(cur.data) >= 2 then Vanishers.reassert() end
 		end
+		local function indexBeyond(f)
+			local list = idx.list
+			if #list > 0 and list[#list].f > f then return true end
+			for _, b in ipairs(list) do if b.endF and b.endF > f then return true end end
+			for _, sf in pairs(idx.firstSpawn) do if sf > f then return true end end
+			return false
+		end
 		function KO.Unpause(data, f)
 			for d, fr in pairs(forces) do
 				if fr and fr > f then
@@ -14702,8 +14837,8 @@ __mods["world/kit/objects"] = function(import)
 					pcall(function() d:Destroy() end)
 				end
 			end
-			idx.valid = false
-			Vanishers.invalidate()
+			if idx.data ~= data or indexBeyond(f) then idx.valid = false end
+			Vanishers.cut(f)
 		end
 		function KO.Export(frames)
 			local used = {}
