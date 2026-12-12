@@ -4,7 +4,7 @@
 --  * an About window in the Dock (after Help): the version, the credits and the update log, each list in a
 --    rounded panel
 --  * the credits: one list (Help text's CREDITS) for the About window and Classic's More page: Happy_Liam/happa
---    created TASpectrum, 9kwr Tasability
+--    created TASpectrum, the Tasability team Tasability
 --  * credits and what's new leave Help (New and Classic, which lists Help's topics)
 --  * Classic's update log is rounded like the credits box above it
 --  * Help reworked: short lines (bullets / steps), nothing removed that a V2 topic needs
@@ -19,7 +19,7 @@ while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 e
 
 local CREDITS = {
 	"Happy_Liam/happa - Creator of HappaTAS",
-	"9kwr - Creator of Tasability",
+	"Tasability team - Creators of Tasability",
 }
 
 section("the credits list")

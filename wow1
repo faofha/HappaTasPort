@@ -1,4 +1,4 @@
--- TASpectrum V3.13 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.14 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.13",
-		LABEL = "V3.13",
+		VERSION = "3.14",
+		LABEL = "V3.14",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -13523,9 +13523,13 @@ __mods["world/kit/clock"] = function(import)
 			if engine.time:stepping() then return engine.time:stepDt() end
 			return (tonumber(dt) or 0) * rate
 		end
+		local SCAN_PAUSED = 8
+		local scanAge = { Heartbeat = math.huge, PostSimulation = math.huge }
+		local scanPaused = {}
 		local function giveBack(name)
 			for _, c in pairs(taken[name]) do pcall(function() c:Enable() end) end
 			taken[name] = {}
+			scanAge[name] = math.huge
 		end
 		local function runFrame(name, dt)
 			local mine = taken[name]
@@ -13535,29 +13539,36 @@ __mods["world/kit/clock"] = function(import)
 					Env.debugNote("getconnections unavailable; the kit's frame listeners keep real time")
 				end
 				if next(mine) then giveBack(name) end
+				scanAge[name], scanPaused[name] = math.huge, nil
 				return
 			end
-			local okL, list = pcall(Env.getconnections, RunService[name])
-			if not okL or type(list) ~= "table" then return end
-			local seen = {}
-			for _, c in ipairs(list) do
-				local okF, f = pcall(function() return c.Function end)
-				if okF and f and (mine[f] or kitFunction(f)) then
-					if not mine[f] then
-						if not pcall(function() c:Disable() end) then f = nil end
-						if f then mine[f] = c end
+			local paused = rate == 0 and not (KC.timeFS ~= nil and KC.timeFS.on)
+			local age = scanAge[name] + 1
+			if not (paused and scanPaused[name] and age < SCAN_PAUSED) then
+				local okL, list = pcall(Env.getconnections, RunService[name])
+				if not okL or type(list) ~= "table" then return end
+				local seen = {}
+				for _, c in ipairs(list) do
+					local okF, f = pcall(function() return c.Function end)
+					if okF and f and (mine[f] or kitFunction(f)) then
+						if not mine[f] then
+							if not pcall(function() c:Disable() end) then f = nil end
+							if f then mine[f] = c end
+						end
+						if f then seen[f] = true end
 					end
-					if f then seen[f] = true end
 				end
+				for f in pairs(mine) do
+					if not seen[f] then mine[f] = nil end
+				end
+				age = 0
 			end
+			scanAge[name], scanPaused[name] = age, paused
+			if paused then return end
 			local kdt = KC.FrameDt(dt)
 			for f in pairs(mine) do
-				if not seen[f] then
-					mine[f] = nil
-				else
-					local okS, err = pcall(realTask.spawn, f, kdt)
-					if not okS then engine.errs:report("kit clock", err) end
-				end
+				local okS, err = pcall(realTask.spawn, f, kdt)
+				if not okS then engine.errs:report("kit clock", err) end
 			end
 		end
 		KC.FrameEvents = taken
@@ -19899,7 +19910,7 @@ __mods["ui/win/helptext"] = function(import)
 	local HelpText = {}
 	HelpText.CREDITS = {
 		"Happy_Liam/happa - Creator of HappaTAS",
-		"9kwr - Creator of Tasability",
+		"Tasability team - Creators of Tasability",
 	}
 	HelpText.PORT = "HappaTAS fork - client side script"
 	local TOPICS = {
