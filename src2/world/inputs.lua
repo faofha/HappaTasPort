@@ -272,11 +272,25 @@ end
 -- The keys held at the end of every CHECK_EVERY-th frame, worked out once per run (self.checks) so the keys at a
 -- frame start from the checkpoint before it instead of frame 1: going back or seeking on a long run asks every
 -- frame. A frame's events are written once, when it is appended (Inputs:begin), and every other change to old
--- frames bumps tl.version, so checkpoints only cover frames before the newest and are dropped on a new version.
+-- frames bumps tl.version, so checkpoints only cover frames before the newest and are dropped on a new version,
+-- except the ones before the newest frame left when only cuts happened (Timeline:keptSince: unpausing earlier)
 local CHECK_EVERY = 64
 
 local function checkpoint(self, tl, upTo)
 	local c = self.checks
+	if c and c.tl == tl and c.version ~= tl.version then
+		local kept = tl:keptSince(c.version)
+		if kept then
+			local keep = math.max(0, math.floor((math.min(kept, tl:count()) - 1) / CHECK_EVERY))
+			if keep < c.last then
+				for j = keep + 1, c.last do c.sets[j] = nil end
+				c.last = keep
+				c.running = {}
+				if keep > 0 then for id in pairs(c.sets[keep]) do c.running[id] = true end end
+			end
+			c.version = tl.version
+		end
+	end
 	if not c or c.tl ~= tl or c.version ~= tl.version then
 		c = { tl = tl, version = tl.version, sets = {}, last = 0, running = {} }
 		self.checks = c

@@ -616,7 +616,10 @@ local PATH_TICK = 1.5 -- (studs: the tick up from where a jump starts)
 local JUMPING_VALUE = Enum.HumanoidStateType.Jumping.Value
 
 -- one piece's points kept (Douglas-Peucker, without recursion)
-local function thin(pos, a, b, out)
+local PATH_CHUNK = 256 -- (frames: a long stretch is thinned in pieces this long, so more frames only redo the last one)
+
+-- (skipFirst: pos[a] is already in out, as the end of the piece before)
+local function thin(pos, a, b, out, skipFirst)
 	local keep = { [a] = true, [b] = true }
 	local stack = { a, b }
 	while #stack > 0 do
@@ -643,30 +646,86 @@ local function thin(pos, a, b, out)
 			end
 		end
 	end
-	for k = a, b do if keep[k] then out[#out + 1] = pos[k] end end
+	for k = skipFirst and a + 1 or a, b do if keep[k] then out[#out + 1] = pos[k] end end
+end
+
+-- the path is built frame by frame (Trajectory.pathAdd): a stretch between teleports is thinned in pieces of
+-- PATH_CHUNK frames; only the last piece is open, the ones before are final, so more frames only thin the last piece
+-- again (a pause on a 30,000-frame run read and thinned every frame: ~50 ms)
+function Trajectory.newPath()
+	return { pos = {}, states = {}, n = 0, closed = {}, jumps = {}, s = 1, c0 = 1, marks = {} }
+end
+
+-- (after each piece made final: where the builder was, so a cut can go back to it: Trajectory.pathCut)
+local function mark(P)
+	local marks = P.marks
+	marks[#marks + 1] = { n = P.n, closed = #P.closed, jumps = #P.jumps, s = P.s, c0 = P.c0 }
+end
+
+-- back to frames 1 .. m (the frames after them were cut): the builder goes back to the last final piece before m
+-- and adds the frames from there to m again from what it keeps (nothing is read from the run)
+function Trajectory.pathCut(P, m)
+	if m >= P.n then return end
+	local marks = P.marks
+	while #marks > 0 and marks[#marks].n > m do marks[#marks] = nil end
+	local mk = marks[#marks]
+	local from = mk and mk.n or 0
+	local pos, states = P.pos, P.states
+	local again, againS = table.move(pos, from + 1, m, 1, {}), table.move(states, from + 1, m, 1, {})
+	for f = from + 1, P.n do pos[f], states[f] = nil, nil end
+	if mk then
+		P.n, P.s, P.c0 = mk.n, mk.s, mk.c0
+		local closed, jumps = P.closed, P.jumps
+		for i = #closed, mk.closed + 1, -1 do closed[i] = nil end
+		for i = #jumps, mk.jumps + 1, -1 do jumps[i] = nil end
+	else
+		P.n, P.s, P.c0, P.closed, P.jumps = 0, 1, 1, {}, {}
+	end
+	for i = 1, m - from do Trajectory.pathAdd(P, again[i], againS[i]) end
+end
+
+-- frame n + 1's position and humanoid state value
+function Trajectory.pathAdd(P, p, state)
+	local f = P.n + 1
+	local pos = P.pos
+	pos[f], P.states[f] = p, state
+	P.n = f
+	if state == JUMPING_VALUE and (f == 1 or P.states[f - 1] ~= JUMPING_VALUE) then
+		local jumps = P.jumps
+		if #jumps > 0 then jumps[#jumps + 1] = false end
+		jumps[#jumps + 1] = p
+		jumps[#jumps + 1] = p + Vector3.new(0, PATH_TICK, 0)
+	end
+	if f > 1 and (p - pos[f - 1]).Magnitude > PATH_BREAK then
+		-- (a teleport: the open piece is final, a new stretch starts here)
+		if P.c0 == P.s and #P.closed > 0 then P.closed[#P.closed + 1] = false end
+		thin(pos, P.c0, f - 1, P.closed, P.c0 > P.s)
+		P.s, P.c0 = f, f
+		mark(P)
+	elseif f - P.c0 >= PATH_CHUNK then
+		if P.c0 == P.s and #P.closed > 0 then P.closed[#P.closed + 1] = false end
+		thin(pos, P.c0, f, P.closed, P.c0 > P.s)
+		P.c0 = f
+		mark(P)
+	end
+end
+
+-- { points (false = a break), jumps (pairs of tick points, false between) }
+function Trajectory.pathResult(P)
+	local out = table.clone(P.closed)
+	if P.n >= P.c0 and not (P.c0 > P.s and P.n == P.c0) then
+		if P.c0 == P.s and #out > 0 then out[#out + 1] = false end
+		thin(P.pos, P.c0, P.n, out, P.c0 > P.s)
+	end
+	return { points = out, jumps = table.clone(P.jumps) }
 end
 
 -- positions (every frame) and states (the humanoid state's value every frame) -> { points (false = a break), jumps
--- (two points a tick, false between ticks) }
+-- (pairs of tick points, false between) }
 function Trajectory.pathPoints(pos, states)
-	local out, jumps = {}, {}
-	local n = #pos
-	local a = 1
-	for i = 2, n + 1 do
-		if i > n or (pos[i] - pos[i - 1]).Magnitude > PATH_BREAK then
-			if #out > 0 then out[#out + 1] = false end
-			thin(pos, a, i - 1, out)
-			a = i
-		end
-	end
-	for i = 1, n do
-		if states and states[i] == JUMPING_VALUE and (i == 1 or states[i - 1] ~= JUMPING_VALUE) then
-			if #jumps > 0 then jumps[#jumps + 1] = false end
-			jumps[#jumps + 1] = pos[i]
-			jumps[#jumps + 1] = pos[i] + Vector3.new(0, PATH_TICK, 0)
-		end
-	end
-	return { points = out, jumps = jumps }
+	local P = Trajectory.newPath()
+	for i = 1, #pos do Trajectory.pathAdd(P, pos[i], states and states[i]) end
+	return Trajectory.pathResult(P)
 end
 
 -- the path while it is wanted, worked out again only when the run changes
@@ -687,12 +746,20 @@ function Trajectory:updatePath()
 		.. "|" .. tostring(E.settings:get("tasPathColor")) .. "|" .. tostring(E.settings:get("tasPathJumpColor"))
 	if self.pathShown and key == self.pathKey then return end
 	self.pathKey = key
-	local pos, states = {}, {}
-	for f = 1, tl:count() do
-		pos[f] = E.char:cframeAt(tl, f).Position
-		states[f] = tl:get("State", f, 1)
+	-- (the frames read before stay while only frames were added or cut: same timeline, Timeline:keptSince)
+	local n = tl:count()
+	local P = self.pathData
+	local kept = P and P.tl == tl and tl:keptSince(P.version)
+	if not kept then
+		P = Trajectory.newPath()
+		P.tl = tl
+		self.pathData = P
+	else
+		Trajectory.pathCut(P, math.min(kept, n))
 	end
-	self.path = Trajectory.pathPoints(pos, states)
+	P.version = tl.version
+	for f = P.n + 1, n do Trajectory.pathAdd(P, E.char:cframeAt(tl, f).Position, tl:get("State", f, 1)) end
+	self.path = Trajectory.pathResult(P)
 	self:paint()
 	local th = E.settings:get("trajectoryThickness")
 	self.draw:line("path", self.path.points, colorOf(E.settings, "tasPathColor", PATH_COLOR), th, false)

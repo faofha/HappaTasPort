@@ -543,6 +543,112 @@ local seqs, dup = {}, false
 for _, fr in ipairs(C.data) do for _, e in ipairs(fr.KE or {}) do if e[1] == 1 then if seqs[e[3]] then dup = true end; seqs[e[3]] = true end end end
 check(not dup, "bullet numbers stay unique after the cut")
 
+section("turrets: unpausing at the end keeps the bullet index (it was made again from every frame)")
+do
+	local tl = E.tl
+	local function seqsOk()
+		local seqs, max, n = {}, 0, 0
+		for _, fr in ipairs(C.data) do for _, e in ipairs(fr.KE or {}) do if e[1] == 1 then seqs[e[3]] = true; n = n + 1; if e[3] > max then max = e[3] end end end end
+		return n == max and n > 0, n, max
+	end
+	local function shownOk(f)
+		C.frame = f + 1
+		C.inputs.Back1F()
+		steps(2)
+		return #workspace.CurrentCamera.TASpectrumKit:GetChildren() == #bulletsAt(C.data, f, C.data[f].TotalTime)
+	end
+	-- (paused at the end of the run here)
+	check(C.paused and C.frame == #C.data, "paused at the end")
+	local reads = 0
+	local getList = tl.getList
+	tl.getList = function(self, name, i) if name == "v2KE" then reads = reads + 1 end; return getList(self, name, i) end
+	click()
+	steps(1)
+	tl.getList = nil
+	M.realPrint("kit events read on the unpause frame: " .. reads .. " (run of " .. #C.data .. " frames)")
+	check(reads < 20, "unpausing at the end: the run's kit events not read again (" .. reads .. ")")
+	steps(150)
+	click()
+	steps(2)
+	local ok, n, max = seqsOk()
+	check(ok, ("bullet numbers 1 .. %d with none left out (%d bullets)"):format(max, n))
+	local last = #C.data
+	check(shownOk(last - 10) and shownOk(last - 70), "paused on earlier frames: the bullets shown are the saved ones")
+	-- going on from an earlier frame: "direct" = frames gone without a data change (as when a pause drops a frame
+	-- that was never filled), "unpause" = paused on the frame and unpaused (the later frames are cut)
+	local function resumeFrom(m, how)
+		if how == "direct" then
+			C.frame = #C.data + 1
+			C.inputs.Back1F()
+			steps(2)
+			tl:cut(m)
+			E.frame = tl:count()
+		else
+			C.frame = m + 1
+			C.inputs.Back1F()
+			steps(2)
+		end
+		local r = 0
+		tl.getList = function(self, name, i) if name == "v2KE" then r = r + 1 end; return getList(self, name, i) end
+		click()
+		steps(1)
+		tl.getList = nil
+		return r
+	end
+	local function lastFire()
+		for f = #C.data, 1, -1 do for _, e in ipairs(C.data[f].KE or {}) do if e[1] == 1 then return f end end end
+	end
+	for _, how in ipairs({ "direct", "unpause" }) do
+		local at = #C.data - 90
+		local fired = 0
+		for f = at + 1, #C.data do for _, e in ipairs(C.data[f].KE or {}) do if e[1] == 1 then fired = fired + 1 end end end
+		check(fired > 0, how .. ": bullets fired in the last 90 frames (" .. fired .. ")")
+		local r = resumeFrom(at, how)
+		if how == "unpause" then check(r < 20, "unpausing earlier: the run's kit events not read again (" .. r .. ")") end
+		steps(150)
+		click()
+		steps(2)
+		ok, n, max = seqsOk()
+		check(ok, (how .. ": bullets among the frames gone: numbers 1 .. %d, none left out (%d bullets)"):format(max, n))
+		check(shownOk(#C.data - 10) and shownOk(at - 5) and shownOk(at + 20), how .. ": the bullets shown are the saved ones")
+		-- only a bullet still flying in the frames that go (nothing ended or spawned there)
+		local cutAt = nil
+		for f = #C.data, 1, -1 do
+			local ended = false
+			for _, e in ipairs(C.data[f].KE or {}) do if e[1] ~= 1 then ended = true end end
+			if ended then break end
+			for _, e in ipairs(C.data[f].KE or {}) do if e[1] == 1 then cutAt = f - 1 end end
+		end
+		check(cutAt ~= nil, how .. ": a stretch at the end with a bullet fired and nothing ended")
+		if cutAt then
+			resumeFrom(cutAt, how)
+			steps(150)
+			click()
+			steps(2)
+			ok, n, max = seqsOk()
+			check(ok, (how .. ": a flying bullet's frames gone: numbers 1 .. %d, none left out (%d bullets)"):format(max, n))
+		end
+		-- only a bullet's end in the frames that go: it is flying again after the unpause and gets a new end
+		local endOnly, endSeq = nil, nil
+		for _ = 1, 40 do
+			local lf = lastFire()
+			for f = lf + 1, #C.data do for _, e in ipairs(C.data[f].KE or {}) do if e[1] == 2 then endOnly, endSeq = lf, e[2] end end end
+			if endOnly then break end
+			click(); steps(5); click(); steps(2)
+		end
+		check(endOnly ~= nil, how .. ": a stretch at the end with a bullet's end and nothing fired")
+		if endOnly then
+			resumeFrom(endOnly, how)
+			steps(200)
+			click()
+			steps(2)
+			local ends = 0
+			for _, fr in ipairs(C.data) do for _, e in ipairs(fr.KE or {}) do if e[1] == 2 and e[2] == endSeq then ends = ends + 1 end end end
+			eq(ends, 1, how .. ": the bullet whose end was cut ends again (once)")
+		end
+	end
+end
+
 end
 do
 section("turrets / kit events: save and load (file version 6), ids by key")
@@ -603,6 +709,40 @@ C.inputs.Back1F()
 steps(2)
 eq(boxPart.Transparency, 0, "after the spawn: visible again")
 check(boxPart.CanCollide, "and solid")
+-- back before the spawn, record again without it (first with no data change: the frames after go; then paused
+-- there and unpaused), then the box comes later
+for _, how in ipairs({ "direct", "unpause" }) do
+local sp = nil
+for f, fr in ipairs(C.data) do for _, e in ipairs(fr.KE or {}) do if e[1] == 3 and e[3] == 1 then sp = sp or f end end end
+C.frame = sp - 9
+C.inputs.Back1F()
+steps(2)
+if how == "direct" then
+	E.tl:cut(sp - 10)
+	E.frame = E.tl:count()
+end
+local keReads = 0
+local realGL = E.tl.getList
+E.tl.getList = function(self, name, i) if name == "v2KE" then keReads = keReads + 1 end; return realGL(self, name, i) end
+click()
+steps(1)
+E.tl.getList = nil
+if how == "unpause" then check(keReads < 20, "unpausing before the spawn: the run's kit events not read again (" .. keReads .. ")") end
+steps(30)
+box.Parent = nil
+box.Parent = spModel
+local spawn2 = #C.data
+steps(30)
+click()
+steps(2)
+C.frame = spawn2 - 4
+C.inputs.Back1F()
+steps(2)
+eq(boxPart.Transparency, 1, how .. ": spawn cut and recorded later: hidden before the new spawn")
+C.frame = #C.data + 1
+C.inputs.Back1F()
+steps(2)
+end
 C.frame = 21
 C.inputs.Back1F()
 steps(2)
@@ -853,6 +993,7 @@ while E.mode == 3 and g < 600 do
 end
 check(n > 20 and worstT < 0.05, "Test: the fade as recorded (worst " .. string.format("%.3f", worstT) .. " over " .. n .. " frames)")
 
+
 section("vanishers: save / load, and a run from before keeps the kit's")
 local res
 M.resume(coroutine.create(function() res = table.pack(Store.SaveSlot("vanish", C.data)) end))
@@ -866,6 +1007,65 @@ local ev2 = 0
 for i = 1, loaded and #loaded or 0 do for _, e in ipairs(loaded[i].KE or {}) do if e[1] == 5 then ev2 = ev2 + 1 end end end
 eq(ev2, 1, "the touch comes back")
 eq(loaded and loaded.KitVersion, 2, "version 2 comes back")
+section("vanishers: going on from before the touch, without touching it (the touch is cut)")
+do
+	key(Enum.KeyCode.Two)
+	steps(2)
+	if not E.paused then click(); steps(2) end
+	local fBefore
+	for i = 1, E.tl:count() do if tAt(i) <= t0 - 0.1 then fBefore = i end end
+	E.modes:seek(E.tl:count())
+	steps(2) -- (the touch is in the group's events now)
+	E.modes:seek(fBefore)
+	steps(2)
+	hrp.CFrame = CFrame.new(0, 3, 40)
+	click()
+	local worstV = 0
+	for _ = 1, 120 do
+		M.step(1 / 60)
+		worstV = math.max(worstV, vPart.Transparency)
+	end
+	click()
+	steps(2)
+	eq(worstV, 0, "no fade: the touch went with the frames after it")
+	local ev5 = 0
+	for i = 1, E.tl:count() do for _, e in ipairs(E.tl:getList("v2KE", i) or {}) do if e[1] == 5 then ev5 = ev5 + 1 end end end
+	eq(ev5, 0, "and no touch saved")
+end
+
+section("vanishers: Constant mode, touched, let go, touched again")
+do
+	local cFolder = folder(CP, "VanisherGroupC")
+	local cPart = part(cFolder, "Vanisher", Vector3.new(60, 2, 40), Vector3.new(4, 4, 4))
+	local cCfg = Instance.new("Configuration"); cCfg.Name = "VanisherConfiguration"
+	cCfg:SetAttribute("VanishMode", "Constant"); cCfg:SetAttribute("RespawnTime", 2)
+	local cTw = Instance.new("Configuration"); cTw.Name = "TweenConfiguration"; cTw:SetAttribute("Time", 2); cTw.Parent = cCfg
+	cCfg.Parent = cFolder
+	steps(5)
+	newTAS()
+	hrp.CFrame = CFrame.new(0, 3, 40)
+	steps(2)
+	create()
+	click()
+	steps(10)
+	local function count()
+		local c = 0
+		for i = 1, E.tl:count() do for _, e in ipairs(E.tl:getList("v2KE", i) or {}) do if e[1] == 5 then c = c + 1 end end end
+		return c
+	end
+	hrp.CFrame = CFrame.new(60, 5, 40); steps(20)
+	eq(count(), 1, "touched for 20 frames: one event")
+	check(cPart.Transparency > 0.05 and cPart.Transparency < 0.5, "fading while touched (" .. cPart.Transparency .. ")")
+	hrp.CFrame = CFrame.new(0, 3, 40); steps(20)
+	eq(count(), 2, "let go: a second event")
+	hrp.CFrame = CFrame.new(60, 5, 40); steps(20)
+	eq(count(), 3, "touched again: a third")
+	hrp.CFrame = CFrame.new(0, 3, 40)
+	click()
+	steps(2)
+	cFolder.Parent = nil
+	steps(2)
+end
 local old = {}
 for i = 1, 40 do old[i] = { FrameTime = 1 / 60, TotalTime = i / 60, Cframe = { 0, 3, 40, 1, 0, 0, 0, 1, 0, 0, 0, 1 },
 	Velocity = { Linear = { 0, 0, 0 }, Angular = { 0, 0, 0 } }, State = 8 } end

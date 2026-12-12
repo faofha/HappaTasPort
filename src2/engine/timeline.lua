@@ -152,6 +152,34 @@ function Timeline:getList(name, i) return self.cols[name].list[i] end
 function Timeline:isFilled(i) return buffer.readu8(self.cols._filled.buf, i - 1) == 1 end
 function Timeline:setFilled(i) buffer.writeu8(self.cols._filled.buf, i - 1, 1) end
 
+-- (what each version change was: the frame count a cut kept, or false for anything else; the last KEEP_BUMPS of them,
+-- so a cache made at an older version can keep frames 1 .. m when only cuts happened since: Timeline:keptSince)
+local KEEP_BUMPS = 16
+local function bump(self, kept)
+	local v = self.version + 1
+	self.version = v
+	local b = self.bumps
+	if not b then b = {}; self.bumps = b end
+	b[v] = kept
+	b[v - KEEP_BUMPS] = nil
+end
+
+-- how many leading frames are as they were at version v: math.huge when nothing changed since, the lowest count
+-- a cut kept when only cuts happened, nil when anything else did (or it is too long ago to tell)
+function Timeline:keptSince(v)
+	if v == self.version then return math.huge end
+	if type(v) ~= "number" or v > self.version then return nil end -- (older than KEEP_BUMPS: its record is gone, nil below)
+	local b = self.bumps
+	if not b then return nil end
+	local m = math.huge
+	for k = v + 1, self.version do
+		local kept = b[k]
+		if not kept then return nil end
+		if kept < m then m = kept end
+	end
+	return m
+end
+
 local function dropListsAfter(self, n)
 	for _, col in ipairs(self.order) do
 		if col.list then
@@ -168,7 +196,7 @@ function Timeline:cut(n)
 	if n >= self.n then return end
 	self.n = n
 	dropListsAfter(self, n)
-	self.version = self.version + 1
+	bump(self, n)
 end
 
 function Timeline:removeLast()
@@ -213,7 +241,7 @@ function Timeline:resize(n)
 	self.n = n
 	if n > self.used then self.used = n end
 	buffer.fill(self.cols._filled.buf, 0, 1, n)
-	self.version = self.version + 1
+	bump(self, false)
 end
 
 -- takes the frames, columns and meta of `other` (a timeline a file was loaded into): the columns keep
@@ -243,7 +271,7 @@ function Timeline:adopt(other)
 	self.n = other.n
 	if self.n > self.used then self.used = self.n end -- (a column only this run has keeps its old rows)
 	self.meta = other.meta or {}
-	self.version = self.version + 1
+	bump(self, false)
 end
 
 -- ------------------------------------------------------------------------------------------------ V2 frames
@@ -357,7 +385,7 @@ function Timeline:replaceFromV2(frames)
 		end
 		self:setFilled(i)
 	end
-	self.version = self.version + 1
+	bump(self, false)
 end
 
 -- ------------------------------------------------------------------------------------------------ optimize
@@ -420,7 +448,7 @@ function Timeline:optimize()
 			self:set("TotalTime", j, 1, total)
 		end
 	end
-	self.version = self.version + 1
+	bump(self, false)
 	return n
 end
 
