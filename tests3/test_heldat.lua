@@ -127,5 +127,41 @@ mismatches, checked = 0, 0
 for _ = 1, 300 do same(long, rng:NextInteger(1, 60000)) end
 eq(mismatches, 0, "still the same set")
 
+section("a cut keeps the checkpoints before it (unpausing in the middle of a long run)")
+do
+	local function counted(t)
+		local n = 0
+		local real = t.getList
+		t.getList = function(self, name, k) if name == "Input" then n = n + 1 end; return real(self, name, k) end
+		return function() t.getList = nil; return n end
+	end
+	inputs:heldAt(long, 59999)
+	long:cut(30001)
+	local done = counted(long)
+	inputs:heldAt(long, 30001)
+	local r = done()
+	check(r < 200, "the keys at the frame cut to read " .. r .. " frames' events (from the run's start: ~30000)")
+	mismatches, checked = 0, 0
+	addFrames(long, 3000)
+	for f = 29900, long:count(), 7 do same(long, f) end
+	for _ = 1, 200 do same(long, rng:NextInteger(1, long:count())) end
+	-- cut on a checkpoint frame: that frame is the newest now and gets its events again
+	local m = 64 * 400
+	inputs:heldAt(long, long:count())
+	long:cut(m)
+	same(long, m)
+	long:setList("Input", m, { 31 })
+	check(same(long, m)[31], "cut on a checkpoint frame: its new events count")
+	addFrames(long, 500)
+	check(same(long, m + 300)[31] or not reference(long, m + 300)[31], "and later")
+	for f = m - 200, long:count(), 3 do same(long, f) end
+	-- a cut and something else: everything again
+	inputs:heldAt(long, long:count())
+	long:cut(20000)
+	long:resize(20000)
+	for f = 19000, 20000, 11 do same(long, f) end
+	eq(mismatches, 0, "the same set (" .. checked .. " frames checked)")
+end
+
 check(#errorsInLogs() == 0, "no errors")
 finish()

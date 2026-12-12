@@ -34,7 +34,12 @@ local lastAdorneeScan = 0
 local lastCanTouchState = nil
 local dirtyButtons = {}
 local idx, idxData, idxVer, idxCount = nil, nil, -1, -1
+local idxTlVer = -1
+-- the lowest frame whose press list was written since the index was made (only that frame onwards is read
+-- again: re-reading the whole run on every pause took ~60 ms at 30,000 frames)
+local dirtyFrom = math.huge
 local dataVersion = 0
+local function markDirty(f) if f < dirtyFrom then dirtyFrom = f end end
 local applied = 0           -- last frame applied during playback
 local tNowCache = 0
 
@@ -1526,7 +1531,6 @@ function B.RecordFrame(tNow, first)
 				end
 			end
 		end
-		if out then dataVersion = dataVersion + 1; idx = nil end
 	end
 	if #pending > 0 then
 		out = out or {}
@@ -1540,8 +1544,6 @@ function B.RecordFrame(tNow, first)
 			end
 		end
 		table.clear(pending)
-		dataVersion = dataVersion + 1
-		idx = nil
 	end
 	return out
 end
@@ -1557,9 +1559,19 @@ local function totalAt(tl, f)
 end
 local function buildIndex(data)
 	local n = data:count()
-	if idx and idxData == data and idxVer == dataVersion and idxCount == n then return idx end
-	idx = { byId = {} }
-	for f = 1, n do
+	local from = 1
+	if idx and idxData == data and idxVer == dataVersion and idxTlVer == data.version then
+		from = math.min(dirtyFrom, idxCount + 1, n + 1)
+		if from > n and idxCount == n then return idx end
+		-- (the lists are in frame order: what was read from `from` on goes, then is read again)
+		for id, list in pairs(idx.byId) do
+			while #list > 0 and list[#list][1] >= from do list[#list] = nil end
+			if #list == 0 then idx.byId[id] = nil end
+		end
+	else
+		idx = { byId = {} }
+	end
+	for f = from, n do
 		local bt = data:getList("v2BT", f)
 		if bt then
 			for _, e in ipairs(bt) do
@@ -1571,7 +1583,7 @@ local function buildIndex(data)
 			end
 		end
 	end
-	idxData, idxVer, idxCount = data, dataVersion, n
+	idxData, idxVer, idxCount, idxTlVer, dirtyFrom = data, dataVersion, n, data.version, math.huge
 	return idx
 end
 local seekCandidates = {}
@@ -1635,10 +1647,9 @@ local function flushPending(data, tNow)
 				end
 			end
 			data:setList("v2BT", idxFrame, out)
+			markDirty(idxFrame)
 		end
 		table.clear(pending)
-		dataVersion = dataVersion + 1
-		idx = nil
 	end
 end
 
@@ -1672,8 +1683,6 @@ function B.Resume(data, f)
 		if not b.currentPressed then clearOurLabels(b) end
 	end
 	table.clear(pending)
-	dataVersion = dataVersion + 1
-	idx = nil
 end
 
 function B.Pause(tNow)
@@ -1682,8 +1691,6 @@ function B.Pause(tNow)
 	tNowCache = tNow or tNowCache
 	local data = engine and engine.tl
 	if data and data:count() > 0 then flushPending(data, tNowCache) end
-	dataVersion = dataVersion + 1
-	idx = nil
 	setAllCanTouch(false)
 	if not data or data:count() == 0 then
 		local clock = os.clock()
@@ -1831,7 +1838,10 @@ function Buttons.new(E)
 	return self
 end
 
-function Buttons:fill(tl, n) tl:setList("v2BT", n, B.RecordFrame(tl:get("TotalTime", n, 1), n == 1)) end
+function Buttons:fill(tl, n)
+	tl:setList("v2BT", n, B.RecordFrame(tl:get("TotalTime", n, 1), n == 1))
+	markDirty(n)
+end
 function Buttons:onStep(t) B.Step(t) end
 function Buttons:lateRender() B.RenderStep() end
 function Buttons:onShowFrame(tl, i) B.ShowFrame(tl, i) end

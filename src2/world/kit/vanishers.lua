@@ -109,6 +109,13 @@ end
 
 function Vanishers.count() return #groups end
 function Vanishers.invalidate() for _, g in ipairs(groups) do g.events = nil end end
+-- the frames after m were cut: their events go (each event keeps its frame, e[3])
+function Vanishers.cut(m)
+	for _, g in ipairs(groups) do
+		local ev = g.events
+		if ev then while #ev > 0 and ev[#ev][3] > m do ev[#ev] = nil end end
+	end
+end
 
 local function ease(g, a)
 	a = math.clamp(a, 0, 1)
@@ -116,7 +123,8 @@ local function ease(g, a)
 	return ok and v or a
 end
 
--- the group's events in TAS time (from the run's kit events), built when the run changed
+-- the group's events in TAS time (from the run's kit events): { time, code, frame }, built when the run changed
+-- (reading every frame), added to as they are recorded
 local function eventsOf(g, data)
 	if g.events and g.eventsData == data then return g.events end
 	local ev = {}
@@ -125,7 +133,7 @@ local function eventsOf(g, data)
 		local ke = fr.KE
 		if ke then
 			for _, e in ipairs(ke) do
-				if e[1] == 5 and e[2] == g.id then ev[#ev + 1] = { fr.TotalTime, e[3] } end
+				if e[1] == 5 and e[2] == g.id then ev[#ev + 1] = { fr.TotalTime, e[3], i } end
 			end
 		end
 	end
@@ -269,11 +277,12 @@ function Vanishers.frame(data, f, t, rec, addEvent)
 					for _, e in ipairs(ev) do if e[1] <= t then lastOn = e[2] == 2 end end
 					if phase ~= "gone" and hit ~= lastOn then
 						addEvent(data[#data], { 5, g.id, hit and 2 or 3 })
-						g.events = nil
+						ev[#ev + 1] = { data[#data].TotalTime, hit and 2 or 3, #data }
 					end
 				elseif hit and phase == "idle" then
 					addEvent(data[#data], { 5, g.id, 1 })
-					g.events = nil
+					local ev = eventsOf(g, data)
+					ev[#ev + 1] = { data[#data].TotalTime, 1, #data }
 				end
 			end
 			local phase, a, extra = stateAt(g, data, t)

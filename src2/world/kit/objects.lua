@@ -25,6 +25,7 @@ local KitObjects = {}
 -- one-field table { i } with the view's shared metatable, made when read and never kept: V2's code compares no
 -- frames and holds none across frames (one kept per frame index was ~300 bytes a frame)
 local views = setmetatable({}, { __mode = "k" })
+local viewTl = setmetatable({}, { __mode = "k" }) -- view -> its timeline
 local function framesOf(tl)
 	local v = views[tl]
 	if v then return v end
@@ -58,6 +59,7 @@ local function framesOf(tl)
 		end,
 	})
 	views[tl] = v
+	viewTl[v] = tl
 	return v
 end
 
@@ -486,6 +488,7 @@ do
 
 	local function buildIndex(data)
 		idx.data, idx.list, idx.bySeq, idx.nextSeq, idx.valid, idx.maxLife, idx.firstSpawn = data, {}, {}, 1, true, 0, {}
+		idx.ver = data and viewTl[data] and viewTl[data].version
 		if not data then return end
 		for f = 1, #data do
 			local fr = data[f]
@@ -932,9 +935,37 @@ do
 	end
 	KO.Release = release
 
+	-- the index without frames after m (they were cut): what buildIndex would make from frames 1 .. m
+	local function trimIndex(m)
+		local list, bySeq = idx.list, idx.bySeq
+		while #list > 0 and list[#list].f > m do
+			bySeq[list[#list].seq] = nil
+			list[#list] = nil
+		end
+		local nextSeq, maxLife = 1, 0
+		for _, b in ipairs(list) do
+			if b.endF and b.endF > m then b.endF, b.dmg = nil, 0 end
+			if b.seq >= nextSeq then nextSeq = b.seq + 1 end
+			if b.life > maxLife then maxLife = b.life end
+		end
+		idx.nextSeq, idx.maxLife = nextSeq, maxLife
+		for id, sf in pairs(idx.firstSpawn) do if sf > m then idx.firstSpawn[id] = nil end end
+	end
+
+	-- the run changed: made again from every frame when used, or, when only cuts happened since the index was made
+	-- (unpausing earlier), the frames cut are taken out of it (making it reads every frame: ~6 ms on 30,000)
 	function KO.Invalidate()
-		idx.valid = false
-		Vanishers.invalidate()
+		local tl = idx.valid and idx.data and viewTl[idx.data]
+		local kept = tl and idx.ver and tl:keptSince(idx.ver)
+		if kept then
+			local m = math.min(kept, tl:count())
+			if kept ~= math.huge then trimIndex(m) end
+			idx.ver = tl.version
+			Vanishers.cut(m)
+		else
+			idx.valid = false
+			Vanishers.invalidate()
+		end
 	end
 
 	-- every PreRender after the frame was recorded. mode: 1 Idle, 2 Create, 3 Test; f / t: the frame shown and
@@ -982,6 +1013,15 @@ do
 		if cur.data and KO.VersionOf(cur.data) >= 2 then Vanishers.reassert() end
 	end
 
+	-- does the bullet index hold anything from after frame f (bullets fired, ended or boxes spawned there)?
+	local function indexBeyond(f)
+		local list = idx.list
+		if #list > 0 and list[#list].f > f then return true end
+		for _, b in ipairs(list) do if b.endF and b.endF > f then return true end end
+		for _, sf in pairs(idx.firstSpawn) do if sf > f then return true end end
+		return false
+	end
+
 	-- unpausing at frame f: forces a kit script put on the character after f belong to the cut frames
 	function KO.Unpause(data, f)
 		for d, fr in pairs(forces) do
@@ -990,8 +1030,10 @@ do
 				pcall(function() d:Destroy() end)
 			end
 		end
-		idx.valid = false
-		Vanishers.invalidate()
+		-- (the index follows the recording, so it is made again only when it holds something from after f: making it
+		-- reads every frame, ~6 ms on a 30,000-frame run; a cut that changed the run made it invalid already)
+		if idx.data ~= data or indexBeyond(f) then idx.valid = false end
+		Vanishers.cut(f)
 	end
 
 	-- ------------------------------------------------------------------------------------- save / load

@@ -51,7 +51,7 @@ function Player:reset()
 	-- v3 clocks: run = the stored values as of the current frame (like the recorder's), cv / nv = the clocks
 	-- of the current / next frame in seconds
 	self.run, self.cv, self.nv = { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 }
-	self.hasData, self.hasVer, self.has, self.hasLen = nil, nil, nil, nil
+	self.hasData, self.hasVer, self.hasTlVer, self.has, self.hasLen = nil, nil, nil, nil, nil
 	self.R.playActive = false
 end
 
@@ -593,15 +593,20 @@ function Player:freeze()
 	R.frozen = true
 end
 
+-- (only the frames recorded since the last look are read: frames 1 .. hasLen - 1 had none and are only
+-- written again after a data change or a cut / load, which bump co.dataVersion or tl.version; the frame that
+-- was newest then is read again, it may have been filled since. A pause on a 30,000-frame run read them all)
 function Player:hasCOData(tl)
 	local n = tl:count()
 	local ver = self.co.dataVersion
-	if self.hasData ~= tl or self.hasVer ~= ver or (not self.has and self.hasLen ~= n) then
-		local any = false
-		for i = 1, n do
-			if tl:getList("v2CO", i) then any = true break end
+	if self.hasData ~= tl or self.hasVer ~= ver or self.hasTlVer ~= tl.version then
+		self.hasData, self.hasVer, self.hasTlVer, self.has, self.hasLen = tl, ver, tl.version, false, 0
+	end
+	if not self.has and self.hasLen ~= n then
+		for i = math.max(1, math.min(self.hasLen, n)), n do
+			if tl:getList("v2CO", i) then self.has = true break end
 		end
-		self.hasData, self.hasVer, self.has, self.hasLen = tl, ver, any, n
+		self.hasLen = n
 	end
 	return self.has
 end
