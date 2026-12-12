@@ -5120,10 +5120,8 @@ __mods["world/inputs"] = function(import)
 			tl:setList("Viewport", i, { vx, vy })
 		end
 	end
-	function Inputs:heldAt(tl, upTo, base)
-		local set = {}
-		if base then for id in pairs(base) do set[id] = true end end
-		for i = 1, math.min(upTo, tl:count()) do
+	local function applyFrames(tl, set, from, to)
+		for i = from, to do
 			local ev = tl:getList("Input", i)
 			if ev then
 				for k = 1, #ev do
@@ -5134,6 +5132,40 @@ __mods["world/inputs"] = function(import)
 				end
 			end
 		end
+	end
+	local CHECK_EVERY = 64
+	local function checkpoint(self, tl, upTo)
+		local c = self.checks
+		if not c or c.tl ~= tl or c.version ~= tl.version then
+			c = { tl = tl, version = tl.version, sets = {}, last = 0, running = {} }
+			self.checks = c
+		end
+		local want = math.min(math.floor(upTo / CHECK_EVERY), math.floor((tl:count() - 1) / CHECK_EVERY))
+		while c.last < want do
+			local j = c.last + 1
+			applyFrames(tl, c.running, (j - 1) * CHECK_EVERY + 1, j * CHECK_EVERY)
+			local copy = {}
+			for id in pairs(c.running) do copy[id] = true end
+			c.sets[j], c.last = copy, j
+		end
+		local j = math.min(want, c.last)
+		if j < 1 then return nil, 0 end
+		return c.sets[j], j * CHECK_EVERY
+	end
+	function Inputs:heldAt(tl, upTo, base)
+		local set = {}
+		local last = math.min(upTo, tl:count())
+		local from = 1
+		if base then
+			for id in pairs(base) do set[id] = true end
+		else
+			local saved, at = checkpoint(self, tl, last)
+			if saved then
+				for id in pairs(saved) do set[id] = true end
+				from = at + 1
+			end
+		end
+		applyFrames(tl, set, from, last)
 		return set
 	end
 	function Inputs:beginRecording(tl, base)
@@ -6189,25 +6221,58 @@ __mods["world/animation"] = function(import)
 		local want = saved + math.max(0, t - tl:get("TotalTime", i, 1)) * tl:get("AnimSpeed", i, 1)
 		e.Follow(want, FOLLOW_TOLERANCE)
 	end
+	local function lastStart(self, tl, top)
+		local m = self.back
+		if m and m.tl == tl and m.version == tl.version and top >= m.low then
+			if top <= m.high then return m.found or nil end
+			for k = top, m.high + 1, -1 do
+				if not tl:isFilled(k) then return nil end
+				if #animsAt(tl, k) > 0 then
+					m.low, m.high, m.found = k, top, k
+					return k
+				end
+			end
+			m.high = top
+			return m.found or nil
+		end
+		for k = top, 1, -1 do
+			if not tl:isFilled(k) then return nil end
+			if #animsAt(tl, k) > 0 then
+				self.back = { tl = tl, version = tl.version, low = k, high = top, found = k }
+				return k
+			end
+		end
+		self.back = { tl = tl, version = tl.version, low = 1, high = top, found = false }
+		return nil
+	end
+	local function timeBack(tl, top, start)
+		local t = 0
+		for k = top, 1, -1 do
+			if not tl:isFilled(k) then break end
+			t = t + tl:get("FrameTime", k, 1) * tl:get("AnimSpeed", k, 1)
+			if k == start then break end
+		end
+		return t
+	end
 	function Animation:loadFrame(tl, i, unpausing, backtrack)
 		local E = self.E
 		local backAnim, backSpeed
 		local animTime = 0
+		local top, start
 		if backtrack and E.frame > 2 then
-			for k = math.min(E.frame, tl:count()), 1, -1 do
-				if not tl:isFilled(k) then break end
-				local anims = animsAt(tl, k)
-				local speed = tl:get("AnimSpeed", k, 1)
-				animTime = animTime + tl:get("FrameTime", k, 1) * speed
-				if #anims > 0 then
-					backAnim = { anims[#anims] }
-					backSpeed = speed
-					break
-				end
+			top = math.min(E.frame, tl:count())
+			start = lastStart(self, tl, top)
+			if start then
+				local anims = animsAt(tl, start)
+				backAnim = { anims[#anims] }
+				backSpeed = tl:get("AnimSpeed", start, 1)
 			end
 		end
 		if not backSpeed then backSpeed = 1 end
-		if backtrack then animTime = timeAt(tl, i) or animTime end
+		if backtrack then
+			animTime = timeAt(tl, i)
+			if animTime == nil then animTime = top and timeBack(tl, top, start) or 0 end
+		end
 		self:set(dataAt(tl, i), backAnim, (not unpausing) and 0 or backSpeed, backtrack and animTime or nil)
 	end
 	function Animation:running(speed)
