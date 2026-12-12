@@ -679,26 +679,70 @@ function Animation:follow(tl, i, t)
 	e.Follow(want, FOLLOW_TOLERANCE)
 end
 
+-- The last animation started at or before frame `top`, or nil (none, or an unfilled frame comes first going
+-- back). Scrubbing asks for neighbouring frames every frame, and on a long walk the last start can be thousands
+-- of frames back, so the stretch already looked at is remembered (self.back): frames low..high are filled and
+-- none after low starts an animation (found = low when low starts one, false when low is frame 1). It stays
+-- true until tl.version changes: an old frame is only ever changed by a cut, resize, adopt, optimize or load
+-- (each bumps the version), and recording fills only the newest frame (an unfilled one ends the look back
+-- and isn't remembered).
+local function lastStart(self, tl, top)
+	local m = self.back
+	if m and m.tl == tl and m.version == tl.version and top >= m.low then
+		if top <= m.high then return m.found or nil end
+		for k = top, m.high + 1, -1 do
+			if not tl:isFilled(k) then return nil end
+			if #animsAt(tl, k) > 0 then
+				m.low, m.high, m.found = k, top, k
+				return k
+			end
+		end
+		m.high = top
+		return m.found or nil
+	end
+	for k = top, 1, -1 do
+		if not tl:isFilled(k) then return nil end
+		if #animsAt(tl, k) > 0 then
+			self.back = { tl = tl, version = tl.version, low = k, high = top, found = k }
+			return k
+		end
+	end
+	self.back = { tl = tl, version = tl.version, low = 1, high = top, found = false }
+	return nil
+end
+
+-- the animation time back from `top` to the start (frames without a saved time: older runs), summed in the
+-- same order as it always was
+local function timeBack(tl, top, start)
+	local t = 0
+	for k = top, 1, -1 do
+		if not tl:isFilled(k) then break end
+		t = t + tl:get("FrameTime", k, 1) * tl:get("AnimSpeed", k, 1)
+		if k == start then break end
+	end
+	return t
+end
+
 -- paused on frame i (or unpausing from it); backtrack = the animation back to where it was then
 function Animation:loadFrame(tl, i, unpausing, backtrack)
 	local E = self.E
 	local backAnim, backSpeed
 	local animTime = 0
+	local top, start
 	if backtrack and E.frame > 2 then
-		for k = math.min(E.frame, tl:count()), 1, -1 do
-			if not tl:isFilled(k) then break end
-			local anims = animsAt(tl, k)
-			local speed = tl:get("AnimSpeed", k, 1)
-			animTime = animTime + tl:get("FrameTime", k, 1) * speed
-			if #anims > 0 then
-				backAnim = { anims[#anims] }
-				backSpeed = speed
-				break
-			end
+		top = math.min(E.frame, tl:count())
+		start = lastStart(self, tl, top)
+		if start then
+			local anims = animsAt(tl, start)
+			backAnim = { anims[#anims] }
+			backSpeed = tl:get("AnimSpeed", start, 1)
 		end
 	end
 	if not backSpeed then backSpeed = 1 end
-	if backtrack then animTime = timeAt(tl, i) or animTime end
+	if backtrack then
+		animTime = timeAt(tl, i)
+		if animTime == nil then animTime = top and timeBack(tl, top, start) or 0 end
+	end
 	self:set(dataAt(tl, i), backAnim, (not unpausing) and 0 or backSpeed, backtrack and animTime or nil)
 end
 

@@ -255,11 +255,8 @@ function Inputs:begin(tl, i)
 	end
 end
 
--- the keys held at frame upTo (base: held before frame 1)
-function Inputs:heldAt(tl, upTo, base)
-	local set = {}
-	if base then for id in pairs(base) do set[id] = true end end
-	for i = 1, math.min(upTo, tl:count()) do
+local function applyFrames(tl, set, from, to)
+	for i = from, to do
 		local ev = tl:getList("Input", i)
 		if ev then
 			for k = 1, #ev do
@@ -270,6 +267,48 @@ function Inputs:heldAt(tl, upTo, base)
 			end
 		end
 	end
+end
+
+-- The keys held at the end of every CHECK_EVERY-th frame, worked out once per run (self.checks) so the keys at a
+-- frame start from the checkpoint before it instead of frame 1: going back or seeking on a long run asks every
+-- frame. A frame's events are written once, when it is appended (Inputs:begin), and every other change to old
+-- frames bumps tl.version, so checkpoints only cover frames before the newest and are dropped on a new version.
+local CHECK_EVERY = 64
+
+local function checkpoint(self, tl, upTo)
+	local c = self.checks
+	if not c or c.tl ~= tl or c.version ~= tl.version then
+		c = { tl = tl, version = tl.version, sets = {}, last = 0, running = {} }
+		self.checks = c
+	end
+	local want = math.min(math.floor(upTo / CHECK_EVERY), math.floor((tl:count() - 1) / CHECK_EVERY))
+	while c.last < want do
+		local j = c.last + 1
+		applyFrames(tl, c.running, (j - 1) * CHECK_EVERY + 1, j * CHECK_EVERY)
+		local copy = {}
+		for id in pairs(c.running) do copy[id] = true end
+		c.sets[j], c.last = copy, j
+	end
+	local j = math.min(want, c.last)
+	if j < 1 then return nil, 0 end
+	return c.sets[j], j * CHECK_EVERY
+end
+
+-- the keys held at frame upTo (base: held before frame 1), a new table the caller may change
+function Inputs:heldAt(tl, upTo, base)
+	local set = {}
+	local last = math.min(upTo, tl:count())
+	local from = 1
+	if base then
+		for id in pairs(base) do set[id] = true end
+	else
+		local saved, at = checkpoint(self, tl, last)
+		if saved then
+			for id in pairs(saved) do set[id] = true end
+			from = at + 1
+		end
+	end
+	applyFrames(tl, set, from, last)
 	return set
 end
 
