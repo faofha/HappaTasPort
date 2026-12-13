@@ -4,7 +4,7 @@ TASpectrum (formerly HappaTAS) as **one client-side Luau script** for Roblox exe
 (tool-assisted speedrun) runs frame by frame and saves them as compact `.tas` files in
 `<executor workspace>/TASpectrum/<PlaceId>/`.
 
-**Latest version: TASpectrum V3.19**: two interfaces, HappaTAS (V2's menu, the default) and Tasability, with a
+**Latest version: TASpectrum V3.20**: two interfaces, HappaTAS (V2's menu, the default) and Tasability, with a
 Show Trajectory line that follows Roblox's own character rules at your frame rate, an exact slow-motion speed hack and Glide Manipulation, on top of TASpectrum 3.0 (then called TASpectrum), a rewrite
 from scratch of HappaTAS V2.38.17 with a library for your runs and smaller files that save faster. Every V2
 feature stays, and your old runs and settings carry over.
@@ -101,9 +101,10 @@ key, More button or help topic for them, and the MicroProfiler never starts ther
     left); unpausing in the middle of a ride starts it again there, and grabbing again inside the kit's
     cooldown keeps the ride. Test grabs and lets go on the recorded frames.
 - **Physics tab** (HappaTAS's Physics tab, Tasability's PHYSICS tab): your character's Walk Speed, Jump Power,
-  Gravity, Hip Height, Max Slope Angle, Auto Rotate, Friction and Density, each with a switch and a value. Off
-  leaves the game's own value alone; on holds the value every frame (a booster can't change it). Turning a switch
-  off, Reset or unloading puts the game's own value back. The values are saved in the run on the frames they
+  Gravity, Hip Height, Max Slope Angle, Auto Rotate, Friction and Density. Each box shows your character's value
+  right now and follows it every frame while the tab is open (a game that sets Jump Power 60 shows 60). Typing a
+  value holds it every frame (a booster can't change it); emptying the box, Reset or unloading lets it go and puts
+  the game's own value back. Auto Rotate is a switch: a click holds it on or off, Reset lets it go. The values are saved in the run on the frames they
   change: paused on a frame, that frame's values are held and the tab shows them; Test uses them frame by frame.
   Older runs load with no changes.
 - **Speed hack** (Settings > Speed hack): slow motion while recording (0.1x - 1x), like a video played
@@ -297,9 +298,12 @@ of V2's size. Versions 1 - 5 are V2's (v5: kit events and the speed hack factor,
 
 ## Version history (short)
 
-The update log in the script (HappaTAS's More page, Tasability's MORE tab) shows V3.19 ("Faster trajectory"), V3.18 ("Kit slow motion, physics boxes, trajectory fixes"), V3.17 ("Trajectory: Hip Height and Max Slope"), V3.16 ("Physics tab"), V3.15 ("Client object and kit fixes"), V3.14 ("Optimization fixes")
+The update log in the script (HappaTAS's More page, Tasability's MORE tab) shows V3.20 ("Physics tab shows your values"), V3.19 ("Faster trajectory"), V3.18 ("Kit slow motion, physics boxes, trajectory fixes"), V3.17 ("Trajectory: Hip Height and Max Slope"), V3.16 ("Physics tab"), V3.15 ("Client object and kit fixes"), V3.14 ("Optimization fixes")
 and V3.13 ("Release"); the history is below.
 
+- **HappaTAS V3.20**: the Physics tab's boxes show your character's own values (Walk Speed 16, Jump Power 60 when
+  the game sets it, the world's gravity...) and follow them every frame while the tab is open, instead of an empty
+  box; a box left as it was holds nothing; the names lost their "Value"; Auto Rotate is a switch.
 - **HappaTAS V3.19**: Show Trajectory is worked out faster: over a plain flat floor with nothing above it the
   floor sensor's rays are answered from one check of that space (measured live: a line on the tower's open floor
   4.3 ms instead of 5.7), and beat blocks are read once per line instead of once per ray (about 25 % less near

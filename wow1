@@ -1,4 +1,4 @@
--- TASpectrum V3.19 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.20 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.19",
-		LABEL = "V3.19",
+		VERSION = "3.20",
+		LABEL = "V3.20",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -1588,21 +1588,21 @@ __mods["engine/settings"] = function(import)
 		row("classicBackgroundTransparency", nil, "HappaTAS look", 40, { kind = NUM, min = 0, max = 100, integer = true, classicOnly = true, desc = "How much the window colour shows over the background (%)" }),
 		row("classicBackgroundFit", nil, "HappaTAS look", "Crop", { kind = "choice", options = { "Crop", "Fit", "Stretch" }, classicOnly = true, desc = "How the background fills the menu" }),
 		row("physWalkSpeedOn", nil, "Physics", 0, { physics = true, switchFor = "physWalkSpeed", desc = "Holds your walk speed at the value below" }),
-		row("physWalkSpeed", nil, "Physics", 16, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physWalkSpeedOn", desc = "Studs a second (Roblox: 16); empty: the game's own" }),
+		row("physWalkSpeed", nil, "Physics", 16, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physWalkSpeedOn", desc = "Studs a second (Roblox: 16). Type one to hold it, empty to let it go" }),
 		row("physJumpPowerOn", nil, "Physics", 0, { physics = true, switchFor = "physJumpPower", desc = "Holds your jump power at the value below" }),
-		row("physJumpPower", nil, "Physics", 50, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physJumpPowerOn", desc = "The jump's starting speed (Roblox: 50); empty: the game's own" }),
+		row("physJumpPower", nil, "Physics", 50, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physJumpPowerOn", desc = "The jump's starting speed (Roblox: 50). Type one to hold it, empty to let it go" }),
 		row("physGravityOn", nil, "Physics", 0, { physics = true, switchFor = "physGravity", desc = "Holds the world's gravity at the value below" }),
-		row("physGravity", nil, "Physics", 196.2, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physGravityOn", desc = "Studs a second squared (Roblox: 196.2); empty: the game's own" }),
+		row("physGravity", nil, "Physics", 196.2, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physGravityOn", desc = "Studs a second squared (Roblox: 196.2). Type one to hold it, empty to let it go" }),
 		row("physHipHeightOn", nil, "Physics", 0, { physics = true, switchFor = "physHipHeight", desc = "Holds how high your body floats above the floor" }),
-		row("physHipHeight", nil, "Physics", 2, { kind = NUM, min = -10, max = 50, physics = true, onKey = "physHipHeightOn", desc = "Studs (R15 is about 2, R6 0); empty: the game's own" }),
+		row("physHipHeight", nil, "Physics", 2, { kind = NUM, min = -10, max = 50, physics = true, onKey = "physHipHeightOn", desc = "Studs (R15 is about 2, R6 0). Type one to hold it, empty to let it go" }),
 		row("physMaxSlopeOn", nil, "Physics", 0, { physics = true, switchFor = "physMaxSlope", desc = "Holds the steepest slope you can walk up" }),
-		row("physMaxSlope", nil, "Physics", 89, { kind = NUM, min = 0, max = 89, physics = true, onKey = "physMaxSlopeOn", desc = "Degrees (Roblox: 89); empty: the game's own" }),
+		row("physMaxSlope", nil, "Physics", 89, { kind = NUM, min = 0, max = 89, physics = true, onKey = "physMaxSlopeOn", desc = "Degrees (Roblox: 89). Type one to hold it, empty to let it go" }),
 		row("physAutoRotateOn", nil, "Physics", 0, { physics = true, switchFor = "physAutoRotate", desc = "Holds whether your character turns to where it walks" }),
-		row("physAutoRotate", nil, "Physics", 1, { physics = true, onKey = "physAutoRotateOn", desc = "On: turns to where it walks (Roblox: on); empty: the game's own" }),
+		row("physAutoRotate", nil, "Physics", 1, { physics = true, onKey = "physAutoRotateOn", desc = "Turns to where it walks (Roblox: on). A click holds it, Reset lets it go" }),
 		row("physFrictionOn", nil, "Physics", 0, { physics = true, switchFor = "physFriction", desc = "Holds your body's friction" }),
-		row("physFriction", nil, "Physics", 0.3, { kind = NUM, min = 0, max = 2, physics = true, onKey = "physFrictionOn", desc = "0 = ice-like, 2 = very grippy (Roblox: 0.3); empty: the game's own" }),
+		row("physFriction", nil, "Physics", 0.3, { kind = NUM, min = 0, max = 2, physics = true, onKey = "physFrictionOn", desc = "0 = ice-like, 2 = very grippy (Roblox: 0.3). Type one to hold it, empty to let it go" }),
 		row("physDensityOn", nil, "Physics", 0, { physics = true, switchFor = "physDensity", desc = "Holds how heavy your body is" }),
-		row("physDensity", nil, "Physics", 0.7, { kind = NUM, min = 0.01, max = 100, physics = true, onKey = "physDensityOn", desc = "Weight per size (Roblox: 0.7); empty: the game's own" }),
+		row("physDensity", nil, "Physics", 0.7, { kind = NUM, min = 0.01, max = 100, physics = true, onKey = "physDensityOn", desc = "Weight per size (Roblox: 0.7). Type one to hold it, empty to let it go" }),
 	}
 	local NAMES = {
 		theme = "Theme", glass = "Glass", glassColor = "Glass colour", glassTransparency = "Glass transparency",
@@ -1616,10 +1616,10 @@ __mods["engine/settings"] = function(import)
 		showNohBoard = "Show NohBoard", nohboardLayout = "NohBoard Layout", nohboardStyle = "NohBoard Style", nohboardFont = "NohBoard Font", nohboardAllKeys = "NohBoard Show All Keys", nohboardMouseSmoothing = "NohBoard Mouse Smoothing (ms)", nohboardMove = "Move NohBoard",
 		nohboardX = "NohBoard X (%)", nohboardY = "NohBoard Y (%)", nohboardSize = "NohBoard Size (%)", nohboardBackgroundTransparency = "NohBoard Background Transparency (%)", nohboardKeyTransparency = "NohBoard Key Transparency (%)", nohboardRemoveGreen = "NohBoard Remove Green Screen", nohboardOwnColors = "NohBoard Own Colours", nohboardBackgroundColor = "NohBoard Background Colour", nohboardKeyColor = "NohBoard Key Colour", nohboardPressedColor = "NohBoard Pressed Key Colour", nohboardTextColor = "NohBoard Text Colour", nohboardPressedTextColor = "NohBoard Pressed Text Colour",
 		glideManipulation = "Glide Manipulation", glideChance = "Glide Chance (%)",
-		physWalkSpeedOn = "Walk Speed", physWalkSpeed = "Walk Speed Value", physJumpPowerOn = "Jump Power", physJumpPower = "Jump Power Value",
-		physGravityOn = "Gravity", physGravity = "Gravity Value", physHipHeightOn = "Hip Height", physHipHeight = "Hip Height Value",
-		physMaxSlopeOn = "Max Slope Angle", physMaxSlope = "Max Slope Angle Value", physAutoRotateOn = "Auto Rotate", physAutoRotate = "Auto Rotate Value",
-		physFrictionOn = "Friction", physFriction = "Friction Value", physDensityOn = "Density", physDensity = "Density Value",
+		physWalkSpeedOn = "Walk Speed", physWalkSpeed = "Walk Speed", physJumpPowerOn = "Jump Power", physJumpPower = "Jump Power",
+		physGravityOn = "Gravity", physGravity = "Gravity", physHipHeightOn = "Hip Height", physHipHeight = "Hip Height",
+		physMaxSlopeOn = "Max Slope Angle", physMaxSlope = "Max Slope Angle", physAutoRotateOn = "Auto Rotate", physAutoRotate = "Auto Rotate",
+		physFrictionOn = "Friction", physFriction = "Friction", physDensityOn = "Density", physDensity = "Density",
 		classicMainColor = "Main Colour", classicWindow = "Window", classicPanel = "Panel", classicButton = "Button", classicShade = "Shade", classicScrollBar = "Scroll Bar", classicLight = "Light Fill", classicText = "Text", classicDarkText = "Dark Text", classicLabelText = "Label Text", classicPlaceholder = "Placeholder Text", classicSectionTitle = "Section Title", classicOutline = "Outline", classicFieldOutline = "Field Outline", classicDivider = "Divider", classicLine = "Line", classicLightOutline = "Light Outline", classicCancel = "Cancel", classicWarning = "Warning", classicMergeOk = "Merge OK", classicToggleOff = "Toggle Off", classicIconButton = "Icon Button", classicSwitchOn = "Switch On", classicSwitchOff = "Switch Off", classicBackground = "Background", classicBackgroundTransparency = "Background Transparency", classicBackgroundFit = "Background Fit",
 	}
 	Settings.byKey, Settings.byV2, Settings.followers = {}, {}, {}
@@ -1749,15 +1749,23 @@ __mods["engine/settings"] = function(import)
 			if i then table.remove(list, i) end
 		end
 	end
-	function Settings.boxText(store, def)
-		if not store:on(def.onKey) then return "" end
-		local v = store:get(def.key)
-		if def.kind == "toggle" then return (v ~= 0) and "On" or "Off" end
-		return tostring(v)
+	function Settings.numText(v)
+		if type(v) ~= "number" then return tostring(v) end
+		local t = string.format("%.3f", v):gsub("0+$", ""):gsub("%.$", "")
+		if t == "-0" then t = "0" end
+		return t
+	end
+	function Settings.boxText(store, def, live)
+		local v
+		if store:on(def.onKey) then v = store:get(def.key) else v = live end
+		if v == nil then return "" end
+		if def.kind == "toggle" then return (v ~= 0 and v ~= false) and "On" or "Off" end
+		return Settings.numText(v)
 	end
 	local ON_WORDS = { on = 1, ["true"] = 1, yes = 1, ["1"] = 1, off = 0, ["false"] = 0, no = 0, ["0"] = 0 }
-	function Settings.setBox(store, def, text)
+	function Settings.setBox(store, def, text, shown)
 		local t = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+		if shown ~= nil and t == shown and not store:on(def.onKey) then return true end
 		if t == "" then
 			store:set(def.onKey, 0)
 			return true
@@ -11702,6 +11710,9 @@ __mods["world/physics"] = function(import)
 		{ "physAutoRotate", "ar", "AutoRotate" }, { "physFriction", "fr" }, { "physDensity", "de" },
 	}
 	Physics.KEYS = KEYS
+	local FIELD, PROP = {}, {}
+	for _, k in ipairs(KEYS) do FIELD[k[1]] = k[2]; PROP[k[2]] = k[3] end
+	Physics.FIELD = FIELD
 	local PHYS = {}
 	for _, k in ipairs(KEYS) do PHYS[k[1]] = true; PHYS[k[1] .. "On"] = true end
 	local EMPTY = {}
@@ -11749,6 +11760,23 @@ __mods["world/physics"] = function(import)
 			if v ~= nil then s:set(k[1], v) end
 			s:set(k[1] .. "On", v ~= nil and 1 or 0)
 		end
+	end
+	function Physics.live(E, key)
+		local f = FIELD[key]
+		if f == "g" then return workspace.Gravity end
+		local ch = E.char
+		if f == "fr" or f == "de" then
+			local p = ch and ch.hrp
+			if not p or p.Parent == nil then return nil end
+			local pp = p.CustomPhysicalProperties or DEF
+			if f == "fr" then return pp.Friction end
+			return pp.Density
+		end
+		local hum, prop = ch and ch.hum, PROP[f]
+		if not prop or not hum or hum.Parent == nil then return nil end
+		local v = hum[prop]
+		if f == "ar" then return v and 1 or 0 end
+		return v
 	end
 	function Physics:reset()
 		local s = self.E.settings
@@ -20569,6 +20597,7 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = "V3.20", bullets = { "Physics tab shows your values" } },
 		{ heading = "V3.19", bullets = { "Faster trajectory" } },
 		{ heading = "V3.18", bullets = { "Kit slow motion, physics boxes, trajectory fixes" } },
 		{ heading = "V3.17", bullets = { "Trajectory: Hip Height and Max Slope" } },
@@ -21897,6 +21926,7 @@ __mods["ui/classic/settingsrows"] = function(import)
 	local ClassicBuild = import("ui/classic/build")
 	local SettingsWin = import("ui/looks")
 	local ClassicPicker = import("ui/classic/colorpicker")
+	local Physics = import("world/physics")
 	local SettingsRows = {}
 	local u, v2 = UDim2.new, Vector2.new
 	local ROW_H, HEADER_H = 30, 28
@@ -22031,6 +22061,19 @@ __mods["ui/classic/settingsrows"] = function(import)
 		local look = classic.look
 		local rows, last, order, height = {}, nil, 0, 0
 		local titles = {}
+		local liveRows = {}
+		local function knobTo(r, on, instant)
+			if r.on == on then return end
+			r.on = on
+			local target = on and SWITCH_ON or SWITCH_OFF
+			local bg = look:color(target.color)
+			if instant or not ts then
+				r.knob.Position, r.knob.BackgroundColor3 = target.Position, bg
+			else
+				r.knob.BackgroundColor3 = bg
+				ts:Create(r.knob, TweenInfo.new(0.25), { Position = target.Position }):Play()
+			end
+		end
 		classic.offs[#classic.offs + 1] = look:changed(function()
 			for _, h in ipairs(titles) do h.TextColor3 = look:color("classicSectionTitle") end
 			for _, r in pairs(rows) do
@@ -22124,20 +22167,46 @@ __mods["ui/classic/settingsrows"] = function(import)
 					s:set(key, def.options[i % #def.options + 1])
 				end)
 				classic.offs[#classic.offs + 1] = s:changed(key, function(v) r.cycle.Text = tostring(v) end)
+			elseif def.onKey and def.kind == "toggle" then
+				local f = ClassicBuild.node(toggleRow(def, order), ClassicTree.STYLES)
+				f.Parent = list
+				r = { frame = f, label = f.N, switch = f.Switch, knob = f.Switch.Switcher, on = nil }
+				look:own(r.knob, "BackgroundColor3")
+				local row = r
+				local lr = {}
+				function lr.show(instant) knobTo(row, Settings.boxText(s, def, Physics.live(E, key)) == "On", instant) end
+				lr.show(true)
+				life:connect(r.switch.MouseButton1Click, function()
+					s:set(key, row.on and 0 or 1)
+					s:set(def.onKey, 1)
+				end)
+				classic.offs[#classic.offs + 1] = s:changed(key, function() lr.show(false) end)
+				classic.offs[#classic.offs + 1] = s:changed(def.onKey, function() lr.show(false) end)
+				liveRows[#liveRows + 1] = lr
 			elseif def.onKey then
 				local f = ClassicBuild.node(inputRow(def, order), ClassicTree.STYLES)
 				f.Parent = list
 				r = { frame = f, label = f.N, input = f.Input }
 				local inp = r.input
 				inp.PlaceholderText = "Game"
-				inp.Text = Settings.boxText(s, def)
+				local lr = {}
+				local function put()
+					local t = Settings.boxText(s, def, Physics.live(E, key))
+					lr.shown = t
+					if inp.Text ~= t then inp.Text = t end
+				end
+				function lr.show()
+					if inp:IsFocused() then return end
+					put()
+				end
+				put()
 				life:connect(inp.FocusLost, function()
-					if not Settings.setBox(s, def, inp.Text) then E.bus:emit("status", "Type a number, or nothing for the game's own", true) end
-					inp.Text = Settings.boxText(s, def)
+					if not Settings.setBox(s, def, inp.Text, lr.shown) then E.bus:emit("status", "Type a number, or nothing for the game's own", true) end
+					put()
 				end)
-				local function show() inp.Text = Settings.boxText(s, def) end
-				classic.offs[#classic.offs + 1] = s:changed(key, show)
-				classic.offs[#classic.offs + 1] = s:changed(def.onKey, show)
+				classic.offs[#classic.offs + 1] = s:changed(key, lr.show)
+				classic.offs[#classic.offs + 1] = s:changed(def.onKey, lr.show)
+				liveRows[#liveRows + 1] = lr
 			elseif def.kind == "toggle" then
 				local f = ClassicBuild.node(toggleRow(def, order), ClassicTree.STYLES)
 				f.Parent = list
@@ -22209,6 +22278,25 @@ __mods["ui/classic/settingsrows"] = function(import)
 		end
 		list.Size = u(0, 360, 0, height)
 		scroller.CanvasSize = u(0, 0, 0, height + 50 + (opts.top or 0))
+		if opts.live then
+			local off
+			local function follow()
+				local on = scroller.Visible == true
+				if on and not off then
+					off = E.pipe:add("PreRender", 238, "ui.classic.physics", function()
+						if not classic.shown or classic.ui.live ~= "HappaTAS" or not (classic.menu and classic.menu.Visible) then return end
+						for _, lr in ipairs(liveRows) do lr.show() end
+					end, "ui")
+					for _, lr in ipairs(liveRows) do lr.show() end
+				elseif not on and off then
+					off()
+					off = nil
+				end
+			end
+			local vc = scroller:GetPropertyChangedSignal("Visible"):Connect(follow)
+			classic.offs[#classic.offs + 1] = function() vc:Disconnect(); if off then off(); off = nil end end
+			follow()
+		end
 		return rows
 	end
 	return SettingsRows
@@ -22865,7 +22953,7 @@ __mods["ui/classic/classic"] = function(import)
 		self.ts = Env.svc("TweenService")
 		self.settingsRows = SettingsRows.build(self)
 		self.physicsRows = SettingsRows.build(self, { list = "MainMenu.PhysicsFrame.List", scroller = "MainMenu.PhysicsFrame",
-			top = 52, shown = function(def) return def.physics == true and not def.switchFor end })
+			top = 52, live = true, shown = function(def) return def.physics == true and not def.switchFor end })
 		self.controlRows = ControlsRows.build(self)
 		self.saves = Saves.build(self)
 		self.stats = ClassicStats.new(self)
@@ -23681,6 +23769,7 @@ __mods["ui/compact/settings"] = function(import)
 	local P = import("ui/compact/parts")
 	local Settings = import("engine/settings")
 	local SettingsWin = import("ui/looks")
+	local Physics = import("world/physics")
 	local TSettings = {}
 	TSettings.__index = TSettings
 	local SECTIONS = { "Appearance", "Playback", "Create", "Speed hack", "Glide", "Trajectory", "Inputs", "World sync", "Interface", "NohBoard" }
@@ -23700,7 +23789,7 @@ __mods["ui/compact/settings"] = function(import)
 		local E = ui.E
 		local s = E.settings
 		local self = setmetatable({ cp = cp, ui = ui, E = E, rows = {}, sections = {}, order = {}, offs = {}, parts = {},
-			dropdowns = {}, query = "" }, TSettings)
+			dropdowns = {}, query = "", liveRows = {} }, TSettings)
 		local root = opts.page or cp.pages.settings
 		local scroll = Instance.new("ScrollingFrame")
 		scroll.Name = "SettingsPage"
@@ -23734,14 +23823,35 @@ __mods["ui/compact/settings"] = function(import)
 			local r = { def = def, section = sec }
 			local onHover = hoverFn(def.desc)
 			if def.onKey then
-				local p = keep(P.valueBox(ctx, body, def.name, { onHover = onHover, placeholder = "Game",
-					current = function() return Settings.boxText(s, def) end,
-					commit = function(t) return Settings.setBox(s, def, t) end }))
-				p:set(Settings.boxText(s, def))
-				local function show() p:set(Settings.boxText(s, def)) end
-				follow(key, show)
-				follow(def.onKey, show)
-				r.part, r.gui, r.h = p, p.gui, 22
+				local lr = {}
+				local function text() return Settings.boxText(s, def, Physics.live(E, key)) end
+				if def.kind == "toggle" then
+					local p = keep(P.checkbox(ctx, body, def.name, { onHover = onHover, onChange = function(on)
+						s:set(key, on and 1 or 0)
+						s:set(def.onKey, 1)
+					end }))
+					function lr.show()
+						local on = text() == "On"
+						if p.value ~= on then p:set(on) end
+					end
+					r.part, r.gui, r.h = p, p.gui, 18
+				else
+					local p = keep(P.valueBox(ctx, body, def.name, { onHover = onHover, placeholder = "Game",
+						current = function() lr.shown = text(); return lr.shown end,
+						commit = function(t) return Settings.setBox(s, def, t, lr.shown) end }))
+					function lr.show()
+						if p.box:IsFocused() then return end
+						local t = text()
+						if t == lr.shown then return end
+						lr.shown = t
+						p:set(t)
+					end
+					r.part, r.gui, r.h = p, p.gui, 22
+				end
+				lr.show()
+				follow(key, lr.show)
+				follow(def.onKey, lr.show)
+				self.liveRows[#self.liveRows + 1] = lr
 			elseif def.kind == "toggle" then
 				local p = keep(P.checkbox(ctx, body, def.name, { onHover = onHover, onChange = function(on) s:set(key, on and 1 or 0) end }))
 				p:set(s:get(key) == 1)
@@ -23866,6 +23976,25 @@ __mods["ui/compact/settings"] = function(import)
 		paint()
 		self.offs[#self.offs + 1] = ui.theme:changed(paint)
 		self:relayout()
+		if opts.live then
+			local off
+			local function follow()
+				local on = root.Visible == true
+				if on and not off then
+					off = E.pipe:add("PreRender", 238, "ui.compact.physics", function()
+						if not cp.live or cp.folded then return end
+						for _, lr in ipairs(self.liveRows) do lr.show() end
+					end, "ui")
+					for _, lr in ipairs(self.liveRows) do lr.show() end
+				elseif not on and off then
+					off()
+					off = nil
+				end
+			end
+			local vc = root:GetPropertyChangedSignal("Visible"):Connect(follow)
+			self.offs[#self.offs + 1] = function() vc:Disconnect(); if off then off(); off = nil end end
+			follow()
+		end
 		return self
 	end
 	function TSettings:resetSection(entry)
@@ -26204,7 +26333,7 @@ __mods["ui/compact/compact"] = function(import)
 		self.controls = Controls.build(self)
 		self.settingsPage = TSettings.build(self)
 		self.pieces[#self.pieces + 1] = self.settingsPage
-		self.physicsPage = TSettings.build(self, { page = self.pages.physics, sections = { "Physics" },
+		self.physicsPage = TSettings.build(self, { page = self.pages.physics, sections = { "Physics" }, live = true,
 			shown = function(def) return def.physics == true and not def.switchFor end })
 		self.pieces[#self.pieces + 1] = self.physicsPage
 		self.keys = TKeys.build(self, self.keysFrame, self:clippedCtx(self.pages.controls))
