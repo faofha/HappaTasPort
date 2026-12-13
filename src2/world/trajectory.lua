@@ -10,9 +10,11 @@
 local Env = import("platform/env")
 local Sim = import("world/trajectory/sim")
 local Draw = import("world/trajectory/draw")
+local Beats = import("world/trajectory/beats")
 
 local Trajectory = { name = "trajectory", order = 70 }
 Trajectory.__index = Trajectory
+Trajectory.Beats = Beats -- (3.18, for live checks)
 Trajectory.Sim = Sim -- (this copy's predictor, for live checks: several loaded builds leave several in memory)
 
 local GREEN, RED = Color3.fromRGB(0, 255, 0), Color3.fromRGB(255, 60, 60)
@@ -296,12 +298,16 @@ function Trajectory:findMovers(paused, center, reach)
 	return list
 end
 
-function Trajectory:world(movers)
+-- (3.18) beats: the beat block groups near (world/trajectory/beats): their blocks are left out of the queries and met
+-- by the group's own solid-at-a-time maths instead
+function Trajectory:world(movers, beats)
 	movers = movers or {}
+	beats = beats or {}
 	local p = RaycastParams.new()
 	p.FilterType = Enum.RaycastFilterType.Exclude
 	local ex = { self.E.char.model }
 	if workspace.CurrentCamera then ex[#ex + 1] = workspace.CurrentCamera end
+	for _, g in ipairs(beats) do ex[#ex + 1] = g.cfg.Parent end
 	for _, m in ipairs(movers) do
 		ex[#ex + 1] = m.part
 		local mp = RaycastParams.new()
@@ -377,11 +383,12 @@ function Trajectory:world(movers)
 			for _, m in ipairs(movers) do
 				if touches(m, t or 0, lo, hi) then return true end
 			end
-			return false
+			return #beats > 0 and Beats.touches(beats, lo, hi)
 		end,
 		ray = function(origin, d, t)
 			local r = workspace:Raycast(origin, d, p)
 			local hit = r and { pos = r.Position, normal = r.Normal, part = r.Instance, dist = r.Distance } or nil
+			if #beats > 0 then hit = Beats.hit(beats, t, origin, d, nil, nil, hit and hit.dist or math.huge) or hit end
 			if #movers == 0 then return hit end
 			return moverHit(t, origin, d, 0, hit and hit.dist or math.huge, function(m, inv, off)
 				if off then return workspace:Raycast(origin - off, d, m.params) end
@@ -391,6 +398,7 @@ function Trajectory:world(movers)
 		cast = function(cf, size, d, t)
 			local r = workspace:Blockcast(cf, size, d, p)
 			local hit = r and { pos = r.Position, normal = r.Normal, dist = r.Distance, part = r.Instance } or nil
+			if #beats > 0 then hit = Beats.hit(beats, t, cf.Position, d, cf, size, hit and hit.dist or math.huge) or hit end
 			if #movers == 0 then return hit end
 			return moverHit(t, cf.Position, d, size.Magnitude / 2, hit and hit.dist or math.huge, function(m, inv, off)
 				if off then return workspace:Blockcast(cf - off, size, d, m.params) end
@@ -510,7 +518,7 @@ function Trajectory:start(paused)
 	local r6 = hum.RigType == Enum.HumanoidRigType.R6
 	local box, top = self:body(ch.model, hrp, r6)
 	-- (the rest height: live R6 3 + Hip Height (3, 4, 5, 7 at 0, 1, 2, 4), R15 Hip Height + half the root)
-	local st = { ground = (r6 and 2 + hum.HipHeight or hum.HipHeight) + hrp.Size.Y / 2, box = box, top = top,
+	local st = { ground = (r6 and 2 + hum.HipHeight or hum.HipHeight) + hrp.Size.Y / 2, hipHeight = hum.HipHeight, box = box, top = top,
 		walkSpeed = hum.WalkSpeed, jumpSpeed = hum.UseJumpPower and hum.JumpPower or math.sqrt(2 * workspace.Gravity * hum.JumpHeight) / Sim.JUMP_SCALE,
 		maxSlope = hum.MaxSlopeAngle, gravity = workspace.Gravity, jumping = false }
 	-- (physics steps a frame: Roblox works the humanoid out once a frame, which decides when a truss can be grabbed
@@ -846,7 +854,11 @@ function Trajectory:onFrameEnd(dt)
 	self.job = coroutine.create(function()
 		local time = E.settings:get("trajectoryTime")
 		self.movers = self:findMovers(paused, st.pos, 16 + 60 * time)
-		local world = self:world(self.movers)
+		-- (beat blocks near: the line changes as their beat goes on, so it keeps updating like near moving parts)
+		self.beats = self.beats or Beats.new(E)
+		local beats = self.beats:near(st.pos, 16 + 60 * time)
+		if #beats > 0 then self.watching = true end
+		local world = self:world(self.movers, beats)
 		-- (a line that may be kept is worked out KEEP_TIME longer: shown, it is cut to Trajectory Time from now)
 		local span = pending and time + KEEP_TIME or time
 		local every = math.max(1 / 30, span / MAX_SEGMENTS)

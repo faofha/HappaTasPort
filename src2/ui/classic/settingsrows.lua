@@ -269,6 +269,21 @@ function SettingsRows.build(classic, opts)
 				s:set(key, def.options[i % #def.options + 1])
 			end)
 			classic.offs[#classic.offs + 1] = s:changed(key, function(v) r.cycle.Text = tostring(v) end)
+		elseif def.onKey then
+			-- (3.18, the Physics tab: a value box only; empty = the game's own value)
+			local f = ClassicBuild.node(inputRow(def, order), ClassicTree.STYLES)
+			f.Parent = list
+			r = { frame = f, label = f.N, input = f.Input }
+			local inp = r.input
+			inp.PlaceholderText = "Game"
+			inp.Text = Settings.boxText(s, def)
+			life:connect(inp.FocusLost, function()
+				if not Settings.setBox(s, def, inp.Text) then E.bus:emit("status", "Type a number, or nothing for the game's own", true) end
+				inp.Text = Settings.boxText(s, def)
+			end)
+			local function show() inp.Text = Settings.boxText(s, def) end
+			classic.offs[#classic.offs + 1] = s:changed(key, show)
+			classic.offs[#classic.offs + 1] = s:changed(def.onKey, show)
 		elseif def.kind == "toggle" then
 			local f = ClassicBuild.node(toggleRow(def, order), ClassicTree.STYLES)
 			f.Parent = list

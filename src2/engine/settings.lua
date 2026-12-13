@@ -187,23 +187,24 @@ Settings.SCHEMA = {
 	-- (V2.38.16's 5 sound settings went with V2.38.17: a V2 Settings.json that has them converts without them)
 
 	-- (V3.16, the Physics tab: a switch and a value per character value, world/physics. Off = the game's own value;
-	-- on = held every frame and saved in the run. Shown only in the Physics tab of both interfaces)
-	row("physWalkSpeedOn", nil, "Physics", 0, { physics = true, desc = "Holds your walk speed at the value below" }),
-	row("physWalkSpeed", nil, "Physics", 16, { kind = NUM, min = 0, max = 1000, physics = true, desc = "Studs a second (Roblox: 16)" }),
-	row("physJumpPowerOn", nil, "Physics", 0, { physics = true, desc = "Holds your jump power at the value below" }),
-	row("physJumpPower", nil, "Physics", 50, { kind = NUM, min = 0, max = 1000, physics = true, desc = "The jump's starting speed (Roblox: 50)" }),
-	row("physGravityOn", nil, "Physics", 0, { physics = true, desc = "Holds the world's gravity at the value below" }),
-	row("physGravity", nil, "Physics", 196.2, { kind = NUM, min = 0, max = 1000, physics = true, desc = "Studs a second squared (Roblox: 196.2)" }),
-	row("physHipHeightOn", nil, "Physics", 0, { physics = true, desc = "Holds how high your body floats above the floor" }),
-	row("physHipHeight", nil, "Physics", 2, { kind = NUM, min = -10, max = 50, physics = true, desc = "Studs (R15 is about 2, R6 0)" }),
-	row("physMaxSlopeOn", nil, "Physics", 0, { physics = true, desc = "Holds the steepest slope you can walk up" }),
-	row("physMaxSlope", nil, "Physics", 89, { kind = NUM, min = 0, max = 89, physics = true, desc = "Degrees (Roblox: 89)" }),
-	row("physAutoRotateOn", nil, "Physics", 0, { physics = true, desc = "Holds whether your character turns to where it walks" }),
-	row("physAutoRotate", nil, "Physics", 1, { physics = true, desc = "On: turns to where it walks (Roblox: on)" }),
-	row("physFrictionOn", nil, "Physics", 0, { physics = true, desc = "Holds your body's friction" }),
-	row("physFriction", nil, "Physics", 0.3, { kind = NUM, min = 0, max = 2, physics = true, desc = "0 = ice-like, 2 = very grippy (Roblox: 0.3)" }),
-	row("physDensityOn", nil, "Physics", 0, { physics = true, desc = "Holds how heavy your body is" }),
-	row("physDensity", nil, "Physics", 0.7, { kind = NUM, min = 0.01, max = 100, physics = true, desc = "Weight per size (Roblox: 0.7)" }),
+	-- on = held every frame and saved in the run. Shown only in the Physics tab of both interfaces. 3.18: the tab shows
+	-- the values only, as boxes: an empty box = the switch off (onKey / switchFor link the two, Settings.setBox))
+	row("physWalkSpeedOn", nil, "Physics", 0, { physics = true, switchFor = "physWalkSpeed", desc = "Holds your walk speed at the value below" }),
+	row("physWalkSpeed", nil, "Physics", 16, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physWalkSpeedOn", desc = "Studs a second (Roblox: 16); empty: the game's own" }),
+	row("physJumpPowerOn", nil, "Physics", 0, { physics = true, switchFor = "physJumpPower", desc = "Holds your jump power at the value below" }),
+	row("physJumpPower", nil, "Physics", 50, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physJumpPowerOn", desc = "The jump's starting speed (Roblox: 50); empty: the game's own" }),
+	row("physGravityOn", nil, "Physics", 0, { physics = true, switchFor = "physGravity", desc = "Holds the world's gravity at the value below" }),
+	row("physGravity", nil, "Physics", 196.2, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physGravityOn", desc = "Studs a second squared (Roblox: 196.2); empty: the game's own" }),
+	row("physHipHeightOn", nil, "Physics", 0, { physics = true, switchFor = "physHipHeight", desc = "Holds how high your body floats above the floor" }),
+	row("physHipHeight", nil, "Physics", 2, { kind = NUM, min = -10, max = 50, physics = true, onKey = "physHipHeightOn", desc = "Studs (R15 is about 2, R6 0); empty: the game's own" }),
+	row("physMaxSlopeOn", nil, "Physics", 0, { physics = true, switchFor = "physMaxSlope", desc = "Holds the steepest slope you can walk up" }),
+	row("physMaxSlope", nil, "Physics", 89, { kind = NUM, min = 0, max = 89, physics = true, onKey = "physMaxSlopeOn", desc = "Degrees (Roblox: 89); empty: the game's own" }),
+	row("physAutoRotateOn", nil, "Physics", 0, { physics = true, switchFor = "physAutoRotate", desc = "Holds whether your character turns to where it walks" }),
+	row("physAutoRotate", nil, "Physics", 1, { physics = true, onKey = "physAutoRotateOn", desc = "On: turns to where it walks (Roblox: on); empty: the game's own" }),
+	row("physFrictionOn", nil, "Physics", 0, { physics = true, switchFor = "physFriction", desc = "Holds your body's friction" }),
+	row("physFriction", nil, "Physics", 0.3, { kind = NUM, min = 0, max = 2, physics = true, onKey = "physFrictionOn", desc = "0 = ice-like, 2 = very grippy (Roblox: 0.3); empty: the game's own" }),
+	row("physDensityOn", nil, "Physics", 0, { physics = true, switchFor = "physDensity", desc = "Holds how heavy your body is" }),
+	row("physDensity", nil, "Physics", 0.7, { kind = NUM, min = 0.01, max = 100, physics = true, onKey = "physDensityOn", desc = "Weight per size (Roblox: 0.7); empty: the game's own" }),
 }
 -- the names the Settings window shows (a V2 row shows its V2 name)
 local NAMES = {
@@ -371,6 +372,33 @@ function Settings:changed(key, f)
 		local i = table.find(list, f)
 		if i then table.remove(list, i) end
 	end
+end
+
+-- (3.18, the Physics tab's boxes) a held value's box: "" while it isn't held (the game's own), else the value (On / Off
+-- for a switch value)
+function Settings.boxText(store, def)
+	if not store:on(def.onKey) then return "" end
+	local v = store:get(def.key)
+	if def.kind == "toggle" then return (v ~= 0) and "On" or "Off" end
+	return tostring(v)
+end
+local ON_WORDS = { on = 1, ["true"] = 1, yes = 1, ["1"] = 1, off = 0, ["false"] = 0, no = 0, ["0"] = 0 }
+-- what was typed in it: empty = let go; a value = held at it (on / off for a switch value); false = refused
+function Settings.setBox(store, def, text)
+	local t = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if t == "" then
+		store:set(def.onKey, 0)
+		return true
+	end
+	local v
+	if def.kind == "toggle" then
+		v = ON_WORDS[t:lower()]
+	else
+		v = tonumber(t)
+	end
+	if v == nil or store:set(def.key, v) == false then return false end
+	store:set(def.onKey, 1)
+	return true
 end
 
 return Settings

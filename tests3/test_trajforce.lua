@@ -3,7 +3,7 @@
 -- (world/trajectory/force: every 1/240 s step), Roblox's rules as measured live and read in Eternal Obbying's Mid2026
 -- era: walking closes 62.5 % of the gap a step within 741.6 (floor) / 143 (air); the target follows the floor, a too
 -- steep one cancels the part up it; Jumping pushes the speed along the jump to the jump speed and steers nothing; the
--- hip spring only pushes up (headless)
+-- hip spring pushes up below the rest height and (3.18) pulls down above it, as far as Hip Height lets it (headless)
 -- ================================================================================================
 check(boot(30), "boots")
 local Control = __T3("world/trajectory/control")
@@ -121,14 +121,16 @@ do
 	near((at - c.desiredVel3).Magnitude, 0, 1e-9, "at the target: kept exactly (live: 13.86 out / 8.00 up for 26 steps)")
 	local flatC = Control.frame("Running", flatFloor, { move = Vector3.new(1, 0, 0) }, st)
 	local v2 = Force.step("Running", flatC, Vector3.new(16, -2, 0), Vector3.new(0, 3.5, 0), H, G, 53, UP)
-	near(v2.Y, -2 - G * H, 1e-9, "on a floor above rest: gravity as before (live: a 0.5 step down falls by gravity)")
+	near(v2.Y, -2 + (3011 * -0.233 + 110.27 * 2 - G) * H, 1e-6, "on a floor above rest: gravity and the hip spring's pull (3.18)")
 end
 
-section("the hip spring pushes only up")
+section("the hip spring pushes up only below the rest height")
 do
 	local c = Control.frame("Running", flatFloor, {}, st)
 	local above = Force.step("Running", c, Vector3.zero, Vector3.new(0, 3.5, 0), H, G, 53, UP)
-	near(above.Y, -G * H, 1e-9, "above rest: gravity")
+	-- (3.18, live R6 Hip Height 0, standing, lifted 0.5: 0 -> -3.75 -> -5.78 down, gravity and the spring's capped pull)
+	near(above.Y, -3.75, 0.1, "above rest: pulled down (live -3.75)")
+	near(Force.step("Running", c, above, Vector3.new(0, 3.484, 0), H, G, 53, UP).Y, -5.78, 0.1, "then -5.78")
 	local below = Force.step("Running", c, Vector3.zero, Vector3.new(0, 2.8, 0), H, G, 53, UP)
 	near(below.Y, 3011 * 0.2 * H, 1e-6, "0.2 below: the live spring, gravity cancelled")
 	local landed = Force.step("Landed", c, Vector3.new(0, -10, 0), Vector3.new(0, 2.8, 0), H, G, 53, UP)
@@ -144,5 +146,22 @@ do
 	check(v.Y == v.Y and v.X == v.X, "no NaN")
 	local z = Control.frame("Running", flatFloor, { move = Vector3.zero }, { walkSpeed = 0, maxSlope = 89 })
 	eq(z.desiredVel, Vector3.zero, "WalkSpeed 0: no target")
+end
+section("3.18: above the rest height the hip spring pulls down (live)")
+do
+	-- (live R6, landed at a jump's top 7.27 over the rest height: the downward speed closed in on a target each step with
+	-- the spring's damping (45.76 % a step), the target 28.2 / 47.4 / 74.7 / 142.9 at Hip Height 8 / 15 / 25 / 50 = the
+	-- spring with its reach capped at 0.1 x Hip Height + 0.233; below the target only gravity, never a push up)
+	local G2 = 196.2
+	local function step(hh, vy, over)
+		local c = Control.frame("Landed", flatFloor, { move = Vector3.zero }, { walkSpeed = 16, maxSlope = 89, ground = 3 + hh, hipHeight = hh })
+		return Force.step("Landed", c, Vector3.new(0, vy, 0), Vector3.new(0, 3 + hh + over, 0), H, G2, 53, UP).Y
+	end
+	near(step(8, -0.14, 7.27), -13.82, 0.4, "Hip Height 8: -0.14 -> -13.82 in one step")
+	near(step(8, -13.82, 7.21), -21.24, 0.4, "then -21.24")
+	near(step(50, -102.18, 6.57), -121.60, 0.6, "Hip Height 50: -102.18 -> -121.60")
+	near(step(15, -0.96, 7.27), -23.02, 0.5, "Hip Height 15: -0.96 -> -23.02")
+	near(step(8, -29.43, 6.66), -29.43 - G2 * H, 1e-6, "faster than the target: gravity only, no push up")
+	near(step(0, -40, 2), -40 - G2 * H, 1e-6, "Hip Height 0 landing at 40 down: gravity only")
 end
 finish()

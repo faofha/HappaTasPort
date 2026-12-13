@@ -34,6 +34,7 @@ function Control.frame(state, f, input, st, effect)
 		steep = false, floorVel = Vector3.zero }
 	if not found then return ctrl end
 	ctrl.desiredAlt = f.y + (st.ground or Sense.HIP)
+	ctrl.hipHeight = st.hipHeight or ((st.ground or Sense.HIP) - Sense.HIP) -- (Humanoid.HipHeight; R6 when left out)
 	ctrl.maxAccel = Control.CAP_FLOOR * ((f.friction or PLASTIC) / PLASTIC)
 	local e = effect and f.part and effect(f.part)
 	if e and e.kind == "conveyor" then

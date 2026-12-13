@@ -59,7 +59,7 @@ function Classic.new(ui)
 	self.settingsRows = SettingsRows.build(self)
 	-- (V3.16: the Physics tab, the Physics rows only, and its Reset)
 	self.physicsRows = SettingsRows.build(self, { list = "MainMenu.PhysicsFrame.List", scroller = "MainMenu.PhysicsFrame",
-		top = 52, shown = function(def) return def.physics == true end })
+		top = 52, shown = function(def) return def.physics == true and not def.switchFor end })
 	self.controlRows = ControlsRows.build(self)
 	self.saves = Saves.build(self)
 	self.stats = ClassicStats.new(self)

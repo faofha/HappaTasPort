@@ -56,7 +56,7 @@ function Compact.new(ui)
 	self.pieces[#self.pieces + 1] = self.settingsPage
 	-- (PHYSICS: the same page with only the Physics rows, V3.16)
 	self.physicsPage = TSettings.build(self, { page = self.pages.physics, sections = { "Physics" },
-		shown = function(def) return def.physics == true end })
+		shown = function(def) return def.physics == true and not def.switchFor end })
 	self.pieces[#self.pieces + 1] = self.physicsPage
 	-- (KEYS: its own key boxes, V3.1)
 	self.keys = TKeys.build(self, self.keysFrame, self:clippedCtx(self.pages.controls))

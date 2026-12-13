@@ -76,7 +76,17 @@ function TSettings.build(cp, opts)
 		local key, body = def.key, sec.body
 		local r = { def = def, section = sec }
 		local onHover = hoverFn(def.desc)
-		if def.kind == "toggle" then
+		if def.onKey then
+			-- (3.18, the Physics tab: a value box only; empty = the game's own value)
+			local p = keep(P.valueBox(ctx, body, def.name, { onHover = onHover, placeholder = "Game",
+				current = function() return Settings.boxText(s, def) end,
+				commit = function(t) return Settings.setBox(s, def, t) end }))
+			p:set(Settings.boxText(s, def))
+			local function show() p:set(Settings.boxText(s, def)) end
+			follow(key, show)
+			follow(def.onKey, show)
+			r.part, r.gui, r.h = p, p.gui, 22
+		elseif def.kind == "toggle" then
 			local p = keep(P.checkbox(ctx, body, def.name, { onHover = onHover, onChange = function(on) s:set(key, on and 1 or 0) end }))
 			p:set(s:get(key) == 1)
 			follow(key, function(v) p:set(v == 1) end)
@@ -212,7 +222,10 @@ function TSettings:resetSection(entry)
 		SettingsWin.applyLook(self.E, "Default")
 		return
 	end
-	for _, r in ipairs(entry.rows) do s:set(r.def.key, r.def.default) end
+	for _, r in ipairs(entry.rows) do
+		s:set(r.def.key, r.def.default)
+		if r.def.onKey then s:set(r.def.onKey, 0) end -- (a Physics box: empty, the game's own value)
+	end
 end
 
 local function matches(def, q)
