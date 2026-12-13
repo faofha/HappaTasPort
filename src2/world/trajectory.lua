@@ -3,7 +3,7 @@
 --  Show Trajectory mods. Green: where the character goes with the keys held now; red: where it goes if it jumps now
 --  (only while jump isn't held and a jump can start: on the floor or in coyote time). Predicted by world/trajectory/sim
 --  from the character's real position and speed (Idle, recording) or the paused frame's (Create, paused), for
---  Trajectory Time seconds, every frame while moving (phones too, 3.19) and once per change while paused, within a time budget.
+--  Trajectory Time seconds, every frame while moving (phones too, 3.19) and once per change while paused, each finished in its frame.
 --  Settings: Show Trajectory, Trajectory Time, Show Trajectory In (Idle / Create). Never in Test. The lines only
 --  draw: they never move the character, touch the world or change the run.
 -- ================================================================================================
@@ -18,11 +18,11 @@ Trajectory.Beats = Beats -- (3.18, for live checks)
 Trajectory.Sim = Sim -- (this copy's predictor, for live checks: several loaded builds leave several in memory)
 
 local GREEN, RED = Color3.fromRGB(0, 255, 0), Color3.fromRGB(255, 60, 60)
--- (seconds of work per update: green may use 60 % of it, red the rest. The lines are worked out again on every frame
--- the character or its keys change (every 4th frame before: it looked slow to follow). Live, 1 s lines: both together
--- about 0.6 - 1.2 ms walking in the open, more near walls and moving parts; the budget cuts a line short rather than
--- the frame going over it)
-local BUDGET = 0.003
+-- (3.19: no budget per frame: every line is finished in the frame it starts, however long that frame then takes. Live
+-- with a 3 ms budget a line walking a curve took ~3 frames on open floor and ~6 near beat blocks, the old line shown
+-- meanwhile; one update (both lines, 1 s ahead, 165 FPS) is ~4.3 - 5.6 ms there and ~12 - 15 ms near beat blocks.
+-- self.budget (seconds) brings the old split over frames back, for tests)
+local BUDGET = math.huge
 local MAX_JOB = 1 -- (seconds: a line not done by then is cut, whatever the device)
 local TRIM_NEAR = 2 -- (studs: the character this close to a finished line is on it)
 local EVERY = 1 -- (frames between updates while the character moves)
@@ -979,8 +979,7 @@ function Trajectory:onFrameEnd(dt)
 	local pending = self.pending
 	local st = self:start(paused)
 	local t0 = os.clock()
-	-- (the lines are worked out as a job: within the budget each frame, over as many frames as a slow device needs,
-	-- never cut short; live on a PC a 1 s line took ~4 ms and every one was cut at the 3 ms budget, a phone's far more)
+	-- (the lines are worked out as a job, finished this frame (3.19); with a test budget over as many frames as it needs)
 	self.job = coroutine.create(function()
 		local time = E.settings:get("trajectoryTime")
 		self.movers = self:findMovers(paused, st.pos, 16 + 60 * time)

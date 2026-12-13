@@ -2018,7 +2018,7 @@ do
 	check(row ~= nil and row.section == "Trajectory", "Show TAS Path, in the Trajectory section")
 end
 
-section("a slow device: the line takes more frames, it isn't cut (live: every PC line was cut at 3 ms, phones far more)")
+section("a slow device: the line is finished in its frame, it isn't cut (live: every PC line was cut at 3 ms, phones far more)")
 do
 	key(Enum.KeyCode.One)
 	M.steps(4)
@@ -2031,6 +2031,10 @@ do
 	TR:clear()
 	TR.lines = {}
 	h2:Move(Vector3.new(1, 0, 0))
+	-- (3.19: every line is finished in the frame it starts, however long it takes)
+	local r0 = TR.runs
+	M.step(1 / 60)
+	check(TR.runs > r0 and TR.job == nil, "a slow device: the line is done in the frame it started (" .. (TR.runs - r0) .. " started, job left: " .. tostring(TR.job ~= nil) .. ")")
 	local full = false
 	for _ = 1, 400 do
 		M.step(1 / 60)
