@@ -4,7 +4,7 @@ TASpectrum (formerly HappaTAS) as **one client-side Luau script** for Roblox exe
 (tool-assisted speedrun) runs frame by frame and saves them as compact `.tas` files in
 `<executor workspace>/TASpectrum/<PlaceId>/`.
 
-**Latest version: TASpectrum V3.14**: two interfaces, HappaTAS (V2's menu, the default) and Tasability, with a
+**Latest version: TASpectrum V3.15**: two interfaces, HappaTAS (V2's menu, the default) and Tasability, with a
 Show Trajectory line that follows Roblox's own character rules at your frame rate, an exact slow-motion speed hack and Glide Manipulation, on top of TASpectrum 3.0 (then called TASpectrum), a rewrite
 from scratch of HappaTAS V2.38.17 with a library for your runs and smaller files that save faster. Every V2
 feature stays, and your old runs and settings carry over.
@@ -291,9 +291,15 @@ of V2's size. Versions 1 - 5 are V2's (v5: kit events and the speed hack factor,
 
 ## Version history (short)
 
-The update log in the script (HappaTAS's More page, Tasability's MORE tab) just says "Release"; the history is
-below.
+The update log in the script (HappaTAS's More page, Tasability's MORE tab) shows V3.14 ("Optimization fixes")
+and V3.13 ("Release"); the history is below.
 
+- **HappaTAS V3.15**: client objects and the EToH kit after going back: the kit's scripts run every frame while
+  paused again, and its clock goes to the shown frame's time (paused or unpausing), so keys and other parts the kit
+  moves by time show where they were on that frame and its waits pick up where they were; loose (unanchored)
+  client objects such as the rope platforms and the kit's MovingPlatform are recorded on every frame, also out of
+  view, so pausing, going back and unpausing puts them back where they were, with their speed; character parts
+  (yours after a respawn, or another player's) are never taken for client objects.
 - **HappaTAS V3.14**: less lag on long runs, on PC and phones: going back, scrubbing and seeking cost the same
   at any run length; pausing and unpausing no longer read the whole run again (the TAS path, timed buttons, client objects, kit turrets, pushboxes, vanishers and
   the held keys only look at the new frames, and drop the ones a cut removes): on a 30,000-frame run going back,

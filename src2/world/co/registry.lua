@@ -49,10 +49,15 @@ local function nameHint(n)
 		or n:find("[Vv]anish") or n:find("[Ff]ad") or n:find("[Dd]isappear")
 end
 
+-- (a model with a Humanoid, or a player's character before its Humanoid is there: live, a respawned character's
+-- limbs and another player's got registered and were held like client objects)
+local Players = import("platform/env").svc("Players")
 local function insideCharacter(part)
 	local inst = part.Parent
 	while inst and inst ~= workspace do
-		if inst:IsA("Model") and inst:FindFirstChildOfClass("Humanoid") then return true end
+		if inst:IsA("Model") and (inst:FindFirstChildOfClass("Humanoid") or Players:GetPlayerFromCharacter(inst)) then
+			return true
+		end
 		inst = inst.Parent
 	end
 	return false
@@ -100,6 +105,7 @@ function Registry.new(onStatus)
 		-- held parts: orig[part] = its Anchored before TASpectrum held it, origVel[part] = { lin, ang, cf }
 		orig = {}, origVel = {}, frozen = false,
 		shown = {}, -- id -> what the player last wrote (V2 CO.shown)
+		kitOwned = setmetatable({}, { __mode = "k" }), -- parts the kit objects hide (pushboxes): their properties are theirs
 		lost = {},  -- held parts a game script let go since the last pass (V2 play.lost)
 		playActive = false, -- (V2 play.active: a release puts parts on their registration state)
 		frameNo = 0, -- frames recorded so far (the recorder keeps it; s.regN = frameNo at registration)
@@ -319,6 +325,13 @@ function Registry:register(part)
 	self:unwatch(part)
 end
 
+-- a registered part that turned out to be a character's: given back as it was, then forgotten
+function Registry:releaseCharacterPart(part)
+	local was = self.orig[part]
+	if was ~= nil then pcall(function() part.Anchored = was end) end
+	self:unregister(part)
+end
+
 function Registry:unregister(part)
 	self:unwatch(part)
 	local id = self.ids[part]
@@ -383,6 +396,14 @@ function Registry:enable()
 			end)
 		elseif inst:IsA("BasePart") then
 			self:register(inst)
+		elseif inst:IsA("Humanoid") then
+			-- (a Humanoid that comes after its model's parts: they were a character all along)
+			local model = inst.Parent
+			if model and model ~= workspace then
+				for _, d in ipairs(model:GetDescendants()) do
+					if d:IsA("BasePart") and self.ids[d] then self:releaseCharacterPart(d) end
+				end
+			end
 		end
 	end)
 	self.remConn = workspace.DescendantRemoving:Connect(function(inst)

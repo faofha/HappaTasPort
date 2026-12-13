@@ -219,6 +219,23 @@ do
 			end
 		end
 	end
+	-- Unpausing on an earlier frame: the kit's time jumps to that frame's (KitClockPlugin:onRestoreUnpause). Kit
+	-- code that reads os.clock as a position (a key's spin: rotation = os.clock() x speed) shows that frame again;
+	-- the waits and tweens going on keep the time they had left (their own state can't go back): every target and
+	-- start moves with the clock (live, before: a kit key 86 degrees off after going back and unpausing)
+	function KC.Shift(d)
+		d = tonumber(d) or 0
+		if d ~= d or d == 0 then return end
+		K0 = K0 + d
+		for _, e in ipairs(waiting) do
+			e.target, e.start = e.target + d, e.start + d
+		end
+		if minTarget < math.huge then minTarget = minTarget + d end
+		for _, tw in ipairs(tweens) do
+			if tw.startK then tw.startK = tw.startK + d end
+		end
+	end
+
 	local function endTweens()
 		local list = tweens
 		tweens = {}
@@ -393,16 +410,9 @@ do
 		if engine.time:stepping() then return engine.time:stepDt() end
 		return (tonumber(dt) or 0) * rate
 	end
-	-- (while paused the kit stands still, so its listeners are not called and the signal's list, ~26 us a call
-	-- live, is read every SCAN_PAUSED frames, to switch off one the kit connects meanwhile; every frame otherwise,
-	-- and on the first frame after the rate changed)
-	local SCAN_PAUSED = 8
-	local scanAge = { Heartbeat = math.huge, PostSimulation = math.huge }
-	local scanPaused = {}
 	local function giveBack(name)
 		for _, c in pairs(taken[name]) do pcall(function() c:Enable() end) end
 		taken[name] = {}
-		scanAge[name] = math.huge
 	end
 	-- the kit's listeners on the signal (newly connected ones are taken over, disconnected ones dropped), then
 	-- each one called with the kit's dt
@@ -415,39 +425,30 @@ do
 				Env.debugNote("getconnections unavailable; the kit's frame listeners keep real time")
 			end
 			if next(mine) then giveBack(name) end
-			scanAge[name], scanPaused[name] = math.huge, nil
 			return
 		end
-		local paused = rate == 0 and not (KC.timeFS ~= nil and KC.timeFS.on)
-		local age = scanAge[name] + 1
-		if not (paused and scanPaused[name] and age < SCAN_PAUSED) then
-			local okL, list = pcall(Env.getconnections, RunService[name])
-			if not okL or type(list) ~= "table" then return end
-			local seen = {}
-			for _, c in ipairs(list) do
-				local okF, f = pcall(function() return c.Function end)
-				if okF and f and (mine[f] or kitFunction(f)) then
-					if not mine[f] then
-						if not pcall(function() c:Disable() end) then f = nil end
-						if f then mine[f] = c end
-					end
-					if f then seen[f] = true end
+		local okL, list = pcall(Env.getconnections, RunService[name])
+		if not okL or type(list) ~= "table" then return end
+		local seen = {}
+		for _, c in ipairs(list) do
+			local okF, f = pcall(function() return c.Function end)
+			if okF and f and (mine[f] or kitFunction(f)) then
+				if not mine[f] then
+					if not pcall(function() c:Disable() end) then f = nil end
+					if f then mine[f] = c end
 				end
+				if f then seen[f] = true end
 			end
-			for f in pairs(mine) do
-				if not seen[f] then mine[f] = nil end -- (the kit disconnected it)
-			end
-			age = 0
 		end
-		scanAge[name], scanPaused[name] = age, paused
-		-- (paused: kept switched off and not called, their dt would be 0; so one the kit disconnected meanwhile is
-		-- never called again)
-		if paused then return end
 		local kdt = KC.FrameDt(dt)
 		for f in pairs(mine) do
-			-- (a kit function runs on a thread of its own: game code would take this thread's CoreGui access)
-			local okS, err = pcall(realTask.spawn, f, kdt)
-			if not okS then engine.errs:report("kit clock", err) end
+			if not seen[f] then
+				mine[f] = nil -- (the kit disconnected it)
+			else
+				-- (a kit function runs on a thread of its own: game code would take this thread's CoreGui access)
+				local okS, err = pcall(realTask.spawn, f, kdt)
+				if not okS then engine.errs:report("kit clock", err) end
+			end
 		end
 	end
 	KC.FrameEvents = taken
@@ -550,6 +551,9 @@ KitClockPlugin.__index = KitClockPlugin
 function KitClockPlugin.new(E)
 	engine = E
 	local self = setmetatable({ E = E, KC = KC, rate = 1 }, KitClockPlugin)
+	-- (the kit's time of each recorded frame, in memory only: moved with the frames by cuts and optimize)
+	local noop = function() end
+	E.tl:addColumn("kitT", "list", 1, { save = false, toV2 = noop, fromV2 = noop })
 	KC.timeFS = E.time.SH and E.time.SH.FS
 	E.life:own(function() KC.Disable() end)
 	E.life:own(E.settings:changed("kitScriptsOnTasClock", function(v)
@@ -573,7 +577,20 @@ function KitClockPlugin:wait(d) return KC.Wait(d) end
 function KitClockPlugin:delay(d, f, ...) return KC.Delay(d, f, ...) end
 function KitClockPlugin:tween(...) return KC.Tween(...) end
 -- (the kit's time of each recorded frame: a pause goes back to the last one)
-function KitClockPlugin:begin(tl, i) KC.Mark(tl, i) end
+function KitClockPlugin:begin(tl, i)
+	KC.Mark(tl, i)
+	tl:setList("kitT", i, KC.Now())
+end
 function KitClockPlugin:onRewind(tl, n) KC.Rewind(tl, n) end
+-- (paused on frame i, or unpausing on it: the kit's time goes back (or on) to the time it had there, so kit code
+-- that reads os.clock as a position shows that frame; runs loaded from a file have none)
+local function toFrame(tl, i)
+	local k = tl:getList("kitT", i)
+	-- (only a real difference: paused on the frame just recorded the clock is already there, and moving the kit's
+	-- waits by rounding noise can make a wait due on the boundary come back a frame early or late)
+	if type(k) == "number" and math.abs(k - KC.Now()) > 1e-3 then KC.Shift(k - KC.Now()) end
+end
+function KitClockPlugin:onShowFrame(tl, i) toFrame(tl, i) end
+function KitClockPlugin:onRestoreUnpause(tl, i) toFrame(tl, i) end
 
 return KitClockPlugin

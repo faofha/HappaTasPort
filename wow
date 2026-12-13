@@ -1,4 +1,4 @@
--- TASpectrum V3.14 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.15 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.14",
-		LABEL = "V3.14",
+		VERSION = "3.15",
+		LABEL = "V3.15",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -7031,10 +7031,13 @@ __mods["world/co/registry"] = function(import)
 			or n:find("[Ll]ight.*[Rr]everter")
 			or n:find("[Vv]anish") or n:find("[Ff]ad") or n:find("[Dd]isappear")
 	end
+	local Players = import("platform/env").svc("Players")
 	local function insideCharacter(part)
 		local inst = part.Parent
 		while inst and inst ~= workspace do
-			if inst:IsA("Model") and inst:FindFirstChildOfClass("Humanoid") then return true end
+			if inst:IsA("Model") and (inst:FindFirstChildOfClass("Humanoid") or Players:GetPlayerFromCharacter(inst)) then
+				return true
+			end
 			inst = inst.Parent
 		end
 		return false
@@ -7076,6 +7079,7 @@ __mods["world/co/registry"] = function(import)
 			enabled = false, scanDone = false, scanning = false, descConn = nil, remConn = nil,
 			orig = {}, origVel = {}, frozen = false,
 			shown = {},
+			kitOwned = setmetatable({}, { __mode = "k" }),
 			lost = {},
 			playActive = false,
 			frameNo = 0,
@@ -7266,6 +7270,11 @@ __mods["world/co/registry"] = function(import)
 		self.nRegistered = self.nRegistered + 1
 		self:unwatch(part)
 	end
+	function Registry:releaseCharacterPart(part)
+		local was = self.orig[part]
+		if was ~= nil then pcall(function() part.Anchored = was end) end
+		self:unregister(part)
+	end
 	function Registry:unregister(part)
 		self:unwatch(part)
 		local id = self.ids[part]
@@ -7325,6 +7334,13 @@ __mods["world/co/registry"] = function(import)
 				end)
 			elseif inst:IsA("BasePart") then
 				self:register(inst)
+			elseif inst:IsA("Humanoid") then
+				local model = inst.Parent
+				if model and model ~= workspace then
+					for _, d in ipairs(model:GetDescendants()) do
+						if d:IsA("BasePart") and self.ids[d] then self:releaseCharacterPart(d) end
+					end
+				end
 			end
 		end)
 		self.remConn = workspace.DescendantRemoving:Connect(function(inst)
@@ -7462,6 +7478,7 @@ __mods["world/co/recorder"] = function(import)
 		local rad = s.rad
 		local maxR = R.RADIUS + rad
 		if d2 > maxR * maxR then return false, sqrt(d2) - maxR end
+		if not s.an then return true end
 		if strict then
 			if d2 <= 625 then return true end
 			if s.tr >= 1 and part.LocalTransparencyModifier >= 1 then return false end
@@ -8247,7 +8264,7 @@ __mods["world/co/player"] = function(import)
 			end
 			sh.cf, sh.t, sh.v = cf, t, v
 		end
-		if (not renderPass and sh.pv ~= v) or rs.pd then
+		if ((not renderPass and sh.pv ~= v) or rs.pd) and not R.kitOwned[part] then
 			if rs.pd then
 				sh[I_TR], sh[I_CC], sh[I_COL], sh[I_SZ], sh[I_MAT] = nil, nil, nil, nil, nil
 			end
@@ -13370,6 +13387,18 @@ __mods["world/kit/clock"] = function(import)
 				end
 			end
 		end
+		function KC.Shift(d)
+			d = tonumber(d) or 0
+			if d ~= d or d == 0 then return end
+			K0 = K0 + d
+			for _, e in ipairs(waiting) do
+				e.target, e.start = e.target + d, e.start + d
+			end
+			if minTarget < math.huge then minTarget = minTarget + d end
+			for _, tw in ipairs(tweens) do
+				if tw.startK then tw.startK = tw.startK + d end
+			end
+		end
 		local function endTweens()
 			local list = tweens
 			tweens = {}
@@ -13523,13 +13552,9 @@ __mods["world/kit/clock"] = function(import)
 			if engine.time:stepping() then return engine.time:stepDt() end
 			return (tonumber(dt) or 0) * rate
 		end
-		local SCAN_PAUSED = 8
-		local scanAge = { Heartbeat = math.huge, PostSimulation = math.huge }
-		local scanPaused = {}
 		local function giveBack(name)
 			for _, c in pairs(taken[name]) do pcall(function() c:Enable() end) end
 			taken[name] = {}
-			scanAge[name] = math.huge
 		end
 		local function runFrame(name, dt)
 			local mine = taken[name]
@@ -13539,36 +13564,29 @@ __mods["world/kit/clock"] = function(import)
 					Env.debugNote("getconnections unavailable; the kit's frame listeners keep real time")
 				end
 				if next(mine) then giveBack(name) end
-				scanAge[name], scanPaused[name] = math.huge, nil
 				return
 			end
-			local paused = rate == 0 and not (KC.timeFS ~= nil and KC.timeFS.on)
-			local age = scanAge[name] + 1
-			if not (paused and scanPaused[name] and age < SCAN_PAUSED) then
-				local okL, list = pcall(Env.getconnections, RunService[name])
-				if not okL or type(list) ~= "table" then return end
-				local seen = {}
-				for _, c in ipairs(list) do
-					local okF, f = pcall(function() return c.Function end)
-					if okF and f and (mine[f] or kitFunction(f)) then
-						if not mine[f] then
-							if not pcall(function() c:Disable() end) then f = nil end
-							if f then mine[f] = c end
-						end
-						if f then seen[f] = true end
+			local okL, list = pcall(Env.getconnections, RunService[name])
+			if not okL or type(list) ~= "table" then return end
+			local seen = {}
+			for _, c in ipairs(list) do
+				local okF, f = pcall(function() return c.Function end)
+				if okF and f and (mine[f] or kitFunction(f)) then
+					if not mine[f] then
+						if not pcall(function() c:Disable() end) then f = nil end
+						if f then mine[f] = c end
 					end
+					if f then seen[f] = true end
 				end
-				for f in pairs(mine) do
-					if not seen[f] then mine[f] = nil end
-				end
-				age = 0
 			end
-			scanAge[name], scanPaused[name] = age, paused
-			if paused then return end
 			local kdt = KC.FrameDt(dt)
 			for f in pairs(mine) do
-				local okS, err = pcall(realTask.spawn, f, kdt)
-				if not okS then engine.errs:report("kit clock", err) end
+				if not seen[f] then
+					mine[f] = nil
+				else
+					local okS, err = pcall(realTask.spawn, f, kdt)
+					if not okS then engine.errs:report("kit clock", err) end
+				end
 			end
 		end
 		KC.FrameEvents = taken
@@ -13658,6 +13676,8 @@ __mods["world/kit/clock"] = function(import)
 	function KitClockPlugin.new(E)
 		engine = E
 		local self = setmetatable({ E = E, KC = KC, rate = 1 }, KitClockPlugin)
+		local noop = function() end
+		E.tl:addColumn("kitT", "list", 1, { save = false, toV2 = noop, fromV2 = noop })
 		KC.timeFS = E.time.SH and E.time.SH.FS
 		E.life:own(function() KC.Disable() end)
 		E.life:own(E.settings:changed("kitScriptsOnTasClock", function(v)
@@ -13679,8 +13699,17 @@ __mods["world/kit/clock"] = function(import)
 	function KitClockPlugin:wait(d) return KC.Wait(d) end
 	function KitClockPlugin:delay(d, f, ...) return KC.Delay(d, f, ...) end
 	function KitClockPlugin:tween(...) return KC.Tween(...) end
-	function KitClockPlugin:begin(tl, i) KC.Mark(tl, i) end
+	function KitClockPlugin:begin(tl, i)
+		KC.Mark(tl, i)
+		tl:setList("kitT", i, KC.Now())
+	end
 	function KitClockPlugin:onRewind(tl, n) KC.Rewind(tl, n) end
+	local function toFrame(tl, i)
+		local k = tl:getList("kitT", i)
+		if type(k) == "number" and math.abs(k - KC.Now()) > 1e-3 then KC.Shift(k - KC.Now()) end
+	end
+	function KitClockPlugin:onShowFrame(tl, i) toFrame(tl, i) end
+	function KitClockPlugin:onRestoreUnpause(tl, i) toFrame(tl, i) end
 	return KitClockPlugin
 end
 __mods["world/kit/vanishers"] = function(import)
@@ -14651,14 +14680,18 @@ __mods["world/kit/objects"] = function(import)
 		local function hideBox(s)
 			if s.hidden or not (s.box and s.box.Parent) then return end
 			s.hidden = {}
+			local owned = engine.co.reg.kitOwned
 			for _, p in ipairs(boxParts(s.box)) do
+				owned[p] = true
 				s.hidden[p] = { p.Transparency, p.CanCollide, p.CanTouch, p.CanQuery }
 				pcall(function() p.Transparency = 1; p.CanCollide = false; p.CanTouch = false; p.CanQuery = false end)
 			end
 		end
 		local function unhideBox(s)
 			if not s.hidden then return end
+			local owned = engine.co.reg.kitOwned
 			for p, v in pairs(s.hidden) do
+				owned[p] = nil
 				if p.Parent then pcall(function() p.Transparency = v[1]; p.CanCollide = v[2]; p.CanTouch = v[3]; p.CanQuery = v[4] end) end
 			end
 			s.hidden = nil
@@ -19893,7 +19926,9 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
-		{ heading = "Release", bullets = {} },
+		{ heading = "V3.15", bullets = { "Client object and kit fixes" } },
+		{ heading = "V3.14", bullets = { "Optimization fixes" } },
+		{ heading = "V3.13", bullets = { "Release" } },
 	}
 	function UpdateLog.text()
 		local out = {}

@@ -804,14 +804,18 @@ do
 	local function hideBox(s)
 		if s.hidden or not (s.box and s.box.Parent) then return end
 		s.hidden = {}
+		local owned = engine.co.reg.kitOwned
 		for _, p in ipairs(boxParts(s.box)) do
+			owned[p] = true
 			s.hidden[p] = { p.Transparency, p.CanCollide, p.CanTouch, p.CanQuery }
 			pcall(function() p.Transparency = 1; p.CanCollide = false; p.CanTouch = false; p.CanQuery = false end)
 		end
 	end
 	local function unhideBox(s)
 		if not s.hidden then return end
+		local owned = engine.co.reg.kitOwned
 		for p, v in pairs(s.hidden) do
+			owned[p] = nil
 			if p.Parent then pcall(function() p.Transparency = v[1]; p.CanCollide = v[2]; p.CanTouch = v[3]; p.CanQuery = v[4] end) end
 		end
 		s.hidden = nil
