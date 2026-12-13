@@ -471,6 +471,25 @@ do
 	eq(bad, 0, "nothing else was")
 end
 
+section("3.18: the speed hack puts the kit's scripts on the TAS clock even with Sync Client Objects off")
+do
+	-- (live: Sync Client Objects off, speed hack 0.1x: beat blocks and gradient parts ran at full speed; the kit clock
+	-- follows Sync Client Objects, so it was off)
+	E.settings:set("syncClientObjects", 0)
+	steps(2)
+	eq(KC.patched, 0, "Sync Client Objects off: the kit's scripts on real time")
+	S.Set("Speed Hack", 1)
+	steps(2)
+	eq(KC.patched, 8, "the speed hack on: on the TAS clock")
+	check(KC.IsEnabled(), "the kit clock is on")
+	S.Set("Speed Hack", 0)
+	steps(2)
+	eq(KC.patched, 0, "the speed hack off again: real time again")
+	E.settings:set("syncClientObjects", 1)
+	steps(2)
+	eq(KC.patched, 8, "Sync Client Objects on: on the TAS clock")
+end
+
 section("no executor support: without getloadedmodules nothing is patched, nothing errors")
 do
 	local Env = __T3("platform/env")

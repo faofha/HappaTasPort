@@ -556,10 +556,13 @@ function KitClockPlugin.new(E)
 	E.tl:addColumn("kitT", "list", 1, { save = false, toV2 = noop, fromV2 = noop })
 	KC.timeFS = E.time.SH and E.time.SH.FS
 	E.life:own(function() KC.Disable() end)
-	E.life:own(E.settings:changed("kitScriptsOnTasClock", function(v)
-		if v ~= 0 then KC.Enable() else KC.Disable() end
-	end))
-	if E.settings:on("kitScriptsOnTasClock") then KC.Enable() end
+	-- (3.18: on while Kit Scripts On TAS Clock is, or while the speed hack is: slow motion slows the kit's beat blocks,
+	-- gradients and morphers too with Sync Client Objects off)
+	local function wanted() return E.settings:on("kitScriptsOnTasClock") or E.settings:on("speedHack") end
+	local function sync() if wanted() then KC.Enable() else KC.Disable() end end
+	E.life:own(E.settings:changed("kitScriptsOnTasClock", sync))
+	E.life:own(E.settings:changed("speedHack", sync))
+	if wanted() then KC.Enable() end
 	KC.StartLoops()
 	return self
 end

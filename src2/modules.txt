@@ -50,6 +50,7 @@ world/trajectory/sense
 world/trajectory/control
 world/trajectory/force
 world/trajectory/sim
+world/trajectory/beats
 world/trajectory/draw
 world/trajectory
 world/kit/clock

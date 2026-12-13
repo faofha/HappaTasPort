@@ -1,4 +1,4 @@
--- TASpectrum V3.17 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.18 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.17",
-		LABEL = "V3.17",
+		VERSION = "3.18",
+		LABEL = "V3.18",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -1587,22 +1587,22 @@ __mods["engine/settings"] = function(import)
 		row("classicBackground", nil, "HappaTAS look", "", { kind = "text", maxLength = 500, classicOnly = true, desc = "A picture link, a Roblox image id, or video:<Roblox video id>; empty = none" }),
 		row("classicBackgroundTransparency", nil, "HappaTAS look", 40, { kind = NUM, min = 0, max = 100, integer = true, classicOnly = true, desc = "How much the window colour shows over the background (%)" }),
 		row("classicBackgroundFit", nil, "HappaTAS look", "Crop", { kind = "choice", options = { "Crop", "Fit", "Stretch" }, classicOnly = true, desc = "How the background fills the menu" }),
-		row("physWalkSpeedOn", nil, "Physics", 0, { physics = true, desc = "Holds your walk speed at the value below" }),
-		row("physWalkSpeed", nil, "Physics", 16, { kind = NUM, min = 0, max = 1000, physics = true, desc = "Studs a second (Roblox: 16)" }),
-		row("physJumpPowerOn", nil, "Physics", 0, { physics = true, desc = "Holds your jump power at the value below" }),
-		row("physJumpPower", nil, "Physics", 50, { kind = NUM, min = 0, max = 1000, physics = true, desc = "The jump's starting speed (Roblox: 50)" }),
-		row("physGravityOn", nil, "Physics", 0, { physics = true, desc = "Holds the world's gravity at the value below" }),
-		row("physGravity", nil, "Physics", 196.2, { kind = NUM, min = 0, max = 1000, physics = true, desc = "Studs a second squared (Roblox: 196.2)" }),
-		row("physHipHeightOn", nil, "Physics", 0, { physics = true, desc = "Holds how high your body floats above the floor" }),
-		row("physHipHeight", nil, "Physics", 2, { kind = NUM, min = -10, max = 50, physics = true, desc = "Studs (R15 is about 2, R6 0)" }),
-		row("physMaxSlopeOn", nil, "Physics", 0, { physics = true, desc = "Holds the steepest slope you can walk up" }),
-		row("physMaxSlope", nil, "Physics", 89, { kind = NUM, min = 0, max = 89, physics = true, desc = "Degrees (Roblox: 89)" }),
-		row("physAutoRotateOn", nil, "Physics", 0, { physics = true, desc = "Holds whether your character turns to where it walks" }),
-		row("physAutoRotate", nil, "Physics", 1, { physics = true, desc = "On: turns to where it walks (Roblox: on)" }),
-		row("physFrictionOn", nil, "Physics", 0, { physics = true, desc = "Holds your body's friction" }),
-		row("physFriction", nil, "Physics", 0.3, { kind = NUM, min = 0, max = 2, physics = true, desc = "0 = ice-like, 2 = very grippy (Roblox: 0.3)" }),
-		row("physDensityOn", nil, "Physics", 0, { physics = true, desc = "Holds how heavy your body is" }),
-		row("physDensity", nil, "Physics", 0.7, { kind = NUM, min = 0.01, max = 100, physics = true, desc = "Weight per size (Roblox: 0.7)" }),
+		row("physWalkSpeedOn", nil, "Physics", 0, { physics = true, switchFor = "physWalkSpeed", desc = "Holds your walk speed at the value below" }),
+		row("physWalkSpeed", nil, "Physics", 16, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physWalkSpeedOn", desc = "Studs a second (Roblox: 16); empty: the game's own" }),
+		row("physJumpPowerOn", nil, "Physics", 0, { physics = true, switchFor = "physJumpPower", desc = "Holds your jump power at the value below" }),
+		row("physJumpPower", nil, "Physics", 50, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physJumpPowerOn", desc = "The jump's starting speed (Roblox: 50); empty: the game's own" }),
+		row("physGravityOn", nil, "Physics", 0, { physics = true, switchFor = "physGravity", desc = "Holds the world's gravity at the value below" }),
+		row("physGravity", nil, "Physics", 196.2, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physGravityOn", desc = "Studs a second squared (Roblox: 196.2); empty: the game's own" }),
+		row("physHipHeightOn", nil, "Physics", 0, { physics = true, switchFor = "physHipHeight", desc = "Holds how high your body floats above the floor" }),
+		row("physHipHeight", nil, "Physics", 2, { kind = NUM, min = -10, max = 50, physics = true, onKey = "physHipHeightOn", desc = "Studs (R15 is about 2, R6 0); empty: the game's own" }),
+		row("physMaxSlopeOn", nil, "Physics", 0, { physics = true, switchFor = "physMaxSlope", desc = "Holds the steepest slope you can walk up" }),
+		row("physMaxSlope", nil, "Physics", 89, { kind = NUM, min = 0, max = 89, physics = true, onKey = "physMaxSlopeOn", desc = "Degrees (Roblox: 89); empty: the game's own" }),
+		row("physAutoRotateOn", nil, "Physics", 0, { physics = true, switchFor = "physAutoRotate", desc = "Holds whether your character turns to where it walks" }),
+		row("physAutoRotate", nil, "Physics", 1, { physics = true, onKey = "physAutoRotateOn", desc = "On: turns to where it walks (Roblox: on); empty: the game's own" }),
+		row("physFrictionOn", nil, "Physics", 0, { physics = true, switchFor = "physFriction", desc = "Holds your body's friction" }),
+		row("physFriction", nil, "Physics", 0.3, { kind = NUM, min = 0, max = 2, physics = true, onKey = "physFrictionOn", desc = "0 = ice-like, 2 = very grippy (Roblox: 0.3); empty: the game's own" }),
+		row("physDensityOn", nil, "Physics", 0, { physics = true, switchFor = "physDensity", desc = "Holds how heavy your body is" }),
+		row("physDensity", nil, "Physics", 0.7, { kind = NUM, min = 0.01, max = 100, physics = true, onKey = "physDensityOn", desc = "Weight per size (Roblox: 0.7); empty: the game's own" }),
 	}
 	local NAMES = {
 		theme = "Theme", glass = "Glass", glassColor = "Glass colour", glassTransparency = "Glass transparency",
@@ -1748,6 +1748,29 @@ __mods["engine/settings"] = function(import)
 			local i = table.find(list, f)
 			if i then table.remove(list, i) end
 		end
+	end
+	function Settings.boxText(store, def)
+		if not store:on(def.onKey) then return "" end
+		local v = store:get(def.key)
+		if def.kind == "toggle" then return (v ~= 0) and "On" or "Off" end
+		return tostring(v)
+	end
+	local ON_WORDS = { on = 1, ["true"] = 1, yes = 1, ["1"] = 1, off = 0, ["false"] = 0, no = 0, ["0"] = 0 }
+	function Settings.setBox(store, def, text)
+		local t = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+		if t == "" then
+			store:set(def.onKey, 0)
+			return true
+		end
+		local v
+		if def.kind == "toggle" then
+			v = ON_WORDS[t:lower()]
+		else
+			v = tonumber(t)
+		end
+		if v == nil or store:set(def.key, v) == false then return false end
+		store:set(def.onKey, 1)
+		return true
 	end
 	return Settings
 end
@@ -12026,6 +12049,7 @@ __mods["world/trajectory/control"] = function(import)
 			steep = false, floorVel = Vector3.zero }
 		if not found then return ctrl end
 		ctrl.desiredAlt = f.y + (st.ground or Sense.HIP)
+		ctrl.hipHeight = st.hipHeight or ((st.ground or Sense.HIP) - Sense.HIP)
 		ctrl.maxAccel = Control.CAP_FLOOR * ((f.friction or PLASTIC) / PLASTIC)
 		local e = effect and f.part and effect(f.part)
 		if e and e.kind == "conveyor" then
@@ -12064,6 +12088,7 @@ __mods["world/trajectory/force"] = function(import)
 	Force.KP, Force.KD = 3011, 110.27
 	local UP = Vector3.yAxis
 	Force.CAP_AIR = 143
+	function Force.pullReach(hipHeight) return 0.1 * math.max(0, hipHeight or 0) + 0.233 end
 	Force.CAP_FLOOR = 741.6
 	local function steer(v, ctrl, h, cap)
 		local hv = Vector3.new(v.X, 0, v.Z)
@@ -12102,6 +12127,9 @@ __mods["world/trajectory/force"] = function(import)
 		local vy = v.Y
 		if (state == "Running" or state == "Landed") and ctrl.desiredAlt < math.huge and pos.Y <= ctrl.desiredAlt + 1e-6 then
 			vy = vy + (Force.KP * (ctrl.desiredAlt - pos.Y) - Force.KD * vy) * h
+		elseif (state == "Running" or state == "Landed") and ctrl.desiredAlt < math.huge then
+			local err = math.max(ctrl.desiredAlt - pos.Y, -Force.pullReach(ctrl.hipHeight))
+			vy = vy + (math.min(0, Force.KP * err - Force.KD * vy) - g) * h
 		else
 			vy = vy - g * h
 		end
@@ -12562,6 +12590,199 @@ __mods["world/trajectory/sim"] = function(import)
 	end
 	return Sim
 end
+__mods["world/trajectory/beats"] = function(import)
+	local Env = import("platform/env")
+	local Beats = {}
+	Beats.__index = Beats
+	local INF = math.huge
+	local function attr(inst, name, def)
+		local v = inst:GetAttribute(name)
+		if v == nil then return def end
+		return v
+	end
+	local function confOf(cfg)
+		local indicator = attr(cfg, "Indicator", true)
+		return {
+			indicator = indicator,
+			indSize = attr(cfg, "IndicatorSize", Vector3.new(3, 3, 3)),
+			indMul = attr(cfg, "IndicatorScaleMultiplier", 1),
+			onCC = attr(cfg, "OnCanCollide", true), offCC = attr(cfg, "OffCanCollide", false),
+			onTr = attr(cfg, "OnTransparency", 1), offTr = attr(cfg, "OffTransparency", 0.5),
+			interval = attr(cfg, "Interval", 1), indInterval = indicator and attr(cfg, "IndicatorInterval", 0.5) or 0,
+		}
+	end
+	local function beatLen(c)
+		local ii = math.max(c.indInterval, 0)
+		local len = math.max(c.interval - ii, 0) + ii
+		return math.max(len, 1e-3)
+	end
+	local Group = {}
+	Group.__index = Group
+	function Group:activeAt(dt)
+		local ko = self.tracker.ko
+		local cur = ko and ko.cur
+		local len = beatLen(self.conf)
+		if cur and cur.on then
+			return math.floor((cur.t + dt) / len) % self.n + 1
+		end
+		if not self.at then return nil end
+		local k = math.floor((self.tracker.now() + dt - self.at) / len)
+		return (self.on - 1 + k) % self.n + 1
+	end
+	function Group:solidAt(dt)
+		local act = self:activeAt(dt)
+		local out = {}
+		local c = self.conf
+		for num, list in pairs(self.groups) do
+			for _, p in ipairs(list) do
+				local solid
+				if act == nil then solid = p.CanCollide else solid = (num == act) and c.onCC or c.offCC end
+				if solid then out[#out + 1] = p end
+			end
+		end
+		return out
+	end
+	local function looksLikeIndicator(c, p, real)
+		if not c.indicator then return false end
+		if c.indMul ~= 1 then return real and (p.Size - real * c.indMul).Magnitude < 1e-3 end
+		return (p.Size - c.indSize).Magnitude < 1e-3 and not (real and (real - c.indSize).Magnitude < 1e-3)
+	end
+	function Group:changed(p)
+		local c = self.conf
+		if not looksLikeIndicator(c, p, self.size[p]) then self.size[p] = p.Size end
+		if c.onCC == c.offCC and c.onTr == c.offTr then return end
+		for num, list in pairs(self.groups) do
+			local q = list[1]
+			if q and q.CanCollide == c.onCC and math.abs(q.Transparency - c.onTr) < 1e-3 then
+				if num ~= self.on then self.on, self.at = num, self.tracker.now() end
+				return
+			end
+		end
+	end
+	function Beats.new(E, now)
+		local self = setmetatable({ E = E, list = {}, of = {}, scanned = false, ko = E.kitObjects }, Beats)
+		self.now = now or function()
+			local kc = E.kitClock
+			if kc and kc:isEnabled() then return kc:now() end
+			return os.clock()
+		end
+		self.CS = Env.svc("CollectionService")
+		return self
+	end
+	function Beats:add(cfg)
+		if self.of[cfg] then return end
+		local folder = cfg.Parent
+		if not (folder and folder:IsA("Folder")) then return end
+		local ms = cfg:FindFirstChild("MusicSyncConfiguration")
+		if ms and ms:GetAttribute("SyncEnabled") == true then return end
+		local g = setmetatable({ tracker = self, cfg = cfg, conf = confOf(cfg), groups = {}, parts = {}, size = {}, n = 0,
+			on = nil, at = nil }, Group)
+		for _, p in ipairs(folder:GetDescendants()) do
+			local num = p:IsA("BasePart") and tonumber(p.Name:match("%d+"))
+			if num then
+				g.groups[num] = g.groups[num] or {}
+				table.insert(g.groups[num], p)
+				g.parts[#g.parts + 1] = p
+			end
+		end
+		while g.groups[g.n + 1] do g.n = g.n + 1 end
+		if g.n == 0 then return end
+		for _, p in ipairs(g.parts) do
+			if not looksLikeIndicator(g.conf, p, nil) then g.size[p] = p.Size end
+			for _, prop in ipairs({ "CanCollide", "Transparency", "Size" }) do
+				self.E.life:connect(p:GetPropertyChangedSignal(prop), function() g:changed(p) end)
+			end
+		end
+		self.E.life:connect(cfg.AttributeChanged, function() g.conf = confOf(cfg) end)
+		self.of[cfg] = g
+		self.list[#self.list + 1] = g
+	end
+	function Beats:scan()
+		if self.scanned then return end
+		self.scanned = true
+		for _, d in ipairs(workspace:GetDescendants()) do
+			if d.Name == "BeatBlockConfiguration" then pcall(self.add, self, d) end
+		end
+		self.E.life:connect(workspace.DescendantAdded, function(d)
+			if d.Name == "BeatBlockConfiguration" then task.defer(function() if d.Parent then pcall(self.add, self, d) end end) end
+		end)
+	end
+	function Beats:near(center, reach)
+		self:scan()
+		local out = {}
+		for i = #self.list, 1, -1 do
+			local g = self.list[i]
+			if not g.cfg.Parent then
+				table.remove(self.list, i)
+				self.of[g.cfg] = nil
+			else
+				for _, p in ipairs(g.parts) do
+					local s = g.size[p] or p.Size
+					if p.Parent and (p.Position - center).Magnitude <= reach + s.Magnitude / 2 then out[#out + 1] = g break end
+				end
+			end
+		end
+		return out
+	end
+	local function enter(cf, half, grow, origin, d)
+		local o, v = cf:PointToObjectSpace(origin), cf:VectorToObjectSpace(d)
+		local ox, oy, oz, vx, vy, vz = o.X, o.Y, o.Z, v.X, v.Y, v.Z
+		local ex, ey, ez = half.X + grow.X, half.Y + grow.Y, half.Z + grow.Z
+		local tin, tout, axis, sign = -INF, INF, 0, 0
+		local function slab(oi, vi, ei, a)
+			if math.abs(vi) < 1e-12 then return math.abs(oi) <= ei end
+			local t1, t2 = (-ei - oi) / vi, (ei - oi) / vi
+			local tn, tf = math.min(t1, t2), math.max(t1, t2)
+			if tn > tin then tin, axis, sign = tn, a, (vi > 0) and -1 or 1 end
+			if tf < tout then tout = tf end
+			return true
+		end
+		if not (slab(ox, vx, ex, 1) and slab(oy, vy, ey, 2) and slab(oz, vz, ez, 3)) then return nil end
+		if axis == 0 or tin > tout or tin < 0 or tin > 1 then return nil end
+		local n = (axis == 1 and cf.RightVector) or (axis == 2 and cf.UpVector) or -cf.LookVector
+		return tin, n * sign
+	end
+	local function reach(R, hs, u)
+		return math.abs(u:Dot(R.RightVector)) * hs.X + math.abs(u:Dot(R.UpVector)) * hs.Y + math.abs(u:Dot(R.LookVector)) * hs.Z
+	end
+	function Beats.hit(groups, t, origin, d, castCF, castSize, best)
+		local out = nil
+		local len = d.Magnitude
+		if len < 1e-9 then return nil end
+		local hs = castSize and castSize / 2
+		for _, g in ipairs(groups) do
+			for _, p in ipairs(g:solidAt(t or 0)) do
+				if p.Parent then
+					local cf, half = p.CFrame, (g.size[p] or p.Size) / 2
+					local grow = Vector3.zero
+					if hs then
+						grow = Vector3.new(reach(castCF, hs, cf.RightVector), reach(castCF, hs, cf.UpVector), reach(castCF, hs, cf.LookVector))
+					end
+					local s, n = enter(cf, half, grow, origin, d)
+					if s and s * len < best then
+						best = s * len
+						local at = origin + d * s
+						if hs then at = at - n * reach(castCF, hs, n) end
+						out = { pos = at, normal = n, dist = best, part = p }
+					end
+				end
+			end
+		end
+		return out
+	end
+	function Beats.touches(groups, lo, hi)
+		for _, g in ipairs(groups) do
+			for _, p in ipairs(g.parts) do
+				local c, r = p.Position, (g.size[p] or p.Size).Magnitude / 2
+				if c.X + r >= lo.X and c.X - r <= hi.X and c.Y + r >= lo.Y and c.Y - r <= hi.Y and c.Z + r >= lo.Z and c.Z - r <= hi.Z then
+					return true
+				end
+			end
+		end
+		return false
+	end
+	return Beats
+end
 __mods["world/trajectory/draw"] = function(import)
 	local W = import("ui/write")
 	local Draw = {}
@@ -12637,8 +12858,10 @@ __mods["world/trajectory"] = function(import)
 	local Env = import("platform/env")
 	local Sim = import("world/trajectory/sim")
 	local Draw = import("world/trajectory/draw")
+	local Beats = import("world/trajectory/beats")
 	local Trajectory = { name = "trajectory", order = 70 }
 	Trajectory.__index = Trajectory
+	Trajectory.Beats = Beats
 	Trajectory.Sim = Sim
 	local GREEN, RED = Color3.fromRGB(0, 255, 0), Color3.fromRGB(255, 60, 60)
 	local BUDGET = 0.003
@@ -12859,12 +13082,14 @@ __mods["world/trajectory"] = function(import)
 		for k = MAX_MOVERS + 1, #list do list[k] = nil end
 		return list
 	end
-	function Trajectory:world(movers)
+	function Trajectory:world(movers, beats)
 		movers = movers or {}
+		beats = beats or {}
 		local p = RaycastParams.new()
 		p.FilterType = Enum.RaycastFilterType.Exclude
 		local ex = { self.E.char.model }
 		if workspace.CurrentCamera then ex[#ex + 1] = workspace.CurrentCamera end
+		for _, g in ipairs(beats) do ex[#ex + 1] = g.cfg.Parent end
 		for _, m in ipairs(movers) do
 			ex[#ex + 1] = m.part
 			local mp = RaycastParams.new()
@@ -12932,11 +13157,12 @@ __mods["world/trajectory"] = function(import)
 				for _, m in ipairs(movers) do
 					if touches(m, t or 0, lo, hi) then return true end
 				end
-				return false
+				return #beats > 0 and Beats.touches(beats, lo, hi)
 			end,
 			ray = function(origin, d, t)
 				local r = workspace:Raycast(origin, d, p)
 				local hit = r and { pos = r.Position, normal = r.Normal, part = r.Instance, dist = r.Distance } or nil
+				if #beats > 0 then hit = Beats.hit(beats, t, origin, d, nil, nil, hit and hit.dist or math.huge) or hit end
 				if #movers == 0 then return hit end
 				return moverHit(t, origin, d, 0, hit and hit.dist or math.huge, function(m, inv, off)
 					if off then return workspace:Raycast(origin - off, d, m.params) end
@@ -12946,6 +13172,7 @@ __mods["world/trajectory"] = function(import)
 			cast = function(cf, size, d, t)
 				local r = workspace:Blockcast(cf, size, d, p)
 				local hit = r and { pos = r.Position, normal = r.Normal, dist = r.Distance, part = r.Instance } or nil
+				if #beats > 0 then hit = Beats.hit(beats, t, cf.Position, d, cf, size, hit and hit.dist or math.huge) or hit end
 				if #movers == 0 then return hit end
 				return moverHit(t, cf.Position, d, size.Magnitude / 2, hit and hit.dist or math.huge, function(m, inv, off)
 					if off then return workspace:Blockcast(cf - off, size, d, m.params) end
@@ -13044,7 +13271,7 @@ __mods["world/trajectory"] = function(import)
 		local ch, hum, hrp = E.char, E.char.hum, E.char.hrp
 		local r6 = hum.RigType == Enum.HumanoidRigType.R6
 		local box, top = self:body(ch.model, hrp, r6)
-		local st = { ground = (r6 and 2 + hum.HipHeight or hum.HipHeight) + hrp.Size.Y / 2, box = box, top = top,
+		local st = { ground = (r6 and 2 + hum.HipHeight or hum.HipHeight) + hrp.Size.Y / 2, hipHeight = hum.HipHeight, box = box, top = top,
 			walkSpeed = hum.WalkSpeed, jumpSpeed = hum.UseJumpPower and hum.JumpPower or math.sqrt(2 * workspace.Gravity * hum.JumpHeight) / Sim.JUMP_SCALE,
 			maxSlope = hum.MaxSlopeAngle, gravity = workspace.Gravity, jumping = false }
 		st.stepsPerFrame = self.spf or 1
@@ -13323,7 +13550,10 @@ __mods["world/trajectory"] = function(import)
 		self.job = coroutine.create(function()
 			local time = E.settings:get("trajectoryTime")
 			self.movers = self:findMovers(paused, st.pos, 16 + 60 * time)
-			local world = self:world(self.movers)
+			self.beats = self.beats or Beats.new(E)
+			local beats = self.beats:near(st.pos, 16 + 60 * time)
+			if #beats > 0 then self.watching = true end
+			local world = self:world(self.movers, beats)
 			local span = pending and time + KEEP_TIME or time
 			local every = math.max(1 / 30, span / MAX_SEGMENTS)
 			self.runs = self.runs + 1
@@ -13927,10 +14157,11 @@ __mods["world/kit/clock"] = function(import)
 		E.tl:addColumn("kitT", "list", 1, { save = false, toV2 = noop, fromV2 = noop })
 		KC.timeFS = E.time.SH and E.time.SH.FS
 		E.life:own(function() KC.Disable() end)
-		E.life:own(E.settings:changed("kitScriptsOnTasClock", function(v)
-			if v ~= 0 then KC.Enable() else KC.Disable() end
-		end))
-		if E.settings:on("kitScriptsOnTasClock") then KC.Enable() end
+		local function wanted() return E.settings:on("kitScriptsOnTasClock") or E.settings:on("speedHack") end
+		local function sync() if wanted() then KC.Enable() else KC.Disable() end end
+		E.life:own(E.settings:changed("kitScriptsOnTasClock", sync))
+		E.life:own(E.settings:changed("speedHack", sync))
+		if wanted() then KC.Enable() end
 		KC.StartLoops()
 		return self
 	end
@@ -20184,6 +20415,7 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = "V3.18", bullets = { "Kit slow motion, physics boxes, trajectory fixes" } },
 		{ heading = "V3.17", bullets = { "Trajectory: Hip Height and Max Slope" } },
 		{ heading = "V3.16", bullets = { "Physics tab" } },
 		{ heading = "V3.15", bullets = { "Client object and kit fixes" } },
@@ -21737,6 +21969,20 @@ __mods["ui/classic/settingsrows"] = function(import)
 					s:set(key, def.options[i % #def.options + 1])
 				end)
 				classic.offs[#classic.offs + 1] = s:changed(key, function(v) r.cycle.Text = tostring(v) end)
+			elseif def.onKey then
+				local f = ClassicBuild.node(inputRow(def, order), ClassicTree.STYLES)
+				f.Parent = list
+				r = { frame = f, label = f.N, input = f.Input }
+				local inp = r.input
+				inp.PlaceholderText = "Game"
+				inp.Text = Settings.boxText(s, def)
+				life:connect(inp.FocusLost, function()
+					if not Settings.setBox(s, def, inp.Text) then E.bus:emit("status", "Type a number, or nothing for the game's own", true) end
+					inp.Text = Settings.boxText(s, def)
+				end)
+				local function show() inp.Text = Settings.boxText(s, def) end
+				classic.offs[#classic.offs + 1] = s:changed(key, show)
+				classic.offs[#classic.offs + 1] = s:changed(def.onKey, show)
 			elseif def.kind == "toggle" then
 				local f = ClassicBuild.node(toggleRow(def, order), ClassicTree.STYLES)
 				f.Parent = list
@@ -22464,7 +22710,7 @@ __mods["ui/classic/classic"] = function(import)
 		self.ts = Env.svc("TweenService")
 		self.settingsRows = SettingsRows.build(self)
 		self.physicsRows = SettingsRows.build(self, { list = "MainMenu.PhysicsFrame.List", scroller = "MainMenu.PhysicsFrame",
-			top = 52, shown = function(def) return def.physics == true end })
+			top = 52, shown = function(def) return def.physics == true and not def.switchFor end })
 		self.controlRows = ControlsRows.build(self)
 		self.saves = Saves.build(self)
 		self.stats = ClassicStats.new(self)
@@ -22984,6 +23230,7 @@ __mods["ui/compact/parts"] = function(import)
 		box.Position, box.Size = UDim2.new(0, 5, 0, 0), UDim2.new(1, -(opts.rightPad or 0) - 9, 1, 0)
 		box.TextXAlignment = Enum.TextXAlignment.Left
 		box.Text = ""
+		if opts.placeholder then box.PlaceholderText = opts.placeholder end
 		self.box = box
 		local focused = false
 		local function paint(th)
@@ -23331,7 +23578,16 @@ __mods["ui/compact/settings"] = function(import)
 			local key, body = def.key, sec.body
 			local r = { def = def, section = sec }
 			local onHover = hoverFn(def.desc)
-			if def.kind == "toggle" then
+			if def.onKey then
+				local p = keep(P.valueBox(ctx, body, def.name, { onHover = onHover, placeholder = "Game",
+					current = function() return Settings.boxText(s, def) end,
+					commit = function(t) return Settings.setBox(s, def, t) end }))
+				p:set(Settings.boxText(s, def))
+				local function show() p:set(Settings.boxText(s, def)) end
+				follow(key, show)
+				follow(def.onKey, show)
+				r.part, r.gui, r.h = p, p.gui, 22
+			elseif def.kind == "toggle" then
 				local p = keep(P.checkbox(ctx, body, def.name, { onHover = onHover, onChange = function(on) s:set(key, on and 1 or 0) end }))
 				p:set(s:get(key) == 1)
 				follow(key, function(v) p:set(v == 1) end)
@@ -23463,7 +23719,10 @@ __mods["ui/compact/settings"] = function(import)
 			SettingsWin.applyLook(self.E, "Default")
 			return
 		end
-		for _, r in ipairs(entry.rows) do s:set(r.def.key, r.def.default) end
+		for _, r in ipairs(entry.rows) do
+			s:set(r.def.key, r.def.default)
+			if r.def.onKey then s:set(r.def.onKey, 0) end
+		end
 	end
 	local function matches(def, q)
 		if q == "" then return true end
@@ -25791,7 +26050,7 @@ __mods["ui/compact/compact"] = function(import)
 		self.settingsPage = TSettings.build(self)
 		self.pieces[#self.pieces + 1] = self.settingsPage
 		self.physicsPage = TSettings.build(self, { page = self.pages.physics, sections = { "Physics" },
-			shown = function(def) return def.physics == true end })
+			shown = function(def) return def.physics == true and not def.switchFor end })
 		self.pieces[#self.pieces + 1] = self.physicsPage
 		self.keys = TKeys.build(self, self.keysFrame, self:clippedCtx(self.pages.controls))
 		self.pieces[#self.pieces + 1] = self.keys

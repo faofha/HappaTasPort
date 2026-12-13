@@ -112,6 +112,7 @@ function P.valueBox(ctx, parent, label, opts)
 	box.Position, box.Size = UDim2.new(0, 5, 0, 0), UDim2.new(1, -(opts.rightPad or 0) - 9, 1, 0)
 	box.TextXAlignment = Enum.TextXAlignment.Left
 	box.Text = ""
+	if opts.placeholder then box.PlaceholderText = opts.placeholder end
 	self.box = box
 	local focused = false
 	local function paint(th)

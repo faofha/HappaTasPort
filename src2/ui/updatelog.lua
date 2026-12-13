@@ -5,6 +5,7 @@
 local UpdateLog = {}
 
 UpdateLog.ENTRIES = {
+	{ heading = "V3.18", bullets = { "Kit slow motion, physics boxes, trajectory fixes" } },
 	{ heading = "V3.17", bullets = { "Trajectory: Hip Height and Max Slope" } },
 	{ heading = "V3.16", bullets = { "Physics tab" } },
 	{ heading = "V3.15", bullets = { "Client object and kit fixes" } },

@@ -334,6 +334,24 @@ do
 	check(over0 > 2.8 and over0 < 3.3, string.format("the root kept about 3 over it (%.2f)", over0))
 	local p1 = slide(Vector3.new(1, 0, 0))
 	check(math.abs(p1.X - p0.X) < 0.3, string.format("walking up it slides the same (%.2f vs %.2f)", p1.X, p0.X))
+	-- (3.18, live R6: a jump keeps the floor sensor's standing reach while it still sees the floor. Hip Height 10, 25
+	-- and 50: "Landed" at 0.27 - 0.28 s, at the top of the jump (7.27 up), and back on the rest height by 0.5 s; the line
+	-- drew the whole arc, landing at 0.6 s)
+	Sim.JUMP_SCALE = 1.06 -- (the live push, for these live numbers)
+	local function jumpAt(hh, tt)
+		local pts = Sim.run(st({ pos = Vector3.new(0, 3 + hh, 0), ground = 3 + hh }), { move = Vector3.zero, tap = true }, flatW, { time = 1, every = 1 / 240 })
+		local top, bi, bd = -math.huge, 1, math.huge
+		for k, q in ipairs(pts) do top = math.max(top, q.Y); local d = math.abs(pts.t[k] - tt) if d < bd then bi, bd = k, d end end
+		return top, pts[bi].Y
+	end
+	for _, hh in ipairs({ 10, 25, 50 }) do
+		local top, y = jumpAt(hh, 0.5)
+		near(top, 3 + hh + 7.27, 0.3, "Hip Height " .. hh .. ": the jump still goes 7.27 up")
+		near(y, 3 + hh, 0.6, "Hip Height " .. hh .. ": landed at the top, back on the rest height at 0.5 s")
+	end
+	local top0, y0 = jumpAt(0, 0.45)
+	check(y0 > 7, string.format("Hip Height 0: the jump still comes down the whole arc (%.2f at 0.45 s)", y0))
+	Sim.JUMP_SCALE = 1
 end
 
 -- ------------------------------------------------------------------------------------------------ phase 2: kit effects

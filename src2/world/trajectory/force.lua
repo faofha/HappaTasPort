@@ -4,7 +4,9 @@
 --  position: Roblox's order, measured live).
 --  * Running / Landed: the horizontal speed closes 62.5 % of the gap to the target a step (MOVE_P 150 x 1/240),
 --    within the acceleration limit; the height: below the rest height a spring pushes up (gravity cancelled:
---    3011 x depth - 110.27 x vertical speed, the live landings), otherwise gravity (the floor contact holds the body);
+--    3011 x depth - 110.27 x vertical speed, the live landings); above it (3.18) the same spring only pulls down, its
+--    reach capped at 0.1 x Hip Height + 0.233 studs (live: Hip Height 8 / 15 / 25 / 50 land at a jump's top), so it
+--    falls no faster than gravity below that pull (the floor contact holds the body);
 --  * Jumping: the speed along the jump direction is set to the jump speed in one step until a step starts there,
 --    which finishes the jump (and falls); Jumping steers nothing sideways;
 --  * Freefall: the horizontal speed towards the target within 143; gravity;
@@ -21,6 +23,9 @@ Force.KP, Force.KD = 3011, 110.27 -- (live, 28 landings 2026-11-28: Roblox's HIP
 local UP = Vector3.yAxis
 
 Force.CAP_AIR = 143
+
+-- how far above the rest height the hip spring still pulls with its full strength (R6, live)
+function Force.pullReach(hipHeight) return 0.1 * math.max(0, hipHeight or 0) + 0.233 end
 Force.CAP_FLOOR = 741.6
 
 local function steer(v, ctrl, h, cap)
@@ -70,6 +75,12 @@ function Force.step(state, ctrl, v, pos, h, g, jv, jumpDir)
 	if (state == "Running" or state == "Landed") and ctrl.desiredAlt < math.huge and pos.Y <= ctrl.desiredAlt + 1e-6 then
 		-- (at or below the rest height: the spring with gravity cancelled; at rest it holds the body still)
 		vy = vy + (Force.KP * (ctrl.desiredAlt - pos.Y) - Force.KD * vy) * h
+	elseif (state == "Running" or state == "Landed") and ctrl.desiredAlt < math.huge then
+		-- (3.18, above it: gravity, and the spring pulls down too, its reach capped at 0.1 x Hip Height + 0.233; it never
+		-- pushes up there. Live R6: landed at a jump's top, the speed down closed in on 28.2 / 47.4 / 74.7 / 142.9 at Hip
+		-- Height 8 / 15 / 25 / 50, 45.8 % a step, then plain gravity)
+		local err = math.max(ctrl.desiredAlt - pos.Y, -Force.pullReach(ctrl.hipHeight))
+		vy = vy + (math.min(0, Force.KP * err - Force.KD * vy) - g) * h
 	else
 		vy = vy - g * h
 	end
