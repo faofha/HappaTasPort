@@ -14,6 +14,7 @@ local CK = import("ui/compact/kit")
 local P = import("ui/compact/parts")
 local Settings = import("engine/settings")
 local SettingsWin = import("ui/looks")
+local Physics = import("world/physics")
 
 local TSettings = {}
 TSettings.__index = TSettings
@@ -32,7 +33,8 @@ local function has(list, opt)
 	return false
 end
 
--- opts (V3.16, the PHYSICS page): page (the frame, default SETTINGS'), sections, shown(def)
+-- opts (V3.16, the PHYSICS page): page (the frame, default SETTINGS'), sections, shown(def), live (3.20: the Physics
+-- values that aren't held show the character's own, every frame while the page shows)
 function TSettings.build(cp, opts)
 	opts = opts or {}
 	local ui, ctx = cp.ui, cp.ctx
@@ -40,7 +42,7 @@ function TSettings.build(cp, opts)
 	local E = ui.E
 	local s = E.settings
 	local self = setmetatable({ cp = cp, ui = ui, E = E, rows = {}, sections = {}, order = {}, offs = {}, parts = {},
-		dropdowns = {}, query = "" }, TSettings)
+		dropdowns = {}, query = "", liveRows = {} }, TSettings)
 	local root = opts.page or cp.pages.settings
 	local scroll = Instance.new("ScrollingFrame")
 	scroll.Name = "SettingsPage"
@@ -77,15 +79,37 @@ function TSettings.build(cp, opts)
 		local r = { def = def, section = sec }
 		local onHover = hoverFn(def.desc)
 		if def.onKey then
-			-- (3.18, the Physics tab: a value box only; empty = the game's own value)
-			local p = keep(P.valueBox(ctx, body, def.name, { onHover = onHover, placeholder = "Game",
-				current = function() return Settings.boxText(s, def) end,
-				commit = function(t) return Settings.setBox(s, def, t) end }))
-			p:set(Settings.boxText(s, def))
-			local function show() p:set(Settings.boxText(s, def)) end
-			follow(key, show)
-			follow(def.onKey, show)
-			r.part, r.gui, r.h = p, p.gui, 22
+			-- (3.18, the Physics tab: a value box; 3.20: a checkbox for an on / off value. A value that isn't held shows
+			-- the character's own (Physics.live); a value typed = held, empty = let go, a click on the checkbox = held)
+			local lr = {}
+			local function text() return Settings.boxText(s, def, Physics.live(E, key)) end
+			if def.kind == "toggle" then
+				local p = keep(P.checkbox(ctx, body, def.name, { onHover = onHover, onChange = function(on)
+					s:set(key, on and 1 or 0)
+					s:set(def.onKey, 1)
+				end }))
+				function lr.show()
+					local on = text() == "On"
+					if p.value ~= on then p:set(on) end
+				end
+				r.part, r.gui, r.h = p, p.gui, 18
+			else
+				local p = keep(P.valueBox(ctx, body, def.name, { onHover = onHover, placeholder = "Game",
+					current = function() lr.shown = text(); return lr.shown end,
+					commit = function(t) return Settings.setBox(s, def, t, lr.shown) end }))
+				function lr.show()
+					if p.box:IsFocused() then return end -- (what is being typed stays)
+					local t = text()
+					if t == lr.shown then return end
+					lr.shown = t
+					p:set(t)
+				end
+				r.part, r.gui, r.h = p, p.gui, 22
+			end
+			lr.show()
+			follow(key, lr.show)
+			follow(def.onKey, lr.show)
+			self.liveRows[#self.liveRows + 1] = lr
 		elseif def.kind == "toggle" then
 			local p = keep(P.checkbox(ctx, body, def.name, { onHover = onHover, onChange = function(on) s:set(key, on and 1 or 0) end }))
 			p:set(s:get(key) == 1)
@@ -212,6 +236,26 @@ function TSettings.build(cp, opts)
 	paint()
 	self.offs[#self.offs + 1] = ui.theme:changed(paint)
 	self:relayout()
+	if opts.live then
+		-- (3.20) the character's values every frame, only while the page shows (Tasability live and not folded)
+		local off
+		local function follow()
+			local on = root.Visible == true
+			if on and not off then
+				off = E.pipe:add("PreRender", 238, "ui.compact.physics", function()
+					if not cp.live or cp.folded then return end
+					for _, lr in ipairs(self.liveRows) do lr.show() end
+				end, "ui")
+				for _, lr in ipairs(self.liveRows) do lr.show() end
+			elseif not on and off then
+				off()
+				off = nil
+			end
+		end
+		local vc = root:GetPropertyChangedSignal("Visible"):Connect(follow)
+		self.offs[#self.offs + 1] = function() vc:Disconnect(); if off then off(); off = nil end end
+		follow()
+	end
 	return self
 end
 
