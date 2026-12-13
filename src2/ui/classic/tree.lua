@@ -238,9 +238,11 @@ do -- (the style / tree helpers are locals of this block, as in V2)
 			{"TextButton","ModalFree",27,{Position=u(0,0,0,0),Size=u(0,1,0,1),Text="",Modal=true}},
 			UC,
 			{"Frame","Line",26,{Position=u(0,0,0,40),Size=u(0,400,0,1)}},
-			{"TextButton","ControlsToggle",27,{Position=u(0,0,0,41),Size=u(0,80,0,30),ZIndex=3,Text="Controls",TextSize=15}},
-			{"TextButton","SettingsToggle",28,{Position=u(0,80,0,41),Size=u(0,80,0,30),ZIndex=3,Text="Settings",TextSize=15}},
-			{"TextButton","SavesToggle",28,{Position=u(0,160,0,41),Size=u(0,80,0,30),ZIndex=3,Text="Saves",TextSize=15}},
+			-- (V3.16: six tabs, Physics after Settings: each a sixth of the menu)
+			{"TextButton","ControlsToggle",27,{Position=u(0,0,0,41),Size=u(1/6,0,0,30),ZIndex=3,Text="Controls",TextSize=15}},
+			{"TextButton","SettingsToggle",28,{Position=u(1/6,0,0,41),Size=u(1/6,0,0,30),ZIndex=3,Text="Settings",TextSize=15}},
+			{"TextButton","PhysicsToggle",28,{Position=u(2/6,0,0,41),Size=u(1/6,0,0,30),ZIndex=3,Text="Physics",TextSize=15}},
+			{"TextButton","SavesToggle",28,{Position=u(3/6,0,0,41),Size=u(1/6,0,0,30),ZIndex=3,Text="Saves",TextSize=15}},
 			{"ScrollingFrame","ControlsFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),CanvasSize=u(0,0,0,0)},{
 				HD("Instruct", "Click on any control to change the keybind.", 14),
 				{"Frame","List",31,{Position=u(0,20,0,40),Size=u(0,360,0,450)},{
@@ -251,6 +253,14 @@ do -- (the style / tree helpers are locals of this block, as in V2)
 			}},
 			{"ScrollingFrame","SettingsFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),Visible=false,CanvasSize=u(0,0,0,890)},{
 				{"Frame","List",31,{Position=u(0,20,0,20),Size=u(0,360,0,840)},{
+					{"UIListLayout","UIListLayout",32,{}},
+					UC,
+					ST(33),
+				}}
+			}},
+			{"ScrollingFrame","PhysicsFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),Visible=false,CanvasSize=u(0,0,0,0)},{
+				{"TextButton","Reset",20,{Position=u(0,20,0,12),Size=u(0,360,0,30),Text="Reset (every switch off)",TextSize=16},{ K(21), ST(48) }},
+				{"Frame","List",31,{Position=u(0,20,0,52),Size=u(0,360,0,0)},{
 					{"UIListLayout","UIListLayout",32,{}},
 					UC,
 					ST(33),
@@ -268,8 +278,8 @@ do -- (the style / tree helpers are locals of this block, as in V2)
 					}}
 				}}
 			}},
-			{"TextButton","HelpToggle",28,{Position=u(0,240,0,41),Size=u(0,80,0,30),ZIndex=3,Text="Help",TextSize=15}},
-			{"TextButton","MoreToggle",28,{Position=u(0,320,0,41),Size=u(0,80,0,30),ZIndex=3,Text="More",TextSize=15}},
+			{"TextButton","HelpToggle",28,{Position=u(4/6,0,0,41),Size=u(1/6,0,0,30),ZIndex=3,Text="Help",TextSize=15}},
+			{"TextButton","MoreToggle",28,{Position=u(5/6,0,0,41),Size=u(1/6,0,0,30),ZIndex=3,Text="More",TextSize=15}},
 			{"ScrollingFrame","MoreFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),Visible=false,CanvasSize=u(0,0,0,0),AutomaticCanvasSize=Enum.AutomaticSize.Y},{
 				{"Frame","List",19,{Position=u(0,20,0,0),Size=u(0,360,0,0),AutomaticSize=Enum.AutomaticSize.Y},{
 					{"UIListLayout","UIListLayout",44,{}},

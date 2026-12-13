@@ -4,7 +4,7 @@ TASpectrum (formerly HappaTAS) as **one client-side Luau script** for Roblox exe
 (tool-assisted speedrun) runs frame by frame and saves them as compact `.tas` files in
 `<executor workspace>/TASpectrum/<PlaceId>/`.
 
-**Latest version: TASpectrum V3.15**: two interfaces, HappaTAS (V2's menu, the default) and Tasability, with a
+**Latest version: TASpectrum V3.16**: two interfaces, HappaTAS (V2's menu, the default) and Tasability, with a
 Show Trajectory line that follows Roblox's own character rules at your frame rate, an exact slow-motion speed hack and Glide Manipulation, on top of TASpectrum 3.0 (then called TASpectrum), a rewrite
 from scratch of HappaTAS V2.38.17 with a library for your runs and smaller files that save faster. Every V2
 feature stays, and your old runs and settings carry over.
@@ -51,13 +51,13 @@ chat or a text box.
 ## Two interfaces
 
 - **HappaTAS** (the default; called Classic before V3.12): V2.38.17's interface on the new engine, the menu on
-  `M` with Controls, Settings, Saves, Help and More, and V2's stats panels. Its own **HappaTAS Look** (in its
+  `M` with Controls, Settings, Physics, Saves, Help and More, and V2's stats panels. Its own **HappaTAS Look** (in its
   Settings tab): a Main Colour that every colour on Auto follows, a row (and a colour picker) for each of the 23
   colours it draws, and a background: a picture link (downloaded once into `TASpectrum/Backgrounds`,
   one of TASpectrum's two network uses, with NohBoard's download), a Roblox image id or a Roblox video id (`video:123`; video files from links
   don't play in Roblox).
 - **Tasability** (in Tasability's style; no code or assets taken from it): one main window with a title bar
-  (version, the mode, a settings search, minimise to the title bar), tabs CONTROLS / SETTINGS / HELP / MORE and
+  (version, the mode, a settings search, minimise to the title bar), tabs CONTROLS / SETTINGS / PHYSICS / HELP / MORE and
   two side panels docked to it, LIBRARY on the left and INSPECTOR on the right (the frame's live numbers:
   character, camera, inputs, pinned or folded). Square, dark, with the accent colour on its edges and section
   titles. Its SETTINGS tab and KEYS list: checkboxes, value boxes, dropdowns, colour boxes and key boxes in two
@@ -100,6 +100,12 @@ key, More button or help topic for them, and the MicroProfiler never starts ther
     before the grab ends the ride the kit's way (swing handle back at rest, vine shown again, no cooldown
     left); unpausing in the middle of a ride starts it again there, and grabbing again inside the kit's
     cooldown keeps the ride. Test grabs and lets go on the recorded frames.
+- **Physics tab** (HappaTAS's Physics tab, Tasability's PHYSICS tab): your character's Walk Speed, Jump Power,
+  Gravity, Hip Height, Max Slope Angle, Auto Rotate, Friction and Density, each with a switch and a value. Off
+  leaves the game's own value alone; on holds the value every frame (a booster can't change it). Turning a switch
+  off, Reset or unloading puts the game's own value back. The values are saved in the run on the frames they
+  change: paused on a frame, that frame's values are held and the tab shows them; Test uses them frame by frame.
+  Older runs load with no changes.
 - **Speed hack** (Settings > Speed hack): slow motion while recording (0.1x - 1x), like a video played
   slower. The character (walking, turning, jumps, coyote time), gravity, animations, the camera's
   zoom and the world (constraints, conveyors, bounce pads, swings, kit timers) change speed; the run is saved
@@ -291,9 +297,12 @@ of V2's size. Versions 1 - 5 are V2's (v5: kit events and the speed hack factor,
 
 ## Version history (short)
 
-The update log in the script (HappaTAS's More page, Tasability's MORE tab) shows V3.14 ("Optimization fixes")
+The update log in the script (HappaTAS's More page, Tasability's MORE tab) shows V3.16 ("Physics tab"), V3.15 ("Client object and kit fixes"), V3.14 ("Optimization fixes")
 and V3.13 ("Release"); the history is below.
 
+- **HappaTAS V3.16**: a Physics tab in both interfaces: walk speed, jump power, gravity, hip height, max slope
+  angle, auto rotate, friction and density, each held while its switch is on and saved in the run on the frames
+  it changes (a "Phys" list column; older runs load with none); Reset and Unload put the game's values back.
 - **HappaTAS V3.15**: client objects and the EToH kit after going back: the kit's scripts run every frame while
   paused again, and its clock goes to the shown frame's time (paused or unpausing), so keys and other parts the kit
   moves by time show where they were on that frame and its waits pick up where they were; loose (unanchored)

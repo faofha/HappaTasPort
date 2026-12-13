@@ -5,6 +5,7 @@
 local UpdateLog = {}
 
 UpdateLog.ENTRIES = {
+	{ heading = "V3.16", bullets = { "Physics tab" } },
 	{ heading = "V3.15", bullets = { "Client object and kit fixes" } },
 	{ heading = "V3.14", bullets = { "Optimization fixes" } },
 	{ heading = "V3.13", bullets = { "Release" } },

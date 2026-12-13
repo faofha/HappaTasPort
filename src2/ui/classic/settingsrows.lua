@@ -37,10 +37,11 @@ local SECTIONS = { ["Speed hack"] = "Speed Hack", ["World sync"] = "World Sync",
 -- (and Classic Look: the rows only Classic has)
 -- (and the rows marked classicToo: the Glide settings, Replay Chat)
 local function shownHere(def)
-	if def.hidden then return false end -- (V3.1: no setting of its own any more)
+	if def.hidden or def.physics then return false end -- (V3.16: Physics rows are in the Physics tab) -- (V3.1: no setting of its own any more)
 	return def.v2 ~= nil or def.key == "interface" or (def.kind == "multi" and def.classic ~= nil) or def.classicOnly == true
 		or def.classicToo == true
 end
+SettingsRows.shownHere = shownHere
 local SWITCH_OFF = { Position = u(0, 0, 0.5, 0), color = "classicSwitchOff" }
 
 -- V2's row shapes (p04_ui.lua toggleRow / numberRow)
@@ -157,11 +158,13 @@ end
 
 -- every row into classic's Settings list; returns { [key] = row } (row: frame, label, and switch / knob / on,
 -- or input, or cycle)
-function SettingsRows.build(classic)
+-- opts (V3.16, the Physics tab): list / scroller (byPath names), top (the list's y), shown(def)
+function SettingsRows.build(classic, opts)
+	opts = opts or {}
 	local E, life = classic.E, classic.ui.life
 	local s = E.settings
-	local list = classic.byPath["MainMenu.SettingsFrame.List"]
-	local scroller = classic.byPath["MainMenu.SettingsFrame"]
+	local list = classic.byPath[opts.list or "MainMenu.SettingsFrame.List"]
+	local scroller = classic.byPath[opts.scroller or "MainMenu.SettingsFrame"]
 	local ts = Env.svc("TweenService")
 	sizeFor(classic.ui.classicOnly == true)
 	local look = classic.look
@@ -176,7 +179,10 @@ function SettingsRows.build(classic)
 	end)
 	-- (on a phone there is no choice of interface: Classic only; nor NohBoard or the MicroProfiler: pcOnly)
 	local phone = classic.ui.classicOnly == true
-	local function here(def) return shownHere(def) and not (phone and (def.key == "interface" or def.pcOnly)) end
+	local function here(def)
+		if opts.shown then return opts.shown(def) end
+		return shownHere(def) and not (phone and (def.key == "interface" or def.pcOnly))
+	end
 	for _, def in ipairs(Settings.SCHEMA) do
 		if not here(def) then
 			-- (the New interface's only; on a phone there is no choice of interface)
@@ -336,7 +342,7 @@ function SettingsRows.build(classic)
 	end
 	-- (the list and its scroller fit every row: V2's lists were sized by hand for V2's settings)
 	list.Size = u(0, 360, 0, height)
-	scroller.CanvasSize = u(0, 0, 0, height + 50)
+	scroller.CanvasSize = u(0, 0, 0, height + 50 + (opts.top or 0))
 	return rows
 end
 
