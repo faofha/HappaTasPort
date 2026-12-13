@@ -4,7 +4,7 @@ TASpectrum (formerly HappaTAS) as **one client-side Luau script** for Roblox exe
 (tool-assisted speedrun) runs frame by frame and saves them as compact `.tas` files in
 `<executor workspace>/TASpectrum/<PlaceId>/`.
 
-**Latest version: TASpectrum V3.16**: two interfaces, HappaTAS (V2's menu, the default) and Tasability, with a
+**Latest version: TASpectrum V3.17**: two interfaces, HappaTAS (V2's menu, the default) and Tasability, with a
 Show Trajectory line that follows Roblox's own character rules at your frame rate, an exact slow-motion speed hack and Glide Manipulation, on top of TASpectrum 3.0 (then called TASpectrum), a rewrite
 from scratch of HappaTAS V2.38.17 with a library for your runs and smaller files that save faster. Every V2
 feature stays, and your old runs and settings carry over.
@@ -297,9 +297,14 @@ of V2's size. Versions 1 - 5 are V2's (v5: kit events and the speed hack factor,
 
 ## Version history (short)
 
-The update log in the script (HappaTAS's More page, Tasability's MORE tab) shows V3.16 ("Physics tab"), V3.15 ("Client object and kit fixes"), V3.14 ("Optimization fixes")
+The update log in the script (HappaTAS's More page, Tasability's MORE tab) shows V3.17 ("Trajectory: Hip Height and Max Slope"), V3.16 ("Physics tab"), V3.15 ("Client object and kit fixes"), V3.14 ("Optimization fixes")
 and V3.13 ("Release"); the history is below.
 
+- **HappaTAS V3.17**: Show Trajectory follows Hip Height and Max Slope: the line rests 3 + Hip Height over the
+  floor (R6) standing, walking and landing; slopes up to 67.5 degrees are walked up (the line stopped at 46); on a
+  slope steeper than Max Slope it slides down as the character does (g x sin x cos, the keys don't hold it back) and
+  stops at the foot of one walked into; changing a physics value while paused redraws it. Checked against the real
+  character in the game (Hip Height 2 - 4, slopes 30 - 70 degrees, Max Slope 20 - 89).
 - **HappaTAS V3.16**: a Physics tab in both interfaces: walk speed, jump power, gravity, hip height, max slope
   angle, auto rotate, friction and density, each held while its switch is on and saved in the run on the frames
   it changes (a "Phys" list column; older runs load with none); Reset and Unload put the game's values back.

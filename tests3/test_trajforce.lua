@@ -41,6 +41,35 @@ do
 	check(down.desiredVel.X < -1, "down it: kept")
 end
 
+section("3.17: Hip Height and steep slopes (live)")
+do
+	-- (live R6: the root rests 3 + HipHeight over the floor: 3, 4, 5, 7 at 0, 1, 2, 4)
+	local c = Control.frame("Running", flatFloor, { move = Vector3.zero }, { walkSpeed = 16, maxSlope = 89, ground = 5 })
+	eq(c.desiredAlt, 5, "Hip Height 2: the rest height is floor + 5")
+	-- (live on a slope steeper than Max Slope: it slides down as on ice whatever the keys say, the root kept at the
+	-- rest height over it: across, g x sin x cos (0.32 g at 20 degrees, 0.44 g at 30, 0.50 g at 45, half at half gravity))
+	local a = math.rad(30)
+	local n30 = Vector3.new(-math.sin(a), math.cos(a), 0)
+	local still = Control.frame("Running", { found = true, y = 0, normal = n30 }, { move = Vector3.zero }, { walkSpeed = 16, maxSlope = 20 })
+	check(still.steep, "standing still on a 30 degree slope with Max Slope 20: steep")
+	eq(still.desiredAlt, 3, "the rest height is kept on it")
+	local v = Force.step("Running", still, Vector3.zero, Vector3.new(0, 3, 0), H, G, 53, UP)
+	near(v.X, -G * math.sin(a) * math.cos(a) * H, 1e-9, "one step: g x sin x cos down it")
+	near(v.Z, 0, 1e-9, "nothing across it")
+	local v2 = Force.step("Running", still, Vector3.new(-20, 0, 0), Vector3.new(0, 3, 0), H, G, 53, UP)
+	near(v2.X, -20 - G * math.sin(a) * math.cos(a) * H, 1e-9, "nothing brakes it")
+	-- (live: walking into such a slope at 16 the body stopped 0.4 past its foot and never went up it: the walking force
+	-- still brakes a body going up it, it only can't push up it)
+	local v3 = Force.step("Running", still, Vector3.new(16, 0, 0), Vector3.new(0, 3, 0), H, G, 53, UP)
+	near(v3.X, 16 - 741.6 * H - G * math.sin(a) * math.cos(a) * H, 1e-9, "going up it: braked at the floor cap")
+	local up = Control.frame("Running", { found = true, y = 0, normal = n30 }, { move = Vector3.new(1, 0, 0) }, { walkSpeed = 16, maxSlope = 20 })
+	local vu = Force.step("Running", up, Vector3.zero, Vector3.new(0, 3, 0), H, G, 53, UP)
+	near(vu.X, v.X, 1e-9, "walking up it changes nothing")
+	local ok = Control.frame("Running", { found = true, y = 0, normal = n30 }, { move = Vector3.zero }, { walkSpeed = 16, maxSlope = 89 })
+	check(not ok.steep, "Max Slope 89: a 30 degree slope is a floor")
+	near(Force.step("Running", ok, Vector3.zero, Vector3.new(0, 3, 0), H, G, 53, UP).X, 0, 1e-9, "and the body stands still on it")
+end
+
 section("walking: 62.5 % a step, within the caps")
 do
 	local c = Control.frame("Running", flatFloor, { move = Vector3.new(1, 0, 0) }, st)

@@ -100,6 +100,10 @@ do
 	eq(Sense.floor(w, Vector3.new(0, 4.11, 0), CFrame.new(), TORSO, 1, false, -20, 0).found, false, "4.11: not")
 	check(Sense.floor(w, Vector3.new(0, 4.85, 0), CFrame.new(), TORSO, 1, true, 0, 0).found, "standing (a floor last frame): held to 4.9")
 	eq(Sense.HIP, 3, "the R6 hip height")
+	-- (3.17, live R6 Hip Height 4: the legs 2 + 4, the rest 7 over the floor; a fall landed with the root 9.698 over it)
+	near(Sense.rayLength(1, false, 0, 6, 7), 0.2 + 1.1 * 6 + 0.3 * 7, 1e-6, "Hip Height 4: 0.2 + 1.1 x 6 (the legs) + 0.3 x 7")
+	check(Sense.floor(w, Vector3.new(0, 9.69, 0), CFrame.new(), TORSO, 1, false, -20, 0, nil, 6, 7).found, "Hip Height 4: 9.69 over the floor: seen")
+	eq(Sense.floor(w, Vector3.new(0, 9.71, 0), CFrame.new(), TORSO, 1, false, -20, 0, nil, 6, 7).found, false, "9.71: not")
 end
 
 section("the ladder sensor's cadence")

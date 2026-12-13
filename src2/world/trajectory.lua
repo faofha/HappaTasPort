@@ -509,7 +509,8 @@ function Trajectory:start(paused)
 	local ch, hum, hrp = E.char, E.char.hum, E.char.hrp
 	local r6 = hum.RigType == Enum.HumanoidRigType.R6
 	local box, top = self:body(ch.model, hrp, r6)
-	local st = { ground = (r6 and 2 or hum.HipHeight) + hrp.Size.Y / 2, box = box, top = top,
+	-- (the rest height: live R6 3 + Hip Height (3, 4, 5, 7 at 0, 1, 2, 4), R15 Hip Height + half the root)
+	local st = { ground = (r6 and 2 + hum.HipHeight or hum.HipHeight) + hrp.Size.Y / 2, box = box, top = top,
 		walkSpeed = hum.WalkSpeed, jumpSpeed = hum.UseJumpPower and hum.JumpPower or math.sqrt(2 * workspace.Gravity * hum.JumpHeight) / Sim.JUMP_SCALE,
 		maxSlope = hum.MaxSlopeAngle, gravity = workspace.Gravity, jumping = false }
 	-- (physics steps a frame: Roblox works the humanoid out once a frame, which decides when a truss can be grabbed
@@ -808,6 +809,9 @@ function Trajectory:onFrameEnd(dt)
 	-- (shift lock / first person on or off: the body turns or not, a different line)
 	local ugs = Trajectory.userGameSettings()
 	local turnKey = tostring(hum.AutoRotate) .. tostring(ugs and ugs.RotationType)
+		-- (the humanoid's own values: the Physics tab or a game changes them while paused or standing still)
+		.. string.format("|%g|%g|%g|%g|%g", hum.WalkSpeed, hum.UseJumpPower and hum.JumpPower or -hum.JumpHeight, hum.HipHeight,
+			hum.MaxSlopeAngle, workspace.Gravity)
 	if paused then
 		local key = turnKey .. "|" .. tostring(E.frame) .. "|" .. tostring(E.tl.version) .. "|" .. tostring(E.tl:count()) .. "|" .. tostring(move) .. "|"
 			.. tostring(held) .. "|" .. tostring(E.settings:get("trajectoryTime"))

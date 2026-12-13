@@ -253,6 +253,89 @@ do
 	check(pts2[#pts2].Y < 3, "a 60 degree slope with Max Slope 45 cannot be walked up: it slides down (" .. tostring(pts2[#pts2]) .. ")")
 end
 
+section("3.17: Hip Height and Max Slope (live)")
+do
+	local UPV = Vector3.yAxis
+	local flatW = {
+		ray = function(o, d)
+			if math.abs(d.Y) < 1e-9 then return nil end
+			local tt = -o.Y / d.Y
+			if tt < 0 or tt > 1 then return nil end
+			return { pos = o + d * tt, normal = UPV }
+		end,
+		cast = function() return nil end,
+	}
+	-- (the floor y = 0 up to x0, then a slope rising toward +X at deg)
+	local function rampW(deg, x0)
+		local n = Vector3.new(-math.sin(math.rad(deg)), math.cos(math.rad(deg)), 0)
+		local origin = Vector3.new(x0, 0, 0)
+		return {
+			ray = function(o, d)
+				local best = nil
+				if math.abs(d.Y) > 1e-9 then
+					local tt = -o.Y / d.Y
+					local p = o + d * tt
+					if tt >= 0 and tt <= 1 and p.X < x0 then best = { pos = p, normal = UPV, t = tt } end
+				end
+				local den = n:Dot(d)
+				if math.abs(den) > 1e-9 then
+					local tt = -n:Dot(o - origin) / den
+					local p = o + d * tt
+					if tt >= 0 and tt <= 1 and p.X >= x0 and (not best or tt < best.t) then best = { pos = p, normal = n, t = tt } end
+				end
+				return best
+			end,
+			cast = function() return nil end,
+		}
+	end
+	local function st(extra)
+		local s0 = { pos = Vector3.new(0, 3, 0), vel = Vector3.zero, onFloor = true, offTime = 0, jumping = false, ground = 3,
+			box = Vector3.new(2, 2, 1), walkSpeed = 16, jumpSpeed = 50, maxSlope = 89, gravity = 196.2, cf = CFrame.new() }
+		for k, x in pairs(extra or {}) do s0[k] = x end
+		return s0
+	end
+	-- (live R6, Hip Height 2: the root stays 5 over the floor standing and walking; the line dropped to 3)
+	local idle = Sim.run(st({ pos = Vector3.new(0, 5, 0), ground = 5 }), { move = Vector3.zero, jump = false }, flatW, { time = 1, every = 1 / 30 })
+	near(idle[#idle].Y, 5, 0.05, "Hip Height 2, standing: the line stays 5 over the floor")
+	local walk = Sim.run(st({ pos = Vector3.new(0, 5, 0), ground = 5 }), { move = Vector3.new(1, 0, 0), jump = false }, flatW, { time = 1, every = 1 / 30 })
+	local lowest = math.huge
+	for _, p in ipairs(walk) do lowest = math.min(lowest, p.Y) end
+	check(lowest > 4.9 and walk[#walk].X > 14, string.format("walking: still 5 over it (lowest %.2f, x %.2f)", lowest, walk[#walk].X))
+	-- (live, Hip Height 4: a fall from 12 over the rest ends at rest 7 over the floor, not 3)
+	local fall = Sim.run(st({ pos = Vector3.new(0, 19, 0), ground = 7, onFloor = false, offTime = 1 }), { move = Vector3.zero, jump = false }, flatW, { time = 1.5, every = 1 / 30 })
+	near(fall[#fall].Y, 7, 0.1, "Hip Height 4: a fall lands 7 over the floor")
+	-- (live, Max Slope 89: 50 and 65 degree wedges are walked up, 68 stalls part way, 69 and 70 stop at the foot)
+	local w50 = Sim.run(st(), { move = Vector3.new(1, 0, 0), jump = false }, rampW(50, 10), { time = 1.5, every = 1 / 30 })
+	check(w50[#w50].Y > 8, "a 50 degree slope is walked up (" .. tostring(w50[#w50]) .. ")")
+	local w65 = Sim.run(st(), { move = Vector3.new(1, 0, 0), jump = false }, rampW(65, 10), { time = 1.5, every = 1 / 30 })
+	check(w65[#w65].Y > 8, "a 65 degree slope too (" .. tostring(w65[#w65]) .. ")")
+	local w70 = Sim.run(st(), { move = Vector3.new(1, 0, 0), jump = false }, rampW(70, 10), { time = 1.5, every = 1 / 30 })
+	check(w70[#w70].Y < 5, "a 70 degree one is not (" .. tostring(w70[#w70]) .. ")")
+	local w60 = Sim.run(st({ maxSlope = 50 }), { move = Vector3.new(1, 0, 0), jump = false }, rampW(60, 10), { time = 1.5, every = 1 / 30 })
+	check(w60[#w60].Y < 5, "Max Slope 50: a 60 degree one is not (" .. tostring(w60[#w60]) .. ")")
+	-- (live, Max Slope 30, walking into a 40 degree wedge: it stopped 0.41 past the foot, 3.40 up, and stayed there)
+	local w40 = Sim.run(st({ maxSlope = 30 }), { move = Vector3.new(1, 0, 0), jump = false }, rampW(40, 10), { time = 1.5, every = 1 / 30 })
+	local far = 0
+	for k = 25, #w40 do far = math.max(far, w40[k].X) end
+	check(far < 10.8 and w40[#w40].Y < 3.8, string.format("Max Slope 30 into a 40 degree slope: stops at its foot (furthest %.2f, end %s)", far, tostring(w40[#w40])))
+	-- (live: standing on a 30 degree slope, Max Slope 20, let go: 10.36 down across in 0.49 s, the root 3.0 - 3.1 over it)
+	local a = math.rad(30)
+	local n30 = Vector3.new(-math.sin(a), math.cos(a), 0)
+	local slope = rampW(30, -1000)
+	local function slide(mv)
+		local pts = Sim.run(st({ maxSlope = 20, floorNormal = n30, pos = Vector3.new(0, 1000 * math.tan(a) + 3, 0) }), { move = mv, jump = false }, slope, { time = 0.5, every = 1 / 240 })
+		local last = pts[#pts]
+		local over = last.Y - (last.X + 1000) * math.tan(a)
+		return last, over
+	end
+	local want = -0.5 * 196.2 * math.sin(a) * math.cos(a) * 0.25
+	local p0, over0 = slide(Vector3.zero)
+	check(math.abs(p0.X - want) < 0.8, string.format("Max Slope 20 on 30 degrees: slides down (%.2f across, %.2f expected)", p0.X, want))
+	check(over0 > 2.8 and over0 < 3.3, string.format("the root kept about 3 over it (%.2f)", over0))
+	local p1 = slide(Vector3.new(1, 0, 0))
+	check(math.abs(p1.X - p0.X) < 0.3, string.format("walking up it slides the same (%.2f vs %.2f)", p1.X, p0.X))
+end
+
 -- ------------------------------------------------------------------------------------------------ phase 2: kit effects
 -- (a made-up world: a floor at y = 0, its x 10..14 strip a bounce pad; a pad wall at x = 20 (its face at 19);
 -- the floor at z >= 100 a conveyor moving +Z at 10)
@@ -2047,6 +2130,11 @@ do
 	check(TR:start(false).autoRotate == false, "Humanoid.AutoRotate off: no turning")
 	hum.AutoRotate = true
 	hrp.AssemblyAngularVelocity = Vector3.zero
+	-- (3.17: the rest height is the character's: live R6 3 + Hip Height)
+	near(TR:start(false).ground, 3, 1e-9, "R6, Hip Height 0: the root rests 3 over the floor")
+	hum.HipHeight = 2
+	near(TR:start(false).ground, 5, 1e-9, "Hip Height 2: 5")
+	hum.HipHeight = 0
 end
 
 section("review: a jump going up is not jumped again")
@@ -2835,6 +2923,19 @@ do
 		E.tl.version = E.tl.version + 1
 		M.steps(2)
 		check(TR.runs > runs, "a new run version: predicted again")
+		-- (3.17: the Physics tab changes the humanoid while paused: the line follows at once)
+		M.steps(4)
+		runs = TR.runs
+		local hh0, ms0 = hum.HipHeight, hum.MaxSlopeAngle
+		hum.HipHeight = hh0 + 1
+		M.steps(2)
+		check(TR.runs > runs, "Hip Height changed: predicted again")
+		M.steps(2)
+		runs = TR.runs
+		hum.MaxSlopeAngle = 40
+		M.steps(2)
+		check(TR.runs > runs, "Max Slope changed: predicted again")
+		hum.HipHeight, hum.MaxSlopeAngle = hh0, ms0
 		key(Enum.KeyCode.One)
 		M.steps(2)
 	end
