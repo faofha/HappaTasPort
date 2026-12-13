@@ -185,6 +185,25 @@ Settings.SCHEMA = {
 	row("classicBackgroundTransparency", nil, "HappaTAS look", 40, { kind = NUM, min = 0, max = 100, integer = true, classicOnly = true, desc = "How much the window colour shows over the background (%)" }),
 	row("classicBackgroundFit", nil, "HappaTAS look", "Crop", { kind = "choice", options = { "Crop", "Fit", "Stretch" }, classicOnly = true, desc = "How the background fills the menu" }),
 	-- (V2.38.16's 5 sound settings went with V2.38.17: a V2 Settings.json that has them converts without them)
+
+	-- (V3.16, the Physics tab: a switch and a value per character value, world/physics. Off = the game's own value;
+	-- on = held every frame and saved in the run. Shown only in the Physics tab of both interfaces)
+	row("physWalkSpeedOn", nil, "Physics", 0, { physics = true, desc = "Holds your walk speed at the value below" }),
+	row("physWalkSpeed", nil, "Physics", 16, { kind = NUM, min = 0, max = 1000, physics = true, desc = "Studs a second (Roblox: 16)" }),
+	row("physJumpPowerOn", nil, "Physics", 0, { physics = true, desc = "Holds your jump power at the value below" }),
+	row("physJumpPower", nil, "Physics", 50, { kind = NUM, min = 0, max = 1000, physics = true, desc = "The jump's starting speed (Roblox: 50)" }),
+	row("physGravityOn", nil, "Physics", 0, { physics = true, desc = "Holds the world's gravity at the value below" }),
+	row("physGravity", nil, "Physics", 196.2, { kind = NUM, min = 0, max = 1000, physics = true, desc = "Studs a second squared (Roblox: 196.2)" }),
+	row("physHipHeightOn", nil, "Physics", 0, { physics = true, desc = "Holds how high your body floats above the floor" }),
+	row("physHipHeight", nil, "Physics", 2, { kind = NUM, min = -10, max = 50, physics = true, desc = "Studs (R15 is about 2, R6 0)" }),
+	row("physMaxSlopeOn", nil, "Physics", 0, { physics = true, desc = "Holds the steepest slope you can walk up" }),
+	row("physMaxSlope", nil, "Physics", 89, { kind = NUM, min = 0, max = 89, physics = true, desc = "Degrees (Roblox: 89)" }),
+	row("physAutoRotateOn", nil, "Physics", 0, { physics = true, desc = "Holds whether your character turns to where it walks" }),
+	row("physAutoRotate", nil, "Physics", 1, { physics = true, desc = "On: turns to where it walks (Roblox: on)" }),
+	row("physFrictionOn", nil, "Physics", 0, { physics = true, desc = "Holds your body's friction" }),
+	row("physFriction", nil, "Physics", 0.3, { kind = NUM, min = 0, max = 2, physics = true, desc = "0 = ice-like, 2 = very grippy (Roblox: 0.3)" }),
+	row("physDensityOn", nil, "Physics", 0, { physics = true, desc = "Holds how heavy your body is" }),
+	row("physDensity", nil, "Physics", 0.7, { kind = NUM, min = 0.01, max = 100, physics = true, desc = "Weight per size (Roblox: 0.7)" }),
 }
 -- the names the Settings window shows (a V2 row shows its V2 name)
 local NAMES = {
@@ -199,6 +218,10 @@ local NAMES = {
 	showNohBoard = "Show NohBoard", nohboardLayout = "NohBoard Layout", nohboardStyle = "NohBoard Style", nohboardFont = "NohBoard Font", nohboardAllKeys = "NohBoard Show All Keys", nohboardMouseSmoothing = "NohBoard Mouse Smoothing (ms)", nohboardMove = "Move NohBoard",
 	nohboardX = "NohBoard X (%)", nohboardY = "NohBoard Y (%)", nohboardSize = "NohBoard Size (%)", nohboardBackgroundTransparency = "NohBoard Background Transparency (%)", nohboardKeyTransparency = "NohBoard Key Transparency (%)", nohboardRemoveGreen = "NohBoard Remove Green Screen", nohboardOwnColors = "NohBoard Own Colours", nohboardBackgroundColor = "NohBoard Background Colour", nohboardKeyColor = "NohBoard Key Colour", nohboardPressedColor = "NohBoard Pressed Key Colour", nohboardTextColor = "NohBoard Text Colour", nohboardPressedTextColor = "NohBoard Pressed Text Colour",
 	glideManipulation = "Glide Manipulation", glideChance = "Glide Chance (%)",
+	physWalkSpeedOn = "Walk Speed", physWalkSpeed = "Walk Speed Value", physJumpPowerOn = "Jump Power", physJumpPower = "Jump Power Value",
+	physGravityOn = "Gravity", physGravity = "Gravity Value", physHipHeightOn = "Hip Height", physHipHeight = "Hip Height Value",
+	physMaxSlopeOn = "Max Slope Angle", physMaxSlope = "Max Slope Angle Value", physAutoRotateOn = "Auto Rotate", physAutoRotate = "Auto Rotate Value",
+	physFrictionOn = "Friction", physFriction = "Friction Value", physDensityOn = "Density", physDensity = "Density Value",
 	classicMainColor = "Main Colour", classicWindow = "Window", classicPanel = "Panel", classicButton = "Button", classicShade = "Shade", classicScrollBar = "Scroll Bar", classicLight = "Light Fill", classicText = "Text", classicDarkText = "Dark Text", classicLabelText = "Label Text", classicPlaceholder = "Placeholder Text", classicSectionTitle = "Section Title", classicOutline = "Outline", classicFieldOutline = "Field Outline", classicDivider = "Divider", classicLine = "Line", classicLightOutline = "Light Outline", classicCancel = "Cancel", classicWarning = "Warning", classicMergeOk = "Merge OK", classicToggleOff = "Toggle Off", classicIconButton = "Icon Button", classicSwitchOn = "Switch On", classicSwitchOff = "Switch Off", classicBackground = "Background", classicBackgroundTransparency = "Background Transparency", classicBackgroundFit = "Background Fit",
 }
 -- (V3.1: a row with `follows` is no setting of its own any more: it always has the value of the row it follows

@@ -37,10 +37,11 @@ local SECTIONS = { ["Speed hack"] = "Speed Hack", ["World sync"] = "World Sync",
 -- (and Classic Look: the rows only Classic has)
 -- (and the rows marked classicToo: the Glide settings, Replay Chat)
 local function shownHere(def)
-	if def.hidden then return false end -- (V3.1: no setting of its own any more)
+	if def.hidden or def.physics then return false end -- (V3.16: Physics rows are in the Physics tab) -- (V3.1: no setting of its own any more)
 	return def.v2 ~= nil or def.key == "interface" or (def.kind == "multi" and def.classic ~= nil) or def.classicOnly == true
 		or def.classicToo == true
 end
+SettingsRows.shownHere = shownHere
 local SWITCH_OFF = { Position = u(0, 0, 0.5, 0), color = "classicSwitchOff" }
 
 -- V2's row shapes (p04_ui.lua toggleRow / numberRow)
