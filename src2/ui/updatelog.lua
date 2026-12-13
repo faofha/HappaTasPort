@@ -1,11 +1,11 @@
 -- ================================================================================================
---  UPDATE LOG  (TASpectrum ui): one entry, "Release", with nothing under it. HappaTAS's More page
+--  UPDATE LOG  (TASpectrum ui): one entry, the current version and what it changed. HappaTAS's More page
 --  and Tasability's MORE tab both show this list.
 -- ================================================================================================
 local UpdateLog = {}
 
 UpdateLog.ENTRIES = {
-	{ heading = "Release", bullets = {} },
+	{ heading = "V3.14", bullets = { "Optimization fixes" } },
 }
 
 -- the whole log as text: each heading, then its lines

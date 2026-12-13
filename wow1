@@ -19893,7 +19893,7 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
-		{ heading = "Release", bullets = {} },
+		{ heading = "V3.14", bullets = { "Optimization fixes" } },
 	}
 	function UpdateLog.text()
 		local out = {}
