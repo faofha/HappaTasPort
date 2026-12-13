@@ -1,4 +1,4 @@
--- TASpectrum V3.18 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.19 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.18",
-		LABEL = "V3.18",
+		VERSION = "3.19",
+		LABEL = "V3.19",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -11992,8 +11992,16 @@ __mods["world/trajectory/sense"] = function(import)
 		return math.abs((1 - tilt) * 0.8) + 0.2 + (legs or LEGS) * k + 0.3 * (hip or Sense.HIP)
 	end
 	function Sense.floor(world, pos, rot, torso, tilt, hadFloor, vy, t, minUp, legs, hip)
+		local len = Sense.rayLength(tilt, hadFloor, vy, legs, hip)
+		if world.flatFloor and not (minUp and minUp > 1) then
+			local hz = half(torso.Z) * 2
+			local look = rot.LookVector
+			local c = pos + rot:VectorToWorldSpace(Vector3.new(0, -half(torso.Y) * tilt, 0))
+			local R = world.flatFloor(c, Vector3.new(math.abs(look.X) * hz, math.abs(look.Y) * hz, math.abs(look.Z) * hz), len, t)
+			if R then return { found = true, y = R.top, normal = UP, part = R.part, hits = #ROUND1 } end
+		end
 		local rays = Sense.floorRays(rot, pos, torso, tilt)
-		local down = -UP * Sense.rayLength(tilt, hadFloor, vy, legs, hip)
+		local down = -UP * len
 		local sumP, sumN, hits = Vector3.zero, Vector3.zero, 0
 		local best = nil
 		local function cast(list, pick)
@@ -12745,15 +12753,44 @@ __mods["world/trajectory/beats"] = function(import)
 	local function reach(R, hs, u)
 		return math.abs(u:Dot(R.RightVector)) * hs.X + math.abs(u:Dot(R.UpVector)) * hs.Y + math.abs(u:Dot(R.LookVector)) * hs.Z
 	end
-	function Beats.hit(groups, t, origin, d, castCF, castSize, best)
+	local function look(cache, g, p)
+		local e = cache and cache[p]
+		if e == nil then
+			if p.Parent then
+				local cf, size = p.CFrame, g.size[p] or p.Size
+				e = { cf = cf, half = size / 2, c = cf.Position, r = size.Magnitude / 2 }
+			else
+				e = false
+			end
+			if cache then cache[p] = e end
+		end
+		return e
+	end
+	local function solid(cache, g, t)
+		if not cache then return g:solidAt(t) end
+		local act = g:activeAt(t)
+		local per = cache[g]
+		if not per then per = {}; cache[g] = per end
+		local k = act or 0
+		local list = per[k]
+		if not list then list = g:solidAt(t); per[k] = list end
+		return list
+	end
+	function Beats.hit(groups, t, origin, d, castCF, castSize, best, cache)
 		local out = nil
 		local len = d.Magnitude
 		if len < 1e-9 then return nil end
 		local hs = castSize and castSize / 2
+		local rr = hs and hs.Magnitude or 0
+		local b = origin + d
+		local lx, ly, lz = math.min(origin.X, b.X) - rr, math.min(origin.Y, b.Y) - rr, math.min(origin.Z, b.Z) - rr
+		local ux, uy, uz = math.max(origin.X, b.X) + rr, math.max(origin.Y, b.Y) + rr, math.max(origin.Z, b.Z) + rr
 		for _, g in ipairs(groups) do
-			for _, p in ipairs(g:solidAt(t or 0)) do
-				if p.Parent then
-					local cf, half = p.CFrame, (g.size[p] or p.Size) / 2
+			for _, p in ipairs(solid(cache, g, t or 0)) do
+				local e = look(cache, g, p)
+				local c, r = e and e.c, e and e.r
+				if e and c.X + r >= lx and c.X - r <= ux and c.Y + r >= ly and c.Y - r <= uy and c.Z + r >= lz and c.Z - r <= uz then
+					local cf, half = e.cf, e.half
 					local grow = Vector3.zero
 					if hs then
 						grow = Vector3.new(reach(castCF, hs, cf.RightVector), reach(castCF, hs, cf.UpVector), reach(castCF, hs, cf.LookVector))
@@ -12770,11 +12807,12 @@ __mods["world/trajectory/beats"] = function(import)
 		end
 		return out
 	end
-	function Beats.touches(groups, lo, hi)
+	function Beats.touches(groups, lo, hi, cache)
 		for _, g in ipairs(groups) do
 			for _, p in ipairs(g.parts) do
-				local c, r = p.Position, (g.size[p] or p.Size).Magnitude / 2
-				if c.X + r >= lo.X and c.X - r <= hi.X and c.Y + r >= lo.Y and c.Y - r <= hi.Y and c.Z + r >= lo.Z and c.Z - r <= hi.Z then
+				local e = look(cache, g, p)
+				local c, r = e and e.c, e and e.r
+				if e and c.X + r >= lo.X and c.X - r <= hi.X and c.Y + r >= lo.Y and c.Y - r <= hi.Y and c.Z + r >= lo.Z and c.Z - r <= hi.Z then
 					return true
 				end
 			end
@@ -12874,13 +12912,14 @@ __mods["world/trajectory"] = function(import)
 	local STATE_NAMES = { [RUNNING] = "Running", [RUNNING_NP] = "Running", [JUMPING] = "Jumping", [FREEFALL] = "Freefall",
 		[LANDED] = "Landed", [CLIMBING] = "Climbing" }
 	local STATE_TIMER = { Jumping = 0.5, Landed = 0.05 }
-	local TOUCH_GAP = 0.05
 	local KEEP_TIME, KEEP_SPEED, KEEP_NEAR = 0.1, 0.1, 0.05
 	local CONTROLS_EVERY = 2
 	local MAX_SEGMENTS = 60
 	local MAX_MOVERS, STILL = 24, 1e-3
 	local SPIN = 0.01
 	local CAND_MOVE = 16
+	Trajectory.CLEAR = true
+	local CLEAR_HALF, CLEAR_UP, CLEAR_SKIN, CLEAR_KEEP = 6, 10, 1e-3, 8
 	function Trajectory.new(E)
 		local self = setmetatable({ E = E, uis = Env.svc("UserInputService"), n = 0, air = 0, key = nil, draw = nil,
 			lines = {}, budget = nil, runs = 0, jumped = false, clock = 0, seen = setmetatable({}, { __mode = "k" }), movers = {},
@@ -13038,6 +13077,14 @@ __mods["world/trajectory"] = function(import)
 		if v.Magnitude < STILL and w.Magnitude < STILL then return nil end
 		return { part = part, o = o, v = v, w = w, carry = carry, r = part.Size.Magnitude / 2, cache = {} }
 	end
+	function Trajectory:terrainEmpty()
+		local now = os.clock()
+		if self.terrainAt and now - self.terrainAt < 1 then return self.terrainOk end
+		self.terrainAt = now
+		local ok, n = pcall(function() return workspace.Terrain:CountCells() end)
+		self.terrainOk = ok and n == 0
+		return self.terrainOk
+	end
 	function Trajectory:clearSeen()
 		table.clear(self.seen)
 		self.cand = nil
@@ -13104,6 +13151,89 @@ __mods["world/trajectory"] = function(import)
 		o.FilterType = Enum.RaycastFilterType.Exclude
 		o.FilterDescendantsInstances = { self.E.char.model, workspace.CurrentCamera }
 		local effects, launchers, surfaces = {}, {}, {}
+		local regions, failed = {}, {}
+		local bcache = {}
+		local clearOn = Trajectory.CLEAR and self:terrainEmpty()
+		local cp = nil
+		if clearOn then
+			cp = OverlapParams.new()
+			cp.FilterType = Enum.RaycastFilterType.Exclude
+			cp.FilterDescendantsInstances = ex
+			cp.RespectCanCollide = true
+		end
+		local function within(lo, hi)
+			for k = #regions, 1, -1 do
+				local R = regions[k]
+				if lo.X >= R.x0 and hi.X <= R.x1 and lo.Z >= R.z0 and hi.Z <= R.z1 and lo.Y > R.top + CLEAR_SKIN and hi.Y <= R.y1 then return R end
+			end
+			return nil
+		end
+		local function over(origin)
+			for k = #regions, 1, -1 do
+				local R = regions[k]
+				if origin.X >= R.x0 and origin.X <= R.x1 and origin.Z >= R.z0 and origin.Z <= R.z1 and origin.Y > R.top + CLEAR_SKIN
+					and origin.Y <= R.y1 then return R end
+			end
+			return nil
+		end
+		local function learn(origin, r)
+			local P = r.Instance
+			if not (P and P.ClassName == "Part" and P.Shape == Enum.PartType.Block) or r.Normal.Y < 1 - 1e-9 then return end
+			local cf, sz = P.CFrame, P.Size
+			local R, U = cf.RightVector, cf.UpVector
+			if U.Y < 1 - 1e-9 or not (math.abs(R.X) > 1 - 1e-9 or math.abs(R.Z) > 1 - 1e-9) then return end
+			local hx = (math.abs(R.X) > 0.5) and sz.X / 2 or sz.Z / 2
+			local hz = (math.abs(R.X) > 0.5) and sz.Z / 2 or sz.X / 2
+			local c = cf.Position
+			local top = c.Y + sz.Y / 2
+			local at = r.Position
+			for _, f in ipairs(failed) do
+				if f.part == P and math.abs(f.x - at.X) < 2 and math.abs(f.z - at.Z) < 2 then return end
+			end
+			local x0, x1 = math.max(c.X - hx, at.X - CLEAR_HALF), math.min(c.X + hx, at.X + CLEAR_HALF)
+			local z0, z1 = math.max(c.Z - hz, at.Z - CLEAR_HALF), math.min(c.Z + hz, at.Z + CLEAR_HALF)
+			local hgt = math.max(CLEAR_UP, origin.Y - top + 6)
+			local ok = x1 - x0 >= 1 and z1 - z0 >= 1
+			if ok then
+				local box = Vector3.new(x1 - x0, hgt, z1 - z0)
+				for _, q in ipairs(workspace:GetPartBoundsInBox(CFrame.new((x0 + x1) / 2, top + CLEAR_SKIN + hgt / 2, (z0 + z1) / 2), box, cp)) do
+					if q ~= P then ok = false break end
+				end
+			end
+			if not ok then
+				if #failed >= CLEAR_KEEP then table.remove(failed, 1) end
+				failed[#failed + 1] = { part = P, x = at.X, z = at.Z }
+				return
+			end
+			if #regions >= CLEAR_KEEP then table.remove(regions, 1) end
+			regions[#regions + 1] = { part = P, top = top, x0 = x0, x1 = x1, z0 = z0, z1 = z1, y1 = top + CLEAR_SKIN + hgt }
+		end
+		local function staticRay(origin, d)
+			if clearOn then
+				local e = origin + d
+				if within(Vector3.new(math.min(origin.X, e.X), math.min(origin.Y, e.Y), math.min(origin.Z, e.Z)),
+					Vector3.new(math.max(origin.X, e.X), math.max(origin.Y, e.Y), math.max(origin.Z, e.Z))) then return nil end
+				if d.X == 0 and d.Z == 0 and d.Y < 0 then
+					local R = over(origin)
+					if R then
+						if e.Y > R.top then return nil end
+						return { pos = Vector3.new(origin.X, R.top, origin.Z), normal = Vector3.yAxis, part = R.part, dist = origin.Y - R.top }
+					end
+					local r = workspace:Raycast(origin, d, p)
+					if r then learn(origin, r) end
+					return r and { pos = r.Position, normal = r.Normal, part = r.Instance, dist = r.Distance } or nil
+				end
+			end
+			local r = workspace:Raycast(origin, d, p)
+			return r and { pos = r.Position, normal = r.Normal, part = r.Instance, dist = r.Distance } or nil
+		end
+		local function aabbHalf(cf, size)
+			local r, u, l = cf.RightVector, cf.UpVector, cf.LookVector
+			local hs = size / 2
+			return Vector3.new(math.abs(r.X) * hs.X + math.abs(u.X) * hs.Y + math.abs(l.X) * hs.Z,
+				math.abs(r.Y) * hs.X + math.abs(u.Y) * hs.Y + math.abs(l.Y) * hs.Z,
+				math.abs(r.Z) * hs.X + math.abs(u.Z) * hs.Y + math.abs(l.Z) * hs.Z)
+		end
 		for _, m in ipairs(movers) do
 			local cf, sz = m.part.CFrame, m.part.Size / 2
 			if m.w.Magnitude < SPIN then m.w = Vector3.zero end
@@ -13157,12 +13287,23 @@ __mods["world/trajectory"] = function(import)
 				for _, m in ipairs(movers) do
 					if touches(m, t or 0, lo, hi) then return true end
 				end
-				return #beats > 0 and Beats.touches(beats, lo, hi)
+				return #beats > 0 and Beats.touches(beats, lo, hi, bcache)
+			end,
+			flatFloor = function(c, ext, ln, t)
+				if not clearOn or #regions == 0 then return nil end
+				local lo, hi = c - ext, c + ext
+				local R = within(lo, hi)
+				if not R or hi.Y - ln > R.top then return nil end
+				local blo = Vector3.new(lo.X, R.top, lo.Z)
+				if #beats > 0 and Beats.touches(beats, blo, hi, bcache) then return nil end
+				for _, m in ipairs(movers) do
+					if touches(m, t or 0, blo, hi) then return nil end
+				end
+				return R
 			end,
 			ray = function(origin, d, t)
-				local r = workspace:Raycast(origin, d, p)
-				local hit = r and { pos = r.Position, normal = r.Normal, part = r.Instance, dist = r.Distance } or nil
-				if #beats > 0 then hit = Beats.hit(beats, t, origin, d, nil, nil, hit and hit.dist or math.huge) or hit end
+				local hit = staticRay(origin, d)
+				if #beats > 0 then hit = Beats.hit(beats, t, origin, d, nil, nil, hit and hit.dist or math.huge, bcache) or hit end
 				if #movers == 0 then return hit end
 				return moverHit(t, origin, d, 0, hit and hit.dist or math.huge, function(m, inv, off)
 					if off then return workspace:Raycast(origin - off, d, m.params) end
@@ -13170,9 +13311,19 @@ __mods["world/trajectory"] = function(import)
 				end) or hit
 			end,
 			cast = function(cf, size, d, t)
-				local r = workspace:Blockcast(cf, size, d, p)
-				local hit = r and { pos = r.Position, normal = r.Normal, dist = r.Distance, part = r.Instance } or nil
-				if #beats > 0 then hit = Beats.hit(beats, t, cf.Position, d, cf, size, hit and hit.dist or math.huge) or hit end
+				local hit = nil
+				local inside = false
+				if clearOn and #regions > 0 then
+					local h, a = aabbHalf(cf, size), cf.Position
+					local b = a + d
+					inside = within(Vector3.new(math.min(a.X, b.X), math.min(a.Y, b.Y), math.min(a.Z, b.Z)) - h,
+						Vector3.new(math.max(a.X, b.X), math.max(a.Y, b.Y), math.max(a.Z, b.Z)) + h) ~= nil
+				end
+				if not inside then
+					local r = workspace:Blockcast(cf, size, d, p)
+					hit = r and { pos = r.Position, normal = r.Normal, dist = r.Distance, part = r.Instance } or nil
+				end
+				if #beats > 0 then hit = Beats.hit(beats, t, cf.Position, d, cf, size, hit and hit.dist or math.huge, bcache) or hit end
 				if #movers == 0 then return hit end
 				return moverHit(t, cf.Position, d, size.Magnitude / 2, hit and hit.dist or math.huge, function(m, inv, off)
 					if off then return workspace:Blockcast(cf - off, size, d, m.params) end
@@ -13195,6 +13346,10 @@ __mods["world/trajectory"] = function(import)
 				return e or nil
 			end,
 			overlap = function(cf, size)
+				if clearOn and #regions > 0 and #movers == 0 and #beats == 0 then
+					local h = aabbHalf(cf, size)
+					if within(cf.Position - h, cf.Position + h) then return false end
+				end
 				for _, hit in ipairs(workspace:GetPartBoundsInBox(cf, size, o)) do
 					if hit.CanCollide then return true end
 				end
@@ -13530,7 +13685,6 @@ __mods["world/trajectory"] = function(import)
 		else
 			self.n = self.n + 1
 			if self.n % EVERY ~= 0 and self.lines.green then return end
-			if self.touchOnly and self.lines.green and os.clock() - self.lastRun < TOUCH_GAP - 1e-4 then self:follow() return end
 			local hrp = E.char.hrp
 			local p, v = hrp.Position, hrp.AssemblyLinearVelocity
 			local lk = E.char.hrp.CFrame.LookVector
@@ -20415,6 +20569,7 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = "V3.19", bullets = { "Faster trajectory" } },
 		{ heading = "V3.18", bullets = { "Kit slow motion, physics boxes, trajectory fixes" } },
 		{ heading = "V3.17", bullets = { "Trajectory: Hip Height and Max Slope" } },
 		{ heading = "V3.16", bullets = { "Physics tab" } },
