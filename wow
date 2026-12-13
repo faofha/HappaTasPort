@@ -11819,6 +11819,7 @@ __mods["world/physics"] = function(import)
 		self:applyGravity(vals)
 		self:applyParts(ch and ch.model, vals)
 	end
+	function Physics:onFrameEnd() self:onPreSimulation() end
 	function Physics:onPreSimulation()
 		local vals = self:values()
 		if next(vals) == nil and self.hs[self.E.char.hum or EMPTY] == nil and self.g == nil and next(self.ps) == nil then return end

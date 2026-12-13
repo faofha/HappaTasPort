@@ -81,6 +81,25 @@ s:set("physHipHeightOn", 0)
 steps(1)
 eq(hum().HipHeight, 0, "off: the new humanoid's own hip height (not the old one's)")
 
+section("a script writing every Heartbeat: Roblox still sees the held value (live, 3.16)")
+do
+	local RS = M.services.RunService
+	s:set("physWalkSpeed", 40); s:set("physWalkSpeedOn", 1)
+	local writer = RS.Heartbeat:Connect(function() hum().WalkSpeed = 25 end)
+	local seen = {}
+	M.afterPreAnimation = function() seen[#seen + 1] = hum().WalkSpeed end
+	steps(5)
+	M.afterPreAnimation = nil
+	writer:Disconnect()
+	local bad = 0
+	for i = 2, #seen do if seen[i] ~= 40 then bad = bad + 1 end end
+	check(#seen >= 3, "the humanoid was worked out (" .. #seen .. ")")
+	eq(bad, 0, "40 every time it is worked out")
+	s:set("physWalkSpeedOn", 0); steps(1)
+	eq(hum().WalkSpeed, 25, "off: the script's last value stays")
+	hum().WalkSpeed = 16
+end
+
 section("Reset: every switch off, the game's values back")
 E.physics:reset()
 steps(1)
