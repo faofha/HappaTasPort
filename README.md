@@ -291,8 +291,8 @@ of V2's size. Versions 1 - 5 are V2's (v5: kit events and the speed hack factor,
 
 ## Version history (short)
 
-The update log in the script (HappaTAS's More page, Tasability's MORE tab) shows only the current version
-(V3.14: "Optimization fixes"); the history is below.
+The update log in the script (HappaTAS's More page, Tasability's MORE tab) shows V3.14 ("Optimization fixes")
+and V3.13 ("Release"); the history is below.
 
 - **HappaTAS V3.14**: less lag on long runs, on PC and phones: going back, scrubbing and seeking cost the same
   at any run length; pausing and unpausing no longer read the whole run again (the TAS path, timed buttons, client objects, kit turrets, pushboxes, vanishers and
