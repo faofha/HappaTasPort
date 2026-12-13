@@ -1,4 +1,4 @@
--- TASpectrum V3.16 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.17 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.16",
-		LABEL = "V3.16",
+		VERSION = "3.17",
+		LABEL = "V3.17",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -11962,15 +11962,15 @@ __mods["world/trajectory/sense"] = function(import)
 		for i = 1, 4 do r2[i] = cf:PointToWorldSpace(Vector3.new(CORNER_X[i] * hx, y, CORNER_Z[i] * hz)) end
 		return { round1 = r1, round2 = r2 }
 	end
-	function Sense.rayLength(tilt, hadFloor, vy)
+	function Sense.rayLength(tilt, hadFloor, vy, legs, hip)
 		local k = hadFloor and 1.5 or 1.1
 		local fall = math.abs(vy or 0)
 		if fall > 100 then k = k + fall / 100 end
-		return math.abs((1 - tilt) * 0.8) + 0.2 + LEGS * k + 0.3 * Sense.HIP
+		return math.abs((1 - tilt) * 0.8) + 0.2 + (legs or LEGS) * k + 0.3 * (hip or Sense.HIP)
 	end
-	function Sense.floor(world, pos, rot, torso, tilt, hadFloor, vy, t, minUp)
+	function Sense.floor(world, pos, rot, torso, tilt, hadFloor, vy, t, minUp, legs, hip)
 		local rays = Sense.floorRays(rot, pos, torso, tilt)
-		local down = -UP * Sense.rayLength(tilt, hadFloor, vy)
+		local down = -UP * Sense.rayLength(tilt, hadFloor, vy, legs, hip)
 		local sumP, sumN, hits = Vector3.zero, Vector3.zero, 0
 		local best = nil
 		local function cast(list, pick)
@@ -12016,6 +12016,7 @@ __mods["world/trajectory/control"] = function(import)
 	local PLASTIC = 0.3
 	local function flat(v) return Vector3.new(v.X, 0, v.Z) end
 	local ON_FLOOR = { Running = true, Landed = true, Climbing = true }
+	local SLIDES = { Running = true, Landed = true }
 	function Control.frame(state, f, input, st, effect)
 		local move = input.move and flat(input.move) or Vector3.zero
 		local m = move.Magnitude
@@ -12024,7 +12025,7 @@ __mods["world/trajectory/control"] = function(import)
 		local ctrl = { desiredVel = target, desiredVel3 = target, desiredAlt = math.huge, maxAccel = Control.CAP_AIR,
 			steep = false, floorVel = Vector3.zero }
 		if not found then return ctrl end
-		ctrl.desiredAlt = f.y + Sense.HIP
+		ctrl.desiredAlt = f.y + (st.ground or Sense.HIP)
 		ctrl.maxAccel = Control.CAP_FLOOR * ((f.friction or PLASTIC) / PLASTIC)
 		local e = effect and f.part and effect(f.part)
 		if e and e.kind == "conveyor" then
@@ -12032,12 +12033,12 @@ __mods["world/trajectory/control"] = function(import)
 		elseif f.carry and f.vel then
 			ctrl.floorVel = flat(f.vel)
 		end
-		if not ON_FLOOR[state] or target.Magnitude < 1e-6 then return ctrl end
+		if not ON_FLOOR[state] then return ctrl end
 		local n = f.normal
 		if n.Y < math.cos(math.rad(st.maxSlope or 89)) then
 			ctrl.steep = true
-			ctrl.desiredAlt = math.huge
 			local downhill = flat(n)
+			if SLIDES[state] then ctrl.slide = downhill * n.Y end
 			if downhill.Magnitude > 1e-6 then
 				local up = -downhill.Unit
 				local into = target:Dot(up)
@@ -12045,6 +12046,7 @@ __mods["world/trajectory/control"] = function(import)
 			end
 			return ctrl
 		end
+		if target.Magnitude < 1e-6 then return ctrl end
 		if n.Y < 0.9999 then
 			local along = target - n * target:Dot(n)
 			if along.Magnitude > 1e-6 then
@@ -12083,7 +12085,20 @@ __mods["world/trajectory/force"] = function(import)
 			if m > 1e-9 then return v + err * (math.min(m * Force.GAIN, Force.CAP_FLOOR * h) / m), false end
 			return v, false
 		end
-		local hv = steer(v, ctrl, h, state == "Freefall" and Force.CAP_AIR or ctrl.maxAccel)
+		local hv
+		if ctrl.slide and (state == "Running" or state == "Landed") then
+			local hv0 = Vector3.new(v.X, 0, v.Z)
+			local d = steer(v, ctrl, h, ctrl.maxAccel) - hv0
+			local s = ctrl.slide.Magnitude
+			if s > 1e-9 then
+				local up = -ctrl.slide / s
+				local into = d:Dot(up)
+				if into > 0 then d = d - up * into end
+			end
+			hv = hv0 + d + ctrl.slide * (g * h)
+		else
+			hv = steer(v, ctrl, h, state == "Freefall" and Force.CAP_AIR or ctrl.maxAccel)
+		end
 		local vy = v.Y
 		if (state == "Running" or state == "Landed") and ctrl.desiredAlt < math.huge and pos.Y <= ctrl.desiredAlt + 1e-6 then
 			vy = vy + (Force.KP * (ctrl.desiredAlt - pos.Y) - Force.KD * vy) * h
@@ -12113,7 +12128,7 @@ __mods["world/trajectory/sim"] = function(import)
 	local CLIMB_AWAY = 0.2
 	local WALL_SHRINK = 0.15
 	local SKIN_TOP = 0.05
-	local WALL_UP = 0.7
+	local WALL_UP = math.cos(math.rad(67.5))
 	Sim.TAP_HOLD = 0.1
 	Sim.SLOPE_HOLD = 26 / 240
 	local LADDER_REACH = Sense.LADDER_REACH
@@ -12197,6 +12212,7 @@ __mods["world/trajectory/sim"] = function(import)
 		spf = math.max(1, spf / #frames)
 		local grabAfterJump = JUMP_GRAB_WAIT + 2 * (math.max(1, math.floor(spf + 0.5)) - 1) * h
 		local ground, box = st.ground or 3, st.box or Vector3.new(2, 2, 1)
+		local legs = ground - box.Y / 2
 		local top = st.top or (box.Y / 2 + 1)
 		local CEIL_HEAD = math.max(0, CEIL_ROOT - top)
 		local rot = st.cf and (st.cf - st.cf.Position) or CFrame.new()
@@ -12274,7 +12290,7 @@ __mods["world/trajectory/sim"] = function(import)
 				local t0 = i * h
 				local wants = input.jump or (input.tap and t0 < Sim.TAP_HOLD - 1e-9)
 				if launchLeft <= 1e-9 then
-					f = Sense.floor(world, pos, rot, box, f.found and f.normal.Y or 1, f.found, vel.Y, t0, WALL_UP)
+					f = Sense.floor(world, pos, rot, box, f.found and f.normal.Y or 1, f.found, vel.Y, t0, WALL_UP, legs, ground)
 					if f.found then lastFloorN = f.normal end
 				end
 				local due
@@ -12520,7 +12536,7 @@ __mods["world/trajectory/sim"] = function(import)
 										newY = math.max(newY, hit.pos.Y + ground)
 										bounce(e)
 										hv, vy = flat(vel), vel.Y
-									elseif hit.normal.Y < minUp then
+									elseif hit.normal.Y < minUp and not ctrl.slide then
 										newY = math.max(newY, hit.pos.Y + ground)
 										local v = hv + UP * vy
 										local into = v:Dot(hit.normal)
@@ -13028,7 +13044,7 @@ __mods["world/trajectory"] = function(import)
 		local ch, hum, hrp = E.char, E.char.hum, E.char.hrp
 		local r6 = hum.RigType == Enum.HumanoidRigType.R6
 		local box, top = self:body(ch.model, hrp, r6)
-		local st = { ground = (r6 and 2 or hum.HipHeight) + hrp.Size.Y / 2, box = box, top = top,
+		local st = { ground = (r6 and 2 + hum.HipHeight or hum.HipHeight) + hrp.Size.Y / 2, box = box, top = top,
 			walkSpeed = hum.WalkSpeed, jumpSpeed = hum.UseJumpPower and hum.JumpPower or math.sqrt(2 * workspace.Gravity * hum.JumpHeight) / Sim.JUMP_SCALE,
 			maxSlope = hum.MaxSlopeAngle, gravity = workspace.Gravity, jumping = false }
 		st.stepsPerFrame = self.spf or 1
@@ -13277,6 +13293,8 @@ __mods["world/trajectory"] = function(import)
 		local held = self:jumpHeld()
 		local ugs = Trajectory.userGameSettings()
 		local turnKey = tostring(hum.AutoRotate) .. tostring(ugs and ugs.RotationType)
+			.. string.format("|%g|%g|%g|%g|%g", hum.WalkSpeed, hum.UseJumpPower and hum.JumpPower or -hum.JumpHeight, hum.HipHeight,
+				hum.MaxSlopeAngle, workspace.Gravity)
 		if paused then
 			local key = turnKey .. "|" .. tostring(E.frame) .. "|" .. tostring(E.tl.version) .. "|" .. tostring(E.tl:count()) .. "|" .. tostring(move) .. "|"
 				.. tostring(held) .. "|" .. tostring(E.settings:get("trajectoryTime"))
@@ -20166,6 +20184,7 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = "V3.17", bullets = { "Trajectory: Hip Height and Max Slope" } },
 		{ heading = "V3.16", bullets = { "Physics tab" } },
 		{ heading = "V3.15", bullets = { "Client object and kit fixes" } },
 		{ heading = "V3.14", bullets = { "Optimization fixes" } },
