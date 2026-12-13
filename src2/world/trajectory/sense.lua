@@ -47,8 +47,18 @@ end
 -- the floor sensor: { found, y, normal, part, vel, carry, hits }; minUp: a hit steeper than that is no floor (a wall:
 -- live, a face leaning back 5 - 30 degrees stops the character, it is never walked up)
 function Sense.floor(world, pos, rot, torso, tilt, hadFloor, vy, t, minUp, legs, hip)
+	local len = Sense.rayLength(tilt, hadFloor, vy, legs, hip)
+	-- (3.19: the first 5 rays all start in a floor's checked-empty space and reach its flat top: each meets the top,
+	-- the answer without a ray. Live the floor sensor was ~80 % of a line's rays)
+	if world.flatFloor and not (minUp and minUp > 1) then
+		local hz = half(torso.Z) * 2
+		local look = rot.LookVector
+		local c = pos + rot:VectorToWorldSpace(Vector3.new(0, -half(torso.Y) * tilt, 0))
+		local R = world.flatFloor(c, Vector3.new(math.abs(look.X) * hz, math.abs(look.Y) * hz, math.abs(look.Z) * hz), len, t)
+		if R then return { found = true, y = R.top, normal = UP, part = R.part, hits = #ROUND1 } end
+	end
 	local rays = Sense.floorRays(rot, pos, torso, tilt)
-	local down = -UP * Sense.rayLength(tilt, hadFloor, vy, legs, hip)
+	local down = -UP * len
 	local sumP, sumN, hits = Vector3.zero, Vector3.zero, 0
 	local best = nil
 	local function cast(list, pick)

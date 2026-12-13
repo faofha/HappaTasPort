@@ -410,6 +410,8 @@ C.Model.Methods.GetExtentsSize = function() return Vector3.new(4, 5, 2) end
 C.Model.Methods.SetPrimaryPartCFrame = function(self, cf) self:PivotTo(cf) end
 C.Model.Methods.GetPrimaryPartCFrame = function(self) return self:GetPivot() end
 C.Model.Methods.BreakJoints = function() end
+-- (the voxels a Terrain holds: M.terrainCells, 0 by default)
+C.Terrain.Methods.CountCells = function() return M.terrainCells or 0 end
 C.BasePart.Methods.GetPivot = function(self) return self.CFrame end
 C.BasePart.Methods.PivotTo = function(self, cf) self.CFrame = cf end
 C.BasePart.Methods.GetTouchingParts = function() return {} end
@@ -1372,7 +1374,9 @@ do
 	M.boxQueries = 0
 	C.Workspace.Methods.GetPartBoundsInBox = function(_, cf, size, params)
 		M.boxQueries = M.boxQueries + 1
-		local out, h = {}, size / 2
+		-- (M.boundsMargin: live a box whose bottom is 0.001 over a part's top still lists the part)
+		local m = M.boundsMargin or 0
+		local out, h = {}, size / 2 + Vector3.new(m, m, m)
 		for _, p in ipairs(candidates(params)) do
 			if overlap(cf.Position, h, p.Position, p.Size / 2) then out[#out + 1] = p end
 		end
