@@ -2451,7 +2451,7 @@ do
 	local tc = TR.runs - r0
 	TR.touchOnly = false
 	check(pc >= 55, "a PC: every frame while moving (" .. pc .. ")")
-	check(tc >= 15 and tc <= 21, "a touch screen: 20 a second (" .. tc .. ")")
+	check(tc >= 55, "a touch screen: every frame too (3.19; 20 a second before) (" .. tc .. ")")
 	hum:Move(Vector3.zero)
 	M.steps(2)
 end

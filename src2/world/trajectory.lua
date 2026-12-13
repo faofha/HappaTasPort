@@ -3,7 +3,7 @@
 --  Show Trajectory mods. Green: where the character goes with the keys held now; red: where it goes if it jumps now
 --  (only while jump isn't held and a jump can start: on the floor or in coyote time). Predicted by world/trajectory/sim
 --  from the character's real position and speed (Idle, recording) or the paused frame's (Create, paused), for
---  Trajectory Time seconds, every 4th frame while moving and once per change while paused, within a time budget.
+--  Trajectory Time seconds, every frame while moving (phones too, 3.19) and once per change while paused, within a time budget.
 --  Settings: Show Trajectory, Trajectory Time, Show Trajectory In (Idle / Create). Never in Test. The lines only
 --  draw: they never move the character, touch the world or change the run.
 -- ================================================================================================
@@ -34,8 +34,6 @@ local STATE_NAMES = { [RUNNING] = "Running", [RUNNING_NP] = "Running", [JUMPING]
 	[LANDED] = "Landed", [CLIMBING] = "Climbing" }
 local STATE_TIMER = { Jumping = 0.5, Landed = 0.05 }
 
-local TOUCH_GAP = 0.05 -- (a touch screen without a keyboard, a phone: the line is worked out at most 20 times a second.
--- Live on a PC one update took ~3 ms for 3 s ahead, right at BUDGET: a phone would pay that every frame and cut lines)
 -- (walking on with the same keys at the same speed, still on the line drawn: it is kept, not worked out again. Live it
 -- was 2.6 ms a frame redone every frame; at most this old in game time, the velocity within KEEP_SPEED of the line's start)
 local KEEP_TIME, KEEP_SPEED, KEEP_NEAR = 0.1, 0.1, 0.05
@@ -45,6 +43,12 @@ local MAX_SEGMENTS = 60 -- (per line: a long Trajectory Time gets longer segment
 local MAX_MOVERS, STILL = 24, 1e-3
 local SPIN = 0.01 -- (rad/s: slower spins are taken as none, 0.03 studs a second 3 studs from the centre)
 local CAND_MOVE = 16 -- (studs the character may move before the list of parts in reach is made again)
+-- (3.19, the checked-empty space over a floor: on a plain block's flat top, one box query CLEAR_HALF studs to each side
+-- (inside the top) and at least CLEAR_UP high finds nothing; inside it a ray down meets the top, and a ray, a cast or an
+-- overlap that stays inside meets nothing, with no query. Live a line asked ~2400 rays, most of them the floor sensor's
+-- 5 a frame on the same floor)
+Trajectory.CLEAR = true
+local CLEAR_HALF, CLEAR_UP, CLEAR_SKIN, CLEAR_KEEP = 6, 10, 1e-3, 8
 
 function Trajectory.new(E)
 	local self = setmetatable({ E = E, uis = Env.svc("UserInputService"), n = 0, air = 0, key = nil, draw = nil,
@@ -248,6 +252,16 @@ function Trajectory:motionOf(part, paused, reg, player)
 	return { part = part, o = o, v = v, w = w, carry = carry, r = part.Size.Magnitude / 2, cache = {} }
 end
 
+-- (3.19) no Terrain voxels (the checked-empty space's box query doesn't see Terrain): looked at once a second
+function Trajectory:terrainEmpty()
+	local now = os.clock()
+	if self.terrainAt and now - self.terrainAt < 1 then return self.terrainOk end
+	self.terrainAt = now
+	local ok, n = pcall(function() return workspace.Terrain:CountCells() end)
+	self.terrainOk = ok and n == 0
+	return self.terrainOk
+end
+
 -- forget the anchored parts' last looks (a pause, a mode change: their next look starts a new measure)
 function Trajectory:clearSeen()
 	table.clear(self.seen)
@@ -322,6 +336,96 @@ function Trajectory:world(movers, beats)
 	o.FilterType = Enum.RaycastFilterType.Exclude
 	o.FilterDescendantsInstances = { self.E.char.model, workspace.CurrentCamera }
 	local effects, launchers, surfaces = {}, {}, {}
+	-- ---------------------------------------------------------------- the checked-empty space over floors
+	local regions, failed = {}, {}
+	local bcache = {} -- (3.19: the beat blocks' looks for this prediction, see Beats.hit)
+	local clearOn = Trajectory.CLEAR and self:terrainEmpty()
+	local cp = nil
+	if clearOn then
+		cp = OverlapParams.new()
+		cp.FilterType = Enum.RaycastFilterType.Exclude
+		cp.FilterDescendantsInstances = ex
+		cp.RespectCanCollide = true
+	end
+	-- (the space the box lo .. hi is inside, if any)
+	local function within(lo, hi)
+		for k = #regions, 1, -1 do
+			local R = regions[k]
+			if lo.X >= R.x0 and hi.X <= R.x1 and lo.Z >= R.z0 and hi.Z <= R.z1 and lo.Y > R.top + CLEAR_SKIN and hi.Y <= R.y1 then return R end
+		end
+		return nil
+	end
+	-- (the space a ray straight down from origin starts in)
+	local function over(origin)
+		for k = #regions, 1, -1 do
+			local R = regions[k]
+			if origin.X >= R.x0 and origin.X <= R.x1 and origin.Z >= R.z0 and origin.Z <= R.z1 and origin.Y > R.top + CLEAR_SKIN
+				and origin.Y <= R.y1 then return R end
+		end
+		return nil
+	end
+	-- (a ray down from origin met r: on a plain block's flat top along the axes, check the space over it once)
+	local function learn(origin, r)
+		local P = r.Instance
+		if not (P and P.ClassName == "Part" and P.Shape == Enum.PartType.Block) or r.Normal.Y < 1 - 1e-9 then return end
+		local cf, sz = P.CFrame, P.Size
+		local R, U = cf.RightVector, cf.UpVector
+		if U.Y < 1 - 1e-9 or not (math.abs(R.X) > 1 - 1e-9 or math.abs(R.Z) > 1 - 1e-9) then return end
+		local hx = (math.abs(R.X) > 0.5) and sz.X / 2 or sz.Z / 2
+		local hz = (math.abs(R.X) > 0.5) and sz.Z / 2 or sz.X / 2
+		local c = cf.Position
+		local top = c.Y + sz.Y / 2
+		local at = r.Position
+		for _, f in ipairs(failed) do
+			if f.part == P and math.abs(f.x - at.X) < 2 and math.abs(f.z - at.Z) < 2 then return end
+		end
+		local x0, x1 = math.max(c.X - hx, at.X - CLEAR_HALF), math.min(c.X + hx, at.X + CLEAR_HALF)
+		local z0, z1 = math.max(c.Z - hz, at.Z - CLEAR_HALF), math.min(c.Z + hz, at.Z + CLEAR_HALF)
+		local hgt = math.max(CLEAR_UP, origin.Y - top + 6)
+		local ok = x1 - x0 >= 1 and z1 - z0 >= 1
+		if ok then
+			local box = Vector3.new(x1 - x0, hgt, z1 - z0)
+			-- (the floor itself is listed too: live its bounds touch a box 0.001 over its top)
+			for _, q in ipairs(workspace:GetPartBoundsInBox(CFrame.new((x0 + x1) / 2, top + CLEAR_SKIN + hgt / 2, (z0 + z1) / 2), box, cp)) do
+				if q ~= P then ok = false break end
+			end
+		end
+		if not ok then
+			if #failed >= CLEAR_KEEP then table.remove(failed, 1) end
+			failed[#failed + 1] = { part = P, x = at.X, z = at.Z }
+			return
+		end
+		if #regions >= CLEAR_KEEP then table.remove(regions, 1) end
+		regions[#regions + 1] = { part = P, top = top, x0 = x0, x1 = x1, z0 = z0, z1 = z1, y1 = top + CLEAR_SKIN + hgt }
+	end
+	-- (the still world's answer to a ray: from the checked space when it can, else asked)
+	local function staticRay(origin, d)
+		if clearOn then
+			local e = origin + d
+			if within(Vector3.new(math.min(origin.X, e.X), math.min(origin.Y, e.Y), math.min(origin.Z, e.Z)),
+				Vector3.new(math.max(origin.X, e.X), math.max(origin.Y, e.Y), math.max(origin.Z, e.Z))) then return nil end
+			if d.X == 0 and d.Z == 0 and d.Y < 0 then
+				local R = over(origin)
+				if R then
+					if e.Y > R.top then return nil end
+					return { pos = Vector3.new(origin.X, R.top, origin.Z), normal = Vector3.yAxis, part = R.part, dist = origin.Y - R.top }
+				end
+				local r = workspace:Raycast(origin, d, p)
+				if r then learn(origin, r) end
+				return r and { pos = r.Position, normal = r.Normal, part = r.Instance, dist = r.Distance } or nil
+			end
+		end
+		local r = workspace:Raycast(origin, d, p)
+		return r and { pos = r.Position, normal = r.Normal, part = r.Instance, dist = r.Distance } or nil
+	end
+	-- (a box's reach along the axes, turned as cf)
+	local function aabbHalf(cf, size)
+		local r, u, l = cf.RightVector, cf.UpVector, cf.LookVector
+		local hs = size / 2
+		return Vector3.new(math.abs(r.X) * hs.X + math.abs(u.X) * hs.Y + math.abs(l.X) * hs.Z,
+			math.abs(r.Y) * hs.X + math.abs(u.Y) * hs.Y + math.abs(l.Y) * hs.Z,
+			math.abs(r.Z) * hs.X + math.abs(u.Z) * hs.Y + math.abs(l.Z) * hs.Z)
+	end
 	-- (each mover's box at the update: turned parts by their turned size, spinning ones as a ball; at t its centre has
 	-- moved by v x t, plus at most its distance from the spin's centre when it spins about another point)
 	for _, m in ipairs(movers) do
@@ -383,12 +487,25 @@ function Trajectory:world(movers, beats)
 			for _, m in ipairs(movers) do
 				if touches(m, t or 0, lo, hi) then return true end
 			end
-			return #beats > 0 and Beats.touches(beats, lo, hi)
+			return #beats > 0 and Beats.touches(beats, lo, hi, bcache)
+		end,
+		-- (3.19) rays straight down from every point of the box c +- ext, ln long: the floor's checked-empty space they
+		-- all start in and reach the top of, when no beat block or moving part can be in between; else nil
+		flatFloor = function(c, ext, ln, t)
+			if not clearOn or #regions == 0 then return nil end
+			local lo, hi = c - ext, c + ext
+			local R = within(lo, hi)
+			if not R or hi.Y - ln > R.top then return nil end
+			local blo = Vector3.new(lo.X, R.top, lo.Z)
+			if #beats > 0 and Beats.touches(beats, blo, hi, bcache) then return nil end
+			for _, m in ipairs(movers) do
+				if touches(m, t or 0, blo, hi) then return nil end
+			end
+			return R
 		end,
 		ray = function(origin, d, t)
-			local r = workspace:Raycast(origin, d, p)
-			local hit = r and { pos = r.Position, normal = r.Normal, part = r.Instance, dist = r.Distance } or nil
-			if #beats > 0 then hit = Beats.hit(beats, t, origin, d, nil, nil, hit and hit.dist or math.huge) or hit end
+			local hit = staticRay(origin, d)
+			if #beats > 0 then hit = Beats.hit(beats, t, origin, d, nil, nil, hit and hit.dist or math.huge, bcache) or hit end
 			if #movers == 0 then return hit end
 			return moverHit(t, origin, d, 0, hit and hit.dist or math.huge, function(m, inv, off)
 				if off then return workspace:Raycast(origin - off, d, m.params) end
@@ -396,9 +513,19 @@ function Trajectory:world(movers, beats)
 			end) or hit
 		end,
 		cast = function(cf, size, d, t)
-			local r = workspace:Blockcast(cf, size, d, p)
-			local hit = r and { pos = r.Position, normal = r.Normal, dist = r.Distance, part = r.Instance } or nil
-			if #beats > 0 then hit = Beats.hit(beats, t, cf.Position, d, cf, size, hit and hit.dist or math.huge) or hit end
+			local hit = nil
+			local inside = false
+			if clearOn and #regions > 0 then
+				local h, a = aabbHalf(cf, size), cf.Position
+				local b = a + d
+				inside = within(Vector3.new(math.min(a.X, b.X), math.min(a.Y, b.Y), math.min(a.Z, b.Z)) - h,
+					Vector3.new(math.max(a.X, b.X), math.max(a.Y, b.Y), math.max(a.Z, b.Z)) + h) ~= nil
+			end
+			if not inside then
+				local r = workspace:Blockcast(cf, size, d, p)
+				hit = r and { pos = r.Position, normal = r.Normal, dist = r.Distance, part = r.Instance } or nil
+			end
+			if #beats > 0 then hit = Beats.hit(beats, t, cf.Position, d, cf, size, hit and hit.dist or math.huge, bcache) or hit end
 			if #movers == 0 then return hit end
 			return moverHit(t, cf.Position, d, size.Magnitude / 2, hit and hit.dist or math.huge, function(m, inv, off)
 				if off then return workspace:Blockcast(cf - off, size, d, m.params) end
@@ -423,6 +550,11 @@ function Trajectory:world(movers, beats)
 		end,
 		-- (is a solid part in this box: once per prediction, see Sim.run's turn)
 		overlap = function(cf, size)
+			-- (the checked space leaves out moving parts and beat blocks: with none near it answers for everything)
+			if clearOn and #regions > 0 and #movers == 0 and #beats == 0 then
+				local h = aabbHalf(cf, size)
+				if within(cf.Position - h, cf.Position + h) then return false end
+			end
 			for _, hit in ipairs(workspace:GetPartBoundsInBox(cf, size, o)) do
 				if hit.CanCollide then return true end
 			end
@@ -828,8 +960,6 @@ function Trajectory:onFrameEnd(dt)
 	else
 		self.n = self.n + 1
 		if self.n % EVERY ~= 0 and self.lines.green then return end
-		-- (between a phone's updates the lines shown still follow the character every frame)
-		if self.touchOnly and self.lines.green and os.clock() - self.lastRun < TOUCH_GAP - 1e-4 then self:follow() return end
 		-- (nothing changed since the last prediction: standing still costs nothing)
 		local hrp = E.char.hrp
 		local p, v = hrp.Position, hrp.AssemblyLinearVelocity

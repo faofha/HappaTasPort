@@ -91,6 +91,9 @@ do
 	check(c and math.abs(c.normal.X - 1) < 1e-6, "the face's normal " .. tostring(c and c.normal))
 	local c0 = w.cast(CFrame.new(30, 2.5, 90), Vector3.new(1, 2, 1), Vector3.new(-10, 0, 0), 0)
 	check(c0 ~= nil and math.abs(c0.dist - 1.5) < 1e-6, "now: group 1's face at 28 (dist " .. tostring(c0 and c0.dist) .. ")")
+	-- (3.19: a wide box whose centre passes 3.8 beside the block, farther than the block's own reach, still clips it)
+	local cw = w.cast(CFrame.new(30, 2.5, 93.8), Vector3.new(1, 2, 4), Vector3.new(-10, 0, 0), 0)
+	check(cw ~= nil and math.abs(cw.dist - 1.5) < 1e-6, "a wide box clipping group 1's side meets its face (dist " .. tostring(cw and cw.dist) .. ")")
 	check(w.near(Vector3.new(21, 5, 90), 0), "near the group: the predictor checks walls each step")
 	-- (a start already inside a solid block: no hit, like Roblox's casts)
 	check(w.ray(Vector3.new(26, 2.5, 90), -UP * 20, 0) == nil, "a ray from inside group 1's block doesn't hit it")
@@ -123,6 +126,26 @@ do
 	eq(g:activeAt(0), 3, "TAS time 2.3: group 3")
 	eq(g:activeAt(0.8), 4, "0.8 s ahead: group 4")
 	cur.on, cur.t = on, t
+end
+
+section("over a checked-empty floor a beat block in between is still met (3.19)")
+do
+	now = 100.3 -- (group 4 is on from 3.0 to 4.0 s ahead)
+	local Sense = __T3("world/trajectory/sense")
+	local floor = Instance.new("Part")
+	floor.Name, floor.Anchored, floor.Size, floor.Position = "BeatFloor", true, Vector3.new(60, 1, 30), Vector3.new(15, 0, 90)
+	floor.Parent = workspace
+	local w = TR:world({}, tracker:near(Vector3.new(11, 6.5, 90), 40))
+	-- (the floor under block 4 learnt while it isn't solid: the space checked leaves the beat blocks out)
+	local h0 = w.ray(Vector3.new(11, 6.5, 90), -UP * 10, 0.3)
+	check(h0 ~= nil and h0.part == floor, "group 4 off: the floor under it")
+	-- (a fast fall: the sensor's rays reach from 5.7 past the block's top at 4.5 down to the floor at 0.5)
+	local function sense(t) return Sense.floor(w, Vector3.new(11, 6.5, 90), CFrame.new(), Vector3.new(2, 2, 1), 1, true, -300, t, nil, 2, 3) end
+	local on = sense(3.2)
+	check(on.found and math.abs(on.y - 4.5) < 1e-6 and on.part == blocks[4], "group 4 on: the sensor meets its top (" .. tostring(on.y) .. ")")
+	local off = sense(0.3)
+	check(off.found and math.abs(off.y - 0.5) < 1e-6 and off.part == floor, "group 4 off: the floor (" .. tostring(off.y) .. ")")
+	floor:Destroy()
 end
 
 section("far away: nothing")

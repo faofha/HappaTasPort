@@ -190,16 +190,51 @@ local function reach(R, hs, u)
 	return math.abs(u:Dot(R.RightVector)) * hs.X + math.abs(u:Dot(R.UpVector)) * hs.Y + math.abs(u:Dot(R.LookVector)) * hs.Z
 end
 
--- the groups' blocks solid at t against a ray (castCF / castSize nil) or a moving box; best: the nearer hit to beat
-function Beats.hit(groups, t, origin, d, castCF, castSize, best)
+-- (3.19) a block's look, read once per prediction into `cache` (a table the caller keeps for one prediction): its
+-- CFrame, half size, centre and the radius around it; false once it left the game. Without a cache, read each time
+local function look(cache, g, p)
+	local e = cache and cache[p]
+	if e == nil then
+		if p.Parent then
+			local cf, size = p.CFrame, g.size[p] or p.Size
+			e = { cf = cf, half = size / 2, c = cf.Position, r = size.Magnitude / 2 }
+		else
+			e = false
+		end
+		if cache then cache[p] = e end
+	end
+	return e
+end
+
+-- (3.19) the blocks solid at t, once per beat in `cache`
+local function solid(cache, g, t)
+	if not cache then return g:solidAt(t) end
+	local act = g:activeAt(t)
+	local per = cache[g]
+	if not per then per = {}; cache[g] = per end
+	local k = act or 0
+	local list = per[k]
+	if not list then list = g:solidAt(t); per[k] = list end
+	return list
+end
+
+-- the groups' blocks solid at t against a ray (castCF / castSize nil) or a moving box; best: the nearer hit to beat.
+-- cache (3.19): see look(); blocks far from the ray's (or the box's) path are passed over
+function Beats.hit(groups, t, origin, d, castCF, castSize, best, cache)
 	local out = nil
 	local len = d.Magnitude
 	if len < 1e-9 then return nil end
 	local hs = castSize and castSize / 2
+	local rr = hs and hs.Magnitude or 0
+	local b = origin + d
+	local lx, ly, lz = math.min(origin.X, b.X) - rr, math.min(origin.Y, b.Y) - rr, math.min(origin.Z, b.Z) - rr
+	local ux, uy, uz = math.max(origin.X, b.X) + rr, math.max(origin.Y, b.Y) + rr, math.max(origin.Z, b.Z) + rr
 	for _, g in ipairs(groups) do
-		for _, p in ipairs(g:solidAt(t or 0)) do
-			if p.Parent then
-				local cf, half = p.CFrame, (g.size[p] or p.Size) / 2
+		for _, p in ipairs(solid(cache, g, t or 0)) do
+			local e = look(cache, g, p)
+			local c, r = e and e.c, e and e.r
+			if e and c.X + r >= lx and c.X - r <= ux and c.Y + r >= ly and c.Y - r <= uy and c.Z + r >= lz and c.Z - r <= uz then
+				local cf, half = e.cf, e.half
 				local grow = Vector3.zero
 				if hs then
 					grow = Vector3.new(reach(castCF, hs, cf.RightVector), reach(castCF, hs, cf.UpVector), reach(castCF, hs, cf.LookVector))
@@ -217,12 +252,13 @@ function Beats.hit(groups, t, origin, d, castCF, castSize, best)
 	return out
 end
 
--- is a block of these groups (any of them, solid or not) in the box lo .. hi
-function Beats.touches(groups, lo, hi)
+-- is a block of these groups (any of them, solid or not) in the box lo .. hi (cache: see look())
+function Beats.touches(groups, lo, hi, cache)
 	for _, g in ipairs(groups) do
 		for _, p in ipairs(g.parts) do
-			local c, r = p.Position, (g.size[p] or p.Size).Magnitude / 2
-			if c.X + r >= lo.X and c.X - r <= hi.X and c.Y + r >= lo.Y and c.Y - r <= hi.Y and c.Z + r >= lo.Z and c.Z - r <= hi.Z then
+			local e = look(cache, g, p)
+			local c, r = e and e.c, e and e.r
+			if e and c.X + r >= lo.X and c.X - r <= hi.X and c.Y + r >= lo.Y and c.Y - r <= hi.Y and c.Z + r >= lo.Z and c.Z - r <= hi.Z then
 				return true
 			end
 		end
