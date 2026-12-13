@@ -188,23 +188,25 @@ Settings.SCHEMA = {
 
 	-- (V3.16, the Physics tab: a switch and a value per character value, world/physics. Off = the game's own value;
 	-- on = held every frame and saved in the run. Shown only in the Physics tab of both interfaces. 3.18: the tab shows
-	-- the values only, as boxes: an empty box = the switch off (onKey / switchFor link the two, Settings.setBox))
+	-- the values only, as boxes: an empty box = the switch off (onKey / switchFor link the two, Settings.setBox).
+	-- 3.20: a box that isn't held shows the character's own value, every frame while the tab is open; Auto Rotate is a
+	-- switch (a click holds it, Reset lets it go))
 	row("physWalkSpeedOn", nil, "Physics", 0, { physics = true, switchFor = "physWalkSpeed", desc = "Holds your walk speed at the value below" }),
-	row("physWalkSpeed", nil, "Physics", 16, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physWalkSpeedOn", desc = "Studs a second (Roblox: 16); empty: the game's own" }),
+	row("physWalkSpeed", nil, "Physics", 16, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physWalkSpeedOn", desc = "Studs a second (Roblox: 16). Type one to hold it, empty to let it go" }),
 	row("physJumpPowerOn", nil, "Physics", 0, { physics = true, switchFor = "physJumpPower", desc = "Holds your jump power at the value below" }),
-	row("physJumpPower", nil, "Physics", 50, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physJumpPowerOn", desc = "The jump's starting speed (Roblox: 50); empty: the game's own" }),
+	row("physJumpPower", nil, "Physics", 50, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physJumpPowerOn", desc = "The jump's starting speed (Roblox: 50). Type one to hold it, empty to let it go" }),
 	row("physGravityOn", nil, "Physics", 0, { physics = true, switchFor = "physGravity", desc = "Holds the world's gravity at the value below" }),
-	row("physGravity", nil, "Physics", 196.2, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physGravityOn", desc = "Studs a second squared (Roblox: 196.2); empty: the game's own" }),
+	row("physGravity", nil, "Physics", 196.2, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physGravityOn", desc = "Studs a second squared (Roblox: 196.2). Type one to hold it, empty to let it go" }),
 	row("physHipHeightOn", nil, "Physics", 0, { physics = true, switchFor = "physHipHeight", desc = "Holds how high your body floats above the floor" }),
-	row("physHipHeight", nil, "Physics", 2, { kind = NUM, min = -10, max = 50, physics = true, onKey = "physHipHeightOn", desc = "Studs (R15 is about 2, R6 0); empty: the game's own" }),
+	row("physHipHeight", nil, "Physics", 2, { kind = NUM, min = -10, max = 50, physics = true, onKey = "physHipHeightOn", desc = "Studs (R15 is about 2, R6 0). Type one to hold it, empty to let it go" }),
 	row("physMaxSlopeOn", nil, "Physics", 0, { physics = true, switchFor = "physMaxSlope", desc = "Holds the steepest slope you can walk up" }),
-	row("physMaxSlope", nil, "Physics", 89, { kind = NUM, min = 0, max = 89, physics = true, onKey = "physMaxSlopeOn", desc = "Degrees (Roblox: 89); empty: the game's own" }),
+	row("physMaxSlope", nil, "Physics", 89, { kind = NUM, min = 0, max = 89, physics = true, onKey = "physMaxSlopeOn", desc = "Degrees (Roblox: 89). Type one to hold it, empty to let it go" }),
 	row("physAutoRotateOn", nil, "Physics", 0, { physics = true, switchFor = "physAutoRotate", desc = "Holds whether your character turns to where it walks" }),
-	row("physAutoRotate", nil, "Physics", 1, { physics = true, onKey = "physAutoRotateOn", desc = "On: turns to where it walks (Roblox: on); empty: the game's own" }),
+	row("physAutoRotate", nil, "Physics", 1, { physics = true, onKey = "physAutoRotateOn", desc = "Turns to where it walks (Roblox: on). A click holds it, Reset lets it go" }),
 	row("physFrictionOn", nil, "Physics", 0, { physics = true, switchFor = "physFriction", desc = "Holds your body's friction" }),
-	row("physFriction", nil, "Physics", 0.3, { kind = NUM, min = 0, max = 2, physics = true, onKey = "physFrictionOn", desc = "0 = ice-like, 2 = very grippy (Roblox: 0.3); empty: the game's own" }),
+	row("physFriction", nil, "Physics", 0.3, { kind = NUM, min = 0, max = 2, physics = true, onKey = "physFrictionOn", desc = "0 = ice-like, 2 = very grippy (Roblox: 0.3). Type one to hold it, empty to let it go" }),
 	row("physDensityOn", nil, "Physics", 0, { physics = true, switchFor = "physDensity", desc = "Holds how heavy your body is" }),
-	row("physDensity", nil, "Physics", 0.7, { kind = NUM, min = 0.01, max = 100, physics = true, onKey = "physDensityOn", desc = "Weight per size (Roblox: 0.7); empty: the game's own" }),
+	row("physDensity", nil, "Physics", 0.7, { kind = NUM, min = 0.01, max = 100, physics = true, onKey = "physDensityOn", desc = "Weight per size (Roblox: 0.7). Type one to hold it, empty to let it go" }),
 }
 -- the names the Settings window shows (a V2 row shows its V2 name)
 local NAMES = {
@@ -219,10 +221,10 @@ local NAMES = {
 	showNohBoard = "Show NohBoard", nohboardLayout = "NohBoard Layout", nohboardStyle = "NohBoard Style", nohboardFont = "NohBoard Font", nohboardAllKeys = "NohBoard Show All Keys", nohboardMouseSmoothing = "NohBoard Mouse Smoothing (ms)", nohboardMove = "Move NohBoard",
 	nohboardX = "NohBoard X (%)", nohboardY = "NohBoard Y (%)", nohboardSize = "NohBoard Size (%)", nohboardBackgroundTransparency = "NohBoard Background Transparency (%)", nohboardKeyTransparency = "NohBoard Key Transparency (%)", nohboardRemoveGreen = "NohBoard Remove Green Screen", nohboardOwnColors = "NohBoard Own Colours", nohboardBackgroundColor = "NohBoard Background Colour", nohboardKeyColor = "NohBoard Key Colour", nohboardPressedColor = "NohBoard Pressed Key Colour", nohboardTextColor = "NohBoard Text Colour", nohboardPressedTextColor = "NohBoard Pressed Text Colour",
 	glideManipulation = "Glide Manipulation", glideChance = "Glide Chance (%)",
-	physWalkSpeedOn = "Walk Speed", physWalkSpeed = "Walk Speed Value", physJumpPowerOn = "Jump Power", physJumpPower = "Jump Power Value",
-	physGravityOn = "Gravity", physGravity = "Gravity Value", physHipHeightOn = "Hip Height", physHipHeight = "Hip Height Value",
-	physMaxSlopeOn = "Max Slope Angle", physMaxSlope = "Max Slope Angle Value", physAutoRotateOn = "Auto Rotate", physAutoRotate = "Auto Rotate Value",
-	physFrictionOn = "Friction", physFriction = "Friction Value", physDensityOn = "Density", physDensity = "Density Value",
+	physWalkSpeedOn = "Walk Speed", physWalkSpeed = "Walk Speed", physJumpPowerOn = "Jump Power", physJumpPower = "Jump Power",
+	physGravityOn = "Gravity", physGravity = "Gravity", physHipHeightOn = "Hip Height", physHipHeight = "Hip Height",
+	physMaxSlopeOn = "Max Slope Angle", physMaxSlope = "Max Slope Angle", physAutoRotateOn = "Auto Rotate", physAutoRotate = "Auto Rotate",
+	physFrictionOn = "Friction", physFriction = "Friction", physDensityOn = "Density", physDensity = "Density",
 	classicMainColor = "Main Colour", classicWindow = "Window", classicPanel = "Panel", classicButton = "Button", classicShade = "Shade", classicScrollBar = "Scroll Bar", classicLight = "Light Fill", classicText = "Text", classicDarkText = "Dark Text", classicLabelText = "Label Text", classicPlaceholder = "Placeholder Text", classicSectionTitle = "Section Title", classicOutline = "Outline", classicFieldOutline = "Field Outline", classicDivider = "Divider", classicLine = "Line", classicLightOutline = "Light Outline", classicCancel = "Cancel", classicWarning = "Warning", classicMergeOk = "Merge OK", classicToggleOff = "Toggle Off", classicIconButton = "Icon Button", classicSwitchOn = "Switch On", classicSwitchOff = "Switch Off", classicBackground = "Background", classicBackgroundTransparency = "Background Transparency", classicBackgroundFit = "Background Fit",
 }
 -- (V3.1: a row with `follows` is no setting of its own any more: it always has the value of the row it follows
@@ -374,18 +376,28 @@ function Settings:changed(key, f)
 	end
 end
 
--- (3.18, the Physics tab's boxes) a held value's box: "" while it isn't held (the game's own), else the value (On / Off
--- for a switch value)
-function Settings.boxText(store, def)
-	if not store:on(def.onKey) then return "" end
-	local v = store:get(def.key)
-	if def.kind == "toggle" then return (v ~= 0) and "On" or "Off" end
-	return tostring(v)
+-- a number as a box shows it: at most 3 decimals, no trailing zeros (Roblox stores 196.2 as 196.19999694...)
+function Settings.numText(v)
+	if type(v) ~= "number" then return tostring(v) end
+	local t = string.format("%.3f", v):gsub("0+$", ""):gsub("%.$", "")
+	if t == "-0" then t = "0" end
+	return t
+end
+-- (3.18 / 3.20, the Physics tab's boxes) the held value while held, else live (the character's own value now: nil =
+-- no character, an empty box); On / Off for a switch value
+function Settings.boxText(store, def, live)
+	local v
+	if store:on(def.onKey) then v = store:get(def.key) else v = live end
+	if v == nil then return "" end
+	if def.kind == "toggle" then return (v ~= 0 and v ~= false) and "On" or "Off" end
+	return Settings.numText(v)
 end
 local ON_WORDS = { on = 1, ["true"] = 1, yes = 1, ["1"] = 1, off = 0, ["false"] = 0, no = 0, ["0"] = 0 }
--- what was typed in it: empty = let go; a value = held at it (on / off for a switch value); false = refused
-function Settings.setBox(store, def, text)
+-- what was typed in it: empty = let go; a value = held at it (on / off for a switch value); false = refused. shown
+-- (3.20): what the box showed when it was taken; left as it was, a value that isn't held stays the game's own
+function Settings.setBox(store, def, text, shown)
 	local t = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if shown ~= nil and t == shown and not store:on(def.onKey) then return true end
 	if t == "" then
 		store:set(def.onKey, 0)
 		return true

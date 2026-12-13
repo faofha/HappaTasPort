@@ -52,8 +52,8 @@ eq(menu.Size, UDim2.new(0, 400, 0, 400), "MainMenu 400 x 400")
 eq(menu.Position, UDim2.new(0.5, 0, 0.5, 0), "centred")
 eq(menu.BackgroundColor3, Color3.fromRGB(0, 35, 73), "V2's dark blue")
 eq(menu.Visible, false, "closed until the Menu key")
-check(c.byPath["MainMenu.Title"].Text:find("V3.1", 1, true) ~= nil
-	and not c.byPath["MainMenu.Title"].Text:find("-dev", 1, true), "the title carries the version (V3.1)")
+check(c.byPath["MainMenu.Title"].Text:find(__T3("config").LABEL, 1, true) ~= nil
+	and not c.byPath["MainMenu.Title"].Text:find("-dev", 1, true), "the title carries the version (V3.x)")
 
 section("the lists the menu fills (Task 3 fills Settings and Help)")
 local function rows(path)

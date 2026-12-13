@@ -20,6 +20,10 @@ local KEYS = {
 	{ "physAutoRotate", "ar", "AutoRotate" }, { "physFriction", "fr" }, { "physDensity", "de" },
 }
 Physics.KEYS = KEYS
+-- (3.20) the Physics tab's setting -> its field in the run, and the Humanoid property
+local FIELD, PROP = {}, {}
+for _, k in ipairs(KEYS) do FIELD[k[1]] = k[2]; PROP[k[2]] = k[3] end
+Physics.FIELD = FIELD
 local PHYS = {}
 for _, k in ipairs(KEYS) do PHYS[k[1]] = true; PHYS[k[1] .. "On"] = true end
 local EMPTY = {}
@@ -77,6 +81,26 @@ function Physics:show(vals)
 		if v ~= nil then s:set(k[1], v) end
 		s:set(k[1] .. "On", v ~= nil and 1 or 0)
 	end
+end
+
+-- (3.20, the Physics tab) the character's value now for a setting (what it moves with: the held value while held);
+-- nil without a character. Friction / density: its root part's own, else Plastic's (what a character is made of)
+function Physics.live(E, key)
+	local f = FIELD[key]
+	if f == "g" then return workspace.Gravity end
+	local ch = E.char
+	if f == "fr" or f == "de" then
+		local p = ch and ch.hrp
+		if not p or p.Parent == nil then return nil end
+		local pp = p.CustomPhysicalProperties or DEF
+		if f == "fr" then return pp.Friction end
+		return pp.Density
+	end
+	local hum, prop = ch and ch.hum, PROP[f]
+	if not prop or not hum or hum.Parent == nil then return nil end
+	local v = hum[prop]
+	if f == "ar" then return v and 1 or 0 end
+	return v
 end
 
 -- Reset: every switch off (the game's values come back before the next physics step)

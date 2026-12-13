@@ -12,6 +12,7 @@ local ClassicTree = import("ui/classic/tree")
 local ClassicBuild = import("ui/classic/build")
 local SettingsWin = import("ui/looks")
 local ClassicPicker = import("ui/classic/colorpicker")
+local Physics = import("world/physics")
 
 local SettingsRows = {}
 
@@ -158,7 +159,8 @@ end
 
 -- every row into classic's Settings list; returns { [key] = row } (row: frame, label, and switch / knob / on,
 -- or input, or cycle)
--- opts (V3.16, the Physics tab): list / scroller (byPath names), top (the list's y), shown(def)
+-- opts (V3.16, the Physics tab): list / scroller (byPath names), top (the list's y), shown(def), live (3.20: the Physics
+-- values that aren't held show the character's own, every frame while the tab shows)
 function SettingsRows.build(classic, opts)
 	opts = opts or {}
 	local E, life = classic.E, classic.ui.life
@@ -170,6 +172,20 @@ function SettingsRows.build(classic, opts)
 	local look = classic.look
 	local rows, last, order, height = {}, nil, 0, 0
 	local titles = {}
+	local liveRows = {}
+	-- a switch's knob to on / off (slides unless instant)
+	local function knobTo(r, on, instant)
+		if r.on == on then return end
+		r.on = on
+		local target = on and SWITCH_ON or SWITCH_OFF
+		local bg = look:color(target.color)
+		if instant or not ts then
+			r.knob.Position, r.knob.BackgroundColor3 = target.Position, bg
+		else
+			r.knob.BackgroundColor3 = bg
+			ts:Create(r.knob, TweenInfo.new(0.25), { Position = target.Position }):Play()
+		end
+	end
 	-- (knobs and section titles are painted here: repainted when the Classic Look changes)
 	classic.offs[#classic.offs + 1] = look:changed(function()
 		for _, h in ipairs(titles) do h.TextColor3 = look:color("classicSectionTitle") end
@@ -269,21 +285,50 @@ function SettingsRows.build(classic, opts)
 				s:set(key, def.options[i % #def.options + 1])
 			end)
 			classic.offs[#classic.offs + 1] = s:changed(key, function(v) r.cycle.Text = tostring(v) end)
+		elseif def.onKey and def.kind == "toggle" then
+			-- (3.20, the Physics tab: an on / off value as a switch: it shows the character's own while it isn't held; a
+			-- click holds the other, Reset lets it go)
+			local f = ClassicBuild.node(toggleRow(def, order), ClassicTree.STYLES)
+			f.Parent = list
+			r = { frame = f, label = f.N, switch = f.Switch, knob = f.Switch.Switcher, on = nil }
+			look:own(r.knob, "BackgroundColor3")
+			local row = r
+			local lr = {}
+			function lr.show(instant) knobTo(row, Settings.boxText(s, def, Physics.live(E, key)) == "On", instant) end
+			lr.show(true)
+			life:connect(r.switch.MouseButton1Click, function()
+				s:set(key, row.on and 0 or 1)
+				s:set(def.onKey, 1)
+			end)
+			classic.offs[#classic.offs + 1] = s:changed(key, function() lr.show(false) end)
+			classic.offs[#classic.offs + 1] = s:changed(def.onKey, function() lr.show(false) end)
+			liveRows[#liveRows + 1] = lr
 		elseif def.onKey then
-			-- (3.18, the Physics tab: a value box only; empty = the game's own value)
+			-- (3.18, the Physics tab: a value box; 3.20: while it isn't held it shows the character's own value (Physics
+			-- .live); a value typed = held, empty = let go, left as it was = nothing held)
 			local f = ClassicBuild.node(inputRow(def, order), ClassicTree.STYLES)
 			f.Parent = list
 			r = { frame = f, label = f.N, input = f.Input }
 			local inp = r.input
 			inp.PlaceholderText = "Game"
-			inp.Text = Settings.boxText(s, def)
+			local lr = {}
+			local function put()
+				local t = Settings.boxText(s, def, Physics.live(E, key))
+				lr.shown = t
+				if inp.Text ~= t then inp.Text = t end
+			end
+			function lr.show()
+				if inp:IsFocused() then return end -- (what is being typed stays)
+				put()
+			end
+			put()
 			life:connect(inp.FocusLost, function()
-				if not Settings.setBox(s, def, inp.Text) then E.bus:emit("status", "Type a number, or nothing for the game's own", true) end
-				inp.Text = Settings.boxText(s, def)
+				if not Settings.setBox(s, def, inp.Text, lr.shown) then E.bus:emit("status", "Type a number, or nothing for the game's own", true) end
+				put()
 			end)
-			local function show() inp.Text = Settings.boxText(s, def) end
-			classic.offs[#classic.offs + 1] = s:changed(key, show)
-			classic.offs[#classic.offs + 1] = s:changed(def.onKey, show)
+			classic.offs[#classic.offs + 1] = s:changed(key, lr.show)
+			classic.offs[#classic.offs + 1] = s:changed(def.onKey, lr.show)
+			liveRows[#liveRows + 1] = lr
 		elseif def.kind == "toggle" then
 			local f = ClassicBuild.node(toggleRow(def, order), ClassicTree.STYLES)
 			f.Parent = list
@@ -358,6 +403,26 @@ function SettingsRows.build(classic, opts)
 	-- (the list and its scroller fit every row: V2's lists were sized by hand for V2's settings)
 	list.Size = u(0, 360, 0, height)
 	scroller.CanvasSize = u(0, 0, 0, height + 50 + (opts.top or 0))
+	if opts.live then
+		-- (3.20) the character's values every frame, only while the tab shows (HappaTAS live, its menu open)
+		local off
+		local function follow()
+			local on = scroller.Visible == true
+			if on and not off then
+				off = E.pipe:add("PreRender", 238, "ui.classic.physics", function()
+					if not classic.shown or classic.ui.live ~= "HappaTAS" or not (classic.menu and classic.menu.Visible) then return end
+					for _, lr in ipairs(liveRows) do lr.show() end
+				end, "ui")
+				for _, lr in ipairs(liveRows) do lr.show() end
+			elseif not on and off then
+				off()
+				off = nil
+			end
+		end
+		local vc = scroller:GetPropertyChangedSignal("Visible"):Connect(follow)
+		classic.offs[#classic.offs + 1] = function() vc:Disconnect(); if off then off(); off = nil end end
+		follow()
+	end
 	return rows
 end
 
