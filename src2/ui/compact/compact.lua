@@ -30,7 +30,7 @@ Compact.TITLE_H = 28
 Compact.SEARCH_W, Compact.SEARCH_MIN, Compact.STATUS_W, Compact.STATUS_MIN = 160, 90, 118, 70
 -- (the Library's narrow layout needs ~320; 260 is the Inspector's own minimum)
 Compact.LIB_W, Compact.INS_W, Compact.GAP = 320, 260, 8
-Compact.TABS = { "controls", "settings", "help", "more" }
+Compact.TABS = { "controls", "settings", "physics", "help", "more" }
 local Z = 20 -- (pointer z: under every New window, so the shared Merge window is above it)
 
 function Compact.new(ui)
@@ -54,6 +54,10 @@ function Compact.new(ui)
 	-- (SETTINGS: its own page in Tasability's style, V3.1)
 	self.settingsPage = TSettings.build(self)
 	self.pieces[#self.pieces + 1] = self.settingsPage
+	-- (PHYSICS: the same page with only the Physics rows, V3.16)
+	self.physicsPage = TSettings.build(self, { page = self.pages.physics, sections = { "Physics" },
+		shown = function(def) return def.physics == true end })
+	self.pieces[#self.pieces + 1] = self.physicsPage
 	-- (KEYS: its own key boxes, V3.1)
 	self.keys = TKeys.build(self, self.keysFrame, self:clippedCtx(self.pages.controls))
 	self.pieces[#self.pieces + 1] = self.keys

@@ -32,13 +32,16 @@ local function has(list, opt)
 	return false
 end
 
-function TSettings.build(cp)
+-- opts (V3.16, the PHYSICS page): page (the frame, default SETTINGS'), sections, shown(def)
+function TSettings.build(cp, opts)
+	opts = opts or {}
 	local ui, ctx = cp.ui, cp.ctx
+	local sections, shown = opts.sections or SECTIONS, opts.shown or TSettings.shown
 	local E = ui.E
 	local s = E.settings
 	local self = setmetatable({ cp = cp, ui = ui, E = E, rows = {}, sections = {}, order = {}, offs = {}, parts = {},
 		dropdowns = {}, query = "" }, TSettings)
-	local root = cp.pages.settings
+	local root = opts.page or cp.pages.settings
 	local scroll = Instance.new("ScrollingFrame")
 	scroll.Name = "SettingsPage"
 	scroll.BackgroundTransparency = 1
@@ -157,7 +160,7 @@ function TSettings.build(cp)
 		return r
 	end
 
-	for _, name in ipairs(SECTIONS) do
+	for _, name in ipairs(sections) do
 		local sec = CK.section(ctx, self.columns.left, name)
 		cp.pieces[#cp.pieces + 1] = sec
 		sec.gui.AutomaticSize = Enum.AutomaticSize.None
@@ -172,7 +175,7 @@ function TSettings.build(cp)
 		cp.pieces[#cp.pieces + 1] = reset
 		entry.reset = reset
 		for _, def in ipairs(Settings.SCHEMA) do
-			if def.section == name and TSettings.shown(def) then
+			if def.section == name and shown(def) then
 				local r = makeRow(entry, def)
 				if r then
 					r.gui.Position = UDim2.new(0, 8, 0, 0)
