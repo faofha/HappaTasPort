@@ -393,9 +393,16 @@ do
 		if engine.time:stepping() then return engine.time:stepDt() end
 		return (tonumber(dt) or 0) * rate
 	end
+	-- (while paused the kit stands still, so its listeners are not called and the signal's list, ~26 us a call
+	-- live, is read every SCAN_PAUSED frames, to switch off one the kit connects meanwhile; every frame otherwise,
+	-- and on the first frame after the rate changed)
+	local SCAN_PAUSED = 8
+	local scanAge = { Heartbeat = math.huge, PostSimulation = math.huge }
+	local scanPaused = {}
 	local function giveBack(name)
 		for _, c in pairs(taken[name]) do pcall(function() c:Enable() end) end
 		taken[name] = {}
+		scanAge[name] = math.huge
 	end
 	-- the kit's listeners on the signal (newly connected ones are taken over, disconnected ones dropped), then
 	-- each one called with the kit's dt
@@ -408,30 +415,39 @@ do
 				Env.debugNote("getconnections unavailable; the kit's frame listeners keep real time")
 			end
 			if next(mine) then giveBack(name) end
+			scanAge[name], scanPaused[name] = math.huge, nil
 			return
 		end
-		local okL, list = pcall(Env.getconnections, RunService[name])
-		if not okL or type(list) ~= "table" then return end
-		local seen = {}
-		for _, c in ipairs(list) do
-			local okF, f = pcall(function() return c.Function end)
-			if okF and f and (mine[f] or kitFunction(f)) then
-				if not mine[f] then
-					if not pcall(function() c:Disable() end) then f = nil end
-					if f then mine[f] = c end
+		local paused = rate == 0 and not (KC.timeFS ~= nil and KC.timeFS.on)
+		local age = scanAge[name] + 1
+		if not (paused and scanPaused[name] and age < SCAN_PAUSED) then
+			local okL, list = pcall(Env.getconnections, RunService[name])
+			if not okL or type(list) ~= "table" then return end
+			local seen = {}
+			for _, c in ipairs(list) do
+				local okF, f = pcall(function() return c.Function end)
+				if okF and f and (mine[f] or kitFunction(f)) then
+					if not mine[f] then
+						if not pcall(function() c:Disable() end) then f = nil end
+						if f then mine[f] = c end
+					end
+					if f then seen[f] = true end
 				end
-				if f then seen[f] = true end
 			end
+			for f in pairs(mine) do
+				if not seen[f] then mine[f] = nil end -- (the kit disconnected it)
+			end
+			age = 0
 		end
+		scanAge[name], scanPaused[name] = age, paused
+		-- (paused: kept switched off and not called, their dt would be 0; so one the kit disconnected meanwhile is
+		-- never called again)
+		if paused then return end
 		local kdt = KC.FrameDt(dt)
 		for f in pairs(mine) do
-			if not seen[f] then
-				mine[f] = nil -- (the kit disconnected it)
-			else
-				-- (a kit function runs on a thread of its own: game code would take this thread's CoreGui access)
-				local okS, err = pcall(realTask.spawn, f, kdt)
-				if not okS then engine.errs:report("kit clock", err) end
-			end
+			-- (a kit function runs on a thread of its own: game code would take this thread's CoreGui access)
+			local okS, err = pcall(realTask.spawn, f, kdt)
+			if not okS then engine.errs:report("kit clock", err) end
 		end
 	end
 	KC.FrameEvents = taken

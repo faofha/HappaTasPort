@@ -2,7 +2,7 @@
 -- TASpectrum, phase 1: the bundle's module loader (src2/ modules built into one file)
 -- ================================================================================================
 check(boot(3), "boots")
-eq(__T3("config").VERSION, "3.13", "config module loads")
+eq(__T3("config").VERSION, "3.14", "config module loads")
 check(__T3("config") == __T3("config"), "a module is loaded once")
 local ok, err = pcall(__T3, "nope")
 check(not ok and tostring(err):find("TASpectrum: no module nope", 1, true) ~= nil, "unknown module errors clearly")

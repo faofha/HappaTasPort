@@ -12,7 +12,7 @@ local HelpText = {}
 -- the credits, in order (Tasability's MORE tab and HappaTAS's More page)
 HelpText.CREDITS = {
 	"Happy_Liam/happa - Creator of HappaTAS",
-	"9kwr - Creator of Tasability",
+	"Tasability team - Creators of Tasability",
 }
 HelpText.PORT = "HappaTAS fork - client side script"
 

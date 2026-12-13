@@ -19,7 +19,7 @@ section("start")
 check(boot(3), "boots")
 check(oldUnloaded, "the older V2 copy was unloaded")
 local h = genv.__TASpectrum
-check(type(h) == "table" and h.Version == "3.13", "handle published with the version")
+check(type(h) == "table" and h.Version == "3.14", "handle published with the version")
 eq(genv.__TASpectrum, h, "also shared as __TASpectrum: V2 run later unloads this copy (review, phase 7)")
 local T = genv.__TASpectrum_T
 check(type(T) == "table" and T.pipe ~= nil and T.state ~= nil, "debug tables published (test builds have Debug on)")

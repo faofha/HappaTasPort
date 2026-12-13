@@ -4,7 +4,7 @@ TASpectrum (formerly HappaTAS) as **one client-side Luau script** for Roblox exe
 (tool-assisted speedrun) runs frame by frame and saves them as compact `.tas` files in
 `<executor workspace>/TASpectrum/<PlaceId>/`.
 
-**Latest version: TASpectrum V3.13**: two interfaces, HappaTAS (V2's menu, the default) and Tasability, with a
+**Latest version: TASpectrum V3.14**: two interfaces, HappaTAS (V2's menu, the default) and Tasability, with a
 Show Trajectory line that follows Roblox's own character rules at your frame rate, an exact slow-motion speed hack and Glide Manipulation, on top of TASpectrum 3.0 (then called TASpectrum), a rewrite
 from scratch of HappaTAS V2.38.17 with a library for your runs and smaller files that save faster. Every V2
 feature stays, and your old runs and settings carry over.
@@ -294,6 +294,12 @@ of V2's size. Versions 1 - 5 are V2's (v5: kit events and the speed hack factor,
 The update log in the script (HappaTAS's More page, Tasability's MORE tab) just says "Release"; the history is
 below.
 
+- **HappaTAS V3.14**: less lag on long runs, on PC and phones: going back, scrubbing and seeking cost the same
+  at any run length; pausing and unpausing no longer read the whole run again (the TAS path, timed buttons, client objects, kit turrets, pushboxes, vanishers and
+  the held keys only look at the new frames, and drop the ones a cut removes): on a 30,000-frame run going back,
+  recording a bit and pausing went from ~60 ms to ~1.3 ms; while paused the kit's frame listeners are looked up every
+  8 frames instead of every frame and not called (they stand still); the Tasability team is credited for
+  Tasability.
 - **HappaTAS V3.13**: Show Trajectory rebuilt on Roblox's frame structure: the humanoid's state, its floor sensor
   and targets once a frame, the push every physics step, at the player's own frame rate; checked live at 60 and 240
   FPS (jumps and ledges within 0.001 stud, landings within a frame; up and off a wedge within 0.1 - 0.15, its
@@ -342,5 +348,5 @@ below.
 - **V2.37 - V2.37.2**: faster and smaller, no keys while typing, bugs found in a real client fixed.
 - **V2.36**: MicroProfiler like Roblox's. **V2.35**: rebuilt into modules.
 
-Credits (HappaTAS: More; Tasability: MORE): Happy_Liam/happa (creator of HappaTAS) and 9kwr (creator of
-Tasability).
+Credits (HappaTAS: More; Tasability: MORE): Happy_Liam/happa (creator of HappaTAS) and the Tasability team
+(creators of Tasability).
