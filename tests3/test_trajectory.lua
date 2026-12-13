@@ -313,6 +313,11 @@ do
 	check(w70[#w70].Y < 5, "a 70 degree one is not (" .. tostring(w70[#w70]) .. ")")
 	local w60 = Sim.run(st({ maxSlope = 50 }), { move = Vector3.new(1, 0, 0), jump = false }, rampW(60, 10), { time = 1.5, every = 1 / 30 })
 	check(w60[#w60].Y < 5, "Max Slope 50: a 60 degree one is not (" .. tostring(w60[#w60]) .. ")")
+	-- (live, Max Slope 30, walking into a 40 degree wedge: it stopped 0.41 past the foot, 3.40 up, and stayed there)
+	local w40 = Sim.run(st({ maxSlope = 30 }), { move = Vector3.new(1, 0, 0), jump = false }, rampW(40, 10), { time = 1.5, every = 1 / 30 })
+	local far = 0
+	for k = 25, #w40 do far = math.max(far, w40[k].X) end
+	check(far < 10.8 and w40[#w40].Y < 3.8, string.format("Max Slope 30 into a 40 degree slope: stops at its foot (furthest %.2f, end %s)", far, tostring(w40[#w40])))
 	-- (live: standing on a 30 degree slope, Max Slope 20, let go: 10.36 down across in 0.49 s, the root 3.0 - 3.1 over it)
 	local a = math.rad(30)
 	local n30 = Vector3.new(-math.sin(a), math.cos(a), 0)

@@ -51,8 +51,18 @@ function Force.step(state, ctrl, v, pos, h, g, jv, jumpDir)
 	end
 	local hv
 	if ctrl.slide and (state == "Running" or state == "Landed") then
-		-- (a floor too steep to stand on: no walking force, the slope's pull g x sin x cos across it, see control.lua)
-		hv = Vector3.new(v.X, 0, v.Z) + ctrl.slide * (g * h)
+		-- (a floor too steep to stand on: the walking force can't push up it (live: sliding down, nothing braked it), it
+		-- still brakes a body going up it (live: walked into one at 16, it stopped 0.4 past the foot); and the slope's
+		-- pull g x sin x cos across it, see control.lua)
+		local hv0 = Vector3.new(v.X, 0, v.Z)
+		local d = steer(v, ctrl, h, ctrl.maxAccel) - hv0
+		local s = ctrl.slide.Magnitude
+		if s > 1e-9 then
+			local up = -ctrl.slide / s
+			local into = d:Dot(up)
+			if into > 0 then d = d - up * into end
+		end
+		hv = hv0 + d + ctrl.slide * (g * h)
 	else
 		hv = steer(v, ctrl, h, state == "Freefall" and Force.CAP_AIR or ctrl.maxAccel)
 	end

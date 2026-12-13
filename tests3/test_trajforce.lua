@@ -58,6 +58,10 @@ do
 	near(v.Z, 0, 1e-9, "nothing across it")
 	local v2 = Force.step("Running", still, Vector3.new(-20, 0, 0), Vector3.new(0, 3, 0), H, G, 53, UP)
 	near(v2.X, -20 - G * math.sin(a) * math.cos(a) * H, 1e-9, "nothing brakes it")
+	-- (live: walking into such a slope at 16 the body stopped 0.4 past its foot and never went up it: the walking force
+	-- still brakes a body going up it, it only can't push up it)
+	local v3 = Force.step("Running", still, Vector3.new(16, 0, 0), Vector3.new(0, 3, 0), H, G, 53, UP)
+	near(v3.X, 16 - 741.6 * H - G * math.sin(a) * math.cos(a) * H, 1e-9, "going up it: braked at the floor cap")
 	local up = Control.frame("Running", { found = true, y = 0, normal = n30 }, { move = Vector3.new(1, 0, 0) }, { walkSpeed = 16, maxSlope = 20 })
 	local vu = Force.step("Running", up, Vector3.zero, Vector3.new(0, 3, 0), H, G, 53, UP)
 	near(vu.X, v.X, 1e-9, "walking up it changes nothing")
