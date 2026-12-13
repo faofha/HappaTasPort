@@ -303,9 +303,7 @@ and V3.13 ("Release"); the history is below.
 - **HappaTAS V3.19**: Show Trajectory is worked out faster: over a plain flat floor with nothing above it the
   floor sensor's rays are answered from one check of that space (measured live: a line on the tower's open floor
   4.3 ms instead of 5.7), and beat blocks are read once per line instead of once per ray (about 25 % less near
-  them); every line is finished in the frame it starts (with a 3 ms limit a frame, a line walking a curve took about
-  3 frames on open floor and 6 near beat blocks, the old line shown meanwhile), so a heavy spot costs frame time
-  instead; phones work the line out every frame like a PC (20 times a second before).
+  them); phones work the line out every frame like a PC (20 times a second before).
 - **HappaTAS V3.18**: the speed hack slows the kit's own scripts (gradient parts, morphers, beat blocks) even with
   Sync Client Objects off; the Physics tab is value boxes only (an empty box = the game's own value); Show Trajectory
   lands at a jump's top with a high Hip Height (Roblox pulls the body down to it, measured live) and knows when each
