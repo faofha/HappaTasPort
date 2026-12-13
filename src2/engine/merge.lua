@@ -60,6 +60,20 @@ function Merge:createHitboxes()
 	end
 end
 
+-- (V3.16: the Physics values are saved only on the frames they change; a join needs the values in use there
+-- written on its own frame, {} = none on)
+local function physAt(frames, k)
+	for j = k, 1, -1 do
+		if frames[j].Phys ~= nil then return frames[j].Phys end
+	end
+	return {}
+end
+local function withPhys(frames, k)
+	local fr = table.clone(frames[k])
+	fr.Phys = physAt(frames, k)
+	return fr
+end
+
 function Merge:startMerge(frames, where)
 	local E = self.E
 	local current = E.tl:toV2All()
@@ -77,7 +91,7 @@ function Merge:startMerge(frames, where)
 		E.merge = false
 		return false
 	end
-	E.tl:replaceFromV2({ mb[#mb] })
+	E.tl:replaceFromV2({ withPhys(mb, #mb) })
 	E.plugins:call("onDataChanged")
 	E.mergeBaseHeld = heldAt(mb, #mb - 1)
 	E.merge = true
@@ -115,7 +129,7 @@ function Merge:finishMerge()
 		for i = 1, #mb - 1 do newData[i] = mb[i] end
 		newData[#newData + 1] = recorded[1]
 		for i = 2, #recorded do newData[#newData + 1] = recorded[i] end
-		for i = 1, #ma do newData[#newData + 1] = ma[i] end
+		for i = 1, #ma do newData[#newData + 1] = (i == 1) and withPhys(ma, 1) or ma[i] end
 		for i = math.max(2, #mb), #newData do
 			newData[i].TotalTime = round(newData[i].FrameTime + newData[i - 1].TotalTime, 1000000)
 		end

@@ -156,6 +156,35 @@ for i = 1, tl:count() do if tl:getList("Phys", i) ~= nil then e2[#e2 + 1] = i en
 eq(table.concat(e2, ","), table.concat(entries, ","), "the same entry frames")
 eq(P.at(tl, b) and P.at(tl, b).g, 100, "gravity 100 after loading")
 
+section("merge: the values at each join are kept")
+key(Enum.KeyCode.One); steps(3)
+E.physics:reset(); steps(1)
+local function deep(t)
+	if type(t) ~= "table" then return t end
+	local c = {}
+	for k, v in pairs(t) do c[k] = deep(v) end
+	return c
+end
+local runA = tl:toV2All()
+local runB = deep(runA)
+local endA = runA[#runA].Cframe
+for i, fr in ipairs(runB) do fr.Phys = nil; fr.Cframe[1] = endA[1] + 0.05 + i * 0.01; fr.Cframe[2] = endA[2]; fr.Cframe[3] = endA[3] end
+check(E.mergeRun:startMerge(deep(runB), "after"), "merge started")
+steps(2)
+eq(s:get("physWalkSpeedOn"), 1, "the start (run A's last frame) has run A's walk speed")
+eq(s:get("physGravityOn"), 1, "and its gravity")
+click()
+for _ = 1, 4 do E.char.hrp.AssemblyLinearVelocity = Vector3.zero; steps(1) end
+click(); steps(2)
+E.mergeCanComplete = true
+E.mergeRun:finishMerge()
+steps(2)
+local firstB = tl:count() - #runB + 1
+local mid = P.at(tl, firstB - 1)
+eq(mid and mid.ws, 60, "the merged frames keep walk speed 60")
+eq(P.at(tl, firstB), nil, "run B's frames: none on (as recorded)")
+eq(P.at(tl, tl:count()), nil, "to its end")
+
 section("Unload: the game's values back")
 s:set("physGravity", 300); s:set("physGravityOn", 1); s:set("physWalkSpeedOn", 1)
 steps(2)
