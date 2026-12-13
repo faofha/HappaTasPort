@@ -6,7 +6,8 @@
 --    +-0.4). The floor is found when one of rays 1-3 or a corner ray hits; its height and normal are the averages of
 --    every hit. Ray length = |(1 - tilt) x 0.8| + 0.2 + 2 (the legs) x (1.5 with a floor last frame, 1.1 without, +
 --    |vy| / 100 above 100) + 0.3 x the hip height (3 for R6). So a fall "touches" the floor once the root is 1.1 over
---    its rest (floor + 3), and a standing body keeps it until 1.9 over.
+--    its rest (floor + 3), and a standing body keeps it until 1.9 over. (3.17: the legs and the hip height are the
+--    character's: R6 Hip Height 4 = legs 6, rest 7, a fall touched with the root 9.698 over the floor live, 9.7 here)
 --  * The ladder: every frame in Climbing and Freefall, every 2nd frame otherwise (Roblox's countdown); the probe itself
 --    is TASpectrum's live-measured one (1.05 reach, rays at 0.9, 0 and -1.5 from the root).
 --  Read in Eternal Obbying's Mid2026 era (a replica of Roblox's humanoid); written for TASpectrum, no code of theirs.
@@ -35,18 +36,19 @@ function Sense.floorRays(rot, pos, torso, tilt)
 	return { round1 = r1, round2 = r2 }
 end
 
-function Sense.rayLength(tilt, hadFloor, vy)
+-- (legs, hip: the character's; R6 at Hip Height 0 when left out)
+function Sense.rayLength(tilt, hadFloor, vy, legs, hip)
 	local k = hadFloor and 1.5 or 1.1
 	local fall = math.abs(vy or 0)
 	if fall > 100 then k = k + fall / 100 end
-	return math.abs((1 - tilt) * 0.8) + 0.2 + LEGS * k + 0.3 * Sense.HIP
+	return math.abs((1 - tilt) * 0.8) + 0.2 + (legs or LEGS) * k + 0.3 * (hip or Sense.HIP)
 end
 
 -- the floor sensor: { found, y, normal, part, vel, carry, hits }; minUp: a hit steeper than that is no floor (a wall:
 -- live, a face leaning back 5 - 30 degrees stops the character, it is never walked up)
-function Sense.floor(world, pos, rot, torso, tilt, hadFloor, vy, t, minUp)
+function Sense.floor(world, pos, rot, torso, tilt, hadFloor, vy, t, minUp, legs, hip)
 	local rays = Sense.floorRays(rot, pos, torso, tilt)
-	local down = -UP * Sense.rayLength(tilt, hadFloor, vy)
+	local down = -UP * Sense.rayLength(tilt, hadFloor, vy, legs, hip)
 	local sumP, sumN, hits = Vector3.zero, Vector3.zero, 0
 	local best = nil
 	local function cast(list, pick)

@@ -58,8 +58,9 @@ local CLIMB_AWAY = 0.2 -- (how far a move must point away from a truss to climb 
 -- (the body against a wall: Roblox's contacts let the box in a little, live the root rests 0.39 - 0.48 from a wall face)
 local WALL_SHRINK = 0.15
 local SKIN_TOP = 0.05 -- (the wall box stops this far under the head's top, like the ceiling check)
--- (a face steeper than this (normal.Y below it) is a wall even when MaxSlopeAngle (89) allows it: live)
-local WALL_UP = 0.7
+-- (a face steeper than this (normal.Y below it) is a wall even when MaxSlopeAngle (89) allows it: live wedges of 50 - 67
+-- degrees were walked up, 68 stalled part way, 69 and 70 stopped at the foot; tilted blocks the same)
+local WALL_UP = math.cos(math.rad(67.5))
 Sim.TAP_HOLD = 0.1 -- (how long the red line's "jump now" holds the key: a quick tap, 0.05 - 0.1 s)
 -- (kept for the start state: off a slope's edge Roblox keeps the floor sensor's slope a while; the sensor rules now
 -- produce it, trajectory.lua still reads this)
@@ -177,6 +178,7 @@ function Sim.run(st, input, world, opts)
 	spf = math.max(1, spf / #frames)
 	local grabAfterJump = JUMP_GRAB_WAIT + 2 * (math.max(1, math.floor(spf + 0.5)) - 1) * h
 	local ground, box = st.ground or 3, st.box or Vector3.new(2, 2, 1)
+	local legs = ground - box.Y / 2 -- (the floor sensor's leg length: R6 2 + Hip Height)
 	local top = st.top or (box.Y / 2 + 1)
 	local CEIL_HEAD = math.max(0, CEIL_ROOT - top) -- (the gap left over the head's top)
 	local rot = st.cf and (st.cf - st.cf.Position) or CFrame.new()
@@ -267,7 +269,7 @@ function Sim.run(st, input, world, opts)
 			local wants = input.jump or (input.tap and t0 < Sim.TAP_HOLD - 1e-9)
 			-- ---------------------------------------------------------------- the frame: sensors, states, targets
 			if launchLeft <= 1e-9 then
-				f = Sense.floor(world, pos, rot, box, f.found and f.normal.Y or 1, f.found, vel.Y, t0, WALL_UP)
+				f = Sense.floor(world, pos, rot, box, f.found and f.normal.Y or 1, f.found, vel.Y, t0, WALL_UP, legs, ground)
 				if f.found then lastFloorN = f.normal end
 			end
 			local due
@@ -556,8 +558,8 @@ function Sim.run(st, input, world, opts)
 									newY = math.max(newY, hit.pos.Y + ground)
 									bounce(e)
 									hv, vy = flat(vel), vel.Y
-								elseif hit.normal.Y < minUp then
-									-- (too steep: slide along it)
+								elseif hit.normal.Y < minUp and not ctrl.slide then
+									-- (too steep: slide along it; standing on it the controller's slide does it, see control.lua)
 									newY = math.max(newY, hit.pos.Y + ground)
 									local v = hv + UP * vy
 									local into = v:Dot(hit.normal)

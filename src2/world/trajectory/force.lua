@@ -49,7 +49,13 @@ function Force.step(state, ctrl, v, pos, h, g, jv, jumpDir)
 		if m > 1e-9 then return v + err * (math.min(m * Force.GAIN, Force.CAP_FLOOR * h) / m), false end
 		return v, false
 	end
-	local hv = steer(v, ctrl, h, state == "Freefall" and Force.CAP_AIR or ctrl.maxAccel)
+	local hv
+	if ctrl.slide and (state == "Running" or state == "Landed") then
+		-- (a floor too steep to stand on: no walking force, the slope's pull g x sin x cos across it, see control.lua)
+		hv = Vector3.new(v.X, 0, v.Z) + ctrl.slide * (g * h)
+	else
+		hv = steer(v, ctrl, h, state == "Freefall" and Force.CAP_AIR or ctrl.maxAccel)
+	end
 	local vy = v.Y
 	if (state == "Running" or state == "Landed") and ctrl.desiredAlt < math.huge and pos.Y <= ctrl.desiredAlt + 1e-6 then
 		-- (at or below the rest height: the spring with gravity cancelled; at rest it holds the body still)
