@@ -1,4 +1,4 @@
--- TASpectrum V3.15 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.16 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.15",
-		LABEL = "V3.15",
+		VERSION = "3.16",
+		LABEL = "V3.16",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -1587,6 +1587,22 @@ __mods["engine/settings"] = function(import)
 		row("classicBackground", nil, "HappaTAS look", "", { kind = "text", maxLength = 500, classicOnly = true, desc = "A picture link, a Roblox image id, or video:<Roblox video id>; empty = none" }),
 		row("classicBackgroundTransparency", nil, "HappaTAS look", 40, { kind = NUM, min = 0, max = 100, integer = true, classicOnly = true, desc = "How much the window colour shows over the background (%)" }),
 		row("classicBackgroundFit", nil, "HappaTAS look", "Crop", { kind = "choice", options = { "Crop", "Fit", "Stretch" }, classicOnly = true, desc = "How the background fills the menu" }),
+		row("physWalkSpeedOn", nil, "Physics", 0, { physics = true, desc = "Holds your walk speed at the value below" }),
+		row("physWalkSpeed", nil, "Physics", 16, { kind = NUM, min = 0, max = 1000, physics = true, desc = "Studs a second (Roblox: 16)" }),
+		row("physJumpPowerOn", nil, "Physics", 0, { physics = true, desc = "Holds your jump power at the value below" }),
+		row("physJumpPower", nil, "Physics", 50, { kind = NUM, min = 0, max = 1000, physics = true, desc = "The jump's starting speed (Roblox: 50)" }),
+		row("physGravityOn", nil, "Physics", 0, { physics = true, desc = "Holds the world's gravity at the value below" }),
+		row("physGravity", nil, "Physics", 196.2, { kind = NUM, min = 0, max = 1000, physics = true, desc = "Studs a second squared (Roblox: 196.2)" }),
+		row("physHipHeightOn", nil, "Physics", 0, { physics = true, desc = "Holds how high your body floats above the floor" }),
+		row("physHipHeight", nil, "Physics", 2, { kind = NUM, min = -10, max = 50, physics = true, desc = "Studs (R15 is about 2, R6 0)" }),
+		row("physMaxSlopeOn", nil, "Physics", 0, { physics = true, desc = "Holds the steepest slope you can walk up" }),
+		row("physMaxSlope", nil, "Physics", 89, { kind = NUM, min = 0, max = 89, physics = true, desc = "Degrees (Roblox: 89)" }),
+		row("physAutoRotateOn", nil, "Physics", 0, { physics = true, desc = "Holds whether your character turns to where it walks" }),
+		row("physAutoRotate", nil, "Physics", 1, { physics = true, desc = "On: turns to where it walks (Roblox: on)" }),
+		row("physFrictionOn", nil, "Physics", 0, { physics = true, desc = "Holds your body's friction" }),
+		row("physFriction", nil, "Physics", 0.3, { kind = NUM, min = 0, max = 2, physics = true, desc = "0 = ice-like, 2 = very grippy (Roblox: 0.3)" }),
+		row("physDensityOn", nil, "Physics", 0, { physics = true, desc = "Holds how heavy your body is" }),
+		row("physDensity", nil, "Physics", 0.7, { kind = NUM, min = 0.01, max = 100, physics = true, desc = "Weight per size (Roblox: 0.7)" }),
 	}
 	local NAMES = {
 		theme = "Theme", glass = "Glass", glassColor = "Glass colour", glassTransparency = "Glass transparency",
@@ -1600,6 +1616,10 @@ __mods["engine/settings"] = function(import)
 		showNohBoard = "Show NohBoard", nohboardLayout = "NohBoard Layout", nohboardStyle = "NohBoard Style", nohboardFont = "NohBoard Font", nohboardAllKeys = "NohBoard Show All Keys", nohboardMouseSmoothing = "NohBoard Mouse Smoothing (ms)", nohboardMove = "Move NohBoard",
 		nohboardX = "NohBoard X (%)", nohboardY = "NohBoard Y (%)", nohboardSize = "NohBoard Size (%)", nohboardBackgroundTransparency = "NohBoard Background Transparency (%)", nohboardKeyTransparency = "NohBoard Key Transparency (%)", nohboardRemoveGreen = "NohBoard Remove Green Screen", nohboardOwnColors = "NohBoard Own Colours", nohboardBackgroundColor = "NohBoard Background Colour", nohboardKeyColor = "NohBoard Key Colour", nohboardPressedColor = "NohBoard Pressed Key Colour", nohboardTextColor = "NohBoard Text Colour", nohboardPressedTextColor = "NohBoard Pressed Text Colour",
 		glideManipulation = "Glide Manipulation", glideChance = "Glide Chance (%)",
+		physWalkSpeedOn = "Walk Speed", physWalkSpeed = "Walk Speed Value", physJumpPowerOn = "Jump Power", physJumpPower = "Jump Power Value",
+		physGravityOn = "Gravity", physGravity = "Gravity Value", physHipHeightOn = "Hip Height", physHipHeight = "Hip Height Value",
+		physMaxSlopeOn = "Max Slope Angle", physMaxSlope = "Max Slope Angle Value", physAutoRotateOn = "Auto Rotate", physAutoRotate = "Auto Rotate Value",
+		physFrictionOn = "Friction", physFriction = "Friction Value", physDensityOn = "Density", physDensity = "Density Value",
 		classicMainColor = "Main Colour", classicWindow = "Window", classicPanel = "Panel", classicButton = "Button", classicShade = "Shade", classicScrollBar = "Scroll Bar", classicLight = "Light Fill", classicText = "Text", classicDarkText = "Dark Text", classicLabelText = "Label Text", classicPlaceholder = "Placeholder Text", classicSectionTitle = "Section Title", classicOutline = "Outline", classicFieldOutline = "Field Outline", classicDivider = "Divider", classicLine = "Line", classicLightOutline = "Light Outline", classicCancel = "Cancel", classicWarning = "Warning", classicMergeOk = "Merge OK", classicToggleOff = "Toggle Off", classicIconButton = "Icon Button", classicSwitchOn = "Switch On", classicSwitchOff = "Switch Off", classicBackground = "Background", classicBackgroundTransparency = "Background Transparency", classicBackgroundFit = "Background Fit",
 	}
 	Settings.byKey, Settings.byV2, Settings.followers = {}, {}, {}
@@ -11650,6 +11670,214 @@ __mods["world/glide"] = function(import)
 	end
 	return Glide
 end
+__mods["world/physics"] = function(import)
+	local Physics = { name = "physics", order = 57 }
+	Physics.__index = Physics
+	local KEYS = {
+		{ "physWalkSpeed", "ws", "WalkSpeed" }, { "physJumpPower", "jp", "JumpPower" }, { "physGravity", "g" },
+		{ "physHipHeight", "hh", "HipHeight" }, { "physMaxSlope", "ms", "MaxSlopeAngle" },
+		{ "physAutoRotate", "ar", "AutoRotate" }, { "physFriction", "fr" }, { "physDensity", "de" },
+	}
+	Physics.KEYS = KEYS
+	local PHYS = {}
+	for _, k in ipairs(KEYS) do PHYS[k[1]] = true; PHYS[k[1] .. "On"] = true end
+	local EMPTY = {}
+	local DEF = { Density = 0.7, Friction = 0.3, Elasticity = 0.5, FrictionWeight = 1, ElasticityWeight = 1 }
+	local PARTS_EVERY = 30
+	local function same(a, b)
+		if a == b then return true end
+		if type(a) ~= "number" or type(b) ~= "number" then return false end
+		return math.abs(a - b) <= 1e-4 * math.max(1, math.abs(b))
+	end
+	local function sameProps(a, b)
+		if a == nil or b == nil then return a == b end
+		return same(a.Density, b.Density) and same(a.Friction, b.Friction) and same(a.Elasticity, b.Elasticity)
+			and same(a.FrictionWeight, b.FrictionWeight) and same(a.ElasticityWeight, b.ElasticityWeight)
+	end
+	local function sameVals(a, b)
+		a, b = a or EMPTY, b or EMPTY
+		for k, v in pairs(a) do if b[k] ~= v then return false end end
+		for k in pairs(b) do if a[k] == nil then return false end end
+		return true
+	end
+	function Physics.new(E)
+		local self = setmetatable({ E = E, tab = {}, play = nil, recFrame = nil, recVals = nil,
+			hs = setmetatable({}, { __mode = "k" }), ps = setmetatable({}, { __mode = "k" }), g = nil,
+			parts = {}, partsModel = nil, partsAge = 0, idx = nil, idxVer = nil, idxTl = nil }, Physics)
+		E.tl:addColumn("Phys", "list", 1, { key = "Phys", keep = true })
+		self:readTab()
+		E.life:own(E.settings:onAny(function(key) if PHYS[key] then self:readTab() end end))
+		E.life:own(function() self:applyVals(EMPTY) end)
+		return self
+	end
+	function Physics:readTab()
+		local s, v = self.E.settings, {}
+		for _, k in ipairs(KEYS) do
+			if s:on(k[1] .. "On") then v[k[2]] = s:get(k[1]) end
+		end
+		self.tab = v
+	end
+	function Physics:values() return self.play or self.tab end
+	function Physics:show(vals)
+		local s = self.E.settings
+		vals = vals or EMPTY
+		for _, k in ipairs(KEYS) do
+			local v = vals[k[2]]
+			if v ~= nil then s:set(k[1], v) end
+			s:set(k[1] .. "On", v ~= nil and 1 or 0)
+		end
+	end
+	function Physics:reset()
+		local s = self.E.settings
+		for _, k in ipairs(KEYS) do s:set(k[1] .. "On", 0) end
+		self:applyVals(self:values())
+	end
+	local function holdProp(st, obj, f, prop, want)
+		local cur = obj[prop]
+		if not st.has[f] then
+			st.has[f], st.orig[f] = true, cur
+		elseif not same(cur, st.wrote[f]) then
+			st.orig[f] = cur
+		end
+		if not same(cur, want) then obj[prop] = want end
+		st.wrote[f] = want
+	end
+	local function letGo(st, obj, f, prop)
+		if not st.has[f] then return end
+		if obj.Parent ~= nil or obj == workspace then obj[prop] = st.orig[f] end
+		st.has[f], st.orig[f], st.wrote[f] = nil, nil, nil
+	end
+	local function newState() return { has = {}, orig = {}, wrote = {} } end
+	function Physics:applyHumanoid(hum, vals)
+		local st = self.hs[hum]
+		if not st then
+			if next(vals) == nil then return end
+			st = newState()
+			self.hs[hum] = st
+		end
+		for _, k in ipairs(KEYS) do
+			local f, prop = k[2], k[3]
+			if prop then
+				local want = vals[f]
+				if want ~= nil then
+					if f == "ar" then want = want ~= 0 end
+					holdProp(st, hum, f, prop, want)
+				else
+					letGo(st, hum, f, prop)
+				end
+			end
+		end
+		if vals.jp ~= nil then holdProp(st, hum, "ujp", "UseJumpPower", true) else letGo(st, hum, "ujp", "UseJumpPower") end
+		if next(st.has) == nil then self.hs[hum] = nil end
+	end
+	function Physics:applyGravity(vals)
+		if vals.g ~= nil then
+			self.g = self.g or newState()
+			holdProp(self.g, workspace, "g", "Gravity", vals.g)
+		elseif self.g then
+			letGo(self.g, workspace, "g", "Gravity")
+			self.g = nil
+		end
+	end
+	function Physics:applyParts(model, vals)
+		local fr, de = vals.fr, vals.de
+		if fr == nil and de == nil then
+			if next(self.ps) == nil then return end
+			for part, st in pairs(self.ps) do
+				if part.Parent ~= nil then part.CustomPhysicalProperties = st.orig or nil end
+			end
+			self.ps = setmetatable({}, { __mode = "k" })
+			return
+		end
+		if not model then return end
+		self.partsAge = self.partsAge - 1
+		if model ~= self.partsModel or self.partsAge <= 0 then
+			local list = {}
+			for _, d in ipairs(model:GetDescendants()) do if d:IsA("BasePart") then list[#list + 1] = d end end
+			self.parts, self.partsModel, self.partsAge = list, model, PARTS_EVERY
+		end
+		for _, part in ipairs(self.parts) do
+			local cur = part.CustomPhysicalProperties
+			local st = self.ps[part]
+			if not st then
+				st = { orig = cur or false }
+				self.ps[part] = st
+			elseif not sameProps(cur, st.wrote) then
+				st.orig = cur or false
+			end
+			local base = st.orig or DEF
+			local want = PhysicalProperties.new(de or base.Density, fr or base.Friction, base.Elasticity,
+				base.FrictionWeight, base.ElasticityWeight)
+			if not sameProps(cur, want) then part.CustomPhysicalProperties = want end
+			st.wrote = want
+		end
+	end
+	function Physics:applyVals(vals)
+		local ch = self.E.char
+		local hum = ch and ch.hum
+		if hum and hum.Parent ~= nil then self:applyHumanoid(hum, vals) end
+		self:applyGravity(vals)
+		self:applyParts(ch and ch.model, vals)
+	end
+	function Physics:onPreSimulation()
+		local vals = self:values()
+		if next(vals) == nil and self.hs[self.E.char.hum or EMPTY] == nil and self.g == nil and next(self.ps) == nil then return end
+		self:applyVals(vals)
+	end
+	function Physics:index(tl)
+		if self.idx and self.idxTl == tl and self.idxVer == tl.version then return self.idx end
+		local idx, list = {}, tl.cols.Phys.list
+		for f in pairs(list) do if f <= tl:count() then idx[#idx + 1] = f end end
+		table.sort(idx)
+		self.idx, self.idxTl, self.idxVer = idx, tl, tl.version
+		return idx
+	end
+	function Physics.at(tl, i, self_)
+		local idx
+		if self_ then idx = self_:index(tl) else
+			idx = {}
+			for f in pairs(tl.cols.Phys.list) do if f <= tl:count() then idx[#idx + 1] = f end end
+			table.sort(idx)
+		end
+		local lo, hi, best = 1, #idx, nil
+		while lo <= hi do
+			local mid = math.floor((lo + hi) / 2)
+			if idx[mid] <= i then best, lo = idx[mid], mid + 1 else hi = mid - 1 end
+		end
+		if not best then return nil end
+		local v = tl:getList("Phys", best)
+		if v == nil or next(v) == nil then return nil end
+		return v
+	end
+	function Physics:begin(tl, i)
+		local prev
+		if self.recFrame == i - 1 and self.recTl == tl then prev = self.recVals else prev = Physics.at(tl, i - 1, self) end
+		local cur = self:values()
+		if next(cur) == nil then cur = nil end
+		if not sameVals(prev, cur) then
+			local copy = {}
+			for k, v in pairs(cur or EMPTY) do copy[k] = v end
+			tl:setList("Phys", i, copy)
+			local idx = self:index(tl)
+			if idx[#idx] ~= i then idx[#idx + 1] = i end
+			cur = next(copy) ~= nil and copy or nil
+		end
+		self.recFrame, self.recVals, self.recTl = i, cur, tl
+	end
+	function Physics:onShowFrame(tl, i)
+		self.recFrame = nil
+		self:show(Physics.at(tl, i, self))
+		self:applyVals(self:values())
+	end
+	function Physics:onRestoreUnpause() self.recFrame = nil end
+	function Physics:onPlaybackBeginAlways(tl, f) self:onPlayTo(tl, f) end
+	function Physics:onPlayTo(tl, f) self.play = Physics.at(tl, f, self) or EMPTY end
+	function Physics:onPlayedFrame(tl, f) self:onPlayTo(tl, f) end
+	function Physics:onEndPlayback() self.play = nil end
+	function Physics:onRelease() self.play = nil end
+	function Physics:onDataChanged() self.idx, self.recFrame = nil, nil end
+	return Physics
+end
 __mods["world/trajectory/states"] = function(import)
 	local States = {}
 	States.RUNNING, States.JUMPING, States.FREEFALL = "Running", "Jumping", "Freefall"
@@ -19926,6 +20154,7 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = "V3.16", bullets = { "Physics tab" } },
 		{ heading = "V3.15", bullets = { "Client object and kit fixes" } },
 		{ heading = "V3.14", bullets = { "Optimization fixes" } },
 		{ heading = "V3.13", bullets = { "Release" } },
@@ -20480,9 +20709,10 @@ __mods["ui/classic/tree"] = function(import)
 				{"TextButton","ModalFree",27,{Position=u(0,0,0,0),Size=u(0,1,0,1),Text="",Modal=true}},
 				UC,
 				{"Frame","Line",26,{Position=u(0,0,0,40),Size=u(0,400,0,1)}},
-				{"TextButton","ControlsToggle",27,{Position=u(0,0,0,41),Size=u(0,80,0,30),ZIndex=3,Text="Controls",TextSize=15}},
-				{"TextButton","SettingsToggle",28,{Position=u(0,80,0,41),Size=u(0,80,0,30),ZIndex=3,Text="Settings",TextSize=15}},
-				{"TextButton","SavesToggle",28,{Position=u(0,160,0,41),Size=u(0,80,0,30),ZIndex=3,Text="Saves",TextSize=15}},
+				{"TextButton","ControlsToggle",27,{Position=u(0,0,0,41),Size=u(1/6,0,0,30),ZIndex=3,Text="Controls",TextSize=15}},
+				{"TextButton","SettingsToggle",28,{Position=u(1/6,0,0,41),Size=u(1/6,0,0,30),ZIndex=3,Text="Settings",TextSize=15}},
+				{"TextButton","PhysicsToggle",28,{Position=u(2/6,0,0,41),Size=u(1/6,0,0,30),ZIndex=3,Text="Physics",TextSize=15}},
+				{"TextButton","SavesToggle",28,{Position=u(3/6,0,0,41),Size=u(1/6,0,0,30),ZIndex=3,Text="Saves",TextSize=15}},
 				{"ScrollingFrame","ControlsFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),CanvasSize=u(0,0,0,0)},{
 					HD("Instruct", "Click on any control to change the keybind.", 14),
 					{"Frame","List",31,{Position=u(0,20,0,40),Size=u(0,360,0,450)},{
@@ -20493,6 +20723,14 @@ __mods["ui/classic/tree"] = function(import)
 				}},
 				{"ScrollingFrame","SettingsFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),Visible=false,CanvasSize=u(0,0,0,890)},{
 					{"Frame","List",31,{Position=u(0,20,0,20),Size=u(0,360,0,840)},{
+						{"UIListLayout","UIListLayout",32,{}},
+						UC,
+						ST(33),
+					}}
+				}},
+				{"ScrollingFrame","PhysicsFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),Visible=false,CanvasSize=u(0,0,0,0)},{
+					{"TextButton","Reset",20,{Position=u(0,20,0,12),Size=u(0,360,0,30),Text="Reset (every switch off)",TextSize=16},{ K(21), ST(48) }},
+					{"Frame","List",31,{Position=u(0,20,0,52),Size=u(0,360,0,0)},{
 						{"UIListLayout","UIListLayout",32,{}},
 						UC,
 						ST(33),
@@ -20510,8 +20748,8 @@ __mods["ui/classic/tree"] = function(import)
 						}}
 					}}
 				}},
-				{"TextButton","HelpToggle",28,{Position=u(0,240,0,41),Size=u(0,80,0,30),ZIndex=3,Text="Help",TextSize=15}},
-				{"TextButton","MoreToggle",28,{Position=u(0,320,0,41),Size=u(0,80,0,30),ZIndex=3,Text="More",TextSize=15}},
+				{"TextButton","HelpToggle",28,{Position=u(4/6,0,0,41),Size=u(1/6,0,0,30),ZIndex=3,Text="Help",TextSize=15}},
+				{"TextButton","MoreToggle",28,{Position=u(5/6,0,0,41),Size=u(1/6,0,0,30),ZIndex=3,Text="More",TextSize=15}},
 				{"ScrollingFrame","MoreFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),Visible=false,CanvasSize=u(0,0,0,0),AutomaticCanvasSize=Enum.AutomaticSize.Y},{
 					{"Frame","List",19,{Position=u(0,20,0,0),Size=u(0,360,0,0),AutomaticSize=Enum.AutomaticSize.Y},{
 						{"UIListLayout","UIListLayout",44,{}},
@@ -21256,10 +21494,11 @@ __mods["ui/classic/settingsrows"] = function(import)
 		allowPlayerGuiInterface = "Allow Visible Interface (PlayerGui)" }
 	local SECTIONS = { ["Speed hack"] = "Speed Hack", ["World sync"] = "World Sync", ["HappaTAS look"] = "HappaTAS Look" }
 	local function shownHere(def)
-		if def.hidden then return false end
+		if def.hidden or def.physics then return false end
 		return def.v2 ~= nil or def.key == "interface" or (def.kind == "multi" and def.classic ~= nil) or def.classicOnly == true
 			or def.classicToo == true
 	end
+	SettingsRows.shownHere = shownHere
 	local SWITCH_OFF = { Position = u(0, 0, 0.5, 0), color = "classicSwitchOff" }
 	local function toggleRow(def, order)
 		return { "Frame", def.key, 34, { Size = u(1, 0, 0, ROW_H), LayoutOrder = order }, {
@@ -21363,11 +21602,12 @@ __mods["ui/classic/settingsrows"] = function(import)
 		holder.Parent = main
 		return holder
 	end
-	function SettingsRows.build(classic)
+	function SettingsRows.build(classic, opts)
+		opts = opts or {}
 		local E, life = classic.E, classic.ui.life
 		local s = E.settings
-		local list = classic.byPath["MainMenu.SettingsFrame.List"]
-		local scroller = classic.byPath["MainMenu.SettingsFrame"]
+		local list = classic.byPath[opts.list or "MainMenu.SettingsFrame.List"]
+		local scroller = classic.byPath[opts.scroller or "MainMenu.SettingsFrame"]
 		local ts = Env.svc("TweenService")
 		sizeFor(classic.ui.classicOnly == true)
 		local look = classic.look
@@ -21380,7 +21620,10 @@ __mods["ui/classic/settingsrows"] = function(import)
 			end
 		end)
 		local phone = classic.ui.classicOnly == true
-		local function here(def) return shownHere(def) and not (phone and (def.key == "interface" or def.pcOnly)) end
+		local function here(def)
+			if opts.shown then return opts.shown(def) end
+			return shownHere(def) and not (phone and (def.key == "interface" or def.pcOnly))
+		end
 		for _, def in ipairs(Settings.SCHEMA) do
 			if not here(def) then
 			elseif def.section ~= last then
@@ -21533,7 +21776,7 @@ __mods["ui/classic/settingsrows"] = function(import)
 			end
 		end
 		list.Size = u(0, 360, 0, height)
-		scroller.CanvasSize = u(0, 0, 0, height + 50)
+		scroller.CanvasSize = u(0, 0, 0, height + 50 + (opts.top or 0))
 		return rows
 	end
 	return SettingsRows
@@ -22162,7 +22405,7 @@ __mods["ui/classic/classic"] = function(import)
 	Classic.__index = Classic
 	local NAME = "TASpectrumClassic"
 	local DISPLAY_ORDER = 10
-	local TABS = { "Controls", "Settings", "Saves", "Help", "More" }
+	local TABS = { "Controls", "Settings", "Physics", "Saves", "Help", "More" }
 	local STATUS_TIME = 2.5
 	local u = UDim2.new
 	function Classic.new(ui)
@@ -22189,6 +22432,8 @@ __mods["ui/classic/classic"] = function(import)
 		self.guiService = Env.svc("GuiService")
 		self.ts = Env.svc("TweenService")
 		self.settingsRows = SettingsRows.build(self)
+		self.physicsRows = SettingsRows.build(self, { list = "MainMenu.PhysicsFrame.List", scroller = "MainMenu.PhysicsFrame",
+			top = 52, shown = function(def) return def.physics == true end })
 		self.controlRows = ControlsRows.build(self)
 		self.saves = Saves.build(self)
 		self.stats = ClassicStats.new(self)
@@ -22205,9 +22450,9 @@ __mods["ui/classic/classic"] = function(import)
 		self.touch = self.uis ~= nil and self.uis.TouchEnabled and not self.uis.KeyboardEnabled
 		if self.touch then
 			byPath["MainMenu.ControlsToggle"].Visible = false
-			for x, t in pairs({ [0] = "Settings", [0.25] = "Saves", [0.5] = "Help", [0.75] = "More" }) do
+			for x, t in pairs({ [0] = "Settings", [0.2] = "Physics", [0.4] = "Saves", [0.6] = "Help", [0.8] = "More" }) do
 				byPath["MainMenu." .. t .. "Toggle"].Position = u(x, 0, 0.108, 0)
-				byPath["MainMenu." .. t .. "Toggle"].Size = u(0, 100, 0, 30)
+				byPath["MainMenu." .. t .. "Toggle"].Size = u(0, 80, 0, 30)
 			end
 			self:tab("Settings")
 		else
@@ -22250,6 +22495,7 @@ __mods["ui/classic/classic"] = function(import)
 		for _, t in ipairs(TABS) do
 			life:connect(b["MainMenu." .. t .. "Toggle"].MouseButton1Click, function() self:tab(t) end)
 		end
+		life:connect(b["MainMenu.PhysicsFrame.Reset"].MouseButton1Click, function() if E.physics then E.physics:reset() end end)
 		life:connect(b["MainMenu.MoreFrame.List.1Model"].MouseButton1Click, function()
 			local h = Env.genv.__TASpectrum
 			if h and h.Unload then task.spawn(h.Unload) end
@@ -23014,13 +23260,15 @@ __mods["ui/compact/settings"] = function(import)
 		for o in string.gmatch(tostring(list or ""), "[^,]+") do if o == opt then return true end end
 		return false
 	end
-	function TSettings.build(cp)
+	function TSettings.build(cp, opts)
+		opts = opts or {}
 		local ui, ctx = cp.ui, cp.ctx
+		local sections, shown = opts.sections or SECTIONS, opts.shown or TSettings.shown
 		local E = ui.E
 		local s = E.settings
 		local self = setmetatable({ cp = cp, ui = ui, E = E, rows = {}, sections = {}, order = {}, offs = {}, parts = {},
 			dropdowns = {}, query = "" }, TSettings)
-		local root = cp.pages.settings
+		local root = opts.page or cp.pages.settings
 		local scroll = Instance.new("ScrollingFrame")
 		scroll.Name = "SettingsPage"
 		scroll.BackgroundTransparency = 1
@@ -23134,7 +23382,7 @@ __mods["ui/compact/settings"] = function(import)
 			end
 			return r
 		end
-		for _, name in ipairs(SECTIONS) do
+		for _, name in ipairs(sections) do
 			local sec = CK.section(ctx, self.columns.left, name)
 			cp.pieces[#cp.pieces + 1] = sec
 			sec.gui.AutomaticSize = Enum.AutomaticSize.None
@@ -23149,7 +23397,7 @@ __mods["ui/compact/settings"] = function(import)
 			cp.pieces[#cp.pieces + 1] = reset
 			entry.reset = reset
 			for _, def in ipairs(Settings.SCHEMA) do
-				if def.section == name and TSettings.shown(def) then
+				if def.section == name and shown(def) then
 					local r = makeRow(entry, def)
 					if r then
 						r.gui.Position = UDim2.new(0, 8, 0, 0)
@@ -25490,7 +25738,7 @@ __mods["ui/compact/compact"] = function(import)
 	Compact.TITLE_H = 28
 	Compact.SEARCH_W, Compact.SEARCH_MIN, Compact.STATUS_W, Compact.STATUS_MIN = 160, 90, 118, 70
 	Compact.LIB_W, Compact.INS_W, Compact.GAP = 320, 260, 8
-	Compact.TABS = { "controls", "settings", "help", "more" }
+	Compact.TABS = { "controls", "settings", "physics", "help", "more" }
 	local Z = 20
 	function Compact.new(ui)
 		local self = setmetatable({ ui = ui, E = ui.E, live = false, folded = false, tab = "controls", rects = {}, offs = {},
@@ -25511,6 +25759,9 @@ __mods["ui/compact/compact"] = function(import)
 		self.controls = Controls.build(self)
 		self.settingsPage = TSettings.build(self)
 		self.pieces[#self.pieces + 1] = self.settingsPage
+		self.physicsPage = TSettings.build(self, { page = self.pages.physics, sections = { "Physics" },
+			shown = function(def) return def.physics == true end })
+		self.pieces[#self.pieces + 1] = self.physicsPage
 		self.keys = TKeys.build(self, self.keysFrame, self:clippedCtx(self.pages.controls))
 		self.pieces[#self.pieces + 1] = self.keys
 		self.helpPage = THelp.build(self)
@@ -28978,6 +29229,7 @@ __mods["main"] = function(import)
 	local Lighting = import("world/lighting")
 	local TimeControl = import("world/time/control")
 	local Glide = import("world/glide")
+	local Physics = import("world/physics")
 	local KitClockPlugin = import("world/kit/clock")
 	local KitObjectsPlugin = import("world/kit/objects")
 	local Zipline = import("world/kit/zipline")
@@ -29030,6 +29282,7 @@ __mods["main"] = function(import)
 		E.mergeRun = guard(E.plugins:add(Merge.new(E)), "merge")
 		E.time = guard(E.plugins:add(TimeControl.new(E)), "time")
 		E.glide = guard(E.plugins:add(Glide.new(E)), "glide")
+		E.physics = guard(E.plugins:add(Physics.new(E)), "physics")
 		E.trajectory = guard(E.plugins:add(Trajectory.new(E)), "trajectory")
 		E.kitClock = guard(E.plugins:add(KitClockPlugin.new(E)), "kitClock")
 		E.kitObjects = guard(E.plugins:add(KitObjectsPlugin.new(E)), "kitObjects")
