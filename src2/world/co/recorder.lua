@@ -89,6 +89,10 @@ local function isVisible(R, part, s, ppos, cam, camPos, vpX, vpY, tanHalf, stric
 	local rad = s.rad
 	local maxR = R.RADIUS + rad
 	if d2 > maxR * maxR then return false, sqrt(d2) - maxR end
+	-- a loose part moves by physics: a frame it isn't recorded on can't be shown or unpaused from (live: the kit's
+	-- MovingPlatform out of view was shown ~6 studs off and unpaused with the wrong speed). Only scripted parts are
+	-- left out when out of view (at rest a loose part costs the recorder next to nothing)
+	if not s.an then return true end
 	if strict then
 		-- Frustum Culling CO: close parts always, otherwise only visible parts on screen
 		if d2 <= 625 then return true end

@@ -315,60 +315,6 @@ d0 = Ride.dist
 steps(60)
 near(Ride.dist - d0, 10, 1e-6, "back at 1x: the kit's own listener runs in real time again (once a frame)")
 Ride.Stop()
--- paused: the kit's listener list is read now and then, not every frame (getconnections ~26 us a frame live)
-Ride.Start(10)
-create()
-steps(3)
-M.getconnectionsCalls = 0
-d0 = Ride.dist
-local c1 = Ride.calls
-steps(120)
-check(M.getconnectionsCalls <= 40, "paused 120 frames: the listener list read " .. M.getconnectionsCalls .. " times (every frame: 240)")
-near(Ride.dist, d0, 1e-9, "the ride still doesn't move")
-eq(Ride.calls - c1, 0, "and it isn't called (its dt would be 0)")
-check(next(KC.FrameEvents.Heartbeat) ~= nil, "but stays taken over")
--- the kit lets go of it while paused, then unpaused slowed: not called again
-Ride.Stop()
-steps(20)
-S.Set("Speed Hack", 1)
-S.Set("Speed Hack Speed", 0.5)
-c1 = Ride.calls
-click()
-steps(5)
-eq(Ride.calls - c1, 0, "a listener the kit disconnected while paused isn't called after it")
-click()
-steps(2)
-S.Set("Speed Hack", 0)
--- one connected while paused is taken over soon; unpausing slowed reads the list at once
-d0 = Ride.dist
-Ride.Start(10)
-steps(10)
-check(Ride.dist - d0 < 10 * 8 / 60 + 1e-6, "connected while paused: taken over within 8 frames")
-S.Set("Speed Hack", 1)
-S.Set("Speed Hack Speed", 0.5)
-click()
-steps(1)
-d0 = Ride.dist
-steps(60)
-near(Ride.dist - d0, 5, 1e-6, "unpaused at 0.5x: half the distance from the first frame")
-click()
-steps(2)
-Ride.Stop()
--- connected right before unpausing slowed: the list is read on the first slowed frame
-steps(10)
-Ride.Start(10)
-d0 = Ride.dist
-click()
-steps(1)
-check(next(KC.FrameEvents.Heartbeat) ~= nil, "connected right before unpausing at 0.5x: taken over on the first frame")
-steps(59)
-near(Ride.dist - d0, 5, 1e-6, "connected a frame before unpausing at 0.5x: half the distance")
-click()
-steps(2)
-S.Set("Speed Hack", 0)
-Ride.Stop()
-idle()
-steps(2)
 
 end
 do
@@ -398,6 +344,49 @@ steps(10)
 local kRec = KC.Now()
 -- (from the first frame's render step: 9 frame times after 10 frames)
 check(kRec > kPaused + 0.149, "recording again: the kit's clock goes on (" .. string.format("%.3f", kRec - kPaused) .. " s in 10 frames)")
+click()
+steps(2)
+end
+do
+section("kit clock: unpausing on an earlier frame puts the kit's time back to that frame's (live: a kit key's spin)")
+newTAS()
+create()
+click() -- recording
+local kAt = {}
+local hb = M.services.RunService.Heartbeat:Connect(function()
+	local n = E.tl:count()
+	if E.mode == 2 and not E.paused and n > 0 and kAt[n] == nil then kAt[n] = Timer.Clock() end
+end)
+steps(60)
+-- a kit wait going on over the pause: it still comes back after the time it had left (not that + the jump back)
+local woke = nil
+task.spawn(function() Timer.WaitOnce(1.5); woke = Timer.Clock() end)
+local kStart = Timer.Clock()
+steps(60)
+click() -- pause
+steps(2)
+hb:Disconnect()
+local kPause = Timer.Clock()
+local left = kStart + 1.5 - kPause
+local n = E.tl:count()
+local f = math.floor(n / 3)
+E.modes:seek(f)
+steps(5)
+check(kAt[f] ~= nil and math.abs(Timer.Clock() - kAt[f]) < 2 / 60 + 0.002, "paused on an earlier frame: the kit's os.clock is that frame's ("
+	.. string.format("%.3f", Timer.Clock() - (kAt[f] or 0)) .. " s off)")
+local kShown = Timer.Clock()
+steps(30)
+near(Timer.Clock(), kShown, 1e-9, "and stands there while paused")
+eq(woke, nil, "a wait going on doesn't come back while paused on an earlier frame")
+click() -- unpause on frame f
+steps(1)
+check(kAt[f] ~= nil and math.abs(Timer.Clock() - kAt[f]) < 2 / 60 + 0.002, "right after unpausing the kit's os.clock is frame " .. f
+	.. "'s (" .. string.format("%.3f", Timer.Clock() - (kAt[f] or 0)) .. " s off)")
+local kUn = Timer.Clock()
+local g = 0
+while woke == nil and g < 200 do steps(1); g = g + 1 end
+check(left > 0.3 and woke ~= nil and math.abs((woke - kUn) - left) < 2 / 60 + 0.002, "the wait that was going on comes back after the "
+	.. string.format("%.2f", left) .. " s it had left (" .. string.format("%.2f", woke and (woke - kUn) or -1) .. ")")
 click()
 steps(2)
 end

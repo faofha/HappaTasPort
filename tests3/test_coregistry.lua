@@ -159,4 +159,44 @@ do
 	R:disable()
 	cof:Destroy()
 end
+
+section("characters are never client objects (live: a respawned character's limbs, another player's)")
+do
+	local R = newReg()
+	R:enable()
+	check(waitReady(R), "ready")
+	-- (a character whose Humanoid comes after its parts: live, every limb stayed registered and was held)
+	local ch = Instance.new("Model"); ch.Name = "Respawned"; ch.Parent = workspace
+	local head = part("Head", ch, false)
+	local torso = part("Torso", ch, false)
+	local acc = Instance.new("Accessory"); acc.Parent = ch
+	local handle = part("Handle", acc, false)
+	Instance.new("Humanoid").Parent = ch
+	M.step(1 / 60)
+	eq(R.ids[head], nil, "a limb added before the Humanoid is let go once it comes")
+	eq(R.ids[torso], nil, "the torso too")
+	eq(R.ids[handle], nil, "an accessory's handle too")
+	local arm = part("Left Arm", ch, false)
+	M.step(1 / 60)
+	eq(R.ids[arm], nil, "a limb added after the Humanoid never is")
+	-- a player's character before it has a Humanoid
+	local pl = M.services.Players.LocalPlayer
+	local was = pl.Character
+	local pc = Instance.new("Model"); pc.Name = "PlayerChar"
+	pl.Character = pc
+	pc.Parent = workspace
+	local leg = part("Right Leg", pc, false)
+	M.step(1 / 60)
+	eq(R.ids[leg], nil, "a player's character without a Humanoid yet")
+	pl.Character = was
+	pc:Destroy()
+	ch:Destroy()
+	-- a loose part in a plain model still is
+	local m = Instance.new("Model"); m.Parent = workspace
+	local box = part("Box", m, false)
+	M.step(1 / 60)
+	check(R.ids[box] ~= nil, "a loose part in a model without a Humanoid still is")
+	m:Destroy()
+	R:disable()
+end
 finish()

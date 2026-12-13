@@ -361,7 +361,9 @@ function Player:writePart(id, s, t, renderPass)
 		end
 		sh.cf, sh.t, sh.v = cf, t, v
 	end
-	if (not renderPass and sh.pv ~= v) or rs.pd then
+	-- (a part the kit objects are hiding, a pushbox before its spawn, keeps their properties: a client object state
+	-- of the same box from before a cut would show it)
+	if ((not renderPass and sh.pv ~= v) or rs.pd) and not R.kitOwned[part] then
 		if rs.pd then
 			sh[I_TR], sh[I_CC], sh[I_COL], sh[I_SZ], sh[I_MAT] = nil, nil, nil, nil, nil
 		end
