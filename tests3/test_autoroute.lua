@@ -99,6 +99,24 @@ do
 	clear()
 end
 
+section("only nearby floors are compared (review)")
+do
+	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	local g = part("G", Vector3.new(6, 1, 6), Vector3.new(3000, Y, 0))
+	-- (a walkable strip of 150 blocks: every one is explored, none reaches the goal)
+	for i = 1, 150 do part("Strip" .. i, Vector3.new(4, 1, 4), Vector3.new(1 + i * 4, Y, 0)) end
+	local m = Floors.Map.new({ E.char.model })
+	m:scan(Vector3.new(-100, Y - 60, -100), Vector3.new(6100, Y + 60, 700))
+	local calls, real = 0, Floors.gap
+	Floors.gap = function(a, b) calls = calls + 1; return real(a, b) end
+	local search = Route.new(m, m.byPart[s], Vector3.new(0, top(s), 0), m.byPart[g], Vector3.new(3000, top(g), 0), body, E.trajectory:world())
+	search:run()
+	Floors.gap = real
+	eq(search.result.reached, false, "not reached")
+	check(calls < 3000, "the nearby floors' gap checks, not every pair (" .. calls .. ")")
+	clear()
+end
+
 section("the line")
 do
 	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))

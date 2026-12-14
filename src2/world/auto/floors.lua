@@ -28,7 +28,8 @@ end
 
 -- the walkable top of part, nil if it has none (not CanCollide, a ball, or steeper than maxSlope degrees)
 function Floors.of(part, maxSlope)
-	if not part.CanCollide then return nil end
+	-- (Terrain is a BasePart too, but its CFrame and Size say nothing about where its ground is)
+	if part:IsA("Terrain") or not part.CanCollide then return nil end
 	local isPart = part:IsA("Part")
 	if isPart and part.Shape == Enum.PartType.Ball then return nil end
 	local cf, size = part.CFrame, part.Size
@@ -74,15 +75,15 @@ function Floors.nearest(f, pos, margin)
 end
 
 -- (separating axes of the two outlines: overlapping outlines have none)
-local function separated(a, b)
-	for _, ax in ipairs({ a.u, a.v, b.u, b.v }) do
-		local ca = a.c.X * ax.X + a.c.Z * ax.Z
+local function apart(a, b, ax)
+	local ca = a.c.X * ax.X + a.c.Z * ax.Z
 		local cb = b.c.X * ax.X + b.c.Z * ax.Z
 		local ra = a.hu * math.abs(a.u.X * ax.X + a.u.Z * ax.Z) + a.hv * math.abs(a.v.X * ax.X + a.v.Z * ax.Z)
 		local rb = b.hu * math.abs(b.u.X * ax.X + b.u.Z * ax.Z) + b.hv * math.abs(b.v.X * ax.X + b.v.Z * ax.Z)
-		if math.abs(ca - cb) > ra + rb + 1e-9 then return true end
-	end
-	return false
+	return math.abs(ca - cb) > ra + rb + 1e-9
+end
+local function separated(a, b)
+	return apart(a, b, a.u) or apart(a, b, a.v) or apart(a, b, b.u) or apart(a, b, b.v)
 end
 
 -- the horizontal distance between the two outlines (0 when they overlap): alternating nearest points
@@ -114,21 +115,75 @@ function Map.new(exclude, maxSlope)
 	p.FilterType = Enum.RaycastFilterType.Exclude
 	p.FilterDescendantsInstances = ex
 	p.RespectCanCollide = true
-	return setmetatable({ floors = {}, byPart = {}, overlap = o, ray = p, maxSlope = maxSlope or 89 }, Map)
+	return setmetatable({ floors = {}, byPart = {}, grid = {}, overlap = o, ray = p, maxSlope = maxSlope or 89 }, Map)
+end
+
+Map.CELL = 16 -- (studs: the grid the floors are filed in, so a floor's neighbours are found without a pass over all)
+Map.TILE = 256 -- (studs: a scan reads its box in tiles this wide, giving the frame back between them)
+
+-- (the outline's horizontal reach from its centre)
+local function extent(f)
+	return math.abs(f.u.X) * f.hu + math.abs(f.v.X) * f.hv, math.abs(f.u.Z) * f.hu + math.abs(f.v.Z) * f.hv
+end
+local function cellsOf(f, pad, fn)
+	local ex, ez = extent(f)
+	local c = Map.CELL
+	for i = math.floor((f.c.X - ex - pad) / c), math.floor((f.c.X + ex + pad) / c) do
+		for j = math.floor((f.c.Z - ez - pad) / c), math.floor((f.c.Z + ez + pad) / c) do
+			fn(i .. "," .. j)
+		end
+	end
+end
+
+-- files floor f in the map
+function Map:add(f)
+	self.floors[#self.floors + 1] = f
+	cellsOf(f, 0, function(k)
+		local list = self.grid[k]
+		if not list then list = {}; self.grid[k] = list end
+		list[#list + 1] = f
+	end)
+end
+
+-- the floors whose outlines may be within `dist` studs of f's (f itself too), each once
+function Map:near(f, dist)
+	local out, seen = {}, {}
+	cellsOf(f, dist, function(k)
+		local list = self.grid[k]
+		if list then
+			for _, g in ipairs(list) do
+				if not seen[g] then seen[g] = true; out[#out + 1] = g end
+			end
+		end
+	end)
+	return out
 end
 
 -- reads the parts in the box lo .. hi (new ones join, known ones are kept); yields through slice like Sim.run
 function Map:scan(lo, hi, slice)
-	local mid, size = (lo + hi) / 2, hi - lo
-	size = Vector3.new(math.abs(size.X), math.abs(size.Y), math.abs(size.Z))
-	local parts = workspace:GetPartBoundsInBox(CFrame.new(mid), size, self.overlap)
-	for _, part in ipairs(parts) do
-		if self.byPart[part] == nil and part.Name ~= "HappaTASIgnore" then
-			local f = Floors.of(part, self.maxSlope)
-			self.byPart[part] = f or false
-			if f then self.floors[#self.floors + 1] = f end
+	local x0, x1 = math.min(lo.X, hi.X), math.max(lo.X, hi.X)
+	local z0, z1 = math.min(lo.Z, hi.Z), math.max(lo.Z, hi.Z)
+	local y0, y1 = math.min(lo.Y, hi.Y), math.max(lo.Y, hi.Y)
+	local T = Map.TILE
+	local x = x0
+	while x < x1 do
+		local z = z0
+		while z < z1 do
+			local tlo = Vector3.new(x, y0, z)
+			local thi = Vector3.new(math.min(x + T, x1), y1, math.min(z + T, z1))
+			local parts = workspace:GetPartBoundsInBox(CFrame.new((tlo + thi) / 2), thi - tlo, self.overlap)
+			for _, part in ipairs(parts) do
+				if self.byPart[part] == nil and part.Name ~= "HappaTASIgnore" then
+					local f = Floors.of(part, self.maxSlope)
+					self.byPart[part] = f or false
+					if f then self:add(f) end
+				end
+				if slice and os.clock() > slice.sliceEnd then coroutine.yield() end
+			end
+			if slice and os.clock() > slice.sliceEnd then coroutine.yield() end
+			z = z + T
 		end
-		if slice and os.clock() > slice.sliceEnd then coroutine.yield() end
+		x = x + T
 	end
 end
 
@@ -140,7 +195,7 @@ function Map:floorUnder(pos, below)
 	if f == nil then
 		f = Floors.of(r.Instance, self.maxSlope) or false
 		self.byPart[r.Instance] = f
-		if f then self.floors[#self.floors + 1] = f end
+		if f then self:add(f) end
 	end
 	return f or nil
 end

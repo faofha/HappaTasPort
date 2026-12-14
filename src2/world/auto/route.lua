@@ -91,7 +91,7 @@ function Route:run(slice)
 			closed[a] = true
 			order[#order + 1] = a
 			if a == goal then reached = true break end
-			for _, b in ipairs(self.map.floors) do
+			for _, b in ipairs(self.map:near(a, maxGap)) do
 				if b ~= a and not closed[b] and Floors.gap(a, b) <= maxGap then
 					local step = self:edge(a, b)
 					if step then
@@ -114,6 +114,7 @@ function Route:run(slice)
 			local n = Floors.nearest(f, goalPos, Moves.EDGE)
 			local d = (n - goalPos).Magnitude
 			if d < best then best, last, endPos = d, f, n end
+			if slice and os.clock() > slice.sliceEnd then coroutine.yield() end
 		end
 	end
 	local steps = {}

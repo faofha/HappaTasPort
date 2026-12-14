@@ -134,4 +134,35 @@ do
 	under:Destroy(); p1:Destroy(); p2:Destroy(); far:Destroy()
 end
 
+section("terrain is not a floor (review)")
+eq(Floors.of(workspace.Terrain, 89), nil, "Terrain: no floor (its CFrame and Size are not a part's)")
+
+section("a big box is read in tiles, giving the frame back between them (review)")
+do
+	local map = Floors.Map.new({ E.char.model })
+	local slice = { sliceEnd = -1 }
+	local co = coroutine.create(function() map:scan(Vector3.new(-1000, -100, -1000), Vector3.new(1000, 100, 1000), slice) end)
+	local yields = 0
+	while coroutine.status(co) ~= "dead" and yields < 10000 do
+		assert(coroutine.resume(co))
+		if coroutine.status(co) ~= "dead" then yields = yields + 1 end
+	end
+	check(yields >= 16, "a 2000-stud box: at least 16 tiles, a yield each (" .. yields .. ")")
+end
+
+section("floors near a floor (review: the search looks only there)")
+do
+	local map = Floors.Map.new({ E.char.model })
+	for i = 0, 9 do part("Row" .. i, Vector3.new(4, 1, 4), Vector3.new(i * 50, 500, 0)) end
+	map:scan(Vector3.new(-10, 490, -10), Vector3.new(470, 510, 10))
+	eq(#map.floors, 10, "ten floors 50 apart")
+	local first = map.floors[1]
+	for _, f in ipairs(map.floors) do if f.c.X < first.c.X then first = f end end
+	local near = map:near(first, 20)
+	eq(#near, 1, "within 20 studs of the first: only itself")
+	near = map:near(first, 60)
+	eq(#near, 2, "within 60: itself and the next")
+	for _, c in ipairs(world:GetChildren()) do c:Destroy() end
+end
+
 finish()

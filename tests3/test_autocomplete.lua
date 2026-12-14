@@ -95,6 +95,22 @@ do
 	eq(E.auto.target, old, "the old target is kept")
 end
 
+section("picking by touch (review)")
+do
+	E.auto:pick()
+	aimAt(farTop)
+	local U = M.services.UserInputService
+	local function touchAt(x, y, proc)
+		U.InputBegan:Fire(M.input(Enum.UserInputType.Touch, nil, Enum.UserInputState.Begin, Vector3.new(x, y - M.inset, 0)), proc)
+	end
+	M.mouse = Vector2.new(5, 5) -- (the mouse elsewhere: a touch carries its own position)
+	touchAt(M.viewport.X / 2, M.viewport.Y / 2, true)
+	eq(E.auto.picking, true, "a game-processed touch (the thumbstick, the jump button) isn't the pick")
+	touchAt(M.viewport.X / 2, M.viewport.Y / 2, false)
+	eq(E.auto.picking, false, "a touch on the world is")
+	check(E.auto.target ~= nil and (E.auto.target - farTop).Magnitude < 0.01, "at the touch's own position")
+end
+
 section("Esc")
 E.auto:pick()
 M.pressKey(Enum.KeyCode.Escape); M.releaseKey(Enum.KeyCode.Escape)
@@ -170,6 +186,25 @@ do
 	eq(E.auto.status, "", "status cleared")
 	M.steps(3)
 	eq(E.auto.route, nil, "nothing finishes later")
+end
+
+section("a new character while planning (review)")
+do
+	E.auto.target = gridFar
+	putHome()
+	local step0 = M.clockStep
+	M.clockStep = 1e-4
+	E.auto:start()
+	M.step(1 / 60)
+	eq(E.auto.planning, true, "planning")
+	local old = E.char.model
+	E.char.model = Instance.new("Model")
+	M.step(1 / 60)
+	E.char.model = old
+	M.clockStep = step0
+	eq(E.auto.planning, false, "stopped")
+	eq(E.auto.status, "Character changed", "status")
+	E.auto:clear()
 end
 
 section("no target / no floor")

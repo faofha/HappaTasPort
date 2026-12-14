@@ -80,6 +80,14 @@ do
 	clear()
 end
 
+section("a floor high above (review: no sim for a jump that can't reach)")
+do
+	local a = floorOf(part("A", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0)))
+	local b = floorOf(part("B", Vector3.new(6, 1, 6), Vector3.new(0, Y + 20, 0)))
+	eq(Moves.link(a, b, a.c, body), nil, "20 studs straight up: no move")
+	clear()
+end
+
 section("a wall in the way")
 do
 	local a = floorOf(part("A", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0)))

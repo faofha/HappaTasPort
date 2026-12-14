@@ -13921,7 +13921,7 @@ __mods["world/auto/floors"] = function(import)
 			hv = size.Z / 2 * flatLen(l), y = cf.Position.Y, normal = normal, truss = false }
 	end
 	function Floors.of(part, maxSlope)
-		if not part.CanCollide then return nil end
+		if part:IsA("Terrain") or not part.CanCollide then return nil end
 		local isPart = part:IsA("Part")
 		if isPart and part.Shape == Enum.PartType.Ball then return nil end
 		local cf, size = part.CFrame, part.Size
@@ -13959,15 +13959,15 @@ __mods["world/auto/floors"] = function(import)
 		local x, z = f.c.X + f.u.X * a + f.v.X * b, f.c.Z + f.u.Z * a + f.v.Z * b
 		return Vector3.new(x, Floors.heightAt(f, x, z), z)
 	end
-	local function separated(a, b)
-		for _, ax in ipairs({ a.u, a.v, b.u, b.v }) do
-			local ca = a.c.X * ax.X + a.c.Z * ax.Z
+	local function apart(a, b, ax)
+		local ca = a.c.X * ax.X + a.c.Z * ax.Z
 			local cb = b.c.X * ax.X + b.c.Z * ax.Z
 			local ra = a.hu * math.abs(a.u.X * ax.X + a.u.Z * ax.Z) + a.hv * math.abs(a.v.X * ax.X + a.v.Z * ax.Z)
 			local rb = b.hu * math.abs(b.u.X * ax.X + b.u.Z * ax.Z) + b.hv * math.abs(b.v.X * ax.X + b.v.Z * ax.Z)
-			if math.abs(ca - cb) > ra + rb + 1e-9 then return true end
-		end
-		return false
+		return math.abs(ca - cb) > ra + rb + 1e-9
+	end
+	local function separated(a, b)
+		return apart(a, b, a.u) or apart(a, b, a.v) or apart(a, b, b.u) or apart(a, b, b.v)
 	end
 	function Floors.gap(a, b)
 		if not separated(a, b) then return 0 end
@@ -13993,19 +13993,66 @@ __mods["world/auto/floors"] = function(import)
 		p.FilterType = Enum.RaycastFilterType.Exclude
 		p.FilterDescendantsInstances = ex
 		p.RespectCanCollide = true
-		return setmetatable({ floors = {}, byPart = {}, overlap = o, ray = p, maxSlope = maxSlope or 89 }, Map)
+		return setmetatable({ floors = {}, byPart = {}, grid = {}, overlap = o, ray = p, maxSlope = maxSlope or 89 }, Map)
+	end
+	Map.CELL = 16
+	Map.TILE = 256
+	local function extent(f)
+		return math.abs(f.u.X) * f.hu + math.abs(f.v.X) * f.hv, math.abs(f.u.Z) * f.hu + math.abs(f.v.Z) * f.hv
+	end
+	local function cellsOf(f, pad, fn)
+		local ex, ez = extent(f)
+		local c = Map.CELL
+		for i = math.floor((f.c.X - ex - pad) / c), math.floor((f.c.X + ex + pad) / c) do
+			for j = math.floor((f.c.Z - ez - pad) / c), math.floor((f.c.Z + ez + pad) / c) do
+				fn(i .. "," .. j)
+			end
+		end
+	end
+	function Map:add(f)
+		self.floors[#self.floors + 1] = f
+		cellsOf(f, 0, function(k)
+			local list = self.grid[k]
+			if not list then list = {}; self.grid[k] = list end
+			list[#list + 1] = f
+		end)
+	end
+	function Map:near(f, dist)
+		local out, seen = {}, {}
+		cellsOf(f, dist, function(k)
+			local list = self.grid[k]
+			if list then
+				for _, g in ipairs(list) do
+					if not seen[g] then seen[g] = true; out[#out + 1] = g end
+				end
+			end
+		end)
+		return out
 	end
 	function Map:scan(lo, hi, slice)
-		local mid, size = (lo + hi) / 2, hi - lo
-		size = Vector3.new(math.abs(size.X), math.abs(size.Y), math.abs(size.Z))
-		local parts = workspace:GetPartBoundsInBox(CFrame.new(mid), size, self.overlap)
-		for _, part in ipairs(parts) do
-			if self.byPart[part] == nil and part.Name ~= "HappaTASIgnore" then
-				local f = Floors.of(part, self.maxSlope)
-				self.byPart[part] = f or false
-				if f then self.floors[#self.floors + 1] = f end
+		local x0, x1 = math.min(lo.X, hi.X), math.max(lo.X, hi.X)
+		local z0, z1 = math.min(lo.Z, hi.Z), math.max(lo.Z, hi.Z)
+		local y0, y1 = math.min(lo.Y, hi.Y), math.max(lo.Y, hi.Y)
+		local T = Map.TILE
+		local x = x0
+		while x < x1 do
+			local z = z0
+			while z < z1 do
+				local tlo = Vector3.new(x, y0, z)
+				local thi = Vector3.new(math.min(x + T, x1), y1, math.min(z + T, z1))
+				local parts = workspace:GetPartBoundsInBox(CFrame.new((tlo + thi) / 2), thi - tlo, self.overlap)
+				for _, part in ipairs(parts) do
+					if self.byPart[part] == nil and part.Name ~= "HappaTASIgnore" then
+						local f = Floors.of(part, self.maxSlope)
+						self.byPart[part] = f or false
+						if f then self:add(f) end
+					end
+					if slice and os.clock() > slice.sliceEnd then coroutine.yield() end
+				end
+				if slice and os.clock() > slice.sliceEnd then coroutine.yield() end
+				z = z + T
 			end
-			if slice and os.clock() > slice.sliceEnd then coroutine.yield() end
+			x = x + T
 		end
 	end
 	function Map:floorUnder(pos, below)
@@ -14015,7 +14062,7 @@ __mods["world/auto/floors"] = function(import)
 		if f == nil then
 			f = Floors.of(r.Instance, self.maxSlope) or false
 			self.byPart[r.Instance] = f
-			if f then self.floors[#self.floors + 1] = f end
+			if f then self:add(f) end
 		end
 		return f or nil
 	end
@@ -14052,7 +14099,7 @@ __mods["world/auto/moves"] = function(import)
 			kind = "walk"
 		elseif rise < -Moves.STEP_UP and gap <= Moves.fallReach(body, -rise) then
 			kind = "fall"
-		elseif gap <= Moves.reach(body, rise) then
+		elseif Moves.reach(body, rise) > 0 and gap <= Moves.reach(body, rise) then
 			kind = "jump"
 		else
 			return nil
@@ -14171,7 +14218,7 @@ __mods["world/auto/route"] = function(import)
 				closed[a] = true
 				order[#order + 1] = a
 				if a == goal then reached = true break end
-				for _, b in ipairs(self.map.floors) do
+				for _, b in ipairs(self.map:near(a, maxGap)) do
 					if b ~= a and not closed[b] and Floors.gap(a, b) <= maxGap then
 						local step = self:edge(a, b)
 						if step then
@@ -14193,6 +14240,7 @@ __mods["world/auto/route"] = function(import)
 				local n = Floors.nearest(f, goalPos, Moves.EDGE)
 				local d = (n - goalPos).Magnitude
 				if d < best then best, last, endPos = d, f, n end
+				if slice and os.clock() > slice.sliceEnd then coroutine.yield() end
 			end
 		end
 		local steps = {}
@@ -14260,11 +14308,16 @@ __mods["world/autocomplete"] = function(import)
 		self.picking = true
 		self:setStatus("Click where to go (Esc cancels)")
 	end
-	function AutoComplete:pointUnderMouse()
+	function AutoComplete:pointUnderMouse(pos)
 		local cam = workspace.CurrentCamera
 		if not (cam and self.uis) then return nil end
-		local m = self.uis:GetMouseLocation()
-		local ray = cam:ViewportPointToRay(m.X, m.Y)
+		local ray
+		if pos then
+			ray = cam:ScreenPointToRay(pos.X, pos.Y)
+		else
+			local m = self.uis:GetMouseLocation()
+			ray = cam:ViewportPointToRay(m.X, m.Y)
+		end
 		local p = RaycastParams.new()
 		p.FilterType = Enum.RaycastFilterType.Exclude
 		local ex = { cam }
@@ -14274,11 +14327,13 @@ __mods["world/autocomplete"] = function(import)
 		local r = workspace:Raycast(ray.Origin, ray.Direction.Unit * AutoComplete.PICK_RANGE, p)
 		return r and r.Position or nil
 	end
-	function AutoComplete:takesClick(inp)
+	function AutoComplete:takesClick(inp, proc)
 		if not self.picking then return false end
-		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+		local touch = inp.UserInputType == Enum.UserInputType.Touch
+		if touch and proc then return false end
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or touch then
 			self.picking = false
-			local hit = self:pointUnderMouse()
+			local hit = self:pointUnderMouse(touch and inp.Position or nil)
 			if hit then
 				self.target = hit
 				self:setStatus("Target set")
@@ -14314,6 +14369,7 @@ __mods["world/autocomplete"] = function(import)
 		local hi = Vector3.new(math.max(root.X, target.X), math.max(root.Y, target.Y), math.max(root.Z, target.Z)) + Vector3.new(m, m, m)
 		local startPos = Vector3.new(root.X, Floors.heightAt(startFloor, root.X, root.Z), root.Z)
 		self.planning = true
+		self.model = E.char.model
 		self:setStatus("Planning...")
 		self.slice = { sliceEnd = 0 }
 		local slice = self.slice
@@ -14325,6 +14381,7 @@ __mods["world/autocomplete"] = function(import)
 				for _, f in ipairs(map.floors) do
 					local d = (Floors.nearest(f, target, 0) - target).Magnitude
 					if d < best then best, goalFloor = d, f end
+					if os.clock() > slice.sliceEnd then coroutine.yield() end
 				end
 			end
 			if not goalFloor then return nil end
@@ -14338,6 +14395,11 @@ __mods["world/autocomplete"] = function(import)
 	function AutoComplete:step()
 		local co = self.co
 		if not co then return end
+		if self.E.char.model ~= self.model then
+			self:stop()
+			self:setStatus("Character changed")
+			return
+		end
 		local t0 = os.clock()
 		self.slice.sliceEnd = t0 + AutoComplete.BUDGET
 		local ok, res = coroutine.resume(co)
@@ -17517,7 +17579,7 @@ __mods["engine/frame"] = function(import)
 		E.life:connect(uis.InputBegan, function(inp, proc)
 			if E.typing:active(inp) then return end
 			if E.inputs:isOverOwnUI(inp) then return end
-			if E.auto and E.auto:takesClick(inp) then return end
+			if E.auto and E.auto:takesClick(inp, proc) then return end
 			if proc and not E.settings:on("ignoreGameProcessed") then return end
 			if not E.char.hum then return end
 			for _, c in ipairs(KEY_ACTIONS) do

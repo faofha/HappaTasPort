@@ -44,7 +44,7 @@ function Moves.link(a, b, from, body)
 		kind = "walk"
 	elseif rise < -Moves.STEP_UP and gap <= Moves.fallReach(body, -rise) then
 		kind = "fall"
-	elseif gap <= Moves.reach(body, rise) then
+	elseif Moves.reach(body, rise) > 0 and gap <= Moves.reach(body, rise) then
 		kind = "jump"
 	else
 		return nil

@@ -38,12 +38,17 @@ function AutoComplete:pick()
 	self:setStatus("Click where to go (Esc cancels)")
 end
 
--- (the world point under the mouse, nil on a miss)
-function AutoComplete:pointUnderMouse()
+-- (the world point under the mouse, or under a touch at InputObject position pos; nil on a miss)
+function AutoComplete:pointUnderMouse(pos)
 	local cam = workspace.CurrentCamera
 	if not (cam and self.uis) then return nil end
-	local m = self.uis:GetMouseLocation()
-	local ray = cam:ViewportPointToRay(m.X, m.Y)
+	local ray
+	if pos then
+		ray = cam:ScreenPointToRay(pos.X, pos.Y) -- (an InputObject's Position is below the top bar, as ScreenPointToRay's)
+	else
+		local m = self.uis:GetMouseLocation()
+		ray = cam:ViewportPointToRay(m.X, m.Y)
+	end
 	local p = RaycastParams.new()
 	p.FilterType = Enum.RaycastFilterType.Exclude
 	local ex = { cam }
@@ -55,12 +60,14 @@ function AutoComplete:pointUnderMouse()
 end
 
 -- the input the picking takes (frame.lua asks before it treats the input as a control): the left click that sets the
--- target, Escape that cancels
-function AutoComplete:takesClick(inp)
+-- target (a touch on the world: not one the game took, the thumbstick or the jump button), Escape that cancels
+function AutoComplete:takesClick(inp, proc)
 	if not self.picking then return false end
-	if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+	local touch = inp.UserInputType == Enum.UserInputType.Touch
+	if touch and proc then return false end
+	if inp.UserInputType == Enum.UserInputType.MouseButton1 or touch then
 		self.picking = false
-		local hit = self:pointUnderMouse()
+		local hit = self:pointUnderMouse(touch and inp.Position or nil)
 		if hit then
 			self.target = hit
 			self:setStatus("Target set")
@@ -98,6 +105,7 @@ function AutoComplete:start()
 	local hi = Vector3.new(math.max(root.X, target.X), math.max(root.Y, target.Y), math.max(root.Z, target.Z)) + Vector3.new(m, m, m)
 	local startPos = Vector3.new(root.X, Floors.heightAt(startFloor, root.X, root.Z), root.Z)
 	self.planning = true
+	self.model = E.char.model
 	self:setStatus("Planning...")
 	self.slice = { sliceEnd = 0 }
 	local slice = self.slice
@@ -110,6 +118,7 @@ function AutoComplete:start()
 			for _, f in ipairs(map.floors) do
 				local d = (Floors.nearest(f, target, 0) - target).Magnitude
 				if d < best then best, goalFloor = d, f end
+				if os.clock() > slice.sliceEnd then coroutine.yield() end
 			end
 		end
 		if not goalFloor then return nil end
@@ -125,6 +134,12 @@ end
 function AutoComplete:step()
 	local co = self.co
 	if not co then return end
+	-- (a respawn: the new character isn't excluded from the map, and the start no longer stands)
+	if self.E.char.model ~= self.model then
+		self:stop()
+		self:setStatus("Character changed")
+		return
+	end
 	local t0 = os.clock()
 	self.slice.sliceEnd = t0 + AutoComplete.BUDGET
 	local ok, res = coroutine.resume(co)
