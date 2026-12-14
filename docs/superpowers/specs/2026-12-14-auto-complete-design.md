@@ -234,7 +234,7 @@ it didn't use trusses, and it couldn't do stickout wraps or headhitters. dzr's d
 - **Wraps** (simple wraps around a block, stickout wraps around a part sticking out, wraps around cylinders) and
   **headhitters** (a block above the jump) are found this way, in step 2, not step 4.
 - **Trusses:** a climb move: face the truss, walk (or jump) into it, climb to the top, step onto it, go on from there.
-  "If the jump is too far but there's a truss that can be climbed, look at the truss and climb it."
+  Used when a jump is too far but a truss leads up.
 - **Walks are checked for walls** (a walk between two touching floors went through a block standing between them).
 - **Cylinders keep their real shape:** an upright cylinder's top is a round floor.
 - **No pause for easy jumps:** only a tight move (few variations landed, or a technique) stops and lines up first;
