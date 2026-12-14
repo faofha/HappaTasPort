@@ -80,8 +80,11 @@ nor slow, the easiest safe route. Two later modes reuse its pieces:
 - Parts only the game's server reacts to (the dummy can't trigger them): the real character touches them once, the
   TAS rewinds, and what happened is remembered. A real death or teleport in the game is accepted for this.
 - Teleport parts are judged by where they send you: a teleport becomes one more route step ("touch this -> appear
-  there"), used only if it gets closer to the target; one that sends you back is simply never picked. Damage or
-  death always counts as bad (a death's respawn is not a teleport).
+  there"). The route search judges whole routes, never one step: a teleport that sends you farther away is used
+  when it leads on to something (another teleport, a shorter path) that makes the whole route to the target the
+  cheapest (dzr's example: one teleport takes you farther, a second one from there takes you closer). A teleport
+  that leads nowhere useful is simply never part of the cheapest route. Damage or death always counts as bad (a
+  death's respawn is not a teleport).
 - Speed-changing parts (bounce pads, launchers, conveyors) are "special", usable by the route, not dangerous.
 - The game's own scripts count as proof of danger (not guessing): which scripts listen to a part's touches, and the
   kit's own markers (tags, config tables) that say a part kills or hurts. Names and colours still never count.
@@ -163,6 +166,10 @@ nor slow, the easiest safe route. Two later modes reuse its pieces:
   real death / teleport this costs in the game.
 - **Teleports:** a touch that moves the dummy or the character without hurting it adds a "teleport" step from that
   part to where it landed. Touched twice with different results -> unreliable -> treated as dangerous.
+  Where a teleport goes is only known once it has been touched (by the dummy, or by the real character for a
+  server-side one). When no known route reaches the target, untested teleports reachable from the explored floors
+  are tried, nearest first: touch, learn where it goes, rewind, search again with that step added. Its destination
+  can be anywhere, so the floor map grows around each new destination too.
 - **Special parts** (bounce pad, launcher, conveyor): known from the trajectory sim's effects; usable, not dangerous.
 - What it learned is kept for the session per place (and could be saved with the place's files later; not now).
 
