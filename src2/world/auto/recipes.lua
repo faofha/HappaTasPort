@@ -191,7 +191,7 @@ end
 
 -- the ways round `blocker` (the part a plain run of this move hit): past its corners on either side, from takeoffs
 -- along a's edge, the body facing its way or side on with shift lock (a narrow gap). Shortest first
-function Recipes.wraps(step, body, blocker)
+function Recipes.wraps(step, body, blocker, noLock)
 	local a, b = step.from, step.to
 	local base = dirOf(step.p, step.q, flat(b.c - a.c))
 	local perp = Vector3.new(-base.Z, 0, base.X)
@@ -199,7 +199,7 @@ function Recipes.wraps(step, body, blocker)
 	local ws = math.max(body.walkSpeed or 16, 1e-3)
 	local list = {}
 	for _, side in ipairs({ 1, -1 }) do
-		for _, lock in ipairs({ false, true }) do
+		for _, lock in ipairs(noLock and { false } or { false, true }) do
 			local clr = lock and Recipes.CLEAR_LOCK or Recipes.CLEAR
 			local way = {}
 			for _, k in ipairs(cs) do
@@ -268,7 +268,7 @@ function Recipes.find(step, body, world, slice, list)
 	local pts = try(list)
 	-- (techniques only when nothing plain worked and something was in the way: going round it)
 	if not pts and blocker and step.kind ~= "fall" and step.kind ~= "climb" and blocker ~= step.from.part and blocker ~= step.to.part then
-		pts = try(Recipes.wraps(step, body, blocker))
+		pts = try(Recipes.wraps(step, body, blocker, step.noLock))
 	end
 	step.sims = sims
 	return pts

@@ -54,6 +54,24 @@ Sim.COYOTE = States.JUMP_MAX_OFF_FLOOR
 -- studs above the top it steps over. A jump off it: the jump speed at 45 degrees out and up, half the climbing speed
 -- moved from out to up)
 Sim.CLIMB_DELAY, Sim.CLIMB_K, Sim.CLIMB_OVER = 0, 0.7, 2.4
+-- a script's walk the way the follower can make it (Auto Complete): without shift lock the walk direction is the camera's
+-- and the camera turns at most SCRIPT_TURN a second; with shift lock (`face`) the walk is one of the 8 W / A / S / D
+-- directions around the facing, switched at once like keys
+Sim.SCRIPT_TURN = math.rad(360)
+-- the W / A / S / D held to walk along dir (flat) with shift lock facing face: the nearest of the 8 key directions
+function Sim.keysFor(dir, face)
+	local f = Vector3.new(face.X, 0, face.Z).Unit
+	local r = f:Cross(Vector3.yAxis)
+	local k = math.floor(math.atan2(dir:Dot(r), dir:Dot(f)) / (math.pi / 4) + 0.5) % 8
+	return k == 0 or k == 1 or k == 7, k == 5 or k == 6 or k == 7, k == 3 or k == 4 or k == 5, k == 1 or k == 2 or k == 3
+end
+-- the walk direction of those keys (zero when they cancel out)
+function Sim.keyDir(w, a, s, d, face)
+	local f = Vector3.new(face.X, 0, face.Z).Unit
+	local r = f:Cross(Vector3.yAxis)
+	local v = f * ((w and 1 or 0) - (s and 1 or 0)) + r * ((d and 1 or 0) - (a and 1 or 0))
+	return v.Magnitude > 1e-6 and v.Unit or Vector3.zero
+end
 Sim.LAUNCH_TIME = 0.125
 Sim.LAUNCH_DELAY = 0.05 -- (the kit polls for the launch once a frame, its push starts the frame after: live ~0.05 s)
 local GAIN = Force.GAIN
@@ -193,6 +211,7 @@ function Sim.run(st, input, world, opts)
 	local turning = st.autoRotate ~= false and st.cf ~= nil
 	local spin, turnE = turning and (st.spin or 0) or 0, 0
 	local script, segI = input.script, 1
+	local lastDir = nil -- (the script's walk direction last frame, for the turn rate)
 	local firstMove = input.move
 	if script and script[1] then firstMove = script[1].face or script[1].move end
 	if st.autoRotate ~= false and not st.cf and firstMove and flat(firstMove).Magnitude > 1e-6 then
@@ -286,7 +305,28 @@ function Sim.run(st, input, world, opts)
 					local d = flat(seg.toward - pos)
 					m = d.Magnitude > 1e-3 and d.Unit or nil
 				end
-				move = m and flat(m) or Vector3.zero
+				m = m and flat(m)
+				if m and m.Magnitude > 1e-6 then
+					m = m.Unit
+					local fc = seg.face and flat(seg.face)
+					if fc and fc.Magnitude > 1e-6 then
+						-- (shift lock: the key directions around the facing)
+						local w, a, s, d = Sim.keysFor(m, fc)
+						m = Sim.keyDir(w, a, s, d, fc)
+					elseif lastDir then
+						-- (the camera's pace: at most SCRIPT_TURN a second from last frame's direction)
+						local ang = math.atan2(lastDir:Cross(m).Y, lastDir:Dot(m))
+						local cap = Sim.SCRIPT_TURN * n * h
+						if math.abs(ang) > cap then
+							local turn = ang > 0 and cap or -cap
+							m = CFrame.Angles(0, turn, 0):VectorToWorldSpace(lastDir)
+						end
+					end
+					lastDir = m.Magnitude > 1e-6 and m or nil
+				else
+					m, lastDir = nil, nil
+				end
+				move = m or Vector3.zero
 				target = (move.Magnitude > 1e-6 and move.Unit or Vector3.zero) * (ws * math.min(1, move.Magnitude))
 				wants = seg.jump or (seg.tap and t0 - seg.t < Sim.TAP_HOLD - 1e-9) or false
 				if seg.face and flat(seg.face).Magnitude > 1e-6 then

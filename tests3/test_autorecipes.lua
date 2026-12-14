@@ -139,6 +139,9 @@ do
 	for i, r in ipairs(ws) do
 		if r.name == "wrap" then lastPlain = i elseif firstLock == math.huge then firstLock = i end
 	end
+	local none = true
+	for _, r in ipairs(Recipes.wraps(step, body, blk, true)) do if r.lock then none = false end end
+	check(none, "noLock: no shift-lock wraps (3.24)")
 	check(lastPlain > 0 and lastPlain < firstLock, "every plain wrap before the shift-lock ones (" .. lastPlain .. ", " .. firstLock .. ")")
 	clear()
 end
@@ -192,6 +195,9 @@ do
 	local faced = false
 	for _, seg in ipairs(step.script or {}) do if seg.face then faced = true end end
 	check(faced, "with shift lock (" .. tostring(step.recipe) .. ")")
+	local step2 = link(a, b)
+	step2.kind, step2.noLock = "jump", true
+	eq(Moves.check(step2, body, world), nil, "planned without shift-lock wraps: none through the slot (3.24)")
 	clear()
 end
 

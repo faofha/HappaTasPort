@@ -75,8 +75,9 @@ do
 	part("Floor", Vector3.new(80, 1, 80), Vector3.new(0, Y - 0.5, 0))
 	local P = Vector3.new(6, Y, 8)
 	local pts = run(start(Vector3.new(0, Y, 0), X), { script = { { t = 0, toward = P } } }, 1)
-	local last = pts[#pts]
-	check(Vector3.new(last.X - P.X, 0, last.Z - P.Z).Magnitude < 1, "reached the point (" .. tostring(last) .. ")")
+	local best = math.huge
+	for _, q in ipairs(pts) do best = math.min(best, Vector3.new(q.X - P.X, 0, q.Z - P.Z).Magnitude) end
+	check(best < 1, "passes within a stud of the point (" .. string.format("%.2f", best) .. "; 3.24: it turns at the camera's pace, so it can circle past)")
 	clear()
 end
 
@@ -88,6 +89,50 @@ do
 	check(pts[#pts].Z > 5, "and walks +Z (" .. pts[#pts].Z .. ")")
 	local _, free = run(start(Vector3.new(0, Y, 0), X), { script = { { t = 0, move = Z } } }, 0.5)
 	check(free.look:Dot(Z) > 0.9, "without face it turns to its walk")
+	clear()
+end
+
+section("turn rate: a scripted walk turns at the camera's pace (3.24)")
+do
+	part("Floor", Vector3.new(200, 1, 200), Vector3.new(0, Y - 0.5, 0))
+	local pts = run(start(Vector3.new(0, Y, 0), X), { script = { { t = 0, move = X }, { t = 0.2, move = Z } } }, 0.6)
+	local function headingAt(t)
+		for i = 2, #pts do
+			if pts.t[i] >= t - 1e-6 then
+				local d = Vector3.new(pts[i].X - pts[i - 1].X, 0, pts[i].Z - pts[i - 1].Z)
+				return d.Unit
+			end
+		end
+	end
+	local h1 = headingAt(0.2 + 2 / 60)
+	check(math.deg(math.acos(math.clamp(h1:Dot(X), -1, 1))) < 14, "2 frames after the change it has turned at most ~12 degrees (" .. string.format("%.1f", math.deg(math.acos(math.clamp(h1:Dot(X), -1, 1)))) .. ")")
+	local h2 = headingAt(0.2 + 0.25 + 0.1)
+	check(h2:Dot(Z) > 0.99, "and walks +Z a little after 0.25 s (" .. string.format("%.3f", h2:Dot(Z)) .. ")")
+	clear()
+end
+
+section("shift-lock keys (3.24)")
+do
+	local UPV = Vector3.yAxis
+	local face = Z
+	local right = face:Cross(UPV)
+	local function at(deg) return face * math.cos(math.rad(deg)) + right * math.sin(math.rad(deg)) end
+	local function keys(deg)
+		local w, a, s, d = Sim.keysFor(at(deg), face)
+		return (w and "W" or "") .. (a and "A" or "") .. (s and "S" or "") .. (d and "D" or "")
+	end
+	eq(keys(30), "WD", "30 degrees right: W + D")
+	eq(keys(10), "W", "10 degrees: W only")
+	eq(keys(90), "D", "straight right: D")
+	eq(keys(-90), "A", "straight left: A")
+	eq(keys(180), "S", "behind: S")
+	eq(keys(-135), "AS", "back left: S + A")
+	near(Sim.keyDir(true, false, false, true, face):Dot(at(45)), 1, 1e-6, "W + D walks 45 degrees right")
+	part("Floor", Vector3.new(200, 1, 200), Vector3.new(0, Y - 0.5, 0))
+	local p0 = Vector3.new(0, Y, 0)
+	local pts = run(start(p0, face), { script = { { t = 0, toward = p0 + at(30) * 60, face = face } } }, 0.8)
+	local d = Vector3.new(pts[#pts].X - pts[#pts - 10].X, 0, pts[#pts].Z - pts[#pts - 10].Z).Unit
+	near(d:Dot(at(45)), 1, 0.002, "a shift-lock walk toward a point 30 degrees off goes along the W + D diagonal")
 	clear()
 end
 
