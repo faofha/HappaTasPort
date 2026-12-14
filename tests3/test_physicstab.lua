@@ -19,14 +19,15 @@ for _, def in ipairs(Settings.SCHEMA) do
 	if def.physics then PHYS[#PHYS + 1] = def end
 	if def.physics and not def.switchFor then BOXES[#BOXES + 1] = def end
 end
-eq(#PHYS, 16, "16 Physics settings in the schema")
-eq(#BOXES, 8, "8 of them are shown: one per value")
+eq(#PHYS, 24, "24 Physics settings in the schema")
+eq(#BOXES, 12, "12 of them are shown: one per value")
 for _, def in ipairs(BOXES) do check(def.onKey and Settings.byKey[def.onKey], def.key .. " is held by " .. tostring(def.onKey)) end
 
 section("the names: no \"Value\" (3.20)")
 do
 	local want = { physWalkSpeed = "Walk Speed", physJumpPower = "Jump Power", physGravity = "Gravity", physHipHeight = "Hip Height",
-		physMaxSlope = "Max Slope Angle", physAutoRotate = "Auto Rotate", physFriction = "Friction", physDensity = "Density" }
+		physMaxSlope = "Max Slope Angle", physAutoRotate = "Auto Rotate", physFriction = "Friction", physDensity = "Density",
+		physJumpHeight = "Jump Height", physElasticity = "Elasticity", physMassless = "Massless", physPlatformStand = "Platform Stand" }
 	for _, def in ipairs(BOXES) do eq(def.name, want[def.key], def.key .. " is called " .. tostring(want[def.key])) end
 	eq(Settings.byKey.physAutoRotate.kind, "toggle", "Auto Rotate is on / off")
 end
