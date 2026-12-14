@@ -1,4 +1,8 @@
-# Auto Complete Step 2: Following the Route Implementation Plan
+# Auto Complete Step 3: Following the Route Implementation Plan
+
+> **Draft, to be revised before step 3 starts** (dzr's changes, 2026-12-14): the follower plays each move's recipe
+> script (from step 2: docs/superpowers/plans/2026-12-14-auto-complete-step2-planner.md) instead of its own run-up /
+> align / go phases, and stops to line up only before moves marked tight. Version 3.24, not 3.23.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
