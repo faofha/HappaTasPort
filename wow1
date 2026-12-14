@@ -13914,7 +13914,7 @@ __mods["world/auto/floors"] = function(import)
 	end
 	local function flatLen(vec) return Vector3.new(vec.X, 0, vec.Z).Magnitude end
 	local function wedgeOf(part, cf, size)
-		local normal = (cf.UpVector * size.Z - cf.LookVector * size.Y).Unit
+		local normal = (cf.UpVector * size.Z + cf.LookVector * size.Y).Unit
 		if normal.Y < 0 then normal = -normal end
 		local r, l = cf.RightVector, cf.LookVector
 		return { part = part, c = cf.Position, u = level(r), v = level(l), hu = size.X / 2 * flatLen(r),
@@ -14110,36 +14110,50 @@ __mods["world/auto/moves"] = function(import)
 	end
 	function Moves.check(step, body, world, slice)
 		local a, b = step.from, step.to
-		local dir = flat(step.q - step.p)
-		if dir.Magnitude < 1e-3 then dir = flat(b.c - a.c) end
-		if dir.Magnitude < 1e-3 then dir = Vector3.xAxis end
-		dir = dir.Unit
-		local st = table.clone(body)
-		st.pos = step.p + Vector3.new(0, body.ground or 3, 0)
-		st.vel = dir * (body.walkSpeed or 16)
-		st.cf = CFrame.lookAt(Vector3.zero, dir)
-		st.onFloor, st.offTime, st.jumping, st.airJumped = true, 0, false, false
-		st.state, st.timer, st.climb, st.slopeHold, st.spin = "Running", nil, nil, nil, 0
-		st.floorNormal = a.normal
-		st.autoRotate = true
+		local ground = body.ground or 3
 		local v = (body.jumpSpeed or 50) * Sim.JUMP_SCALE
 		local g = body.gravity or 196.2
-		local rise = step.q.Y - step.p.Y
-		local flight = (v + math.sqrt(math.max(v * v - 2 * g * rise, 0))) / g
-		local span = math.min(Moves.SIM_TIME, flight + Moves.SIM_SLACK)
-		local pts = Sim.run(st, { move = dir, tap = step.kind == "jump" }, world, { time = span, every = 1 / 60, slice = slice })
-		local ground = body.ground or 3
-		for i = 2, #pts do
-			local pt = pts[i]
-			if Floors.inside(b, pt, 0) and math.abs(pt.Y - (Floors.heightAt(b, pt.X, pt.Z) + ground)) <= Moves.LAND_TOLERANCE then
-				local out = table.create(i)
-				out.t = {}
-				for k = 1, i do out[k] = pts[k]; out.t[k] = pts.t[k] end
-				step.time = pts.t[i]
-				return out
+		local function try(p)
+			local dir = flat(step.q - p)
+			if dir.Magnitude < 1e-3 then dir = flat(b.c - a.c) end
+			if dir.Magnitude < 1e-3 then dir = Vector3.xAxis end
+			dir = dir.Unit
+			local st = table.clone(body)
+			st.pos = p + Vector3.new(0, ground, 0)
+			st.vel = dir * (body.walkSpeed or 16)
+			st.cf = CFrame.lookAt(Vector3.zero, dir)
+			st.onFloor, st.offTime, st.jumping, st.airJumped = true, 0, false, false
+			st.state, st.timer, st.climb, st.slopeHold, st.spin = "Running", nil, nil, nil, 0
+			st.floorNormal = a.normal
+			st.autoRotate = true
+			local rise = step.q.Y - p.Y
+			local flight = (v + math.sqrt(math.max(v * v - 2 * g * rise, 0))) / g
+			local span = math.min(Moves.SIM_TIME, flight + Moves.SIM_SLACK)
+			local pts = Sim.run(st, { move = dir, tap = step.kind == "jump" }, world, { time = span, every = 1 / 60, slice = slice })
+			local over = false
+			for i = 2, #pts do
+				local pt = pts[i]
+				if Floors.inside(b, pt, 0) then
+					if math.abs(pt.Y - (Floors.heightAt(b, pt.X, pt.Z) + ground)) <= Moves.LAND_TOLERANCE then
+						local out = table.create(i)
+						out.t = {}
+						for k = 1, i do out[k] = pts[k]; out.t[k] = pts.t[k] end
+						step.time = pts.t[i]
+						return out
+					end
+					over = true
+				end
 			end
+			return nil, over, dir
 		end
-		return nil
+		local pts, over, dir = try(step.p)
+		if pts or not over then return pts end
+		local mid = Floors.nearest(b, b.c, 0)
+		local back = Floors.nearest(a, mid - dir * Moves.reach(body, mid.Y - step.p.Y), Moves.EDGE)
+		if flat(back - step.p).Magnitude < 0.25 then return nil end
+		pts = try(back)
+		if pts then step.p = back end
+		return pts
 	end
 	return Moves
 end
@@ -14149,6 +14163,8 @@ __mods["world/auto/route"] = function(import)
 	local Route = {}
 	Route.__index = Route
 	Route.PENALTY = { walk = 0, jump = 0.25, fall = 0.1 }
+	Route.PATIENCE = 200
+	Route.GREED = 2
 	local function flatDist(a, b) return Vector3.new(b.X - a.X, 0, b.Z - a.Z).Magnitude end
 	local function push(h, node, key)
 		h[#h + 1] = { node, key }
@@ -14206,26 +14222,61 @@ __mods["world/auto/route"] = function(import)
 		self.slice = slice
 		local ws = math.max(self.body.walkSpeed or 16, 1e-3)
 		local goal, goalPos = self.goal, self.goalPos
-		local cost, at, from, closed = { [self.start] = 0 }, { [self.start] = self.startPos }, {}, {}
+		local greed, sims = 1, 0
+		local cost, at, from, closed = { [self.start] = 0 }, {}, {}, {}
 		local order = {}
 		local heap = {}
 		local maxGap = Moves.reach(self.body, -50) + 1
-		push(heap, self.start, flatDist(self.startPos, goalPos) / ws)
+		local function moveCost(a, step, time) return cost[a] + flatDist(at[a], step.p) / ws + time + (Route.PENALTY[step.kind] or 0) end
+		local function offer(b, c, land, fromA, step)
+			if c < (cost[b] or math.huge) then
+				cost[b] = c
+				push(heap, { b, c, land, { fromA, step }, nil, nil, land }, c + greed * flatDist(land, goalPos) / ws)
+			end
+		end
+		push(heap, { self.start, 0, self.startPos, nil, nil, nil, self.startPos }, flatDist(self.startPos, goalPos) / ws)
 		local reached = false
 		while #heap > 0 do
-			local a = pop(heap)
-			if not closed[a] then
-				closed[a] = true
-				order[#order + 1] = a
-				if a == goal then reached = true break end
-				for _, b in ipairs(self.map:near(a, maxGap)) do
-					if b ~= a and not closed[b] and Floors.gap(a, b) <= maxGap then
-						local step = self:edge(a, b)
-						if step then
-							local c = cost[a] + flatDist(at[a], step.p) / ws + step.time + (Route.PENALTY[step.kind] or 0)
-							if c < (cost[b] or math.huge) then
-								cost[b], at[b], from[b] = c, step.land, { a, step }
-								push(heap, b, c + flatDist(step.land, goalPos) / ws)
+			local item = pop(heap)
+			local b = item[1]
+			if closed[b] then
+			elseif item[5] then
+				local a = item[5]
+				local fresh = self.pairs[a] == nil or self.pairs[a][b] == nil
+				local step = self:edge(a, b)
+				if fresh then sims = sims + 1 end
+				if greed == 1 and sims > Route.PATIENCE then
+					greed = Route.GREED
+					local old = heap
+					heap = {}
+					for _, e in ipairs(old) do local it = e[1]; push(heap, it, it[2] + greed * flatDist(it[7], goalPos) / ws) end
+				end
+				if step then offer(b, moveCost(a, step, step.time), step.land, a, step) end
+			else
+				closed[b] = true
+				at[b], from[b] = item[3], item[4]
+				order[#order + 1] = b
+				if b == goal then reached = true break end
+				local a = b
+				for _, n in ipairs(self.map:near(a, maxGap)) do
+					if n ~= a and not closed[n] and Floors.gap(a, n) <= maxGap then
+						local row = self.pairs[a]
+						local known = row and row[n]
+						if known ~= nil then
+							if known then offer(n, moveCost(a, known, known.time), known.land, a, known) end
+						else
+							local link = Moves.link(a, n, a.c, self.body)
+							if not link then
+								if not row then row = {}; self.pairs[a] = row end
+								row[n] = false
+							elseif link.kind == "walk" then
+								local step = self:edge(a, n)
+								offer(n, moveCost(a, step, step.time), step.land, a, step)
+							else
+								local guess = moveCost(a, link, flatDist(link.p, link.q) / ws)
+								if guess < (cost[n] or math.huge) then
+									push(heap, { n, guess, nil, nil, a, nil, link.q }, guess + greed * flatDist(link.q, goalPos) / ws)
+								end
 							end
 						end
 					end
@@ -14245,7 +14296,7 @@ __mods["world/auto/route"] = function(import)
 		end
 		local steps = {}
 		local node = last
-		while from[node] do
+		while from[node] and from[node][1] do
 			local a, step = from[node][1], from[node][2]
 			local s = table.clone(step)
 			s.at = at[a]

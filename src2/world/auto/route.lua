@@ -4,7 +4,9 @@
 --  map's floors (world/auto/floors). Each reached floor keeps where the character arrives on it; a move's cost is the
 --  walk to its takeoff + its own time + a small penalty (jumps 0.25 s, falls 0.1 s: walking is preferred, the
 --  easiest route, but a long way round still loses to a jump). Jumps and falls are checked in the trajectory sim once
---  per pair of floors. With no way to the target the route goes to the explored floor that gets closest.
+--  per pair of floors, and only when the search wants that move (lazy: until then a jump counts as its straight line
+--  at walking speed; live, every jump of a 900-block grid was simulated first and planning took 34 s). With no way
+--  to the target the route goes to the explored floor that gets closest.
 --  search.result = { reached, steps, closest }; each step also has .at (where the character is before it) and, for
 --  jumps / falls, .points (the sim's path). The last step is always a walk to the spot (or the closest point).
 -- ================================================================================================
@@ -14,6 +16,11 @@ local Moves = import("world/auto/moves")
 local Route = {}
 Route.__index = Route
 Route.PENALTY = { walk = 0, jump = 0.25, fall = 0.1 }
+-- (after PATIENCE sims the search leans towards the target: the straight line's time counts GREED times. Until then
+-- it finds the cheapest route, but on a big map that opens every floor as close as the target first: live, 554 of
+-- 900 small blocks and 1920 sims of ~5 ms each, 20 s of planning)
+Route.PATIENCE = 200
+Route.GREED = 2
 
 local function flatDist(a, b) return Vector3.new(b.X - a.X, 0, b.Z - a.Z).Magnitude end
 
@@ -79,26 +86,66 @@ function Route:run(slice)
 	self.slice = slice
 	local ws = math.max(self.body.walkSpeed or 16, 1e-3)
 	local goal, goalPos = self.goal, self.goalPos
-	local cost, at, from, closed = { [self.start] = 0 }, { [self.start] = self.startPos }, {}, {}
+	-- (heap items: { floor, cost, at, from, nil, nil, pos } checked, or { floor, cost, nil, nil, a, nil, pos } a jump /
+	-- fall not yet run in the sim, its cost a guess; pos = where the straight line to the target starts)
+	local greed, sims = 1, 0
+	local cost, at, from, closed = { [self.start] = 0 }, {}, {}, {}
 	local order = {}
 	local heap = {}
 	local maxGap = Moves.reach(self.body, -50) + 1
-	push(heap, self.start, flatDist(self.startPos, goalPos) / ws)
+	local function moveCost(a, step, time) return cost[a] + flatDist(at[a], step.p) / ws + time + (Route.PENALTY[step.kind] or 0) end
+	local function offer(b, c, land, fromA, step)
+		if c < (cost[b] or math.huge) then
+			cost[b] = c
+			push(heap, { b, c, land, { fromA, step }, nil, nil, land }, c + greed * flatDist(land, goalPos) / ws)
+		end
+	end
+	push(heap, { self.start, 0, self.startPos, nil, nil, nil, self.startPos }, flatDist(self.startPos, goalPos) / ws)
 	local reached = false
 	while #heap > 0 do
-		local a = pop(heap)
-		if not closed[a] then
-			closed[a] = true
-			order[#order + 1] = a
-			if a == goal then reached = true break end
-			for _, b in ipairs(self.map:near(a, maxGap)) do
-				if b ~= a and not closed[b] and Floors.gap(a, b) <= maxGap then
-					local step = self:edge(a, b)
-					if step then
-						local c = cost[a] + flatDist(at[a], step.p) / ws + step.time + (Route.PENALTY[step.kind] or 0)
-						if c < (cost[b] or math.huge) then
-							cost[b], at[b], from[b] = c, step.land, { a, step }
-							push(heap, b, c + flatDist(step.land, goalPos) / ws)
+		local item = pop(heap)
+		local b = item[1]
+		if closed[b] then
+			-- (already reached more cheaply)
+		elseif item[5] then
+			-- (a jump / fall the search wants: run it in the sim now)
+			local a = item[5]
+			local fresh = self.pairs[a] == nil or self.pairs[a][b] == nil
+			local step = self:edge(a, b)
+			if fresh then sims = sims + 1 end
+			if greed == 1 and sims > Route.PATIENCE then
+				-- (lean towards the target from now on: every waiting item gets its new key)
+				greed = Route.GREED
+				local old = heap
+				heap = {}
+				for _, e in ipairs(old) do local it = e[1]; push(heap, it, it[2] + greed * flatDist(it[7], goalPos) / ws) end
+			end
+			if step then offer(b, moveCost(a, step, step.time), step.land, a, step) end
+		else
+			closed[b] = true
+			at[b], from[b] = item[3], item[4]
+			order[#order + 1] = b
+			if b == goal then reached = true break end
+			local a = b
+			for _, n in ipairs(self.map:near(a, maxGap)) do
+				if n ~= a and not closed[n] and Floors.gap(a, n) <= maxGap then
+					local row = self.pairs[a]
+					local known = row and row[n]
+					if known ~= nil then
+						if known then offer(n, moveCost(a, known, known.time), known.land, a, known) end
+					else
+						local link = Moves.link(a, n, a.c, self.body)
+						if not link then
+							if not row then row = {}; self.pairs[a] = row end
+							row[n] = false
+						elseif link.kind == "walk" then
+							local step = self:edge(a, n)
+							offer(n, moveCost(a, step, step.time), step.land, a, step)
+						else
+							local guess = moveCost(a, link, flatDist(link.p, link.q) / ws)
+							if guess < (cost[n] or math.huge) then
+								push(heap, { n, guess, nil, nil, a, nil, link.q }, guess + greed * flatDist(link.q, goalPos) / ws)
+							end
 						end
 					end
 				end
@@ -119,7 +166,7 @@ function Route:run(slice)
 	end
 	local steps = {}
 	local node = last
-	while from[node] do
+	while from[node] and from[node][1] do
 		local a, step = from[node][1], from[node][2]
 		local s = table.clone(step)
 		s.at = at[a]

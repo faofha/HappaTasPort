@@ -68,6 +68,25 @@ do
 	clear()
 end
 
+section("a small block: the takeoff moves back so the jump doesn't fly over it (live, 3.22)")
+do
+	-- (live: from a 10-stud floor, a full-speed jump from 1 stud inside the edge flew 9 studs and over a 3-stud block 4
+	-- studs away, so a grid of small blocks had "No way found")
+	local a = floorOf(part("A", Vector3.new(10, 1, 10), Vector3.new(0, Y, 0)))
+	local b = floorOf(part("B", Vector3.new(3, 1, 3), Vector3.new(10.5, Y, 0)))
+	local s = Moves.link(a, b, a.c, body)
+	eq(s and s.kind, "jump", "a jump")
+	local pts = s and Moves.check(s, body, E.trajectory:world())
+	check(pts ~= nil, "the sim lands it")
+	if pts then
+		local last = pts[#pts]
+		eq(Floors.inside(b, last, 0), true, "on the small block")
+		check(s.p.X < 4 - 0.5, "from farther back than 1 stud inside the edge (" .. s.p.X .. ")")
+		eq(Floors.inside(a, s.p, 0), true, "a takeoff still on a")
+	end
+	clear()
+end
+
 section("fall")
 do
 	local a = floorOf(part("A", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0)))

@@ -89,7 +89,9 @@ do
 	local f = Floors.of(w, 89)
 	check(f ~= nil, "a wedge is a floor")
 	near(f.normal.Y, math.cos(math.atan(4 / 8)), 1e-6, "its slope's normal")
-	check(Floors.heightAt(f, 0, 3) < Floors.heightAt(f, 0, -3), "low at +Z, high at -Z (Roblox's wedges rise to -Z)")
+	-- (measured live, 3.22: a 4 x 4 x 8 wedge at y 302 is 300.5 at z -3, 302 in the middle, 303.5 at z +3)
+	near(Floors.heightAt(f, 0, -3), 0.5, 1e-6, "low at -Z (live: 300.5 of 302)")
+	near(Floors.heightAt(f, 0, 3), 3.5, 1e-6, "high at +Z, the wedge's back (live: 303.5)")
 	near(Floors.heightAt(f, 0, 0), 2, 1e-6, "half way up at the middle")
 	w:Destroy()
 end

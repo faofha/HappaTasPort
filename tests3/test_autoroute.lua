@@ -117,6 +117,37 @@ do
 	clear()
 end
 
+section("jumps are sim-checked only when the search wants them (live, 3.22)")
+do
+	-- (live: a 30 x 30 grid of small blocks took 34 s, every possible jump was simulated before the search went on)
+	local parts = {}
+	for i = 0, 5 do for j = 0, 5 do parts[i .. "," .. j] = part("G" .. i .. j, Vector3.new(3, 1, 3), Vector3.new(i * 10, Y, j * 10)) end end
+	local Moves = __T3("world/auto/moves")
+	local calls, real = 0, Moves.check
+	Moves.check = function(...) calls = calls + 1; return real(...) end
+	local s, g = parts["0,0"], parts["5,5"]
+	local patience = Route.PATIENCE
+	local r = plan(map(), s, Vector3.new(0, top(s), 0), g, Vector3.new(50, top(g), 50))
+	Moves.check = real
+	eq(r.reached, true, "reached across the grid")
+	eq(kinds(r), "jump,jump,jump,jump,jump,jump,jump,jump,jump,jump,walk", "ten jumps")
+	check(calls <= 45, "a few sim checks, not every jump in the grid (" .. calls .. ")")
+	-- (live, 900 blocks: 1920 sims of ~5 ms each when the search fans out over every block as close as the target;
+	-- after PATIENCE sims it leans towards the target instead, a route that may be a little longer than the cheapest)
+	clear()
+	for i = 0, 5 do for j = 0, 5 do parts[i .. "," .. j] = part("G" .. i .. j, Vector3.new(3, 1, 3), Vector3.new(i * 10, Y, j * 10)) end end
+	s, g = parts["0,0"], parts["5,5"]
+	Route.PATIENCE = 5
+	calls = 0
+	Moves.check = function(...) calls = calls + 1; return real(...) end
+	r = plan(map(), s, Vector3.new(0, top(s), 0), g, Vector3.new(50, top(g), 50))
+	Moves.check = real
+	Route.PATIENCE = patience
+	eq(r.reached, true, "impatient: reached")
+	check(calls <= 16, "impatient: only near the way there (" .. calls .. ")")
+	clear()
+end
+
 section("the line")
 do
 	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))

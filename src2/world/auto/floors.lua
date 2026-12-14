@@ -16,10 +16,10 @@ local function level(vec)
 end
 local function flatLen(vec) return Vector3.new(vec.X, 0, vec.Z).Magnitude end
 
--- (Roblox's wedge: the slope's normal is up x Size.Z - look x Size.Y in the part's frame, its high edge at -Z;
--- not checked live yet)
+-- (Roblox's wedge: the slope rises toward the part's back (+Z), its normal is up x Size.Z + look x Size.Y; measured
+-- live in 3.22: a 4 x 4 x 8 wedge at y 302 is 300.5 at z -3 and 303.5 at z +3)
 local function wedgeOf(part, cf, size)
-	local normal = (cf.UpVector * size.Z - cf.LookVector * size.Y).Unit
+	local normal = (cf.UpVector * size.Z + cf.LookVector * size.Y).Unit
 	if normal.Y < 0 then normal = -normal end
 	local r, l = cf.RightVector, cf.LookVector
 	return { part = part, c = cf.Position, u = level(r), v = level(l), hu = size.X / 2 * flatLen(r),
