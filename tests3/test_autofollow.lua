@@ -1,0 +1,428 @@
+-- needs: ui
+-- ================================================================================================
+-- TASpectrum 3.24, Auto Complete step 3: following in Create mode (world/autocomplete + world/auto/drive +
+-- world/auto/pilot): Start enters Create, plans while paused, unpauses and drives the route with the pilot's keys at
+-- 1x, records it as a normal TAS, plans again when the character drifts, and hands control back on Stop, the Pause
+-- key, a key the user presses, a lost window, a respawn and Unload (headless; the game's controls and physics are a
+-- small model in the test: W / A / S / D move along the camera at 16 studs/s, Space jumps, gravity, box floors,
+-- LeftShift switches shift lock)
+-- ================================================================================================
+check(boot(30), "boots")
+local E = getgenv().__TASpectrum_T.engine
+local guard = 0
+while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
+local Sim = __T3("world/trajectory/sim")
+local AC = __T3("world/autocomplete")
+local folder = Instance.new("Folder")
+folder.Name = "AutoFollowWorld"
+folder.Parent = workspace
+local Y = 200
+local function part(name, size, pos)
+	local p = Instance.new("Part")
+	p.Name, p.Anchored, p.Size, p.Position = name, true, size, pos
+	p.Parent = folder
+	return p
+end
+local function clear() for _, c in ipairs(folder:GetChildren()) do c:Destroy() end end
+local function top(p) return p.Position.Y + p.Size.Y / 2 end
+local G = E.trajectory:start(false).ground or 3
+local LOCKED = "rbxasset://textures/MouseLockedCursor.png"
+
+-- the game: the pilot's keys move the character (the camera's direction, or with shift lock the key directions around
+-- it), Space jumps, gravity, landings on the folder's parts; LeftShift presses switch shift lock
+local mdl = { vy = 0, onFloor = true, space = false, off = false, seen = 0 }
+local function floorTop(pos, prevY)
+	local best = nil
+	for _, p in ipairs(folder:GetChildren()) do
+		if p:IsA("BasePart") then
+			local h, t = p.Size / 2, top(p)
+			if math.abs(pos.X - p.Position.X) <= h.X + 0.5 and math.abs(pos.Z - p.Position.Z) <= h.Z + 0.5 and prevY - G >= t - 0.05 then
+				if not best or t > best then best = t end
+			end
+		end
+	end
+	return best
+end
+M.physics = function(dt)
+	for i = mdl.seen + 1, #M.inputLog do
+		local e = M.inputLog[i]
+		if e[1] == "keypress" and e[2] == 0xA0 then M.mouseIcon = (M.mouseIcon == LOCKED) and "" or LOCKED end
+	end
+	mdl.seen = #M.inputLog
+	local hrp, hum = E.char.hrp, E.char.hum
+	if mdl.off or not hrp or hrp.Anchored then return end
+	local p = E.auto and E.auto.pilot
+	local held = (p and p.held) or {}
+	local l = workspace.CurrentCamera.CFrame.LookVector
+	local move = Sim.keyDir(held.W, held.A, held.S, held.D, Vector3.new(l.X, 0, l.Z))
+	local pos = hrp.Position
+	if mdl.onFloor and held.Space and not mdl.space then
+		mdl.vy, mdl.onFloor = 50 * Sim.JUMP_SCALE, false
+		hum:ChangeState(Enum.HumanoidStateType.Jumping)
+	end
+	mdl.space = held.Space == true
+	if not mdl.onFloor then mdl.vy = mdl.vy - 196.2 * dt end
+	local np = pos + move * 16 * dt + Vector3.new(0, mdl.onFloor and 0 or mdl.vy * dt, 0)
+	local t = floorTop(np, pos.Y + 0.01)
+	if mdl.onFloor then
+		if not t or math.abs(np.Y - (t + G)) > 0.05 then
+			mdl.onFloor, mdl.vy = false, 0
+			hum:ChangeState(Enum.HumanoidStateType.Freefall)
+		end
+	elseif t and mdl.vy <= 0 and np.Y <= t + G then
+		np = Vector3.new(np.X, t + G, np.Z)
+		mdl.vy, mdl.onFloor = 0, true
+		hum:ChangeState(Enum.HumanoidStateType.Running)
+	end
+	hum.FloorMaterial = mdl.onFloor and Enum.Material.Plastic or Enum.Material.Air
+	local face = move.Magnitude > 0 and move or Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z)
+	if face.Magnitude < 1e-6 then face = Vector3.new(0, 0, -1) end
+	hrp.CFrame = CFrame.lookAt(np, np + face.Unit)
+	hrp.AssemblyLinearVelocity = move * 16 + Vector3.new(0, mdl.vy, 0)
+end
+local function place(pos, look)
+	E.char.hrp.CFrame = CFrame.lookAt(pos, pos + (look or Vector3.xAxis))
+	E.char.hrp.AssemblyLinearVelocity = Vector3.zero
+	mdl.vy, mdl.onFloor, mdl.space = 0, true, false
+	local cam = workspace.CurrentCamera
+	cam.CFrame = CFrame.lookAt(pos + Vector3.new(0, 5, 0) - (look or Vector3.xAxis) * 12, pos + Vector3.new(0, 1.5, 0))
+end
+local statuses = {}
+local replanPaused = {}
+E.bus:on("autoStatus", function(t)
+	statuses[#statuses + 1] = t
+	if t:find("^Replanning") then replanPaused[#replanPaused + 1] = E.paused end
+end)
+local function saw(pat)
+	for _, s in ipairs(statuses) do if s:find(pat) then return true end end
+	return false
+end
+local function held()
+	local p = E.auto.pilot
+	return p and next(p.held) ~= nil
+end
+local function vkCount(kind, vk)
+	local n = 0
+	for _, e in ipairs(M.inputLog) do if e[1] == kind and e[2] == vk then n = n + 1 end end
+	return n
+end
+-- runs frames until the run ends (or n frames); onFrame(i) each frame
+local function run(n, onFrame)
+	local i = 0
+	while E.auto.running and i < (n or 900) do
+		M.step(1 / 60)
+		i = i + 1
+		if onFrame then onFrame(i) end
+	end
+	return i
+end
+local function yaw(v) return math.deg(math.atan2(-v.X, -v.Z)) end
+local function idle()
+	if E.auto.running then E.auto:stopRun("Stopped") end
+	E.modes:request("idle")
+	M.steps(3)
+end
+local function toIdleEmpty()
+	idle()
+	E.modes:setRun({})
+	M.steps(2)
+end
+M.windowActive = true
+E.settings:set("windowGuarding", 1)
+
+-- (S and G with a gap along +X)
+local function jumpCourse(gap)
+	local s = part("S", Vector3.new(8, 1, 8), Vector3.new(0, Y, 0))
+	local g = part("G", Vector3.new(8, 1, 8), Vector3.new(8 + gap, Y, 0))
+	return s, g
+end
+
+section("Start from Idle")
+do
+	toIdleEmpty()
+	local s, g = jumpCourse(4)
+	place(Vector3.new(-2, top(s) + G, 0))
+	E.auto.target = Vector3.new(14, top(g), 0)
+	E.settings:set("speedHack", 1)
+	E.settings:set("speedHackSpeed", 0.5)
+	statuses = {}
+	local ok = E.auto:start()
+	eq(ok, true, "started")
+	eq(E.mode, 2, "in Create")
+	eq(E.paused, true, "paused while planning")
+	check(saw("Planning"), "status: planning")
+	local worstTurn, lastYaw, wanted = 0, nil, {}
+	local frames = run(900, function()
+		local cam = workspace.CurrentCamera.CFrame.LookVector
+		local yv = yaw(cam)
+		if E.auto.following and not E.paused and lastYaw then
+			local d = math.abs((yv - lastYaw + 180) % 360 - 180)
+			if d > worstTurn then worstTurn = d end
+		end
+		lastYaw = yv
+		if E.auto.following and not E.paused then wanted[#wanted + 1] = E.time.SH.Wanted() end
+	end)
+	check(saw("Following route"), "status: following")
+	eq(E.auto.status, "Arrived", "arrives (" .. frames .. " frames, " .. table.concat(statuses, " | ") .. ")")
+	eq(E.mode, 2, "still Create")
+	eq(E.paused, true, "paused on the last frame")
+	check(E.tl:count() > 30, "the run is recorded (" .. E.tl:count() .. " frames)")
+	eq(held(), false, "no key held")
+	check(worstTurn <= 6.01, "the camera turned at most 6 degrees a frame (" .. string.format("%.2f", worstTurn) .. ")")
+	local all1 = #wanted > 0
+	for _, w in ipairs(wanted) do if w ~= 1 then all1 = false end end
+	check(all1, "1x while driving even with the speed hack set to 0.5")
+	eq(E.autoDriving, false, "autoDriving off after")
+	eq(E.time.SH.Wanted(), 0.5, "the speed hack setting is back")
+	local pos = E.char.hrp.Position
+	check(math.abs(pos.X - 14) < 1.5 and pos.Y > top(g), "standing at the target (" .. tostring(pos) .. ")")
+	E.settings:set("speedHack", 0)
+	E.auto.endPos = pos
+end
+
+section("Test plays it back")
+do
+	local endPos = E.auto.endPos
+	mdl.off = true
+	E.modes:request("test")
+	local n = 0
+	while E.mode == 3 and n < 600 do M.step(1 / 60); n = n + 1 end
+	local pos = E.char.hrp.Position
+	check(endPos and (pos - endPos).Magnitude < 1, "Test ends within a stud of where following ended (" .. tostring(pos) .. " vs " .. tostring(endPos) .. ")")
+	mdl.off = false
+	toIdleEmpty()
+	clear()
+end
+
+section("an easy jump is run into")
+do
+	local s, g = jumpCourse(4)
+	place(Vector3.new(-2, top(s) + G, 0))
+	E.auto.target = Vector3.new(14, top(g), 0)
+	statuses = {}
+	E.auto:start()
+	local released, takeoff = false, false
+	run(900, function()
+		local d = E.auto.drive
+		if E.auto.following and d and d.index == 1 then
+			if d.phase == "air" then takeoff = true end
+			if not takeoff and (d.phase == "approach" or d.phase == "script") and E.auto.pilot.held.W == nil and not E.paused and E.char.hrp.Position.X > -1 then released = true end
+		end
+	end)
+	eq(E.auto.status, "Arrived", "arrives")
+	check(not released, "W never let go before the takeoff")
+	toIdleEmpty()
+	clear()
+end
+
+section("a tight jump lines up")
+do
+	local s, g = jumpCourse(4)
+	place(Vector3.new(-2, top(s) + G, 0))
+	E.auto.target = Vector3.new(14, top(g), 0)
+	E.auto:start()
+	local n = 0
+	while E.auto.planning and n < 600 do M.step(1 / 60); n = n + 1 end
+	-- (the jump marked tight by hand after planning, before following starts)
+	if E.auto.drive then E.auto.drive.steps[1].tight = true; E.auto.drive:enter(1) end
+	local lined = false
+	run(900, function() if E.auto.drive and E.auto.drive.phase == "lineup" then lined = true end end)
+	check(lined, "lined up")
+	eq(E.auto.status, "Arrived", "arrives")
+	toIdleEmpty()
+	clear()
+end
+
+section("Start from Idle with a TAS")
+do
+	local s, g = jumpCourse(4)
+	-- (a short recording that ends at x = -3)
+	place(Vector3.new(-3, top(s) + G, 2))
+	E.modes:request("create")
+	M.steps(2)
+	E.modes:request("unpause")
+	M.steps(10)
+	E.modes:request("pause")
+	M.steps(2)
+	local last = E.char.hrp.Position
+	E.modes:request("idle")
+	M.steps(2)
+	place(Vector3.new(2, top(s) + G, -2))
+	E.auto.target = Vector3.new(14, top(g), 0)
+	E.auto:start()
+	local n = 0
+	while E.auto.planning and n < 600 do M.step(1 / 60); n = n + 1 end
+	local sp = E.auto.startPos
+	check(sp and (Vector3.new(sp.X, 0, sp.Z) - Vector3.new(last.X, 0, last.Z)).Magnitude < 0.1,
+		"planned from the run's last frame, not where Idle left the character (" .. tostring(sp) .. " vs " .. tostring(last) .. ")")
+	run(900)
+	eq(E.auto.status, "Arrived", "arrives")
+	toIdleEmpty()
+	clear()
+end
+
+section("the line shows the rest of the route")
+do
+	local s, g = jumpCourse(4)
+	place(Vector3.new(-2, top(s) + G, 0))
+	E.auto.target = Vector3.new(14, top(g), 0)
+	E.auto:start()
+	local jumpShown, jumpAfter = 0, nil
+	run(900, function()
+		local d = E.auto.drive
+		local draw = E.auto.draw
+		if d and draw then
+			if d.index == 1 then jumpShown = math.max(jumpShown, draw.shown.autoJump or 0) end
+			if d.index == 2 and jumpAfter == nil then jumpAfter = draw.shown.autoJump or 0 end
+		end
+	end)
+	check(jumpShown > 0, "the jump drawn while it is ahead")
+	eq(jumpAfter, 0, "gone once it is done")
+	toIdleEmpty()
+	clear()
+end
+
+section("drift -> replan")
+do
+	local s = part("S", Vector3.new(60, 1, 30), Vector3.new(0, Y, 0))
+	place(Vector3.new(-20, top(s) + G, 0))
+	E.auto.target = Vector3.new(20, top(s), 0)
+	statuses = {}
+	E.auto:start()
+	local pushed = false
+	replanPaused = {}
+	run(1200, function()
+		if E.auto.following and not E.paused and not pushed and E.char.hrp.Position.X > -10 then
+			E.char.hrp.CFrame = E.char.hrp.CFrame + Vector3.new(0, 0, 5)
+			pushed = true
+
+		end
+	end)
+	check(saw("^Replanning: drifted off the route"), "replanned (" .. table.concat(statuses, " | ") .. ")")
+	eq(replanPaused[1], true, "paused while it plans again (nothing recorded meanwhile)")
+	eq(E.auto.status, "Arrived", "and arrives")
+	toIdleEmpty()
+	clear()
+end
+
+-- (a long walk to stop in the middle of)
+local function longWalk()
+	local s = part("S", Vector3.new(80, 1, 20), Vector3.new(0, Y, 0))
+	place(Vector3.new(-35, top(s) + G, 0))
+	E.auto.target = Vector3.new(35, top(s), 0)
+	M.inputLog = {}
+	mdl.seen = 0
+	E.auto:start()
+	local n = 0
+	while E.auto.running and not (E.auto.following and not E.paused and E.auto.pilot.held.W) and n < 600 do M.step(1 / 60); n = n + 1 end
+	M.steps(5)
+	return s
+end
+
+section("Stop and the Pause key")
+do
+	longWalk()
+	check(E.auto.following and E.auto.pilot.held.W == true, "walking")
+	E.auto:stopRun("Stopped")
+	eq(E.auto.running, false, "stopped")
+	eq(E.paused, true, "Create paused")
+	eq(held(), false, "keys released")
+	check(vkCount("keyrelease", 0x57) >= 1, "W released for real")
+	eq(E.auto.status, "Stopped", "status")
+	toIdleEmpty()
+	clear()
+	longWalk()
+	E.modes:request("pause")
+	M.step(1 / 60)
+	eq(E.auto.running, false, "someone paused: following ends")
+	eq(held(), false, "keys released")
+	eq(E.auto.status, "Stopped", "status")
+	toIdleEmpty()
+	clear()
+end
+
+section("a key the user pressed")
+do
+	longWalk()
+	M.pressKey(Enum.KeyCode.K); M.releaseKey(Enum.KeyCode.K)
+	M.step(1 / 60)
+	eq(E.auto.running, false, "stopped")
+	eq(E.auto.status, "Stopped: you pressed a key", "status")
+	eq(E.paused, true, "paused")
+	eq(held(), false, "keys released")
+	toIdleEmpty()
+	clear()
+end
+
+section("window lost and back")
+do
+	longWalk()
+	M.windowActive = false
+	M.steps(3)
+	eq(E.auto.running, true, "still running")
+	eq(E.paused, true, "paused while the window is away")
+	eq(held(), false, "keys released")
+	eq(E.auto.status, "Waiting for the Roblox window", "status")
+	M.windowActive = true
+	run(1200)
+	eq(E.auto.status, "Arrived", "goes on and arrives")
+	toIdleEmpty()
+	clear()
+end
+
+section("respawn")
+do
+	longWalk()
+	local old = E.char.model
+	E.char.model = Instance.new("Model")
+	M.step(1 / 60)
+	E.char.model = old
+	eq(E.auto.running, false, "stopped")
+	eq(E.auto.status, "Character changed", "status")
+	eq(held(), false, "keys released")
+	toIdleEmpty()
+	clear()
+end
+
+section("a shift-lock wrap")
+do
+	local a = part("A", Vector3.new(6, 1, 8), Vector3.new(-3, Y, 0))
+	local b = part("B", Vector3.new(6, 1, 8), Vector3.new(3, Y, 0))
+	part("B1", Vector3.new(2, 12, 4.8), Vector3.new(0, Y + 6.5, -1.6))
+	part("B2", Vector3.new(2, 12, 1.6), Vector3.new(0, Y + 6.5, 3.2))
+	part("Back", Vector3.new(20, 12, 1), Vector3.new(0, Y + 6.5, -4.5))
+	place(Vector3.new(-4.5, top(a) + G, 1.6))
+	E.auto.target = Vector3.new(4.5, top(b), 1.6)
+	M.mouseIcon = ""
+	M.inputLog = {}
+	mdl.seen = 0
+	statuses = {}
+	E.auto:start()
+	local lockedSeen = false
+	run(1200, function() if M.mouseIcon == LOCKED then lockedSeen = true end end)
+	local lockStep = false
+	for _, st in ipairs(E.auto.route and E.auto.route.steps or {}) do
+		local r = st.recipes and st.recipes[st.index]
+		if r and r.lock then lockStep = true end
+	end
+	check(lockStep, "the route uses a shift-lock wrap")
+	check(lockedSeen, "shift lock turned on")
+	eq(M.mouseIcon, "", "and off again after")
+	eq(E.auto.status, "Arrived", "arrives (" .. table.concat(statuses, " | ") .. ")")
+	toIdleEmpty()
+	clear()
+end
+
+section("Unload")
+do
+	longWalk()
+	check(E.auto.pilot.held.W == true, "walking")
+	local h = getgenv().__TASpectrum
+	local before = vkCount("keyrelease", 0x57)
+	h.Unload()
+	M.steps(3)
+	check(vkCount("keyrelease", 0x57) > before, "W released on Unload")
+	eq(E.autoDriving, false, "autoDriving off")
+end
+
+finish()

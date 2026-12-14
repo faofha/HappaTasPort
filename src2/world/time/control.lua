@@ -48,6 +48,7 @@ do
 
 	-- the factor the settings ask for (1 = off)
 	function SH.Wanted()
+		if engine.autoDriving then return 1 end -- (Auto Complete drives at 1x: the moves were checked at 1x)
 		if not engine.settings:on("speedHack") then return 1 end
 		local s = clampn(tonumber(engine.settings:get("speedHackSpeed")) or 0.5, 0.1, 1) -- (slow motion only)
 		if math.abs(s - 1) < 0.001 then return 1 end

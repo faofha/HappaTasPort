@@ -2,15 +2,20 @@
 --  AUTO COMPLETE  (TASpectrum world, 3.22, docs/superpowers/specs/2026-12-14-auto-complete-design.md), step 1: the
 --  target is a spot the user clicks; Start plans a route of walks, jumps and falls from the floor under the character
 --  to it (world/auto/route over world/auto/floors, every jump / fall checked in the trajectory sim) and draws it in the
---  TAS path's colours. Nothing moves yet (step 2 follows the route). Planning runs in a coroutine resumed once a
---  frame for at most BUDGET seconds; the pipe handler exists only while planning, so an unused Auto Complete costs
---  nothing per frame.
+--  TAS path's colours. 3.24: Start enters Create (paused), plans, then unpauses and follows the route with real key
+--  presses (world/auto/drive decides, world/auto/pilot presses and turns the camera) at 1x, recorded as a normal
+--  TAS; drifting, a missed landing or getting stuck plans again from where the character is (MAX_REPLANS in a row at
+--  most); Stop, a pause, a key the user presses or a respawn hand control back. Planning runs in a coroutine resumed
+--  once a frame for at most BUDGET seconds; the pipe handlers exist only while planning / following, so an unused
+--  Auto Complete costs nothing per frame.
 -- ================================================================================================
 local Env = import("platform/env")
 local Draw = import("world/trajectory/draw")
 local Trajectory = import("world/trajectory")
 local Floors = import("world/auto/floors")
 local Route = import("world/auto/route")
+local Drive = import("world/auto/drive")
+local Pilot = import("world/auto/pilot")
 local Touch = import("ui/touch")
 
 local AutoComplete = { name = "autocomplete", order = 71 }
@@ -20,13 +25,14 @@ AutoComplete.MARGIN = 60 -- (studs the scanned box reaches past the start and th
 AutoComplete.PICK_RANGE = 1000
 AutoComplete.DOT_TIME = 0.4 -- (seconds per step of the "Pathfinding." dots)
 AutoComplete.TAP_WINDOW = 1 -- (seconds: two taps within it cancel on a phone, as Test's quit)
+AutoComplete.MAX_REPLANS = 5 -- (plans in a row from the same move before it gives up)
 
 local PATH_COLOR, PATH_JUMP = Color3.fromRGB(0, 170, 255), Color3.fromRGB(255, 220, 0)
 
 function AutoComplete.new(E)
 	local self = setmetatable({ E = E, uis = Env.svc("UserInputService"), target = nil, status = "", route = nil,
 		picking = false, planning = false, co = nil, off = nil, gui = nil, draw = nil, lastSlice = 0 }, AutoComplete)
-	E.life:own(function() self:stop(); self:undraw(true) end)
+	E.life:own(function() self:stopRun(nil, true); self:stop(); self:undraw(true) end)
 	if self.uis then
 		E.life:connect(self.uis.TouchTap, function() self:tap() end)
 	end
@@ -111,6 +117,7 @@ function AutoComplete:tap()
 end
 
 function AutoComplete:cancel()
+	if self.running then self:stopRun("Cancelled") return end
 	self:stop()
 	self:setStatus("Cancelled")
 end
@@ -157,10 +164,33 @@ function AutoComplete:showOverlay(on)
 end
 
 -- ------------------------------------------------------------------------------------------------ planning
+-- Start: Create mode (paused), plan from the character, then follow the route
 function AutoComplete:start()
 	local E = self.E
+	self:stopRun(nil, true)
 	self:stop()
 	if not self.target then self:setStatus("Pick a target first") return false end
+	if E.mode == 3 then self:setStatus("Leave Test first") return false end
+	-- (Idle -> Create puts the character on the run's last frame: planning starts after that, from there)
+	if E.mode == 1 then E.modes:request("create") elseif not E.paused then E.modes:request("pause") end
+	if E.mode ~= 2 or not E.paused then self:setStatus("Couldn't enter Create") return false end
+	self.running, self.replans = true, 0
+	E.autoDriving = true
+	if not self:plan("Planning...") then self:stopRun(nil, true) return false end
+	return true
+end
+
+-- true when shift lock can't be used in this game (or the player's settings turned it off)
+function AutoComplete:noLock()
+	local ok, v = pcall(function() return Env.svc("Players").LocalPlayer.DevEnableMouseLock end)
+	if ok and v == false then return true end
+	local ok2, mode = pcall(function() return UserSettings():GetService("UserGameSettings").ControlMode end)
+	return ok2 and mode == Enum.ControlMode.Classic
+end
+
+-- plans a route from the character to the target in slices over frames (status: the text shown meanwhile)
+function AutoComplete:plan(status)
+	local E = self.E
 	local hrp = E.char and E.char.hrp
 	if not (hrp and E.char.hum) then self:setStatus("Not standing on a part") return false end
 	local body = E.trajectory:start(false)
@@ -175,9 +205,11 @@ function AutoComplete:start()
 	local lo = Vector3.new(math.min(root.X, target.X), math.min(root.Y, target.Y), math.min(root.Z, target.Z)) - Vector3.new(m, m, m)
 	local hi = Vector3.new(math.max(root.X, target.X), math.max(root.Y, target.Y), math.max(root.Z, target.Z)) + Vector3.new(m, m, m)
 	local startPos = Vector3.new(root.X, Floors.heightAt(startFloor, root.X, root.Z), root.Z)
+	self.startPos = startPos
 	self.planning = true
 	self.model = E.char.model
-	self:setStatus("Planning...")
+	self:setStatus(status or "Planning...")
+	local opts = { noLock = self:noLock() }
 	self.slice = { sliceEnd = 0 }
 	local slice = self.slice
 	self.co = coroutine.create(function()
@@ -193,7 +225,7 @@ function AutoComplete:start()
 			end
 		end
 		if not goalFloor then return nil end
-		local search = Route.new(map, startFloor, startPos, goalFloor, target, body, E.trajectory:world())
+		local search = Route.new(map, startFloor, startPos, goalFloor, target, body, E.trajectory:world(), opts)
 		search:run(slice)
 		return search.result
 	end)
@@ -211,6 +243,7 @@ function AutoComplete:step(dt)
 	self:showOverlay(true)
 	-- (a respawn: the new character isn't excluded from the map, and the start no longer stands)
 	if self.E.char.model ~= self.model then
+		if self.running then self:stopRun("Character changed") return end
 		self:stop()
 		self:setStatus("Character changed")
 		return
@@ -220,8 +253,7 @@ function AutoComplete:step(dt)
 	local ok, res = coroutine.resume(co)
 	self.lastSlice = os.clock() - t0
 	if not ok then
-		self:stop()
-		self:setStatus("Planning failed")
+		if self.running then self:stopRun("Planning failed") else self:stop(); self:setStatus("Planning failed") end
 		warn("TASpectrum Auto Complete: " .. tostring(res))
 		return
 	end
@@ -236,6 +268,115 @@ function AutoComplete:step(dt)
 		self:setStatus(string.format("No way found (closest %d studs)", math.floor(res.closest + 0.5)))
 	end
 	self:drawRoute()
+	if self.running then self:follow() end
+end
+
+-- ------------------------------------------------------------------------------------------------ following
+local CLIMBING = Enum.HumanoidStateType.Climbing
+
+function AutoComplete:followStatus()
+	local n = self.route and #self.route.steps or 0
+	self:setStatus(string.format("Following route (move %d / %d)", self.drive and self.drive.index or 1, n))
+end
+
+-- starts following the route just planned (Create is paused on the character's frame)
+function AutoComplete:follow()
+	local E = self.E
+	local res = self.route
+	if not (res and res.reached) then self:stopRun(nil) return end -- (the "No way found" status stays)
+	self.drive = Drive.new(res.steps, self.body)
+	self.pilot = self.pilot or Pilot.new(E)
+	if not self.unwatch then
+		self.unwatch = self.pilot:watch(function() if self.running then self:stopRun("Stopped: you pressed a key") end end)
+	end
+	self.following, self.selfPaused, self.waitWindow, self.lastIndex = true, false, false, 1
+	self.model = E.char.model
+	if not self.followOff then
+		self.followOff = E.pipe:add("PreRender", 238, "auto.follow", function(dt) self:followStep(dt) end, "autocomplete")
+	end
+	E.modes:request("unpause")
+	self:followStatus()
+end
+
+-- one frame of following: the drive's decision for where the character is, done by the pilot
+function AutoComplete:followStep(dt)
+	local E = self.E
+	if not self.following then return end
+	if E.mode ~= 2 then self:stopRun("Stopped", true) return end
+	if E.char.model ~= self.model then self:stopRun("Character changed") return end
+	local pilot = self.pilot
+	if E.paused then
+		if self.waitWindow then
+			if E.inputs:windowActive() then
+				self.waitWindow, self.selfPaused = false, false
+				E.modes:request("unpause")
+				self:followStatus()
+			end
+			return
+		end
+		if not self.selfPaused then self:stopRun("Stopped") end
+		return
+	end
+	if not E.inputs:windowActive() then
+		pilot:releaseAll()
+		self.waitWindow, self.selfPaused = true, true
+		E.modes:request("pause")
+		self:setStatus("Waiting for the Roblox window")
+		return
+	end
+	if E.deferred then return end -- (the unpause finishes after the next Heartbeat)
+	local hrp, hum = E.char.hrp, E.char.hum
+	if not (hrp and hum) then self:stopRun("Character changed") return end
+	local cam = workspace.CurrentCamera
+	local state = hum:GetState()
+	local s = { pos = hrp.Position, onFloor = not Trajectory.airborne(state, hum.FloorMaterial, hrp.AssemblyLinearVelocity.Y),
+		climbing = state == CLIMBING, look = cam and cam.CFrame.LookVector or hrp.CFrame.LookVector,
+		shiftLocked = pilot:shiftLocked(), dt = dt or 1 / 60 }
+	local c = self.drive:update(s)
+	if c.event == "arrived" then self:stopRun("Arrived") return end
+	if c.event == "stuck" then self:stopRun("Stuck: " .. tostring(c.reason)) return end
+	if c.event == "replan" then self:replan(tostring(c.reason)) return end
+	if c.shiftLock then self.lockedByRun = true end
+	pilot:apply(c, s.dt)
+	pilot:turn(c.look, s.dt, hrp.Position + Vector3.new(0, 1.5, 0))
+	if self.drive.index ~= self.lastIndex then
+		self.lastIndex, self.replans = self.drive.index, 0
+		self:drawRoute(self.drive.index)
+		self:followStatus()
+	end
+end
+
+-- drifted / missed / stuck: pause, plan again from here, follow that
+function AutoComplete:replan(reason)
+	local E = self.E
+	self.pilot:releaseAll()
+	self.replans = (self.replans or 0) + 1
+	if self.replans > AutoComplete.MAX_REPLANS then self:stopRun("Stuck: " .. reason) return end
+	self.following, self.selfPaused = false, true
+	E.modes:request("pause")
+	if not self:plan("Replanning: " .. reason) then self:stopRun(nil) end
+end
+
+-- ends the run: keys let go (shift lock back off if the run turned it on), Create paused unless noPause (Unload, Idle)
+function AutoComplete:stopRun(status, noPause)
+	local E = self.E
+	local was = self.running
+	self.running, self.following, self.waitWindow, self.selfPaused = false, false, false, false
+	E.autoDriving = false
+	if self.followOff then self.followOff(); self.followOff = nil end
+	if self.unwatch then self.unwatch(); self.unwatch = nil end
+	local pilot = self.pilot
+	if pilot then
+		pilot:releaseAll()
+		if self.lockedByRun and pilot:shiftLocked() and E.inputs:windowActive() then
+			pilot:send("LeftShift", true)
+			pilot:send("LeftShift", false)
+		end
+	end
+	self.lockedByRun = false
+	if was and self.planning then self:stop() end
+	if was and not noPause and E.mode == 2 and not E.paused then E.modes:request("pause") end
+	if status then self:setStatus(status) end
 end
 
 -- stops planning (the route found so far is not kept)
@@ -247,6 +388,7 @@ function AutoComplete:stop()
 end
 
 function AutoComplete:clear()
+	self:stopRun(nil)
 	self:stop()
 	self.picking = false
 	self.target, self.route = nil, nil
@@ -290,11 +432,18 @@ function AutoComplete:drawTarget()
 		t - Vector3.zAxis, t + Vector3.zAxis }, jump, th, false)
 end
 
-function AutoComplete:drawRoute()
+-- (from: the first step drawn, while following: the moves already done aren't)
+function AutoComplete:drawRoute(from)
 	local d = self:canvas()
 	if not d then return end
 	if not (self.route and self.route.steps) then d:hide("autoWalk"); d:hide("autoJump") return end
-	local walks, jumps = Route.points(self.route.steps, self.body or { ground = 3 })
+	local steps = self.route.steps
+	if from and from > 1 then
+		local rest = {}
+		for i = from, #steps do rest[#rest + 1] = steps[i] end
+		steps = rest
+	end
+	local walks, jumps = Route.points(steps, self.body or { ground = 3 })
 	local walk, jump, th = self:colors()
 	d:line("autoWalk", walks, walk, th, false)
 	d:line("autoJump", jumps, jump, th, false)
