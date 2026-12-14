@@ -14880,9 +14880,12 @@ __mods["world/auto/pilot"] = function(import)
 	function Pilot.new(E)
 		return setmetatable({ E = E, held = {}, recent = {}, tapT = nil, waitT = 0, wanted = nil }, Pilot)
 	end
-	local function active(self)
-		return self.E.inputs == nil or self.E.inputs:windowActive()
+	function Pilot.windowActive()
+		if not Env.isactive then return true end
+		local ok, a = pcall(Env.isactive)
+		return not ok or a ~= false
 	end
+	local function active() return Pilot.windowActive() end
 	function Pilot:send(name, down)
 		local f = down and Env.keypress or Env.keyrelease
 		self.recent[name] = os.clock()
@@ -15221,14 +15224,21 @@ __mods["world/autocomplete"] = function(import)
 		self:followStatus()
 	end
 	function AutoComplete:followStep(dt)
-		local E = self.E
 		if not self.following then return end
+		local ok, err = pcall(self.followFrame, self, dt)
+		if not ok then
+			warn("TASpectrum Auto Complete: " .. tostring(err))
+			self:stopRun("Following failed")
+		end
+	end
+	function AutoComplete:followFrame(dt)
+		local E = self.E
 		if E.mode ~= 2 then self:stopRun("Stopped", true) return end
 		if E.char.model ~= self.model then self:stopRun("Character changed") return end
 		local pilot = self.pilot
 		if E.paused then
 			if self.waitWindow then
-				if E.inputs:windowActive() then
+				if Pilot.windowActive() then
 					self.waitWindow, self.selfPaused = false, false
 					E.modes:request("unpause")
 					self:followStatus()
@@ -15238,7 +15248,8 @@ __mods["world/autocomplete"] = function(import)
 			if not self.selfPaused then self:stopRun("Stopped") end
 			return
 		end
-		if not E.inputs:windowActive() then
+		self.waitWindow, self.selfPaused = false, false
+		if not Pilot.windowActive() then
 			pilot:releaseAll()
 			self.waitWindow, self.selfPaused = true, true
 			E.modes:request("pause")
@@ -15248,6 +15259,7 @@ __mods["world/autocomplete"] = function(import)
 		if E.deferred then return end
 		local hrp, hum = E.char.hrp, E.char.hum
 		if not (hrp and hum) then self:stopRun("Character changed") return end
+		if hum.Health <= 0 then self:stopRun("Character died") return end
 		local cam = workspace.CurrentCamera
 		local state = hum:GetState()
 		local s = { pos = hrp.Position, onFloor = not Trajectory.airborne(state, hum.FloorMaterial, hrp.AssemblyLinearVelocity.Y),
@@ -15285,10 +15297,7 @@ __mods["world/autocomplete"] = function(import)
 		local pilot = self.pilot
 		if pilot then
 			pilot:releaseAll()
-			if self.lockedByRun and pilot:shiftLocked() and E.inputs:windowActive() then
-				pilot:send("LeftShift", true)
-				pilot:send("LeftShift", false)
-			end
+			if self.lockedByRun and pilot:shiftLocked() and E.cs then pcall(E.cs.shiftlockSwitch, E.cs) end
 		end
 		self.lockedByRun = false
 		if was and self.planning then self:stop() end

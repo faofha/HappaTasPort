@@ -413,6 +413,70 @@ do
 	clear()
 end
 
+section("an error in the follow handler (review)")
+do
+	longWalk()
+	check(E.auto.pilot.held.W == true, "walking")
+	local d = E.auto.drive
+	d.update = function() error("boom (test)") end
+	M.step(1 / 60)
+	eq(E.auto.running, false, "stopped at the first error")
+	eq(held(), false, "keys released")
+	eq(E.autoDriving, false, "the speed hack is back")
+	eq(E.auto.status, "Following failed", "status")
+	toIdleEmpty()
+	clear()
+end
+
+section("a user unpause while waiting for the window (review)")
+do
+	longWalk()
+	M.windowActive = false
+	M.steps(2)
+	eq(E.auto.status, "Waiting for the Roblox window", "waiting")
+	M.windowActive = true
+	E.modes:request("unpause") -- (the click that focused Roblox reached the Pause / Unpause control)
+	M.steps(3)
+	eq(E.auto.running, true, "still following")
+	E.modes:request("pause")
+	M.step(1 / 60)
+	eq(E.auto.running, false, "a later pause still hands control back")
+	eq(E.auto.status, "Stopped", "status")
+	toIdleEmpty()
+	clear()
+end
+
+section("death (review)")
+do
+	longWalk()
+	E.char.hum.Health = 0
+	M.step(1 / 60)
+	eq(E.auto.running, false, "stopped")
+	eq(E.auto.status, "Character died", "status")
+	eq(held(), false, "keys released")
+	E.char.hum.Health = 100
+	toIdleEmpty()
+	clear()
+end
+
+section("a run ended without a pause (Unload, Idle) in the middle of a shift-lock move turns shift lock off (review)")
+do
+	longWalk()
+	local switched = 0
+	local cs = E.cs
+	local orig = cs.shiftlockSwitch
+	cs.shiftlockSwitch = function() switched = switched + 1; M.mouseIcon = "" end
+	E.auto.lockedByRun = true
+	M.mouseIcon = LOCKED
+	E.auto:stopRun("Stopped", true)
+	local n = switched
+	cs.shiftlockSwitch = orig
+	eq(n, 1, "switched off through the camera script")
+	eq(M.mouseIcon, "", "shift lock off")
+	toIdleEmpty()
+	clear()
+end
+
 section("Unload")
 do
 	longWalk()

@@ -320,15 +320,24 @@ function AutoComplete:follow()
 end
 
 -- one frame of following: the drive's decision for where the character is, done by the pilot
+-- (an error stops the run at once, keys let go: the pipeline would only switch the module off after 5)
 function AutoComplete:followStep(dt)
-	local E = self.E
 	if not self.following then return end
+	local ok, err = pcall(self.followFrame, self, dt)
+	if not ok then
+		warn("TASpectrum Auto Complete: " .. tostring(err))
+		self:stopRun("Following failed")
+	end
+end
+
+function AutoComplete:followFrame(dt)
+	local E = self.E
 	if E.mode ~= 2 then self:stopRun("Stopped", true) return end
 	if E.char.model ~= self.model then self:stopRun("Character changed") return end
 	local pilot = self.pilot
 	if E.paused then
 		if self.waitWindow then
-			if E.inputs:windowActive() then
+			if Pilot.windowActive() then
 				self.waitWindow, self.selfPaused = false, false
 				E.modes:request("unpause")
 				self:followStatus()
@@ -338,7 +347,8 @@ function AutoComplete:followStep(dt)
 		if not self.selfPaused then self:stopRun("Stopped") end
 		return
 	end
-	if not E.inputs:windowActive() then
+	self.waitWindow, self.selfPaused = false, false -- (unpaused: by us, or by the click that brought the window back)
+	if not Pilot.windowActive() then
 		pilot:releaseAll()
 		self.waitWindow, self.selfPaused = true, true
 		E.modes:request("pause")
@@ -348,6 +358,7 @@ function AutoComplete:followStep(dt)
 	if E.deferred then return end -- (the unpause finishes after the next Heartbeat)
 	local hrp, hum = E.char.hrp, E.char.hum
 	if not (hrp and hum) then self:stopRun("Character changed") return end
+	if hum.Health <= 0 then self:stopRun("Character died") return end
 	local cam = workspace.CurrentCamera
 	local state = hum:GetState()
 	local s = { pos = hrp.Position, onFloor = not Trajectory.airborne(state, hum.FloorMaterial, hrp.AssemblyLinearVelocity.Y),
@@ -389,10 +400,8 @@ function AutoComplete:stopRun(status, noPause)
 	local pilot = self.pilot
 	if pilot then
 		pilot:releaseAll()
-		if self.lockedByRun and pilot:shiftLocked() and E.inputs:windowActive() then
-			pilot:send("LeftShift", true)
-			pilot:send("LeftShift", false)
-		end
+		-- (through the camera script, before the pause: a LeftShift tap is swallowed while paused)
+		if self.lockedByRun and pilot:shiftLocked() and E.cs then pcall(E.cs.shiftlockSwitch, E.cs) end
 	end
 	self.lockedByRun = false
 	if was and self.planning then self:stop() end

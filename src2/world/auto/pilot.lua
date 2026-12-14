@@ -22,9 +22,15 @@ function Pilot.new(E)
 	return setmetatable({ E = E, held = {}, recent = {}, tapT = nil, waitT = 0, wanted = nil }, Pilot)
 end
 
-local function active(self)
-	return self.E.inputs == nil or self.E.inputs:windowActive()
+-- whether the Roblox window is in front, whatever Window Guarding says (that setting is for replays; the pilot's
+-- keys would go to another program); true when the executor can't tell
+function Pilot.windowActive()
+	if not Env.isactive then return true end
+	local ok, a = pcall(Env.isactive)
+	return not ok or a ~= false
 end
+
+local function active() return Pilot.windowActive() end
 
 function Pilot:send(name, down)
 	local f = down and Env.keypress or Env.keyrelease

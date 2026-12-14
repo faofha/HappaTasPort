@@ -139,4 +139,17 @@ do
 	E.settings:set("windowGuarding", wasOn)
 end
 
+section("window, with Window Guarding off (review)")
+do
+	M.inputLog = {}
+	E.settings:set("windowGuarding", 0)
+	M.windowActive = false
+	local p = Pilot.new(E)
+	p:apply(cmd({ w = true }), 1 / 60)
+	eq(#M.inputLog, 0, "still nothing sent to another window")
+	M.windowActive = true
+	E.settings:set("windowGuarding", 1)
+	p:releaseAll()
+end
+
 finish()
