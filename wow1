@@ -14975,6 +14975,7 @@ __mods["world/autocomplete"] = function(import)
 	AutoComplete.DOT_TIME = 0.4
 	AutoComplete.TAP_WINDOW = 1
 	AutoComplete.MAX_REPLANS = 5
+	AutoComplete.LOCK_OFF_TIME = 2
 	local PATH_COLOR, PATH_JUMP = Color3.fromRGB(0, 170, 255), Color3.fromRGB(255, 220, 0)
 	function AutoComplete.new(E)
 		local self = setmetatable({ E = E, uis = Env.svc("UserInputService"), target = nil, status = "", route = nil,
@@ -15215,7 +15216,7 @@ __mods["world/autocomplete"] = function(import)
 		if not self.unwatch then
 			self.unwatch = self.pilot:watch(function() if self.running then self:stopRun("Stopped: you pressed a key") end end)
 		end
-		self.following, self.selfPaused, self.waitWindow, self.lastIndex = true, false, false, 1
+		self.following, self.selfPaused, self.waitWindow, self.lastIndex, self.offT = true, false, false, 1, 0
 		self.model = E.char.model
 		if not self.followOff then
 			self.followOff = E.pipe:add("PreRender", 238, "auto.follow", function(dt) self:followStep(dt) end, "autocomplete")
@@ -15266,7 +15267,14 @@ __mods["world/autocomplete"] = function(import)
 			climbing = state == CLIMBING, look = cam and cam.CFrame.LookVector or hrp.CFrame.LookVector,
 			shiftLocked = pilot:shiftLocked(), dt = dt or 1 / 60 }
 		local c = self.drive:update(s)
-		if c.event == "arrived" then self:stopRun("Arrived") return end
+		if c.event == "arrived" then
+			if self.lockedByRun and (pilot:shiftLocked() or pilot.tapT) then
+				self.offT = (self.offT or 0) + s.dt
+				if self.offT < AutoComplete.LOCK_OFF_TIME then pilot:apply({}, s.dt) return end
+			end
+			self:stopRun("Arrived")
+			return
+		end
 		if c.event == "stuck" then self:stopRun("Stuck: " .. tostring(c.reason)) return end
 		if c.event == "replan" then self:replan(tostring(c.reason)) return end
 		if c.shiftLock then self.lockedByRun = true end

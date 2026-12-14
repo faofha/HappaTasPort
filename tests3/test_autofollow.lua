@@ -413,6 +413,43 @@ do
 	clear()
 end
 
+section("a shift-lock wrap as the last move: shift lock off before Arrived (live 3.24)")
+do
+	local Floors, Moves = __T3("world/auto/floors"), __T3("world/auto/moves")
+	local a = part("A", Vector3.new(6, 1, 8), Vector3.new(-4, Y, 0))
+	local b = part("B", Vector3.new(6, 1, 8), Vector3.new(4, Y, 0))
+	part("B1", Vector3.new(2, 12, 4.8), Vector3.new(0, Y + 6.5, -1.6))
+	part("B2", Vector3.new(2, 12, 1.6), Vector3.new(0, Y + 6.5, 3.2))
+	part("Back", Vector3.new(20, 12, 1), Vector3.new(0, Y + 6.5, -4.5))
+	place(Vector3.new(-5, top(a) + G, 0))
+	M.mouseIcon = ""
+	local body = E.trajectory:start(false)
+	local fa, fb = Floors.of(a, 89), Floors.of(b, 89)
+	local step = Moves.link(fa, fb, fa.c, body)
+	step.kind = "jump"
+	check(Moves.check(step, body, E.trajectory:world()) ~= nil, "a shift-lock wrap through the slot")
+	step.tight = true
+	statuses = {}
+	E.modes:request("create")
+	M.steps(2)
+	if not E.paused then E.modes:request("pause"); M.steps(2) end
+	local A = E.auto
+	A.target = Vector3.new(5, top(b), 0)
+	A.running, E.autoDriving, A.replans, A.body = true, true, 0, body
+	A.route = { reached = true, steps = { step } }
+	A:publish()
+	A:follow()
+	local lockedSeen = false
+	run(1200, function() if M.mouseIcon == LOCKED then lockedSeen = true end end)
+	check(lockedSeen, "shift lock turned on")
+	eq(E.auto.status, "Arrived", "arrives (" .. table.concat(statuses, " | ") .. ")")
+	eq(M.mouseIcon, "", "shift lock off at the end")
+	local n = E.tl:count()
+	eq(n > 0 and E.tl:get("ShiftLock", n, 1), 0, "the run's last frame has shift lock off")
+	toIdleEmpty()
+	clear()
+end
+
 section("an error in the follow handler (review)")
 do
 	longWalk()

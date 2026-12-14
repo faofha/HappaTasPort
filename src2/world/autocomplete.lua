@@ -25,7 +25,8 @@ AutoComplete.MARGIN = 60 -- (studs the scanned box reaches past the start and th
 AutoComplete.PICK_RANGE = 1000
 AutoComplete.DOT_TIME = 0.4 -- (seconds per step of the "Pathfinding." dots)
 AutoComplete.TAP_WINDOW = 1 -- (seconds: two taps within it cancel on a phone, as Test's quit)
-AutoComplete.MAX_REPLANS = 5 -- (plans in a row from the same move before it gives up)
+AutoComplete.MAX_REPLANS = 5
+AutoComplete.LOCK_OFF_TIME = 2 -- (seconds an arrival waits for shift lock to switch off) -- (plans in a row from the same move before it gives up)
 
 local PATH_COLOR, PATH_JUMP = Color3.fromRGB(0, 170, 255), Color3.fromRGB(255, 220, 0)
 
@@ -310,7 +311,7 @@ function AutoComplete:follow()
 	if not self.unwatch then
 		self.unwatch = self.pilot:watch(function() if self.running then self:stopRun("Stopped: you pressed a key") end end)
 	end
-	self.following, self.selfPaused, self.waitWindow, self.lastIndex = true, false, false, 1
+	self.following, self.selfPaused, self.waitWindow, self.lastIndex, self.offT = true, false, false, 1, 0
 	self.model = E.char.model
 	if not self.followOff then
 		self.followOff = E.pipe:add("PreRender", 238, "auto.follow", function(dt) self:followStep(dt) end, "autocomplete")
@@ -365,7 +366,15 @@ function AutoComplete:followFrame(dt)
 		climbing = state == CLIMBING, look = cam and cam.CFrame.LookVector or hrp.CFrame.LookVector,
 		shiftLocked = pilot:shiftLocked(), dt = dt or 1 / 60 }
 	local c = self.drive:update(s)
-	if c.event == "arrived" then self:stopRun("Arrived") return end
+	if c.event == "arrived" then
+		-- (a shift-lock move last: keys let go and shift lock tapped off first, so the run ends with it off; 2 s at most)
+		if self.lockedByRun and (pilot:shiftLocked() or pilot.tapT) then
+			self.offT = (self.offT or 0) + s.dt
+			if self.offT < AutoComplete.LOCK_OFF_TIME then pilot:apply({}, s.dt) return end
+		end
+		self:stopRun("Arrived")
+		return
+	end
 	if c.event == "stuck" then self:stopRun("Stuck: " .. tostring(c.reason)) return end
 	if c.event == "replan" then self:replan(tostring(c.reason)) return end
 	if c.shiftLock then self.lockedByRun = true end
