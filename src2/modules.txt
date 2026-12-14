@@ -55,6 +55,7 @@ world/trajectory/draw
 world/trajectory
 world/auto/floors
 world/auto/moves
+world/auto/route
 world/kit/clock
 world/kit/vanishers
 world/kit/objects
