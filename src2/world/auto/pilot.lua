@@ -1,0 +1,112 @@
+-- ================================================================================================
+--  AUTO COMPLETE: PILOT  (TASpectrum world, 3.24, docs/superpowers/specs/2026-12-14-auto-complete-design.md): what
+--  world/auto/drive decides, done for real: W / A / S / D / Space pressed and released with the executor's keypress /
+--  keyrelease (only on a change; nothing is pressed while the Roblox window isn't active), shift lock switched with a
+--  LeftShift tap (Roblox's own shift lock key), the camera turned about the character's head at most TURN_RATE a second
+--  (the rate the planner's sim checked the moves with), and the keys the user presses watched so following can hand
+--  control back.
+-- ================================================================================================
+local Env = import("platform/env")
+local Sim = import("world/trajectory/sim")
+
+local Pilot = {}
+Pilot.__index = Pilot
+Pilot.TURN_RATE = Sim.SCRIPT_TURN -- (radians a second)
+Pilot.TAP = 0.1 -- (seconds LeftShift is held for a shift lock switch)
+Pilot.RETRY = 0.5 -- (seconds before another LeftShift tap when shift lock didn't change)
+Pilot.OWN = 0.5 -- (seconds a key the pilot pressed or released still counts as its own when Roblox reports it)
+Pilot.VK = { W = 0x57, A = 0x41, S = 0x53, D = 0x44, Space = 0x20, LeftShift = 0xA0 }
+local KEYS = { { "W", "w" }, { "A", "a" }, { "S", "s" }, { "D", "d" }, { "Space", "space" } }
+
+function Pilot.new(E)
+	return setmetatable({ E = E, held = {}, recent = {}, tapT = nil, waitT = 0, wanted = nil }, Pilot)
+end
+
+local function active(self)
+	return self.E.inputs == nil or self.E.inputs:windowActive()
+end
+
+function Pilot:send(name, down)
+	local f = down and Env.keypress or Env.keyrelease
+	self.recent[name] = os.clock()
+	if f then pcall(f, Pilot.VK[name]) end
+end
+
+function Pilot:shiftLocked()
+	local cs = self.E.cs
+	if not cs then return false end
+	local ok, on = pcall(cs.isShiftlocked, cs)
+	return ok and on == true
+end
+
+-- the keys and shift lock a drive command wants (dt: this frame's length, for the LeftShift tap)
+function Pilot:apply(c, dt)
+	local on = active(self)
+	for _, k in ipairs(KEYS) do
+		local name, want = k[1], c[k[2]] == true
+		if want ~= (self.held[name] == true) then
+			if want then
+				if on then self:send(name, true); self.held[name] = true end
+			else
+				self:send(name, false); self.held[name] = nil
+			end
+		end
+	end
+	-- (shift lock: a LeftShift tap when the state differs from the one wanted, again after RETRY if it didn't change)
+	if self.tapT then
+		self.tapT = self.tapT + dt
+		if self.tapT >= Pilot.TAP - 1e-9 then self:send("LeftShift", false); self.held.LeftShift, self.tapT = nil, nil end
+	end
+	local want = c.shiftLock == true
+	if want ~= self.wanted then self.wanted, self.waitT = want, math.huge end
+	if want ~= self:shiftLocked() then
+		self.waitT = self.waitT + dt
+		if self.waitT >= Pilot.RETRY and not self.tapT and on then
+			self:send("LeftShift", true)
+			self.held.LeftShift, self.tapT, self.waitT = true, 0, 0
+		end
+	else
+		self.waitT = 0
+	end
+end
+
+-- lets go of every key the pilot holds (safe to call again)
+function Pilot:releaseAll()
+	for name in pairs(self.held) do self:send(name, false) end
+	self.held, self.tapT, self.wanted = {}, nil, nil
+end
+
+-- turns the camera about pivot (the character's head) towards the flat direction look, at most TURN_RATE * dt;
+-- the pitch, distance and roll are kept
+function Pilot:turn(look, dt, pivot)
+	local cam = workspace.CurrentCamera
+	if not (cam and look) then return end
+	local want = Vector3.new(look.X, 0, look.Z)
+	local cur = cam.CFrame.LookVector
+	cur = Vector3.new(cur.X, 0, cur.Z)
+	if want.Magnitude < 1e-6 or cur.Magnitude < 1e-6 then return end
+	want, cur = want.Unit, cur.Unit
+	local ang = math.atan2(cur:Cross(want).Y, cur:Dot(want))
+	local cap = Pilot.TURN_RATE * dt
+	if math.abs(ang) > cap then ang = ang > 0 and cap or -cap end
+	if math.abs(ang) < 1e-9 then return end
+	local p = pivot or cam.Focus.Position
+	cam.CFrame = CFrame.new(p) * CFrame.Angles(0, ang, 0) * CFrame.new(-p) * cam.CFrame
+end
+
+-- calls onUserKey(keyCode) for a keyboard key the user pressed (not one the pilot holds or just sent, not while
+-- typing); returns a function that stops watching
+function Pilot:watch(onUserKey)
+	local uis = Env.svc("UserInputService")
+	if not uis then return function() end end
+	local conn = uis.InputBegan:Connect(function(inp)
+		if inp.UserInputType ~= Enum.UserInputType.Keyboard then return end
+		local name = inp.KeyCode.Name
+		if self.held[name] or (self.recent[name] and os.clock() - self.recent[name] < Pilot.OWN) then return end
+		if self.E.typing and self.E.typing:active(inp) then return end
+		onUserKey(inp.KeyCode)
+	end)
+	return function() conn:Disconnect() end
+end
+
+return Pilot

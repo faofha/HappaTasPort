@@ -1,0 +1,142 @@
+-- ================================================================================================
+-- TASpectrum 3.24, Auto Complete step 3: the pilot (world/auto/pilot): real key presses for W / A / S / D / Space,
+-- shift lock taps (LeftShift), the camera turned at most 360 degrees a second, and the keys the user presses (headless)
+-- ================================================================================================
+check(boot(30), "boots")
+local E = getgenv().__TASpectrum_T.engine
+local Pilot = __T3("world/auto/pilot")
+local Sim = __T3("world/trajectory/sim")
+local function logOf(kind, vk)
+	local n = 0
+	for _, e in ipairs(M.inputLog) do if e[1] == kind and e[2] == vk then n = n + 1 end end
+	return n
+end
+local function cmd(t)
+	t = t or {}
+	return { w = t.w or false, a = t.a or false, s = t.s or false, d = t.d or false, space = t.space or false,
+		shiftLock = t.shiftLock or false, look = t.look or Vector3.xAxis }
+end
+
+section("keys")
+do
+	M.inputLog = {}
+	M.windowActive = true
+	local p = Pilot.new(E)
+	p:apply(cmd({ w = true }), 1 / 60)
+	p:apply(cmd({ w = true }), 1 / 60)
+	eq(logOf("keypress", 0x57), 1, "W pressed once while held")
+	eq(p.held.W, true, "held.W")
+	p:apply(cmd({ space = true }), 1 / 60)
+	eq(logOf("keyrelease", 0x57), 1, "W released")
+	eq(logOf("keypress", 0x20), 1, "Space pressed")
+	p:apply(cmd({ a = true, d = true }), 1 / 60)
+	eq(logOf("keypress", 0x41) + logOf("keypress", 0x44), 2, "A and D")
+	eq(logOf("keyrelease", 0x20), 1, "Space released")
+	p:releaseAll()
+	p:releaseAll()
+	eq(logOf("keyrelease", 0x41), 1, "releaseAll releases A once")
+	eq(logOf("keyrelease", 0x44), 1, "and D once")
+	eq(next(p.held), nil, "nothing held")
+end
+
+section("shift lock")
+do
+	M.inputLog = {}
+	M.mouseIcon = ""
+	local p = Pilot.new(E)
+	eq(p:shiftLocked(), false, "off at the start")
+	p:apply(cmd({ shiftLock = true }), 1 / 60)
+	eq(logOf("keypress", 0xA0), 1, "wanted on: LeftShift pressed")
+	for _ = 1, 3 do p:apply(cmd({ shiftLock = true }), 1 / 60) end
+	eq(logOf("keyrelease", 0xA0), 0, "held for TAP (still down after 3 frames)")
+	for _ = 1, 4 do p:apply(cmd({ shiftLock = true }), 1 / 60) end
+	eq(logOf("keyrelease", 0xA0), 1, "released after TAP")
+	for _ = 1, 10 do p:apply(cmd({ shiftLock = true }), 1 / 60) end
+	eq(logOf("keypress", 0xA0), 1, "no second tap while the state catches up")
+	M.mouseIcon = "rbxasset://textures/MouseLockedCursor.png"
+	eq(p:shiftLocked(), true, "shift lock on")
+	for _ = 1, 40 do p:apply(cmd({ shiftLock = true }), 1 / 60) end
+	eq(logOf("keypress", 0xA0), 1, "none once it is on")
+	p:apply(cmd({ shiftLock = false }), 1 / 60)
+	eq(logOf("keypress", 0xA0), 2, "wanted off: another tap")
+	for _ = 1, 40 do p:apply(cmd({ shiftLock = false }), 1 / 60) end
+	eq(logOf("keypress", 0xA0), 3, "tried again after 0.5 s when it didn't change")
+	M.mouseIcon = ""
+	p:releaseAll()
+end
+
+section("camera turn")
+do
+	local cam = workspace.CurrentCamera
+	local pivot = Vector3.new(0, 10, 0)
+	local function setCam(yaw)
+		cam.CFrame = CFrame.new(pivot) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(math.rad(-20), 0, 0) * CFrame.new(0, 0, 12)
+	end
+	local function yaw()
+		local l = cam.CFrame.LookVector
+		return math.deg(math.atan2(-l.X, -l.Z))
+	end
+	setCam(0)
+	local p = Pilot.new(E)
+	local before = cam.CFrame
+	local dist0 = (cam.CFrame.Position - pivot).Magnitude
+	local pitch0 = cam.CFrame.LookVector.Y
+	p:turn(Vector3.new(-1, 0, 0), 1 / 60, pivot)
+	near(yaw(), 6, 1e-3, "6 degrees in a 1/60 s frame")
+	near((cam.CFrame.Position - pivot).Magnitude, dist0, 1e-4, "same distance")
+	near(cam.CFrame.LookVector.Y, pitch0, 1e-6, "same pitch")
+	near(cam.CFrame.UpVector:Dot(Vector3.yAxis), before.UpVector:Dot(Vector3.yAxis), 1e-6, "no roll")
+	setCam(0)
+	p:turn(Vector3.new(-1, 0, 0), 1 / 240, pivot)
+	near(yaw(), 1.5, 1e-3, "1.5 degrees in a 1/240 s frame")
+	setCam(0)
+	local look = CFrame.Angles(0, math.rad(4), 0):VectorToWorldSpace(Vector3.new(0, 0, -1))
+	p:turn(look, 1 / 60, pivot)
+	near(yaw(), 4, 1e-3, "no overshoot: stops on the look")
+	eq(Pilot.TURN_RATE, Sim.SCRIPT_TURN, "the same rate the planner checked with")
+end
+
+section("the user's keys")
+do
+	M.inputLog = {}
+	local p = Pilot.new(E)
+	local got = {}
+	local off = p:watch(function(kc) got[#got + 1] = kc.Name end)
+	p:apply(cmd({ w = true }), 1 / 60)
+	M.pressKey(Enum.KeyCode.W); M.releaseKey(Enum.KeyCode.W)
+	eq(#got, 0, "our own W isn't the user's")
+	p.recent.W = os.clock() - 10 -- (W held for a long time: still ours)
+	M.pressKey(Enum.KeyCode.W); M.releaseKey(Enum.KeyCode.W)
+	eq(#got, 0, "a W held for long is still ours")
+	M.pressKey(Enum.KeyCode.A); M.releaseKey(Enum.KeyCode.A)
+	eq(got[1], "A", "A is reported")
+	p:apply(cmd({ shiftLock = true }), 1 / 60)
+	M.pressKey(Enum.KeyCode.LeftShift); M.releaseKey(Enum.KeyCode.LeftShift)
+	eq(#got, 1, "our own LeftShift tap isn't the user's")
+	E.typing.rebinding = true
+	M.pressKey(Enum.KeyCode.K); M.releaseKey(Enum.KeyCode.K)
+	E.typing.rebinding = false
+	eq(#got, 1, "nothing while typing")
+	off()
+	M.pressKey(Enum.KeyCode.B); M.releaseKey(Enum.KeyCode.B)
+	eq(#got, 1, "nothing after the watch is off")
+	p:releaseAll()
+end
+
+section("window")
+do
+	M.inputLog = {}
+	M.windowActive = false
+	local wasOn = E.settings:get("windowGuarding")
+	E.settings:set("windowGuarding", 1)
+	local p = Pilot.new(E)
+	p:apply(cmd({ w = true, space = true, shiftLock = true }), 1 / 60)
+	eq(#M.inputLog, 0, "inactive window: nothing sent")
+	M.windowActive = true
+	p:apply(cmd({ w = true }), 1 / 60)
+	eq(logOf("keypress", 0x57), 1, "active again: W pressed")
+	p:releaseAll()
+	E.settings:set("windowGuarding", wasOn)
+end
+
+finish()
