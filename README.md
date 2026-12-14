@@ -4,7 +4,7 @@ TASpectrum (formerly HappaTAS) as **one client-side Luau script** for Roblox exe
 (tool-assisted speedrun) runs frame by frame and saves them as compact `.tas` files in
 `<executor workspace>/TASpectrum/<PlaceId>/`.
 
-**Latest version: TASpectrum V3.22**: two interfaces, HappaTAS (V2's menu, the default) and Tasability, with a
+**Latest version: TASpectrum V3.23**: two interfaces, HappaTAS (V2's menu, the default) and Tasability, with a
 Show Trajectory line that follows Roblox's own character rules at your frame rate, an exact slow-motion speed hack and Glide Manipulation, on top of TASpectrum 3.0 (then called TASpectrum), a rewrite
 from scratch of HappaTAS V2.38.17 with a library for your runs and smaller files that save faster. Every V2
 feature stays, and your old runs and settings carry over.
@@ -111,9 +111,12 @@ key, More button or help topic for them, and the MicroProfiler never starts ther
   Older runs load with no changes.
 - **Auto Complete** (HappaTAS's Auto tab, Tasability's AUTO tab): Pick target, then click a spot in the world (Esc
   cancels); Start reads the parts around you and the spot and plans the easiest route of walks, jumps and falls
-  there, a little each frame, and draws it in the TAS path's colours. Every jump and fall on it is tried first with
-  the trajectory's own rules. Clear removes it. This first step only shows the route (the character doesn't move
-  yet) and knows nothing about kill bricks, moving parts or buttons yet.
+  there, a little each frame, and draws it in the TAS path's colours. Every move on it is tried first with the
+  trajectory's own rules: jumps from further back, to the side, late off the edge (headhitters) or letting go in the
+  air; wraps round blocks, stickouts and cylinders (shift lock for tight ones); truss climbs; walls block walks;
+  cylinder tops are floors. "Pathfinding..." shows at the bottom while it looks; any key (or two taps on a phone)
+  cancels. Clear removes it. It only shows the route so far (the character doesn't move yet) and knows nothing about
+  kill bricks, moving parts or buttons yet.
 - **Speed hack** (Settings > Speed hack): slow motion while recording (0.1x - 1x), like a video played
   slower. The character (walking, turning, jumps, coyote time), gravity, animations, the camera's
   zoom and the world (constraints, conveyors, bounce pads, swings, kit timers) change speed; the run is saved
@@ -305,9 +308,13 @@ of V2's size. Versions 1 - 5 are V2's (v5: kit events and the speed hack factor,
 
 ## Version history (short)
 
-The update log in the script (HappaTAS's More page, Tasability's MORE tab) shows V3.22 ("Auto Complete: route preview"), V3.21 ("More physics values"), V3.20 ("Physics tab shows your values"), V3.19 ("Faster trajectory"), V3.18 ("Kit slow motion, physics boxes, trajectory fixes"), V3.17 ("Trajectory: Hip Height and Max Slope"), V3.16 ("Physics tab"), V3.15 ("Client object and kit fixes"), V3.14 ("Optimization fixes")
+The update log in the script (HappaTAS's More page, Tasability's MORE tab) shows V3.23 ("Auto Complete: wraps, stickout and cylinder wraps, headhitters, truss climbs" and two more lines), V3.22 ("Auto Complete: route preview"), V3.21 ("More physics values"), V3.20 ("Physics tab shows your values"), V3.19 ("Faster trajectory"), V3.18 ("Kit slow motion, physics boxes, trajectory fixes"), V3.17 ("Trajectory: Hip Height and Max Slope"), V3.16 ("Physics tab"), V3.15 ("Client object and kit fixes"), V3.14 ("Optimization fixes")
 and V3.13 ("Release"); the history is below.
 
+- **HappaTAS V3.23**: Auto Complete plans smarter: wraps round blocks, stickouts and cylinders (with shift lock
+  for tight ones), headhitters (a late jump), truss climbs, jumps from the side or further back, walks checked for
+  walls, round cylinder tops. "Pathfinding..." at the bottom of the screen while it plans; any key, or two taps on a
+  phone, cancels. Still a preview only.
 - **HappaTAS V3.22**: Auto Complete, first step: an Auto tab (Pick target, Start, Clear) plans a route of walks,
   jumps and falls from your character to a spot you click and draws it in the TAS path's colours. Every jump and
   fall is checked with the trajectory's rules first. The character doesn't move along it yet.
