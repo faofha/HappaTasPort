@@ -82,6 +82,15 @@ function Recipes.run(step, r, body, world, slice)
 	st.state, st.timer, st.climb, st.slopeHold, st.spin = "Running", nil, nil, nil, 0
 	st.floorNormal = a.normal
 	st.autoRotate = true
+	-- (a takeoff where the body would stand inside something: the sim's casts don't see what they start in)
+	if world.overlap then
+		local box = body.box or Vector3.new(2, 2, 1)
+		local face = (r.script[1] and r.script[1].face) and flat(r.script[1].face).Unit or r.dir
+		local size = Vector3.new(math.max(0.1, box.X - 0.2), math.max(0.1, box.Y - 0.5), math.max(0.1, box.Z - 0.2))
+		if world.overlap(CFrame.lookAt(st.pos + Vector3.new(0, 0.25, 0), st.pos + Vector3.new(0, 0.25, 0) + face), size) then
+			return nil, false, { blocked = true }
+		end
+	end
 	-- (only as long as a jump to that height can fly, plus some slack: most checks are of moves that miss)
 	local v = (body.jumpSpeed or 50) * Sim.JUMP_SCALE
 	local g = body.gravity or 196.2
@@ -117,27 +126,119 @@ local function missOf(over, info)
 	return "short"
 end
 
+-- ------------------------------------------------------------------------------------------------ wraps
+Recipes.CLEAR = 1.1 -- (studs the path keeps from a blocker's corner, each way: half the body's width and a little)
+Recipes.CLEAR_LOCK = 0.6 -- (the same with shift lock, the body side on: half its depth and a little)
+Recipes.WRAP_SIDES = { 0, 1.5, -1.5 } -- (studs along a's edge from the takeoff nearest the first corner)
+
+-- the corners of what's in the way, seen from above: { pos, out (the corner's outward direction, both axes) }. A
+-- standing cylinder or a ball as the square round it, lined up with the jump
+local function corners(part, base)
+	local cf, size = part.CFrame, part.Size
+	local c = Vector3.new(cf.Position.X, 0, cf.Position.Z)
+	local round = nil
+	if part:IsA("Part") and part.Shape == Enum.PartType.Ball then round = math.min(size.X, size.Y, size.Z) / 2 end
+	if part:IsA("Part") and part.Shape == Enum.PartType.Cylinder and math.abs(cf.RightVector.Y) > 0.98 then
+		round = math.min(size.Y, size.Z) / 2
+	end
+	local U, V, hu, hv
+	if round then
+		U, V, hu, hv = base, Vector3.new(-base.Z, 0, base.X), round, round
+	else
+		local axes, half = { cf.RightVector, cf.UpVector, cf.LookVector }, { size.X / 2, size.Y / 2, size.Z / 2 }
+		local up = 1
+		for i = 2, 3 do if math.abs(axes[i].Y) > math.abs(axes[up].Y) then up = i end end
+		local ia, ib = up % 3 + 1, (up + 1) % 3 + 1
+		U, V = flat(axes[ia]), flat(axes[ib])
+		hu, hv = half[ia] * U.Magnitude, half[ib] * V.Magnitude
+		U = U.Magnitude > 1e-6 and U.Unit or Vector3.xAxis
+		V = V.Magnitude > 1e-6 and V.Unit or Vector3.zAxis
+	end
+	local out = {}
+	for _, su in ipairs({ 1, -1 }) do
+		for _, sv in ipairs({ 1, -1 }) do
+			out[#out + 1] = { pos = c + U * (hu * su) + V * (hv * sv), out = U * su + V * sv }
+		end
+	end
+	return out, c
+end
+
+-- the ways round `blocker` (the part a plain run of this move hit): past its corners on either side, from takeoffs
+-- along a's edge, the body facing its way or side on with shift lock (a narrow gap). Shortest first
+function Recipes.wraps(step, body, blocker)
+	local a, b = step.from, step.to
+	local base = dirOf(step.p, step.q, flat(b.c - a.c))
+	local perp = Vector3.new(-base.Z, 0, base.X)
+	local cs, centre = corners(blocker, base)
+	local ws = math.max(body.walkSpeed or 16, 1e-3)
+	local list = {}
+	for _, side in ipairs({ 1, -1 }) do
+		for _, lock in ipairs({ false, true }) do
+			local clr = lock and Recipes.CLEAR_LOCK or Recipes.CLEAR
+			local way = {}
+			for _, k in ipairs(cs) do
+				if (k.pos - centre):Dot(perp) * side > 1e-6 then way[#way + 1] = k.pos + k.out * clr end
+			end
+			table.sort(way, function(x, y) return x:Dot(base) < y:Dot(base) end)
+			if #way > 0 then
+				local first = Floors.nearest(a, way[1], M.EDGE)
+				for _, k in ipairs(Recipes.WRAP_SIDES) do
+					local p = Floors.nearest(a, first + base * k, M.EDGE)
+					local aim = Floors.nearest(b, way[#way], M.EDGE)
+					local face = lock and (perp * -side) or nil
+					local script, at, len = {}, flat(p), 0
+					for i, w in ipairs(way) do
+						script[i] = { t = len / ws, toward = Vector3.new(w.X, p.Y, w.Z), tap = i == 1 or nil, face = face }
+						len = len + (flat(w) - at).Magnitude
+						at = flat(w)
+					end
+					script[#script + 1] = { t = len / ws, toward = aim, face = face }
+					len = len + (flat(aim) - at).Magnitude
+					-- (no farther than a running jump flies, a stud to spare)
+					if len <= M.reach(body, aim.Y - p.Y) + 1 then
+						list[#list + 1] = { name = lock and "wrap lock" or "wrap", p = p, aim = aim, dir = dirOf(p, way[1], base),
+							run = true, script = script, technique = true, len = len + (lock and 0.5 or 0) }
+					end
+				end
+			end
+		end
+	end
+	table.sort(list, function(x, y) return x.len < y.len end)
+	return list
+end
+
 -- tries the recipes in order until one lands on step.to (at most MAX_SIMS); the first one's miss picks which of the
 -- rest can help (a recipe's `when`: a farther-back takeoff only after flying over b, a late jump after falling short or
 -- hitting the head...). On success step gets p, script, time, recipe (its name), recipes (the list) and index, and the
 -- points are returned
 function Recipes.find(step, body, world, slice, list)
-	local sims, miss = 0, nil
-	for i, r in ipairs(list) do
-		if sims >= Recipes.MAX_SIMS then break end
-		local pts, over, info = nil, false, nil
-		if not miss or not r.when or string.find(" " .. r.when .. " ", " " .. miss .. " ", 1, true) then
-			sims = sims + 1
-			pts, over, info = Recipes.run(step, r, body, world, slice)
-			if not miss and not pts then miss = missOf(over, info) end
+	local sims, miss, blocker = 0, nil, nil
+	local function try(rs)
+		for i, r in ipairs(rs) do
+			if sims >= Recipes.MAX_SIMS then return nil end
+			local pts, over, info = nil, false, nil
+			if r.technique or not miss or not r.when or string.find(" " .. r.when .. " ", " " .. miss .. " ", 1, true) then
+				pts, over, info = Recipes.run(step, r, body, world, slice)
+				-- (a takeoff inside something isn't run: it costs no sim and says nothing about the miss)
+				local ran = not (info and info.blocked)
+				if ran then sims = sims + 1 end
+				if ran and not miss and not pts then miss = missOf(over, info) end
+				if not pts and not blocker and info then blocker = info.wallPart or info.ceilingPart end
+			end
+			if pts then
+				step.p, step.script, step.time, step.recipe = r.p, r.script, pts.t[#pts], r.name
+				step.recipes, step.index, step.technique = rs, i, r.technique == true
+				return pts
+			end
 		end
-		if pts then
-			step.p, step.script, step.time, step.recipe = r.p, r.script, pts.t[#pts], r.name
-			step.recipes, step.index = list, i
-			return pts
-		end
+		return nil
 	end
-	return nil
+	local pts = try(list)
+	-- (techniques only when nothing plain worked and something was in the way: going round it)
+	if not pts and blocker and step.kind ~= "fall" and blocker ~= step.from.part and blocker ~= step.to.part then
+		pts = try(Recipes.wraps(step, body, blocker))
+	end
+	return pts
 end
 
 -- marks the route's jumps tight or not: tight when the recipe used misses from a takeoff nudged SLOP studs back or to
@@ -145,8 +246,10 @@ end
 function Recipes.tighten(steps, body, world, slice)
 	for _, step in ipairs(steps) do
 		step.tight = false
-		local r = step.kind == "jump" and step.recipes and step.recipes[step.index]
-		if r then
+		local r = step.kind ~= "walk" and step.kind ~= "fall" and step.recipes and step.recipes[step.index]
+		if r and r.technique then
+			step.tight = true -- (a technique always lines up first)
+		elseif r then
 			local side = Vector3.new(-r.dir.Z, 0, r.dir.X)
 			for _, off in ipairs({ -r.dir, side, -side }) do
 				local p = Floors.nearest(step.from, r.p + off * Recipes.SLOP, 0)

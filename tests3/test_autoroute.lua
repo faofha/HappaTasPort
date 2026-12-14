@@ -172,6 +172,26 @@ do
 	clear()
 end
 
+section("a wrap in a route, and walking round beats it (3.23)")
+do
+	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(-3, Y, 0))
+	local g = part("G", Vector3.new(6, 1, 6), Vector3.new(3, Y, 0))
+	part("Block", Vector3.new(2, 12, 6), Vector3.new(0, Y + 6.5, 0))
+	local r = plan(map(), s, Vector3.new(-4, top(s), 0), g, Vector3.new(4, top(g), 0))
+	eq(r.reached, true, "reached")
+	eq(kinds(r), "wrap,walk", "a wrap round the block")
+	clear()
+	s = part("S", Vector3.new(6, 1, 6), Vector3.new(-3, Y, 0))
+	g = part("G", Vector3.new(6, 1, 6), Vector3.new(3, Y, 0))
+	part("Block", Vector3.new(2, 12, 4), Vector3.new(0, Y + 6.5, -1)) -- (z -3 .. 1)
+	part("C", Vector3.new(14, 1, 4), Vector3.new(0, Y, 5)) -- (a way round: touching both, past the block)
+	-- (walks on one floor are straight lines: from (-4, 0) the walk to the way round would clip the block's corner)
+	r = plan(map(), s, Vector3.new(-4, top(s), 2), g, Vector3.new(4, top(g), 0))
+	eq(r.reached, true, "reached the long way")
+	check(not kinds(r):find("wrap"), "walked round instead of wrapping (" .. kinds(r) .. ")")
+	clear()
+end
+
 section("the line")
 do
 	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))

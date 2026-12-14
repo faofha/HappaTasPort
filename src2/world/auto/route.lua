@@ -16,7 +16,7 @@ local Recipes = import("world/auto/recipes")
 
 local Route = {}
 Route.__index = Route
-Route.PENALTY = { walk = 0, jump = 0.25, fall = 0.1 }
+Route.PENALTY = { walk = 0, jump = 0.25, fall = 0.1, wrap = 3 } -- (wrap: any technique, 3.23: only when nothing plain works)
 -- (after PATIENCE sims the search leans towards the target: the straight line's time counts GREED times. Until then
 -- it finds the cheapest route, but on a big map that opens every floor as close as the target first: live, 554 of
 -- 900 small blocks and 1920 sims of ~5 ms each, 20 s of planning)
@@ -64,7 +64,10 @@ function Route.clearWalk(world, body, from, to)
 	local box = body.box or Vector3.new(2, 2, 1)
 	local lift = Vector3.new(0, (body.ground or 3) + 0.25, 0)
 	local size = Vector3.new(math.max(0.1, box.X - 0.2), math.max(0.1, box.Y - 0.5), math.max(0.1, box.Z - 0.2))
-	return world.cast(CFrame.lookAt(from + lift, from + lift + fd), size, d) == nil
+	local cf = CFrame.lookAt(from + lift, from + lift + fd)
+	-- (a cast doesn't see what it starts in: the body standing inside something is no walk either)
+	if world.overlap and world.overlap(cf, size) then return false end
+	return world.cast(cf, size, d) == nil
 end
 
 function Route.new(map, startFloor, startPos, goalFloor, goalPos, body, world)
@@ -79,18 +82,20 @@ function Route:edge(a, b)
 	local e = row[b]
 	if e ~= nil then return e end
 	local step = Moves.link(a, b, a.c, self.body)
+	-- (a walk with a wall in the way is tried as a jump: its variations and the ways round the wall)
+	if step and step.kind == "walk" and not Route.clearWalk(self.world, self.body, step.p, step.q) then step.kind = "jump" end
 	if step and step.kind ~= "walk" then
 		local pts = Moves.check(step, self.body, self.world, self.slice)
 		if pts then
 			step.points = pts
 			local last = pts[#pts]
 			step.land = Vector3.new(last.X, Floors.heightAt(b, last.X, last.Z), last.Z)
+			if step.technique then step.kind = "wrap" end
 		else
 			step = nil
 		end
 	elseif step then
 		step.land = step.q
-		if not Route.clearWalk(self.world, self.body, step.p, step.q) then step = nil end
 	end
 	row[b] = step or false
 	return row[b]

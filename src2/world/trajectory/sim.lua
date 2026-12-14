@@ -561,6 +561,7 @@ function Sim.run(st, input, world, opts)
 							local room, hit = ceiling(dy, t)
 							if room then
 								info.ceiling = true
+								if not info.ceilingPart then info.ceilingPart = hit and hit.part end
 								local e = hit.part and effect(hit.part)
 								if e and e.kind == "bounce" then
 									bounce(e)

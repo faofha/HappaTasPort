@@ -110,4 +110,83 @@ do
 	clear()
 end
 
+local function outside(pts, blk, label)
+	local c, h = blk.Position, blk.Size / 2
+	for i, p in ipairs(pts or {}) do
+		if math.abs(p.X - c.X) < h.X and math.abs(p.Z - c.Z) < h.Z and math.abs(p.Y - c.Y) < h.Y + 1 then
+			check(false, label .. ": point " .. i .. " inside the blocker")
+			return
+		end
+	end
+	check(pts ~= nil, label .. ": the path goes round")
+end
+
+section("a simple wrap: a block across the join of two floors")
+do
+	local a = part("A", Vector3.new(6, 1, 6), Vector3.new(-3, Y, 0))
+	local b = part("B", Vector3.new(6, 1, 6), Vector3.new(3, Y, 0))
+	local blk = part("Block", Vector3.new(2, 12, 6), Vector3.new(0, Y + 6.5, 0))
+	world = E.trajectory:world()
+	local step = link(a, b)
+	step.kind = "jump"
+	local pts = Moves.check(step, body, world)
+	check(pts ~= nil, "found")
+	check(step.recipe and step.recipe:sub(1, 4) == "wrap", "a wrap (" .. tostring(step.recipe) .. ")")
+	eq(step.technique, true, "marked a technique")
+	outside(pts, blk, "simple wrap")
+	clear()
+end
+
+section("a stickout wrap: a plate across the gap at head height")
+do
+	local a = part("A", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	local b = part("B", Vector3.new(6, 1, 6), Vector3.new(9, Y, 0))
+	part("Pillar", Vector3.new(3, 20, 2), Vector3.new(5, Y + 10, 7))
+	local plate = part("Plate", Vector3.new(3, 6, 8), Vector3.new(5, Y + 8, 2)) -- (over the gap from jump head height up, too tall to land on, from the pillar out to z -2)
+	world = E.trajectory:world()
+	local step = link(a, b)
+	local pts = Moves.check(step, body, world)
+	check(pts ~= nil, "found")
+	check(step.recipe and step.recipe:sub(1, 4) == "wrap", "a wrap (" .. tostring(step.recipe) .. ")")
+	outside(pts, plate, "stickout")
+	local minZ = math.huge
+	for _, p in ipairs(pts or {}) do minZ = math.min(minZ, p.Z) end
+	check(minZ < -2, "round the plate's free end, not into the pillar (" .. minZ .. ")")
+	clear()
+end
+
+section("a cylinder wrap")
+do
+	local a = part("A", Vector3.new(6, 1, 6), Vector3.new(-3, Y, 0))
+	local b = part("B", Vector3.new(6, 1, 6), Vector3.new(3, Y, 0))
+	local cyl = part("Cyl", Vector3.new(12, 4, 4), Vector3.new(0, Y + 6.5, 0))
+	cyl.Shape = Enum.PartType.Cylinder
+	cyl.CFrame = CFrame.new(0, Y + 6.5, 0) * CFrame.Angles(0, 0, math.pi / 2)
+	world = E.trajectory:world()
+	local step = link(a, b)
+	step.kind = "jump"
+	local pts = Moves.check(step, body, world)
+	check(pts ~= nil, "found round the cylinder")
+	check(step.recipe and step.recipe:sub(1, 4) == "wrap", "a wrap (" .. tostring(step.recipe) .. ")")
+	clear()
+end
+
+section("shift lock: the narrow side through a 1.6-stud slot")
+do
+	local a = part("A", Vector3.new(6, 1, 8), Vector3.new(-3, Y, 0))
+	local b = part("B", Vector3.new(6, 1, 8), Vector3.new(3, Y, 0))
+	part("B1", Vector3.new(2, 12, 4.8), Vector3.new(0, Y + 6.5, -1.6)) -- (z -4 .. 0.8)
+	part("B2", Vector3.new(2, 12, 1.6), Vector3.new(0, Y + 6.5, 3.2)) -- (z 2.4 .. 4: a 1.6 slot between)
+	part("Back", Vector3.new(20, 12, 1), Vector3.new(0, Y + 6.5, -4.5))
+	world = E.trajectory:world()
+	local step = link(a, b)
+	step.kind = "jump"
+	local pts = Moves.check(step, body, world)
+	check(pts ~= nil, "found through the slot")
+	local faced = false
+	for _, seg in ipairs(step.script or {}) do if seg.face then faced = true end end
+	check(faced, "with shift lock (" .. tostring(step.recipe) .. ")")
+	clear()
+end
+
 finish()

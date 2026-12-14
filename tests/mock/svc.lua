@@ -1371,6 +1371,15 @@ do
 	local function overlap(c1, h1, c2, h2)
 		return math.abs(c1.X - c2.X) <= h1.X + h2.X and math.abs(c1.Y - c2.Y) <= h1.Y + h2.Y and math.abs(c1.Z - c2.Z) <= h1.Z + h2.Z
 	end
+	-- (a part's half size as an axis-aligned box: a cylinder as turned, so a standing one is a pillar, 3.23)
+	local function halfOf(p)
+		local half = p.Size / 2
+		if p.Shape ~= Enum.PartType.Cylinder then return half end
+		local cr, cu, cl = p.CFrame.RightVector, p.CFrame.UpVector, p.CFrame.LookVector
+		return Vector3.new(math.abs(cr.X) * half.X + math.abs(cu.X) * half.Y + math.abs(cl.X) * half.Z,
+			math.abs(cr.Y) * half.X + math.abs(cu.Y) * half.Y + math.abs(cl.Y) * half.Z,
+			math.abs(cr.Z) * half.X + math.abs(cu.Z) * half.Y + math.abs(cl.Z) * half.Z)
+	end
 	M.boxQueries = 0
 	C.Workspace.Methods.GetPartBoundsInBox = function(_, cf, size, params)
 		M.boxQueries = M.boxQueries + 1
@@ -1378,7 +1387,7 @@ do
 		local m = M.boundsMargin or 0
 		local out, h = {}, size / 2 + Vector3.new(m, m, m)
 		for _, p in ipairs(candidates(params)) do
-			if overlap(cf.Position, h, p.Position, p.Size / 2) then out[#out + 1] = p end
+			if overlap(cf.Position, h, p.Position, halfOf(p)) then out[#out + 1] = p end
 		end
 		return out
 	end
@@ -1442,9 +1451,10 @@ do
 	local function sweep(o, h, dir, params)
 		local best, bestT, bestN = nil, math.huge, nil
 		for _, p in ipairs(candidates(params)) do
-			local ph = p.Size / 2 + h
+			local half = halfOf(p)
+			local ph = half + h
 			local c = p.Position
-			if not overlap(o, h, c, p.Size / 2) then
+			if not overlap(o, h, c, half) then
 				local tmin, tmax, nAx, nSign = 0, 1, nil, 0
 				local ok = true
 				for _, ax in ipairs({ "X", "Y", "Z" }) do
