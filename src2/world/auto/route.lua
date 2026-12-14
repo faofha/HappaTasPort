@@ -56,12 +56,18 @@ end
 
 -- can the body walk straight from `from` to `to` (floor points)? Its torso box, a little narrower and lifted half a
 -- stud so a step up isn't a wall, cast along the walk at root height (3.23: a walk between touching floors went
--- through a block standing on their join)
-function Route.clearWalk(world, body, from, to)
+-- through a block standing on their join). short: studs before `to` the check stops (the walk to a jump's takeoff:
+-- the pose at the takeoff is the sim's, and the box carried up to it reached past it and clipped a wall beside it)
+function Route.clearWalk(world, body, from, to, short)
+	local box = body.box or Vector3.new(2, 2, 1)
+	if short then
+		local fl = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
+		local len = fl.Magnitude
+		to = len > short and from + (to - from) * ((len - short) / len) or from
+	end
 	local d = to - from
 	local fd = Vector3.new(d.X, 0, d.Z)
 	if fd.Magnitude < 1e-3 or not world or not world.cast then return true end
-	local box = body.box or Vector3.new(2, 2, 1)
 	local lift = Vector3.new(0, (body.ground or 3) + 0.25, 0)
 	local size = Vector3.new(math.max(0.1, box.X - 0.2), math.max(0.1, box.Y - 0.5), math.max(0.1, box.Z - 0.2))
 	local cf = CFrame.lookAt(from + lift, from + lift + fd)
@@ -118,7 +124,9 @@ function Route:run(slice)
 	local maxGap = Moves.reach(self.body, -50) + 1
 	local function moveCost(a, step, time) return cost[a] + flatDist(at[a], step.p) / ws + time + (Route.PENALTY[step.kind] or 0) end
 	-- (the walk from where the character arrived on a to the move's takeoff must be clear too)
-	local function reachable(a, step) return Route.clearWalk(self.world, self.body, at[a], step.p) end
+	local box = self.body.box or Vector3.new(2, 2, 1)
+	local short = math.max(box.X, box.Z) / 2
+	local function reachable(a, step) return Route.clearWalk(self.world, self.body, at[a], step.p, short) end
 	local function offer(b, c, land, fromA, step)
 		if c < (cost[b] or math.huge) then
 			cost[b] = c
