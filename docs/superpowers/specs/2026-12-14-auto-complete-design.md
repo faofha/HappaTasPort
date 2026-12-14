@@ -198,6 +198,22 @@ All of them, each as its own move type with a player-style recipe and a sim chec
 Each recipe is a timed key-and-camera script. Recipes need the trajectory sim to run **changing input over time**
 (see "What's left to the builder").
 
+### 7. Buttons that make platforms appear, and timer buttons
+
+- The EToH kit's buttons (world/buttons: press state and the timer's time left are saved per frame and put back on
+  rewind) are route moves: "go and press this button" changes the world. The map reads which parts each button turns
+  on (or off) from the kit's own button setup, so those parts become floors (or stop being floors) after the press.
+- The route search then plans over the world as it will be: a floor that only exists after a press can be used only
+  on a route that presses the button first. A button that turns parts off can be pressed to open a way.
+- **Timer buttons:** the parts only stay for the timer's length. A route through them is accepted only if the sim
+  times show the character gets across before the timer runs out (with a small safety margin). Pressing again to
+  restart the timer, or waiting for a timer to end (parts that a press turns OFF), are moves too.
+- In normal mode, if a timed section can't be made at normal pace, the route may hurry through it (no pauses, straight
+  lines) rather than give up; if even that is too slow, that route is dropped and "too slow for the timer" is shown
+  when nothing else works.
+- Other games' buttons: not used as route moves (they can't be put back on rewind, see "Buttons and other world
+  changes" above).
+
 ## Speed hack (my call)
 
 Auto Complete always runs at 1x: while it runs, Speed Hack / Frame Step are off in Create even when the settings have
@@ -211,6 +227,7 @@ step before it is tested: the first plan covers step 1 only, in detail)
 3. Danger: the test dummy, learning from real touches, teleport steps, rewind and reroute.
 4. Techniques, one at a time (wraps first).
 5. Waiting for timed / moving parts, if not already covered by 1 - 2.
+6. Buttons: kit buttons as route moves, platforms they turn on / off, timer buttons with the time limit.
 
 ## What's left to the builder
 
