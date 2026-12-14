@@ -5,7 +5,8 @@
 --  top's rectangle seen from above: centre c, horizontal axes u / v, half extents hu / hv (an approximation for parts
 --  tilted about two axes at once). Meshes and unions use their bounding box: a script can't read their collision
 --  shape. Pure maths on part properties; Map reads the parts in a box.
---  floor = { part, c (the top's centre), u, v, hu, hv, y (c.Y), normal (the top's up), truss }
+--  floor = { part, c (the top's centre), u, v, hu, hv, y (c.Y), normal (the top's up), truss, round? (3.23: a standing
+--  cylinder's top is the circle of this radius around c) }
 -- ================================================================================================
 local Floors = {}
 
@@ -26,6 +27,28 @@ local function wedgeOf(part, cf, size)
 		hv = size.Z / 2 * flatLen(l), y = cf.Position.Y, normal = normal, truss = false }
 end
 
+Floors.STRIP = 0.25 -- (a lying cylinder's floor: this share of its radius each side of the top line, ~14 degrees)
+Floors.UPRIGHT = 10 -- (degrees from vertical a cylinder's axis may lean and still have a round top)
+
+-- (Roblox's cylinder runs along its X axis, radius min(Size.Y, Size.Z) / 2: standing, a round top; lying, a strip
+-- along the top line; leaning, nothing to stand on)
+function Floors.cylinder(part, cf, size)
+	local axis, r = cf.RightVector, math.min(size.Y, size.Z) / 2
+	if math.abs(axis.Y) >= math.cos(math.rad(Floors.UPRIGHT)) then
+		local up = axis.Y > 0 and axis or -axis
+		local c = cf.Position + up * size.X / 2
+		return { part = part, c = c, u = Vector3.xAxis, v = Vector3.zAxis, hu = r, hv = r, y = c.Y, normal = Vector3.yAxis,
+			truss = false, round = r }
+	end
+	if math.abs(axis.Y) <= math.sin(math.rad(Floors.UPRIGHT)) then
+		local c = cf.Position + Vector3.yAxis * r
+		local u = level(axis)
+		return { part = part, c = c, u = u, v = Vector3.new(-u.Z, 0, u.X), hu = size.X / 2 * flatLen(axis), hv = r * Floors.STRIP,
+			y = c.Y, normal = Vector3.yAxis, truss = false }
+	end
+	return nil
+end
+
 -- the walkable top of part, nil if it has none (not CanCollide, a ball, or steeper than maxSlope degrees)
 function Floors.of(part, maxSlope)
 	-- (Terrain is a BasePart too, but its CFrame and Size say nothing about where its ground is)
@@ -33,6 +56,7 @@ function Floors.of(part, maxSlope)
 	local isPart = part:IsA("Part")
 	if isPart and part.Shape == Enum.PartType.Ball then return nil end
 	local cf, size = part.CFrame, part.Size
+	if isPart and part.Shape == Enum.PartType.Cylinder then return Floors.cylinder(part, cf, size) end
 	if part:IsA("WedgePart") then return wedgeOf(part, cf, size) end
 	local axes = { cf.RightVector, cf.UpVector, cf.LookVector }
 	local half = { size.X / 2, size.Y / 2, size.Z / 2 }
@@ -60,12 +84,19 @@ end
 function Floors.inside(f, pos, margin)
 	local m = margin or 0
 	local dx, dz = pos.X - f.c.X, pos.Z - f.c.Z
+	if f.round then return dx * dx + dz * dz <= math.max(f.round - m, 0) ^ 2 + 1e-9 end
 	return math.abs(dx * f.u.X + dz * f.u.Z) <= f.hu - m + 1e-9 and math.abs(dx * f.v.X + dz * f.v.Z) <= f.hv - m + 1e-9
 end
 
 -- the point of the outline shrunk by margin closest to pos, at the top's height
 function Floors.nearest(f, pos, margin)
 	local m = margin or 0
+	if f.round then
+		local d = Vector3.new(pos.X - f.c.X, 0, pos.Z - f.c.Z)
+		local r = math.max(f.round - m, 0)
+		if d.Magnitude > r then d = d.Unit * r end
+		return Vector3.new(f.c.X + d.X, f.y, f.c.Z + d.Z)
+	end
 	local ru, rv = math.max(f.hu - m, 0), math.max(f.hv - m, 0)
 	local dx, dz = pos.X - f.c.X, pos.Z - f.c.Z
 	local a = math.clamp(dx * f.u.X + dz * f.u.Z, -ru, ru)
@@ -88,7 +119,7 @@ end
 
 -- the horizontal distance between the two outlines (0 when they overlap): alternating nearest points
 function Floors.gap(a, b)
-	if not separated(a, b) then return 0 end
+	if not a.round and not b.round and not separated(a, b) then return 0 end
 	local p = Floors.nearest(a, b.c, 0)
 	local q = Floors.nearest(b, p, 0)
 	for _ = 1, 6 do

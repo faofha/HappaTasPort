@@ -53,6 +53,19 @@ local function pop(h)
 	return top[1]
 end
 
+-- can the body walk straight from `from` to `to` (floor points)? Its torso box, a little narrower and lifted half a
+-- stud so a step up isn't a wall, cast along the walk at root height (3.23: a walk between touching floors went
+-- through a block standing on their join)
+function Route.clearWalk(world, body, from, to)
+	local d = to - from
+	local fd = Vector3.new(d.X, 0, d.Z)
+	if fd.Magnitude < 1e-3 or not world or not world.cast then return true end
+	local box = body.box or Vector3.new(2, 2, 1)
+	local lift = Vector3.new(0, (body.ground or 3) + 0.25, 0)
+	local size = Vector3.new(math.max(0.1, box.X - 0.2), math.max(0.1, box.Y - 0.5), math.max(0.1, box.Z - 0.2))
+	return world.cast(CFrame.lookAt(from + lift, from + lift + fd), size, d) == nil
+end
+
 function Route.new(map, startFloor, startPos, goalFloor, goalPos, body, world)
 	return setmetatable({ map = map, start = startFloor, startPos = startPos, goal = goalFloor, goalPos = goalPos,
 		body = body, world = world, result = nil, pairs = {} }, Route)
@@ -76,6 +89,7 @@ function Route:edge(a, b)
 		end
 	elseif step then
 		step.land = step.q
+		if not Route.clearWalk(self.world, self.body, step.p, step.q) then step = nil end
 	end
 	row[b] = step or false
 	return row[b]
@@ -94,6 +108,8 @@ function Route:run(slice)
 	local heap = {}
 	local maxGap = Moves.reach(self.body, -50) + 1
 	local function moveCost(a, step, time) return cost[a] + flatDist(at[a], step.p) / ws + time + (Route.PENALTY[step.kind] or 0) end
+	-- (the walk from where the character arrived on a to the move's takeoff must be clear too)
+	local function reachable(a, step) return Route.clearWalk(self.world, self.body, at[a], step.p) end
 	local function offer(b, c, land, fromA, step)
 		if c < (cost[b] or math.huge) then
 			cost[b] = c
@@ -120,7 +136,7 @@ function Route:run(slice)
 				heap = {}
 				for _, e in ipairs(old) do local it = e[1]; push(heap, it, it[2] + greed * flatDist(it[7], goalPos) / ws) end
 			end
-			if step then offer(b, moveCost(a, step, step.time), step.land, a, step) end
+			if step and reachable(a, step) then offer(b, moveCost(a, step, step.time), step.land, a, step) end
 		else
 			closed[b] = true
 			at[b], from[b] = item[3], item[4]
@@ -132,7 +148,7 @@ function Route:run(slice)
 					local row = self.pairs[a]
 					local known = row and row[n]
 					if known ~= nil then
-						if known then offer(n, moveCost(a, known, known.time), known.land, a, known) end
+						if known and reachable(a, known) then offer(n, moveCost(a, known, known.time), known.land, a, known) end
 					else
 						local link = Moves.link(a, n, a.c, self.body)
 						if not link then
@@ -140,10 +156,10 @@ function Route:run(slice)
 							row[n] = false
 						elseif link.kind == "walk" then
 							local step = self:edge(a, n)
-							offer(n, moveCost(a, step, step.time), step.land, a, step)
+							if step and reachable(a, step) then offer(n, moveCost(a, step, step.time), step.land, a, step) end
 						else
 							local guess = moveCost(a, link, flatDist(link.p, link.q) / ws)
-							if guess < (cost[n] or math.huge) then
+							if guess < (cost[n] or math.huge) and reachable(a, link) then
 								push(heap, { n, guess, nil, nil, a, nil, link.q }, guess + greed * flatDist(link.q, goalPos) / ws)
 							end
 						end
@@ -159,6 +175,7 @@ function Route:run(slice)
 		local best = math.huge
 		for _, f in ipairs(order) do
 			local n = Floors.nearest(f, goalPos, Moves.EDGE)
+			if not Route.clearWalk(self.world, self.body, at[f], n) then n = at[f] end
 			local d = (n - goalPos).Magnitude
 			if d < best then best, last, endPos = d, f, n end
 			if slice and os.clock() > slice.sliceEnd then coroutine.yield() end

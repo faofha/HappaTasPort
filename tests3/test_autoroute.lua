@@ -148,6 +148,30 @@ do
 	clear()
 end
 
+section("a block between touching floors: no walk through it (3.23)")
+do
+	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	local g = part("G", Vector3.new(6, 1, 6), Vector3.new(6, Y, 0))
+	part("Block", Vector3.new(2, 10, 6), Vector3.new(3, Y + 5.5, 0))
+	local r = plan(map(), s, Vector3.new(-1, top(s), 0), g, Vector3.new(7, top(g), 0))
+	check(kinds(r) ~= "walk,walk", "not a walk through the block (" .. kinds(r) .. ")")
+	clear()
+end
+
+section("a pillar on one floor: walks go round or not at all (review)")
+do
+	local s = part("S", Vector3.new(30, 1, 6), Vector3.new(0, Y, 0))
+	part("Pillar", Vector3.new(2, 10, 6), Vector3.new(5, Y + 5.5, 0))
+	local g = part("G", Vector3.new(6, 1, 6), Vector3.new(20, Y, 0))
+	local r = plan(map(), s, Vector3.new(-10, top(s), 0), g, Vector3.new(20, top(g), 0))
+	for i, st in ipairs(r.steps) do
+		local function across(u, v) return u and v and math.min(u.X, v.X) < 6 and math.max(u.X, v.X) > 4 end
+		local crosses = across(st.at, st.p) or (st.kind == "walk" and across(st.p, st.q))
+		check(not crosses, "step " .. i .. " (" .. st.kind .. ") doesn't walk through the pillar")
+	end
+	clear()
+end
+
 section("the line")
 do
 	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
