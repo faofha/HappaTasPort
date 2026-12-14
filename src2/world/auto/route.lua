@@ -57,13 +57,17 @@ end
 -- can the body walk straight from `from` to `to` (floor points)? Its torso box, a little narrower and lifted half a
 -- stud so a step up isn't a wall, cast along the walk at root height (3.23: a walk between touching floors went
 -- through a block standing on their join). short: studs before `to` the check stops (the walk to a jump's takeoff:
--- the pose at the takeoff is the sim's, and the box carried up to it reached past it and clipped a wall beside it)
-function Route.clearWalk(world, body, from, to, short)
+-- the pose at the takeoff is the sim's, and the box carried up to it reached past it and clipped a wall beside it).
+-- skip: studs after `from` it starts (the walk on from a landing: the pose there is the sim's too; live 3.25, the
+-- box turned towards the next spot clipped the wall the jump had just passed)
+function Route.clearWalk(world, body, from, to, short, skip)
 	local box = body.box or Vector3.new(2, 2, 1)
-	if short then
-		local fl = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
-		local len = fl.Magnitude
-		to = len > short and from + (to - from) * ((len - short) / len) or from
+	local len = Vector3.new(to.X - from.X, 0, to.Z - from.Z).Magnitude
+	if (short or 0) + (skip or 0) > 0 then
+		if len <= (short or 0) + (skip or 0) then return true end
+		local a, b = from, to
+		if skip then from = a + (b - a) * (skip / len) end
+		if short then to = a + (b - a) * ((len - short) / len) end
 	end
 	local d = to - from
 	local fd = Vector3.new(d.X, 0, d.Z)
@@ -126,7 +130,9 @@ function Route:run(slice)
 	-- (the walk from where the character arrived on a to the move's takeoff must be clear too)
 	local box = self.body.box or Vector3.new(2, 2, 1)
 	local short = math.max(box.X, box.Z) / 2
-	local function reachable(a, step) return Route.clearWalk(self.world, self.body, at[a], step.p, short) end
+	local width = math.max(box.X, box.Z)
+	-- (from a landing the first body width is the sim's: see Route.clearWalk's skip)
+	local function reachable(a, step) return Route.clearWalk(self.world, self.body, at[a], step.p, short, a ~= self.start and width or nil) end
 	local function offer(b, c, land, fromA, step)
 		if c < (cost[b] or math.huge) then
 			cost[b] = c
@@ -140,7 +146,7 @@ function Route:run(slice)
 		local b = item[1]
 		if closed[b] then
 			-- (already reached more cheaply)
-		elseif b == goal and not item[5] and b ~= self.start and not Route.clearWalk(self.world, self.body, item[3], goalPos) then
+		elseif b == goal and not item[5] and b ~= self.start and not Route.clearWalk(self.world, self.body, item[3], goalPos, nil, width) then
 			-- (an arrival on the goal floor with something in the way of the spot: another arrival may get there)
 			cost[b] = nil
 		elseif item[5] then

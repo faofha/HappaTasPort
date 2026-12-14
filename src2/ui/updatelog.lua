@@ -5,6 +5,7 @@
 local UpdateLog = {}
 
 UpdateLog.ENTRIES = {
+	{ heading = "V3.26", bullets = { "Auto Complete: the walk on from a landing beside a wall counts" } },
 	{ heading = "V3.25", bullets = { "Auto Complete: finds shift-lock wraps that take off beside a wall" } },
 	{ heading = "V3.24", bullets = { "Auto Complete: follows the route (real keys, smooth camera, shift-lock wraps)" } },
 	{ heading = "V3.23", bullets = { "Auto Complete: wraps, stickout and cylinder wraps, headhitters, truss climbs",

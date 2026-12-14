@@ -1380,6 +1380,20 @@ do
 			math.abs(cr.Y) * half.X + math.abs(cu.Y) * half.Y + math.abs(cl.Y) * half.Z,
 			math.abs(cr.Z) * half.X + math.abs(cu.Z) * half.Y + math.abs(cl.Z) * half.Z)
 	end
+	-- (M.turnedBounds: the query box turned by its CFrame, as Roblox does, against the parts' axis-aligned boxes;
+	-- separating axes = the world axes and the query box's own, enough for boxes turned about Y. Off by default: the
+	-- older suites were written against the unturned box. Live 3.25: a box turned at a landing clipped a wall corner)
+	local function turnedOverlap(cf, h, c2, h2)
+		local axes = { Vector3.xAxis, Vector3.yAxis, Vector3.zAxis, cf.RightVector, cf.UpVector, cf.LookVector }
+		local r, u, l = cf.RightVector * h.X, cf.UpVector * h.Y, cf.LookVector * h.Z
+		local d = c2 - cf.Position
+		for _, ax in ipairs(axes) do
+			local ra = math.abs(r:Dot(ax)) + math.abs(u:Dot(ax)) + math.abs(l:Dot(ax))
+			local rb = math.abs(ax.X) * h2.X + math.abs(ax.Y) * h2.Y + math.abs(ax.Z) * h2.Z
+			if math.abs(d:Dot(ax)) > ra + rb then return false end
+		end
+		return true
+	end
 	M.boxQueries = 0
 	C.Workspace.Methods.GetPartBoundsInBox = function(_, cf, size, params)
 		M.boxQueries = M.boxQueries + 1
@@ -1387,7 +1401,9 @@ do
 		local m = M.boundsMargin or 0
 		local out, h = {}, size / 2 + Vector3.new(m, m, m)
 		for _, p in ipairs(candidates(params)) do
-			if overlap(cf.Position, h, p.Position, halfOf(p)) then out[#out + 1] = p end
+			local hit
+			if M.turnedBounds then hit = turnedOverlap(cf, h, p.Position, halfOf(p)) else hit = overlap(cf.Position, h, p.Position, halfOf(p)) end
+			if hit then out[#out + 1] = p end
 		end
 		return out
 	end
