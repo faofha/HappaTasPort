@@ -19,7 +19,12 @@
 --              stepsPerFrame? (when no frameSteps), autoRotate? (false: shift lock / first person), spin? (its
 --              turning speed, rad/s about +Y) }
 --    input = { move (horizontal, length up to 1), jump (held the whole time), tap (one jump at the start, if it can:
---              the red line) }
+--              the red line) }, or input = { script = { seg, ... } } (Auto Complete's moves, 3.23): seg = { t (seconds
+--              from the start, ascending, the first 0), move? (as above; none: no keys), toward? (a point: the move is
+--              the flat direction to it, worked out each frame), tap? (Space pressed at the segment's start), jump?
+--              (Space held through the segment), face? (shift lock: the body faces this flat direction) }; the
+--              segment is picked at each frame's start
+--    info = { jumped, cut, look, wall? (a wall stopped the body), wallPart?, climbed? (a truss was grabbed) }
 --    world = { ray(origin, dir, t) -> { pos, normal, part, vel?, carry? }?, cast(cf, size, dir, t) -> { pos, normal,
 --              dist, part, vel?, carry? }? (t = the step's game time from the start: moving parts are asked where they
 --              will be then; vel = that surface's speed, carry = it carries a character standing on it),
@@ -186,8 +191,11 @@ function Sim.run(st, input, world, opts)
 	-- first person (autoRotate false) keep the camera's facing. With no facing given it faces the walk at once)
 	local turning = st.autoRotate ~= false and st.cf ~= nil
 	local spin, turnE = turning and (st.spin or 0) or 0, 0
-	if st.autoRotate ~= false and not st.cf and input.move and flat(input.move).Magnitude > 1e-6 then
-		rot = CFrame.lookAt(Vector3.zero, flat(input.move).Unit)
+	local script, segI = input.script, 1
+	local firstMove = input.move
+	if script and script[1] then firstMove = script[1].face or script[1].move end
+	if st.autoRotate ~= false and not st.cf and firstMove and flat(firstMove).Magnitude > 1e-6 then
+		rot = CFrame.lookAt(Vector3.zero, flat(firstMove).Unit)
 	end
 	local turnBox = Vector3.new(math.max(0.1, box.X - WALL_SHRINK), box.Y, math.max(0.1, box.Z - WALL_SHRINK))
 	local pressN = nil -- (the wall the body pressed on during the last frame's steps: its face's normal, flat)
@@ -267,6 +275,26 @@ function Sim.run(st, input, world, opts)
 			if opts.slice and os.clock() > opts.slice.sliceEnd then coroutine.yield() end
 			local t0 = i * h
 			local wants = input.jump or (input.tap and t0 < Sim.TAP_HOLD - 1e-9)
+			local seg = nil
+			if script then
+				-- (the frame's segment of the script: its keys, its facing)
+				while script[segI + 1] and script[segI + 1].t <= t0 + 1e-9 do segI = segI + 1 end
+				seg = script[segI]
+				local m = seg.move
+				if seg.toward then
+					local d = flat(seg.toward - pos)
+					m = d.Magnitude > 1e-3 and d.Unit or nil
+				end
+				move = m and flat(m) or Vector3.zero
+				target = (move.Magnitude > 1e-6 and move.Unit or Vector3.zero) * (ws * math.min(1, move.Magnitude))
+				wants = seg.jump or (seg.tap and t0 - seg.t < Sim.TAP_HOLD - 1e-9) or false
+				if seg.face and flat(seg.face).Magnitude > 1e-6 then
+					if not climb then rot = CFrame.lookAt(Vector3.zero, flat(seg.face).Unit) end
+					turning, spin = false, 0
+				else
+					turning = st.autoRotate ~= false
+				end
+			end
 			-- ---------------------------------------------------------------- the frame: sensors, states, targets
 			if launchLeft <= 1e-9 then
 				f = Sense.floor(world, pos, rot, box, f.found and f.normal.Y or 1, f.found, vel.Y, t0, WALL_UP, legs, ground)
@@ -354,6 +382,7 @@ function Sim.run(st, input, world, opts)
 				i = i + 1
 				local t = (i - 1) * h
 				local pressed = input.jump or (input.tap and i == 1) -- (a jump launcher fires on the press)
+				if seg then pressed = seg.jump or (seg.tap and math.abs(t - seg.t) < h / 2 + 1e-9) or false end
 				if grabWait > 0 then grabWait = grabWait - h end
 				if denseLeft > 0 then denseLeft = denseLeft - h end
 				local landing = false
@@ -453,6 +482,7 @@ function Sim.run(st, input, world, opts)
 					local wallPart, wallN
 					pos, hv, wallPart, wallN = moveFlat(world, pos, hv * h, hv, rot, box, math.max(minUp, WALL_UP), clear, t, top)
 					if wallN and flat(wallN).Magnitude > 1e-6 then pressN = flat(wallN).Unit end
+					if wallPart and not info.wall then info.wall, info.wallPart = true, wallPart end
 					vel = Vector3.new(hv.X, vel.Y, hv.Z)
 					local wallE = wallPart and effect(wallPart)
 					if wallE and wallE.kind == "bounce" then bounce(wallE) end
@@ -473,6 +503,7 @@ function Sim.run(st, input, world, opts)
 					end
 					local function grab(nrm, e, p, k)
 						climb, climbContact, launchLeft, launchNext = { n = nrm, top = e.top, p = p, fromFloor = f.found == true }, 0, 0, nil
+						info.climbed = true
 						hs.state, hs.timer, pushDone = "Climbing", 0, false
 						rot, spin, turnE = CFrame.lookAt(Vector3.zero, -climb.n), 0, 0
 						-- (the grab is one step of the controller toward the climbing speed, the speed along the truss stays:
