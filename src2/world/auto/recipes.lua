@@ -146,7 +146,7 @@ function Recipes.climb(step, body)
 		local gap = flat(mid - p).Magnitude - (math.max(b.hu, b.hv) + 0.5)
 		for _, jump in ipairs({ gap > 0.5, gap <= 0.5 }) do
 			list[#list + 1] = { name = jump and "climb jump" or "climb", p = p, aim = mid, dir = dirOf(p, mid, base), run = true,
-				span = span, script = { { t = 0, toward = mid, tap = jump or nil } } }
+				span = span, climb = true, script = { { t = 0, toward = mid, tap = jump or nil } } }
 		end
 	end
 	return list
@@ -223,13 +223,17 @@ function Recipes.wraps(step, body, blocker)
 					-- (no farther than a running jump flies, a stud to spare)
 					if len <= M.reach(body, aim.Y - p.Y) + 1 then
 						list[#list + 1] = { name = lock and "wrap lock" or "wrap", p = p, aim = aim, dir = dirOf(p, way[1], base),
-							run = true, script = script, technique = true, len = len + (lock and 0.5 or 0) }
+							run = true, script = script, technique = true, lock = lock, len = len }
 					end
 				end
 			end
 		end
 	end
-	table.sort(list, function(x, y) return x.len < y.len end)
+	-- (shortest first, but every plain wrap before the shift-lock ones: shift lock only when nothing else fits)
+	table.sort(list, function(x, y)
+		if x.lock ~= y.lock then return not x.lock end
+		return x.len < y.len
+	end)
 	return list
 end
 
@@ -251,6 +255,8 @@ function Recipes.find(step, body, world, slice, list)
 				if ran and not miss and not pts then miss = missOf(over, info) end
 				if not pts and not blocker and info then blocker = info.wallPart or info.ceilingPart end
 			end
+			-- (a climb that got onto the truss and still didn't top out: the others won't either)
+			if not pts and r.climb and info and info.climbed then return nil end
 			if pts then
 				step.p, step.script, step.time, step.recipe = r.p, r.script, pts.t[#pts], r.name
 				step.recipes, step.index, step.technique = rs, i, r.technique == true
@@ -261,9 +267,10 @@ function Recipes.find(step, body, world, slice, list)
 	end
 	local pts = try(list)
 	-- (techniques only when nothing plain worked and something was in the way: going round it)
-	if not pts and blocker and step.kind ~= "fall" and blocker ~= step.from.part and blocker ~= step.to.part then
+	if not pts and blocker and step.kind ~= "fall" and step.kind ~= "climb" and blocker ~= step.from.part and blocker ~= step.to.part then
 		pts = try(Recipes.wraps(step, body, blocker))
 	end
+	step.sims = sims
 	return pts
 end
 
@@ -279,7 +286,7 @@ function Recipes.tighten(steps, body, world, slice)
 			local side = Vector3.new(-r.dir.Z, 0, r.dir.X)
 			for _, off in ipairs({ -r.dir, side, -side }) do
 				local p = Floors.nearest(step.from, r.p + off * Recipes.SLOP, 0)
-				local nudged = { name = r.name, p = p, aim = r.aim, dir = r.dir, run = r.run, script = r.script }
+				local nudged = { name = r.name, p = p, aim = r.aim, dir = r.dir, run = r.run, script = r.script, span = r.span }
 				if not Recipes.run(step, nudged, body, world, slice) then step.tight = true break end
 			end
 		end

@@ -148,10 +148,10 @@ function AutoComplete:showOverlay(on)
 	end
 	if not self:canvas() then return end
 	local dots = math.floor((self.planT or 0) / AutoComplete.DOT_TIME) % 3 + 1
-	local main = label(self.gui, "AutoPathfinding", -40, 22)
+	local main = label(self.gui, "AutoPathfinding", -110, 22) -- (above the game's hotbar)
 	main.Text = "Pathfinding" .. string.rep(".", dots)
 	main.Visible = true
-	local hint = label(self.gui, "AutoCancelHint", -72, 16)
+	local hint = label(self.gui, "AutoCancelHint", -142, 16)
 	hint.Text = Touch.wanted(self.uis) and "Tap the screen twice to cancel" or "Press any key to cancel"
 	hint.Visible = true
 end

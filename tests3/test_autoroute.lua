@@ -207,6 +207,39 @@ do
 	clear()
 end
 
+section("the walk to the spot on the goal floor is checked too (review)")
+do
+	-- (G is cut in two by a wall; the jump from S lands on its near half, H's jump on the far half where the spot is)
+	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	local g = part("G", Vector3.new(20, 1, 6), Vector3.new(14, Y, 0)) -- (x 4 .. 24)
+	part("Wall", Vector3.new(1, 10, 6), Vector3.new(10, Y + 5.5, 0))
+	part("H", Vector3.new(30, 1, 4), Vector3.new(14, Y, 8)) -- (z 6 .. 10)
+	local r = plan(map(), s, Vector3.new(0, top(s), 0), g, Vector3.new(20, top(g), 0))
+	eq(r.reached, true, "reached")
+	local last = r.steps[#r.steps]
+	check(last.p.X > 10.5, "the last walk starts past the wall (from x " .. string.format("%.1f", last.p.X) .. ", " .. kinds(r) .. ")")
+	clear()
+end
+
+section("PATIENCE counts sims (review)")
+do
+	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	part("Wall", Vector3.new(1, 12, 12), Vector3.new(4.5, Y + 6.5, 0))
+	local g = part("G", Vector3.new(6, 1, 6), Vector3.new(9, Y, 0))
+	local Sim = __T3("world/trajectory/sim")
+	local Recipes = __T3("world/auto/recipes")
+	local real, tight, n = Sim.run, Recipes.tighten, 0
+	Sim.run = function(...) n = n + 1; return real(...) end
+	Recipes.tighten = function() end
+	local m = map()
+	local search = Route.new(m, m.byPart[s], Vector3.new(0, top(s), 0), m.byPart[g], Vector3.new(9, top(g), 0), body, E.trajectory:world())
+	search:run()
+	Sim.run, Recipes.tighten = real, tight
+	check(n > 2, "the wall costs several sims (" .. n .. ")")
+	eq(search.sims, n, "the search counts every sim")
+	clear()
+end
+
 section("the line")
 do
 	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))

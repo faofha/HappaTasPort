@@ -14239,7 +14239,7 @@ __mods["world/auto/recipes"] = function(import)
 			local gap = flat(mid - p).Magnitude - (math.max(b.hu, b.hv) + 0.5)
 			for _, jump in ipairs({ gap > 0.5, gap <= 0.5 }) do
 				list[#list + 1] = { name = jump and "climb jump" or "climb", p = p, aim = mid, dir = dirOf(p, mid, base), run = true,
-					span = span, script = { { t = 0, toward = mid, tap = jump or nil } } }
+					span = span, climb = true, script = { { t = 0, toward = mid, tap = jump or nil } } }
 			end
 		end
 		return list
@@ -14307,13 +14307,16 @@ __mods["world/auto/recipes"] = function(import)
 						len = len + (flat(aim) - at).Magnitude
 						if len <= M.reach(body, aim.Y - p.Y) + 1 then
 							list[#list + 1] = { name = lock and "wrap lock" or "wrap", p = p, aim = aim, dir = dirOf(p, way[1], base),
-								run = true, script = script, technique = true, len = len + (lock and 0.5 or 0) }
+								run = true, script = script, technique = true, lock = lock, len = len }
 						end
 					end
 				end
 			end
 		end
-		table.sort(list, function(x, y) return x.len < y.len end)
+		table.sort(list, function(x, y)
+			if x.lock ~= y.lock then return not x.lock end
+			return x.len < y.len
+		end)
 		return list
 	end
 	function Recipes.find(step, body, world, slice, list)
@@ -14329,6 +14332,7 @@ __mods["world/auto/recipes"] = function(import)
 					if ran and not miss and not pts then miss = missOf(over, info) end
 					if not pts and not blocker and info then blocker = info.wallPart or info.ceilingPart end
 				end
+				if not pts and r.climb and info and info.climbed then return nil end
 				if pts then
 					step.p, step.script, step.time, step.recipe = r.p, r.script, pts.t[#pts], r.name
 					step.recipes, step.index, step.technique = rs, i, r.technique == true
@@ -14338,9 +14342,10 @@ __mods["world/auto/recipes"] = function(import)
 			return nil
 		end
 		local pts = try(list)
-		if not pts and blocker and step.kind ~= "fall" and blocker ~= step.from.part and blocker ~= step.to.part then
+		if not pts and blocker and step.kind ~= "fall" and step.kind ~= "climb" and blocker ~= step.from.part and blocker ~= step.to.part then
 			pts = try(Recipes.wraps(step, body, blocker))
 		end
+		step.sims = sims
 		return pts
 	end
 	function Recipes.tighten(steps, body, world, slice)
@@ -14353,7 +14358,7 @@ __mods["world/auto/recipes"] = function(import)
 				local side = Vector3.new(-r.dir.Z, 0, r.dir.X)
 				for _, off in ipairs({ -r.dir, side, -side }) do
 					local p = Floors.nearest(step.from, r.p + off * Recipes.SLOP, 0)
-					local nudged = { name = r.name, p = p, aim = r.aim, dir = r.dir, run = r.run, script = r.script }
+					local nudged = { name = r.name, p = p, aim = r.aim, dir = r.dir, run = r.run, script = r.script, span = r.span }
 					if not Recipes.run(step, nudged, body, world, slice) then step.tight = true break end
 				end
 			end
@@ -14472,6 +14477,7 @@ __mods["world/auto/route"] = function(import)
 		if step and step.kind == "walk" and not Route.clearWalk(self.world, self.body, step.p, step.q) then step.kind = "jump" end
 		if step and step.kind ~= "walk" then
 			local pts = Moves.check(step, self.body, self.world, self.slice)
+			self.sims = (self.sims or 0) + (step.sims or 0)
 			if pts then
 				step.points = pts
 				local last = pts[#pts]
@@ -14490,7 +14496,8 @@ __mods["world/auto/route"] = function(import)
 		self.slice = slice
 		local ws = math.max(self.body.walkSpeed or 16, 1e-3)
 		local goal, goalPos = self.goal, self.goalPos
-		local greed, sims = 1, 0
+		local greed = 1
+		self.sims = 0
 		local cost, at, from, closed = { [self.start] = 0 }, {}, {}, {}
 		local order = {}
 		local heap = {}
@@ -14509,12 +14516,12 @@ __mods["world/auto/route"] = function(import)
 			local item = pop(heap)
 			local b = item[1]
 			if closed[b] then
+			elseif b == goal and not item[5] and b ~= self.start and not Route.clearWalk(self.world, self.body, item[3], goalPos) then
+				cost[b] = nil
 			elseif item[5] then
 				local a = item[5]
-				local fresh = self.pairs[a] == nil or self.pairs[a][b] == nil
 				local step = self:edge(a, b)
-				if fresh then sims = sims + 1 end
-				if greed == 1 and sims > Route.PATIENCE then
+				if greed == 1 and self.sims > Route.PATIENCE then
 					greed = Route.GREED
 					local old = heap
 					heap = {}
@@ -14725,10 +14732,10 @@ __mods["world/autocomplete"] = function(import)
 		end
 		if not self:canvas() then return end
 		local dots = math.floor((self.planT or 0) / AutoComplete.DOT_TIME) % 3 + 1
-		local main = label(self.gui, "AutoPathfinding", -40, 22)
+		local main = label(self.gui, "AutoPathfinding", -110, 22)
 		main.Text = "Pathfinding" .. string.rep(".", dots)
 		main.Visible = true
-		local hint = label(self.gui, "AutoCancelHint", -72, 16)
+		local hint = label(self.gui, "AutoCancelHint", -142, 16)
 		hint.Text = Touch.wanted(self.uis) and "Tap the screen twice to cancel" or "Press any key to cancel"
 		hint.Visible = true
 	end

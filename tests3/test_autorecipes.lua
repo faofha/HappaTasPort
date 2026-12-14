@@ -134,6 +134,12 @@ do
 	check(step.recipe and step.recipe:sub(1, 4) == "wrap", "a wrap (" .. tostring(step.recipe) .. ")")
 	eq(step.technique, true, "marked a technique")
 	outside(pts, blk, "simple wrap")
+	-- (live 3.23: shift-lock wraps sorted first by their tighter clearance; they come only after every plain wrap)
+	local ws, lastPlain, firstLock = Recipes.wraps(step, body, blk), 0, math.huge
+	for i, r in ipairs(ws) do
+		if r.name == "wrap" then lastPlain = i elseif firstLock == math.huge then firstLock = i end
+	end
+	check(lastPlain > 0 and lastPlain < firstLock, "every plain wrap before the shift-lock ones (" .. lastPlain .. ", " .. firstLock .. ")")
 	clear()
 end
 
@@ -216,13 +222,17 @@ do
 	local pts = Moves.check(step, body, world)
 	check(pts ~= nil, "a 50-stud truss climbed")
 	check(n <= Recipes.MAX_SIMS, "in at most MAX_SIMS sims (" .. n .. ")")
+	Recipes.tighten({ step }, body, world)
+	eq(step.tight, false, "a tall climb isn't tight (the nudged run keeps the climb's time, review)")
 	part("Lid", Vector3.new(8, 1, 8), Vector3.new(4, Y + 51, 0))
 	world = E.trajectory:world()
 	step = link(a, t)
 	local t0 = os.clock()
+	n = 0
 	pts = Moves.check(step, body, world)
 	Sim.run = real
 	eq(pts, nil, "a lid over the top: no climb")
+	check(n <= 2, "a climb that grabbed and failed isn't tried 6 times (" .. n .. " sims, review)")
 	check(os.clock() - t0 < 20, "and it ends")
 	clear()
 end

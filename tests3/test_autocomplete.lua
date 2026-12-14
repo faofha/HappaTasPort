@@ -218,6 +218,7 @@ do
 	eq(label("AutoCancelHint"), "Press any key to cancel", "the hint above it")
 	local a, b = E.auto.gui:FindFirstChild("AutoPathfinding"), E.auto.gui:FindFirstChild("AutoCancelHint")
 	check(a and b and b.Position.Y.Offset < a.Position.Y.Offset, "the hint is above")
+	check(a and a.Position.Y.Offset <= -100, "above the game's hotbar (live 3.23: it sat on the tool buttons)")
 	E.auto:clear()
 	fastAgain()
 	eq(label("AutoPathfinding"), nil, "gone when planning stops")

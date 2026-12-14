@@ -86,6 +86,7 @@ function Route:edge(a, b)
 	if step and step.kind == "walk" and not Route.clearWalk(self.world, self.body, step.p, step.q) then step.kind = "jump" end
 	if step and step.kind ~= "walk" then
 		local pts = Moves.check(step, self.body, self.world, self.slice)
+		self.sims = (self.sims or 0) + (step.sims or 0)
 		if pts then
 			step.points = pts
 			local last = pts[#pts]
@@ -108,7 +109,8 @@ function Route:run(slice)
 	local goal, goalPos = self.goal, self.goalPos
 	-- (heap items: { floor, cost, at, from, nil, nil, pos } checked, or { floor, cost, nil, nil, a, nil, pos } a jump /
 	-- fall not yet run in the sim, its cost a guess; pos = where the straight line to the target starts)
-	local greed, sims = 1, 0
+	local greed = 1
+	self.sims = 0 -- (sims run by the search's moves: after PATIENCE of them it leans towards the target)
 	local cost, at, from, closed = { [self.start] = 0 }, {}, {}, {}
 	local order = {}
 	local heap = {}
@@ -129,13 +131,14 @@ function Route:run(slice)
 		local b = item[1]
 		if closed[b] then
 			-- (already reached more cheaply)
+		elseif b == goal and not item[5] and b ~= self.start and not Route.clearWalk(self.world, self.body, item[3], goalPos) then
+			-- (an arrival on the goal floor with something in the way of the spot: another arrival may get there)
+			cost[b] = nil
 		elseif item[5] then
 			-- (a jump / fall the search wants: run it in the sim now)
 			local a = item[5]
-			local fresh = self.pairs[a] == nil or self.pairs[a][b] == nil
 			local step = self:edge(a, b)
-			if fresh then sims = sims + 1 end
-			if greed == 1 and sims > Route.PATIENCE then
+			if greed == 1 and self.sims > Route.PATIENCE then
 				-- (lean towards the target from now on: every waiting item gets its new key)
 				greed = Route.GREED
 				local old = heap
