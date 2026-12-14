@@ -57,6 +57,8 @@ world/auto/floors
 world/auto/recipes
 world/auto/moves
 world/auto/route
+world/auto/drive
+world/auto/pilot
 world/autocomplete
 world/kit/clock
 world/kit/vanishers

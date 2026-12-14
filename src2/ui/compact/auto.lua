@@ -1,6 +1,7 @@
 -- ================================================================================================
 --  TASABILITY AUTO  (TASpectrum ui, 3.22): the Tasability interface's AUTO page: Auto Complete's Pick target, Start
---  and Clear (world/autocomplete) in one section, and its status line, which follows the "autoStatus" event.
+--  and Clear (world/autocomplete) in one section, and its status line, which follows the "autoStatus" event. 3.24:
+--  Start reads Stop while Auto Complete plans or follows ("autoRunning"), and stops it then.
 -- ================================================================================================
 local W = import("ui/write")
 local K = import("ui/kit/base")
@@ -29,7 +30,10 @@ function TAuto.build(cp)
 		return b
 	end
 	self.pick = button(1, "Pick target", function(a) a:pick() end)
-	self.start = button(2, "Start", function(a) a:start() end)
+	self.start = button(2, "Start", function(a) a:toggle() end)
+	local function startLabel(busy) self.start:set(busy and "Stop" or "Start") end
+	startLabel(E.auto and E.auto:busy())
+	self.offs[#self.offs + 1] = E.bus:on("autoRunning", startLabel)
 	self.clear = button(3, "Clear", function(a) a:clear() end)
 	local status = K.text("TextLabel", "Status", sec.body)
 	status.LayoutOrder = 4

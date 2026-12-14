@@ -70,9 +70,9 @@ function Route.clearWalk(world, body, from, to)
 	return world.cast(cf, size, d) == nil
 end
 
-function Route.new(map, startFloor, startPos, goalFloor, goalPos, body, world)
+function Route.new(map, startFloor, startPos, goalFloor, goalPos, body, world, opts)
 	return setmetatable({ map = map, start = startFloor, startPos = startPos, goal = goalFloor, goalPos = goalPos,
-		body = body, world = world, result = nil, pairs = {} }, Route)
+		body = body, world = world, result = nil, pairs = {}, opts = opts or {} }, Route)
 end
 
 -- the move from a to b, worked out (and sim-checked) once per pair; false when there is none
@@ -85,6 +85,7 @@ function Route:edge(a, b)
 	-- (a walk with a wall in the way is tried as a jump: its variations and the ways round the wall)
 	if step and step.kind == "walk" and not Route.clearWalk(self.world, self.body, step.p, step.q) then step.kind = "jump" end
 	if step and step.kind ~= "walk" then
+		step.noLock = self.opts and self.opts.noLock or nil -- (planning for a game without shift lock)
 		local pts = Moves.check(step, self.body, self.world, self.slice)
 		self.sims = (self.sims or 0) + (step.sims or 0)
 		if pts then

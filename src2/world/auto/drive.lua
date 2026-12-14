@@ -1,0 +1,248 @@
+-- ================================================================================================
+--  AUTO COMPLETE: DRIVE  (TASpectrum world, 3.24, docs/superpowers/specs/2026-12-14-auto-complete-design.md): the
+--  follower's decisions, with no engine calls. Each frame it takes where the character is and answers which keys to
+--  hold (W / A / S / D, Space), where the camera should look, and whether shift lock should be on. It walks to each
+--  move's takeoff, lines up there only when the move is tight (or needs shift lock, or has no running start), plays the
+--  move's recipe script (world/auto/recipes) on its own clock from the frame the takeoff is passed, checks the landing
+--  and gives back an event: "arrived", "replan" (drift, a missed landing, stuck) or "stuck" (nothing to try).
+--  Phases: "walk" (a walk step), "approach" (to the run-up point, then along the move), "lineup", "script" (the move's
+--  keys while still on the floor), "air".
+-- ================================================================================================
+local Floors = import("world/auto/floors")
+local Sim = import("world/trajectory/sim")
+
+local Drive = {}
+Drive.__index = Drive
+Drive.RUNUP = 2 -- (studs of running start before a takeoff)
+Drive.ARRIVE = 0.6 -- (studs from a point that count as there)
+Drive.WALK_TURN = math.rad(45) -- (W only while the camera is this close to the way to go)
+Drive.ALIGN = math.rad(8) -- (lined up: the camera this close to the move's direction)
+Drive.SETTLE = 0.25 -- (seconds standing lined up before a tight move)
+Drive.TAP = 0.1 -- (seconds a tap holds Space = Sim.TAP_HOLD)
+Drive.DRIFT = 3 -- (studs off the way being walked: plan again)
+Drive.STUCK_TIME = 2 -- (seconds without getting STUCK_GAIN studs closer: plan again)
+Drive.STUCK_GAIN = 0.2
+Drive.LAND_Y = 1 -- (studs from the floor's top that count as standing on it)
+Drive.LAND_EDGE = 0.5 -- (studs past a floor's outline a landing still counts: the body is 2 wide)
+Drive.FALL_TIME = 0.5 -- (seconds off the floor while walking: fell)
+Drive.LINEUP_TIME = 3 -- (seconds to line up at most)
+Drive.AIR_SLACK = 3 -- (seconds past the move's planned time: stuck)
+
+local function flat(v) return Vector3.new(v.X, 0, v.Z) end
+local function unit(v, fallback)
+	local f = flat(v)
+	if f.Magnitude > 1e-6 then return f.Unit end
+	return fallback
+end
+local function angle(a, b)
+	local x, y = flat(a), flat(b)
+	if x.Magnitude < 1e-6 or y.Magnitude < 1e-6 then return math.pi end
+	return math.acos(math.clamp(x.Unit:Dot(y.Unit), -1, 1))
+end
+-- (flat distance from p to the segment a..b)
+local function segDist(p, a, b)
+	local ab, ap = flat(b - a), flat(p - a)
+	local len2 = ab:Dot(ab)
+	local t = len2 > 1e-9 and math.clamp(ap:Dot(ab) / len2, 0, 1) or 0
+	return (ap - ab * t).Magnitude
+end
+
+function Drive.new(steps, body)
+	local self = setmetatable({ steps = steps, body = body, ground = body.ground or 3, index = 0, phase = nil }, Drive)
+	self:enter(1)
+	return self
+end
+
+-- the recipe the follower plays for a step (one built from the step when the planner left none)
+local function recipeOf(step)
+	local r = step.recipes and step.recipes[step.index or 1]
+	if r then return r end
+	local dir = unit(step.q - step.p, Vector3.xAxis)
+	return { name = "step", p = step.p, aim = step.q, dir = dir, run = true,
+		script = step.script or { { t = 0, move = dir, tap = step.kind == "jump" or nil } } }
+end
+
+function Drive:enter(i)
+	self.index = i
+	local step = self.steps[i]
+	self.step = step
+	self.legFrom, self.best, self.bestT, self.offT = nil, math.huge, 0, 0
+	self.settle, self.lineT, self.clock, self.fresh, self.airborne, self.lined = 0, 0, nil, false, false, false
+	self.face, self.rec, self.leg = nil, nil, 1
+	if not step then return end
+	if step.kind == "walk" then
+		self.phase = "walk"
+		return
+	end
+	local r = recipeOf(step)
+	self.rec = r
+	self.dir = unit(r.dir or (r.aim - r.p), Vector3.xAxis)
+	for _, seg in ipairs(r.script or {}) do
+		if seg.face and flat(seg.face).Magnitude > 1e-6 then self.face = flat(seg.face).Unit break end
+	end
+	-- (a line-up first: a tight move, a shift-lock move, a standing jump)
+	self.tightNow = step.tight == true or self.face ~= nil or not r.run
+	self.runup = r.run and Floors.nearest(step.from, r.p - self.dir * Drive.RUNUP, 0) or r.p
+	self.phase = "approach"
+end
+
+local function cmd(look, w, a, s, d, space, lock)
+	return { w = w or false, a = a or false, s = s or false, d = d or false, space = space or false,
+		shiftLock = lock or false, look = look }
+end
+
+function Drive:fail(event, reason, s)
+	self.event = { w = false, a = false, s = false, d = false, space = false, shiftLock = false, look = s.look,
+		event = event, reason = reason }
+	return self.event
+end
+
+-- (an event, the frame's command, or nil to look again after moving to the next phase / step)
+function Drive:frame(s, dt)
+	local step, pos = self.step, s.pos
+	if not step then return self:fail("arrived", nil, s) end
+	if not self.legFrom then self.legFrom = pos end
+	local onFloor = s.onFloor and not s.climbing
+	local phase = self.phase
+	-- (walking phases: fell, stuck)
+	local function watch(dist)
+		if not onFloor then
+			self.offT = self.offT + dt
+			if self.offT > Drive.FALL_TIME then return "fell" end
+		else
+			self.offT = 0
+		end
+		if dist < self.best - Drive.STUCK_GAIN then
+			self.best, self.bestT = dist, 0
+		else
+			self.bestT = self.bestT + dt
+			if self.bestT > Drive.STUCK_TIME then return "stuck" end
+		end
+		return nil
+	end
+	if phase == "walk" then
+		local d = flat(step.q - pos)
+		if d.Magnitude <= Drive.ARRIVE then
+			if self.index >= #self.steps then return self:fail("arrived", nil, s) end
+			self:enter(self.index + 1)
+			return nil
+		end
+		if segDist(pos, self.legFrom, step.q) > Drive.DRIFT then return self:fail("replan", "drifted off the route", s) end
+		local why = watch(d.Magnitude)
+		if why then return self:fail("replan", why, s) end
+		local look = d.Unit
+		return cmd(look, angle(s.look, look) <= Drive.WALK_TURN and not s.shiftLocked)
+	end
+	local r, dir, face = self.rec, self.dir, self.face
+	if phase == "approach" and self.leg == 1 then
+		local target = self.runup
+		local d = flat(target - pos)
+		-- (an easy running move already behind its takeoff and facing it: no need to walk back to the run-up point)
+		local along = (pos - r.p):Dot(dir)
+		local side = flat((pos - r.p) - dir * along).Magnitude
+		local skip = r.run and not self.tightNow and along <= -0.3 and along >= -(Drive.RUNUP + 1) and side <= 1
+			and angle(s.look, dir) <= Drive.WALK_TURN
+		-- (walked into the truss before the run-up point: the climb has begun)
+		if s.climbing and step.kind == "climb" then
+			self.phase, self.clock, self.fresh = "script", 0, true
+			return nil
+		end
+		if d.Magnitude <= Drive.ARRIVE or skip then
+			if self.tightNow and not self.lined then
+				self.phase, self.settle, self.lineT = "lineup", 0, 0
+			elseif r.run then
+				self.leg, self.legFrom, self.best, self.bestT = 2, pos, math.huge, 0
+			else
+				self.phase, self.clock, self.fresh = "script", 0, true
+			end
+			return nil
+		end
+		if segDist(pos, self.legFrom, target) > Drive.DRIFT then return self:fail("replan", "drifted off the route", s) end
+		local why = watch(d.Magnitude)
+		if why then return self:fail("replan", why, s) end
+		local look = d.Unit
+		return cmd(look, angle(s.look, look) <= Drive.WALK_TURN and not s.shiftLocked)
+	end
+	if phase == "lineup" then
+		local look = face or dir
+		self.lineT = self.lineT + dt
+		if self.lineT > Drive.LINEUP_TIME then return self:fail("replan", "couldn't line up", s) end
+		local ok = angle(s.look, look) <= Drive.ALIGN and (face == nil or s.shiftLocked == true)
+		self.settle = ok and (self.settle + dt) or 0
+		if self.settle >= Drive.SETTLE - 1e-9 then
+			self.lined = true
+			if r.run then
+				self.phase, self.leg, self.legFrom, self.best, self.bestT = "approach", 2, pos, math.huge, 0
+			else
+				self.phase, self.clock, self.fresh = "script", 0, true
+			end
+			return nil
+		end
+		return cmd(look, false, false, false, false, false, face ~= nil)
+	end
+	if phase == "approach" then
+		-- (the run-in: along the move's line through the takeoff, the script's clock starts when it is passed)
+		local along = (pos - r.p):Dot(dir)
+		-- (passed the takeoff, or the move began early: grabbed the truss, or off the edge)
+		if along >= 0 or not onFloor then
+			self.phase, self.clock, self.fresh = "script", 0, true
+			return nil
+		end
+		local side = flat((pos - r.p) - dir * along).Magnitude
+		if side > Drive.DRIFT or along < -(Drive.RUNUP + Drive.DRIFT) then return self:fail("replan", "drifted off the route", s) end
+		local why = watch(-along)
+		if why then return self:fail("replan", why, s) end
+		local want = unit(r.p + dir * (along + 1.5) - pos, dir)
+		if face then
+			local w, a, sk, d = Sim.keysFor(want, face)
+			return cmd(face, w, a, sk, d, false, true)
+		end
+		return cmd(want, angle(s.look, want) <= Drive.WALK_TURN and not s.shiftLocked)
+	end
+	-- script / air: the recipe's keys on the move's own clock
+	if self.fresh then self.fresh = false else self.clock = self.clock + dt end
+	local clock = self.clock
+	if not onFloor then self.airborne, self.phase = true, "air" end
+	local to = step.to
+	local function landed()
+		return Floors.inside(to, pos, -Drive.LAND_EDGE)
+			and math.abs(pos.Y - (Floors.heightAt(to, pos.X, pos.Z) + self.ground)) <= Drive.LAND_Y
+	end
+	if onFloor and (self.airborne or (clock > 0 and landed() and not Floors.inside(step.from, pos, 0))) then
+		if not landed() then return self:fail("replan", "missed the landing", s) end
+		if self.index >= #self.steps then return self:fail("arrived", nil, s) end
+		self:enter(self.index + 1)
+		return nil
+	end
+	if clock > (step.time or 1) + Drive.AIR_SLACK then return self:fail("replan", "stuck", s) end
+	local script = r.script or {}
+	local seg = script[1] or { t = 0 }
+	for _, sg in ipairs(script) do
+		if sg.t <= clock + 1e-9 then seg = sg end
+	end
+	local want = nil
+	if seg.move then
+		want = unit(seg.move, nil)
+	elseif seg.toward then
+		want = unit(seg.toward - pos, nil)
+	end
+	local space = seg.jump == true or (seg.tap == true and clock - seg.t < Drive.TAP - 1e-9)
+	if face then
+		local w, a, sk, d = false, false, false, false
+		if want then w, a, sk, d = Sim.keysFor(want, face) end
+		return cmd(face, w, a, sk, d, space, true)
+	end
+	return cmd(want or s.look, want ~= nil, false, false, false, space)
+end
+
+function Drive:update(s)
+	if self.event then return self.event end
+	local dt = s.dt or 1 / 60
+	for _ = 1, 6 do
+		local c = self:frame(s, dt)
+		if c then return c end
+	end
+	return cmd(s.look, false)
+end
+
+return Drive

@@ -128,11 +128,17 @@ do
 	local n = 0
 	while E.auto.planning and n < 600 do M.step(1 / 60); n = n + 1 end
 	eq(E.auto.planning, false, "planning ends (" .. n .. " frames)")
-	check(E.auto.status:find("^Route found") ~= nil, "status: " .. E.auto.status)
+	-- (3.24: Start plans in Create mode, then follows the route: tests3/test_autofollow)
+	eq(E.mode, 2, "in Create")
+	check(E.auto.status:find("^Following route") ~= nil, "status: " .. E.auto.status)
+	eq(E.auto.following, true, "following")
 	eq(E.auto.route and E.auto.route.reached, true, "reached")
 	check(shown("autoWalk") > 0, "the walk line is drawn")
 	check(shown("autoJump") > 0, "the jump line is drawn")
 	eq(planEntry(), nil, "the frame handler is gone")
+	E.auto:stopRun("Stopped")
+	E.modes:request("idle")
+	M.steps(2)
 end
 
 -- (a 10 x 10 grid of blocks 25 studs past the far block, out of reach: a big map to read)
