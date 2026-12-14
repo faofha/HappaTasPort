@@ -188,6 +188,89 @@ do
 	eq(E.auto.route, nil, "nothing finishes later")
 end
 
+-- (planning kept slow: almost no work a frame)
+local AC = __T3("world/autocomplete")
+local function slowPlan()
+	E.auto.target = gridFar
+	putHome()
+	AC.BUDGET = 1e-6
+	M.clockStep = 1e-4
+	return E.auto:start()
+end
+local function fastAgain() AC.BUDGET = 0.003; M.clockStep = 0 end
+local function label(name)
+	local g = E.auto.gui
+	local l = g and g:FindFirstChild(name)
+	return (l and l.Visible) and l.Text or nil
+end
+
+section("the Pathfinding text (3.23)")
+do
+	slowPlan()
+	local seen, last = {}, nil
+	for _ = 1, 120 do
+		M.step(1 / 60)
+		local t = label("AutoPathfinding")
+		if t and t ~= last then seen[#seen + 1] = t; last = t end
+	end
+	eq(E.auto.planning, true, "still planning")
+	eq(table.concat(seen, "|", 1, math.min(#seen, 4)), "Pathfinding.|Pathfinding..|Pathfinding...|Pathfinding.", "the dots go round")
+	eq(label("AutoCancelHint"), "Press any key to cancel", "the hint above it")
+	local a, b = E.auto.gui:FindFirstChild("AutoPathfinding"), E.auto.gui:FindFirstChild("AutoCancelHint")
+	check(a and b and b.Position.Y.Offset < a.Position.Y.Offset, "the hint is above")
+	E.auto:clear()
+	fastAgain()
+	eq(label("AutoPathfinding"), nil, "gone when planning stops")
+	eq(label("AutoCancelHint"), nil, "the hint too")
+end
+
+section("any key cancels; the key still does its own job")
+do
+	slowPlan()
+	M.step(1 / 60)
+	M.pressKey(Enum.KeyCode.Q); M.releaseKey(Enum.KeyCode.Q)
+	eq(E.auto.planning, false, "cancelled")
+	eq(E.auto.status, "Cancelled", "status")
+	eq(label("AutoPathfinding"), nil, "the text is gone")
+	eq(planEntry(), nil, "handler gone")
+	fastAgain()
+	E.modes:request("idle")
+	M.steps(2)
+	slowPlan()
+	M.step(1 / 60)
+	eq(E.controls:get("create"), "2", "Create is on 2")
+	local key = Enum.KeyCode.Two
+	M.pressKey(key or Enum.KeyCode.Two); M.releaseKey(key or Enum.KeyCode.Two)
+	M.steps(2)
+	eq(E.auto.planning, false, "the Create key cancels")
+	eq(E.mode, 2, "and still enters Create")
+	fastAgain()
+	E.modes:request("idle")
+	M.steps(2)
+end
+
+section("a phone: two taps cancel")
+do
+	local uis = M.services.UserInputService
+	uis.TouchEnabled, uis.KeyboardEnabled = true, false
+	slowPlan()
+	M.step(1 / 60)
+	eq(label("AutoCancelHint"), "Tap the screen twice to cancel", "the phone's hint")
+	uis.TouchTap:Fire({ Vector2.new(500, 500) }, false)
+	M.step(1 / 60)
+	eq(E.auto.planning, true, "one tap doesn't")
+	M.steps(90, 1 / 60) -- (1.5 s: the first tap forgotten)
+	uis.TouchTap:Fire({ Vector2.new(500, 500) }, false)
+	M.step(1 / 60)
+	eq(E.auto.planning, true, "nor two taps 1.5 s apart")
+	uis.TouchTap:Fire({ Vector2.new(500, 500) }, false)
+	M.step(1 / 60)
+	eq(E.auto.planning, false, "two taps within a second do")
+	eq(E.auto.status, "Cancelled", "status")
+	uis.TouchEnabled, uis.KeyboardEnabled = false, true
+	fastAgain()
+end
+
 section("a new character while planning (review)")
 do
 	E.auto.target = gridFar
