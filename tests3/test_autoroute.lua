@@ -240,6 +240,27 @@ do
 	clear()
 end
 
+section("a shift-lock wrap whose takeoff is beside a wall is still reached (live, 3.25)")
+do
+	-- (two touching floors split by walls with a 1.6-stud slot; the character starts away from the slot. The walk to
+	-- the takeoff beside the wall was checked with the torso box carried past the takeoff: it clipped the wall)
+	local a = part("A", Vector3.new(6, 1, 8), Vector3.new(-3, Y, 0))
+	local b = part("B", Vector3.new(6, 1, 8), Vector3.new(3, Y, 0))
+	part("B1", Vector3.new(2, 12, 4.8), Vector3.new(0, Y + 6.5, -1.6))
+	part("B2", Vector3.new(2, 12, 1.6), Vector3.new(0, Y + 6.5, 3.2))
+	part("Back", Vector3.new(20, 12, 1), Vector3.new(0, Y + 6.5, -4.5))
+	local m = map()
+	local r = plan(m, a, Vector3.new(-4.5, top(a), 0), b, Vector3.new(4.5, top(b), 0))
+	eq(r and r.reached, true, "reached")
+	eq(r and kinds(r), "wrap,walk", "through the slot")
+	-- (a wall across the whole walk to the takeoff still blocks it)
+	part("Across", Vector3.new(0.4, 12, 8), Vector3.new(-3.2, Y + 6.5, 0))
+	m = map()
+	r = plan(m, a, Vector3.new(-4.5, top(a), 0), b, Vector3.new(4.5, top(b), 0))
+	eq(r and r.reached, false, "a wall between the character and the takeoff: no way")
+	clear()
+end
+
 section("the line")
 do
 	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
