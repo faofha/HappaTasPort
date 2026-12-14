@@ -1,4 +1,4 @@
--- TASpectrum V3.20 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.21 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.20",
-		LABEL = "V3.20",
+		VERSION = "3.21",
+		LABEL = "V3.21",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -1591,6 +1591,8 @@ __mods["engine/settings"] = function(import)
 		row("physWalkSpeed", nil, "Physics", 16, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physWalkSpeedOn", desc = "Studs a second (Roblox: 16). Type one to hold it, empty to let it go" }),
 		row("physJumpPowerOn", nil, "Physics", 0, { physics = true, switchFor = "physJumpPower", desc = "Holds your jump power at the value below" }),
 		row("physJumpPower", nil, "Physics", 50, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physJumpPowerOn", desc = "The jump's starting speed (Roblox: 50). Type one to hold it, empty to let it go" }),
+		row("physJumpHeightOn", nil, "Physics", 0, { physics = true, switchFor = "physJumpHeight", desc = "Holds your jump height at the value below" }),
+		row("physJumpHeight", nil, "Physics", 7.2, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physJumpHeightOn", desc = "Studs (Roblox: 7.2); held, the jump is by height. Type one to hold it" }),
 		row("physGravityOn", nil, "Physics", 0, { physics = true, switchFor = "physGravity", desc = "Holds the world's gravity at the value below" }),
 		row("physGravity", nil, "Physics", 196.2, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physGravityOn", desc = "Studs a second squared (Roblox: 196.2). Type one to hold it, empty to let it go" }),
 		row("physHipHeightOn", nil, "Physics", 0, { physics = true, switchFor = "physHipHeight", desc = "Holds how high your body floats above the floor" }),
@@ -1601,8 +1603,14 @@ __mods["engine/settings"] = function(import)
 		row("physAutoRotate", nil, "Physics", 1, { physics = true, onKey = "physAutoRotateOn", desc = "Turns to where it walks (Roblox: on). A click holds it, Reset lets it go" }),
 		row("physFrictionOn", nil, "Physics", 0, { physics = true, switchFor = "physFriction", desc = "Holds your body's friction" }),
 		row("physFriction", nil, "Physics", 0.3, { kind = NUM, min = 0, max = 2, physics = true, onKey = "physFrictionOn", desc = "0 = ice-like, 2 = very grippy (Roblox: 0.3). Type one to hold it, empty to let it go" }),
+		row("physElasticityOn", nil, "Physics", 0, { physics = true, switchFor = "physElasticity", desc = "Holds how bouncy your body is" }),
+		row("physElasticity", nil, "Physics", 0.5, { kind = NUM, min = 0, max = 1, physics = true, onKey = "physElasticityOn", desc = "0 = no bounce, 1 = very bouncy (Roblox: 0.5). Type one to hold it, empty to let it go" }),
 		row("physDensityOn", nil, "Physics", 0, { physics = true, switchFor = "physDensity", desc = "Holds how heavy your body is" }),
 		row("physDensity", nil, "Physics", 0.7, { kind = NUM, min = 0.01, max = 100, physics = true, onKey = "physDensityOn", desc = "Weight per size (Roblox: 0.7). Type one to hold it, empty to let it go" }),
+		row("physMasslessOn", nil, "Physics", 0, { physics = true, switchFor = "physMassless", desc = "Holds whether your body has no weight" }),
+		row("physMassless", nil, "Physics", 0, { physics = true, onKey = "physMasslessOn", desc = "Your body weighs nothing (Roblox: off). A click holds it, Reset lets it go" }),
+		row("physPlatformStandOn", nil, "Physics", 0, { physics = true, switchFor = "physPlatformStand", desc = "Holds whether your character is limp" }),
+		row("physPlatformStand", nil, "Physics", 0, { physics = true, onKey = "physPlatformStandOn", desc = "Limp: no walking or jumping (Roblox: off). A click holds it, Reset lets it go" }),
 	}
 	local NAMES = {
 		theme = "Theme", glass = "Glass", glassColor = "Glass colour", glassTransparency = "Glass transparency",
@@ -1620,6 +1628,8 @@ __mods["engine/settings"] = function(import)
 		physGravityOn = "Gravity", physGravity = "Gravity", physHipHeightOn = "Hip Height", physHipHeight = "Hip Height",
 		physMaxSlopeOn = "Max Slope Angle", physMaxSlope = "Max Slope Angle", physAutoRotateOn = "Auto Rotate", physAutoRotate = "Auto Rotate",
 		physFrictionOn = "Friction", physFriction = "Friction", physDensityOn = "Density", physDensity = "Density",
+		physJumpHeightOn = "Jump Height", physJumpHeight = "Jump Height", physElasticityOn = "Elasticity", physElasticity = "Elasticity",
+		physMasslessOn = "Massless", physMassless = "Massless", physPlatformStandOn = "Platform Stand", physPlatformStand = "Platform Stand",
 		classicMainColor = "Main Colour", classicWindow = "Window", classicPanel = "Panel", classicButton = "Button", classicShade = "Shade", classicScrollBar = "Scroll Bar", classicLight = "Light Fill", classicText = "Text", classicDarkText = "Dark Text", classicLabelText = "Label Text", classicPlaceholder = "Placeholder Text", classicSectionTitle = "Section Title", classicOutline = "Outline", classicFieldOutline = "Field Outline", classicDivider = "Divider", classicLine = "Line", classicLightOutline = "Light Outline", classicCancel = "Cancel", classicWarning = "Warning", classicMergeOk = "Merge OK", classicToggleOff = "Toggle Off", classicIconButton = "Icon Button", classicSwitchOn = "Switch On", classicSwitchOff = "Switch Off", classicBackground = "Background", classicBackgroundTransparency = "Background Transparency", classicBackgroundFit = "Background Fit",
 	}
 	Settings.byKey, Settings.byV2, Settings.followers = {}, {}, {}
@@ -11705,10 +11715,12 @@ __mods["world/physics"] = function(import)
 	local Physics = { name = "physics", order = 57 }
 	Physics.__index = Physics
 	local KEYS = {
-		{ "physWalkSpeed", "ws", "WalkSpeed" }, { "physJumpPower", "jp", "JumpPower" }, { "physGravity", "g" },
-		{ "physHipHeight", "hh", "HipHeight" }, { "physMaxSlope", "ms", "MaxSlopeAngle" },
-		{ "physAutoRotate", "ar", "AutoRotate" }, { "physFriction", "fr" }, { "physDensity", "de" },
+		{ "physWalkSpeed", "ws", "WalkSpeed" }, { "physJumpPower", "jp", "JumpPower" }, { "physJumpHeight", "jh", "JumpHeight" },
+		{ "physGravity", "g" }, { "physHipHeight", "hh", "HipHeight" }, { "physMaxSlope", "ms", "MaxSlopeAngle" },
+		{ "physAutoRotate", "ar", "AutoRotate" }, { "physFriction", "fr" }, { "physElasticity", "el" }, { "physDensity", "de" },
+		{ "physMassless", "ml" }, { "physPlatformStand", "pst", "PlatformStand" },
 	}
+	local BOOL = { ar = true, pst = true }
 	Physics.KEYS = KEYS
 	local FIELD, PROP = {}, {}
 	for _, k in ipairs(KEYS) do FIELD[k[1]] = k[2]; PROP[k[2]] = k[3] end
@@ -11765,17 +11777,19 @@ __mods["world/physics"] = function(import)
 		local f = FIELD[key]
 		if f == "g" then return workspace.Gravity end
 		local ch = E.char
-		if f == "fr" or f == "de" then
+		if f == "fr" or f == "de" or f == "el" or f == "ml" then
 			local p = ch and ch.hrp
 			if not p or p.Parent == nil then return nil end
+			if f == "ml" then return p.Massless and 1 or 0 end
 			local pp = p.CustomPhysicalProperties or DEF
 			if f == "fr" then return pp.Friction end
+			if f == "el" then return pp.Elasticity end
 			return pp.Density
 		end
 		local hum, prop = ch and ch.hum, PROP[f]
 		if not prop or not hum or hum.Parent == nil then return nil end
 		local v = hum[prop]
-		if f == "ar" then return v and 1 or 0 end
+		if BOOL[f] then return v and 1 or 0 end
 		return v
 	end
 	function Physics:reset()
@@ -11811,14 +11825,16 @@ __mods["world/physics"] = function(import)
 			if prop then
 				local want = vals[f]
 				if want ~= nil then
-					if f == "ar" then want = want ~= 0 end
+					if BOOL[f] then want = want ~= 0 end
 					holdProp(st, hum, f, prop, want)
 				else
 					letGo(st, hum, f, prop)
 				end
 			end
 		end
-		if vals.jp ~= nil then holdProp(st, hum, "ujp", "UseJumpPower", true) else letGo(st, hum, "ujp", "UseJumpPower") end
+		if vals.jp ~= nil then holdProp(st, hum, "ujp", "UseJumpPower", true)
+		elseif vals.jh ~= nil then holdProp(st, hum, "ujp", "UseJumpPower", false)
+		else letGo(st, hum, "ujp", "UseJumpPower") end
 		if next(st.has) == nil then self.hs[hum] = nil end
 	end
 	function Physics:applyGravity(vals)
@@ -11831,11 +11847,14 @@ __mods["world/physics"] = function(import)
 		end
 	end
 	function Physics:applyParts(model, vals)
-		local fr, de = vals.fr, vals.de
-		if fr == nil and de == nil then
+		local fr, de, el, ml = vals.fr, vals.de, vals.el, vals.ml
+		if fr == nil and de == nil and el == nil and ml == nil then
 			if next(self.ps) == nil then return end
 			for part, st in pairs(self.ps) do
-				if part.Parent ~= nil then part.CustomPhysicalProperties = st.orig or nil end
+				if part.Parent ~= nil then
+					if st.props then part.CustomPhysicalProperties = st.orig or nil end
+					if st.ml ~= nil then part.Massless = st.ml end
+				end
 			end
 			self.ps = setmetatable({}, { __mode = "k" })
 			return
@@ -11847,20 +11866,39 @@ __mods["world/physics"] = function(import)
 			for _, d in ipairs(model:GetDescendants()) do if d:IsA("BasePart") then list[#list + 1] = d end end
 			self.parts, self.partsModel, self.partsAge = list, model, PARTS_EVERY
 		end
+		local props = fr ~= nil or de ~= nil or el ~= nil
 		for _, part in ipairs(self.parts) do
-			local cur = part.CustomPhysicalProperties
 			local st = self.ps[part]
 			if not st then
-				st = { orig = cur or false }
+				st = {}
 				self.ps[part] = st
-			elseif not sameProps(cur, st.wrote) then
-				st.orig = cur or false
 			end
-			local base = st.orig or DEF
-			local want = PhysicalProperties.new(de or base.Density, fr or base.Friction, base.Elasticity,
-				base.FrictionWeight, base.ElasticityWeight)
-			if not sameProps(cur, want) then part.CustomPhysicalProperties = want end
-			st.wrote = want
+			if props then
+				local cur = part.CustomPhysicalProperties
+				if not st.props then
+					st.props, st.orig = true, cur or false
+				elseif not sameProps(cur, st.wrote) then
+					st.orig = cur or false
+				end
+				local base = st.orig or DEF
+				local want = PhysicalProperties.new(de or base.Density, fr or base.Friction, el or base.Elasticity,
+					base.FrictionWeight, base.ElasticityWeight)
+				if not sameProps(cur, want) then part.CustomPhysicalProperties = want end
+				st.wrote = want
+			elseif st.props then
+				if part.Parent ~= nil then part.CustomPhysicalProperties = st.orig or nil end
+				st.props, st.orig, st.wrote = nil, nil, nil
+			end
+			if ml ~= nil then
+				local want = ml ~= 0
+				if st.ml == nil then st.ml = part.Massless
+				elseif part.Massless ~= st.mlWrote then st.ml = part.Massless end
+				if part.Massless ~= want then part.Massless = want end
+				st.mlWrote = want
+			elseif st.ml ~= nil then
+				if part.Parent ~= nil then part.Massless = st.ml end
+				st.ml, st.mlWrote = nil, nil
+			end
 		end
 	end
 	function Physics:applyVals(vals)
@@ -20597,6 +20635,7 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = "V3.21", bullets = { "More physics values" } },
 		{ heading = "V3.20", bullets = { "Physics tab shows your values" } },
 		{ heading = "V3.19", bullets = { "Faster trajectory" } },
 		{ heading = "V3.18", bullets = { "Kit slow motion, physics boxes, trajectory fixes" } },

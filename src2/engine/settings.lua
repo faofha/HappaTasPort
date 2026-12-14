@@ -195,6 +195,9 @@ Settings.SCHEMA = {
 	row("physWalkSpeed", nil, "Physics", 16, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physWalkSpeedOn", desc = "Studs a second (Roblox: 16). Type one to hold it, empty to let it go" }),
 	row("physJumpPowerOn", nil, "Physics", 0, { physics = true, switchFor = "physJumpPower", desc = "Holds your jump power at the value below" }),
 	row("physJumpPower", nil, "Physics", 50, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physJumpPowerOn", desc = "The jump's starting speed (Roblox: 50). Type one to hold it, empty to let it go" }),
+	-- (3.21: Jump Height, Elasticity, Massless and Platform Stand)
+	row("physJumpHeightOn", nil, "Physics", 0, { physics = true, switchFor = "physJumpHeight", desc = "Holds your jump height at the value below" }),
+	row("physJumpHeight", nil, "Physics", 7.2, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physJumpHeightOn", desc = "Studs (Roblox: 7.2); held, the jump is by height. Type one to hold it" }),
 	row("physGravityOn", nil, "Physics", 0, { physics = true, switchFor = "physGravity", desc = "Holds the world's gravity at the value below" }),
 	row("physGravity", nil, "Physics", 196.2, { kind = NUM, min = 0, max = 1000, physics = true, onKey = "physGravityOn", desc = "Studs a second squared (Roblox: 196.2). Type one to hold it, empty to let it go" }),
 	row("physHipHeightOn", nil, "Physics", 0, { physics = true, switchFor = "physHipHeight", desc = "Holds how high your body floats above the floor" }),
@@ -205,8 +208,14 @@ Settings.SCHEMA = {
 	row("physAutoRotate", nil, "Physics", 1, { physics = true, onKey = "physAutoRotateOn", desc = "Turns to where it walks (Roblox: on). A click holds it, Reset lets it go" }),
 	row("physFrictionOn", nil, "Physics", 0, { physics = true, switchFor = "physFriction", desc = "Holds your body's friction" }),
 	row("physFriction", nil, "Physics", 0.3, { kind = NUM, min = 0, max = 2, physics = true, onKey = "physFrictionOn", desc = "0 = ice-like, 2 = very grippy (Roblox: 0.3). Type one to hold it, empty to let it go" }),
+	row("physElasticityOn", nil, "Physics", 0, { physics = true, switchFor = "physElasticity", desc = "Holds how bouncy your body is" }),
+	row("physElasticity", nil, "Physics", 0.5, { kind = NUM, min = 0, max = 1, physics = true, onKey = "physElasticityOn", desc = "0 = no bounce, 1 = very bouncy (Roblox: 0.5). Type one to hold it, empty to let it go" }),
 	row("physDensityOn", nil, "Physics", 0, { physics = true, switchFor = "physDensity", desc = "Holds how heavy your body is" }),
 	row("physDensity", nil, "Physics", 0.7, { kind = NUM, min = 0.01, max = 100, physics = true, onKey = "physDensityOn", desc = "Weight per size (Roblox: 0.7). Type one to hold it, empty to let it go" }),
+	row("physMasslessOn", nil, "Physics", 0, { physics = true, switchFor = "physMassless", desc = "Holds whether your body has no weight" }),
+	row("physMassless", nil, "Physics", 0, { physics = true, onKey = "physMasslessOn", desc = "Your body weighs nothing (Roblox: off). A click holds it, Reset lets it go" }),
+	row("physPlatformStandOn", nil, "Physics", 0, { physics = true, switchFor = "physPlatformStand", desc = "Holds whether your character is limp" }),
+	row("physPlatformStand", nil, "Physics", 0, { physics = true, onKey = "physPlatformStandOn", desc = "Limp: no walking or jumping (Roblox: off). A click holds it, Reset lets it go" }),
 }
 -- the names the Settings window shows (a V2 row shows its V2 name)
 local NAMES = {
@@ -225,6 +234,8 @@ local NAMES = {
 	physGravityOn = "Gravity", physGravity = "Gravity", physHipHeightOn = "Hip Height", physHipHeight = "Hip Height",
 	physMaxSlopeOn = "Max Slope Angle", physMaxSlope = "Max Slope Angle", physAutoRotateOn = "Auto Rotate", physAutoRotate = "Auto Rotate",
 	physFrictionOn = "Friction", physFriction = "Friction", physDensityOn = "Density", physDensity = "Density",
+	physJumpHeightOn = "Jump Height", physJumpHeight = "Jump Height", physElasticityOn = "Elasticity", physElasticity = "Elasticity",
+	physMasslessOn = "Massless", physMassless = "Massless", physPlatformStandOn = "Platform Stand", physPlatformStand = "Platform Stand",
 	classicMainColor = "Main Colour", classicWindow = "Window", classicPanel = "Panel", classicButton = "Button", classicShade = "Shade", classicScrollBar = "Scroll Bar", classicLight = "Light Fill", classicText = "Text", classicDarkText = "Dark Text", classicLabelText = "Label Text", classicPlaceholder = "Placeholder Text", classicSectionTitle = "Section Title", classicOutline = "Outline", classicFieldOutline = "Field Outline", classicDivider = "Divider", classicLine = "Line", classicLightOutline = "Light Outline", classicCancel = "Cancel", classicWarning = "Warning", classicMergeOk = "Merge OK", classicToggleOff = "Toggle Off", classicIconButton = "Icon Button", classicSwitchOn = "Switch On", classicSwitchOff = "Switch Off", classicBackground = "Background", classicBackgroundTransparency = "Background Transparency", classicBackgroundFit = "Background Fit",
 }
 -- (V3.1: a row with `follows` is no setting of its own any more: it always has the value of the row it follows
