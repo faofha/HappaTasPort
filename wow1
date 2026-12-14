@@ -1,4 +1,4 @@
--- TASpectrum V3.21 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.22 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.21",
-		LABEL = "V3.21",
+		VERSION = "3.22",
+		LABEL = "V3.22",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -13905,6 +13905,635 @@ __mods["world/trajectory"] = function(import)
 	end
 	return Trajectory
 end
+__mods["world/auto/floors"] = function(import)
+	local Floors = {}
+	local function level(vec)
+		local h = Vector3.new(vec.X, 0, vec.Z)
+		if h.Magnitude < 1e-6 then return Vector3.xAxis end
+		return h.Unit
+	end
+	local function flatLen(vec) return Vector3.new(vec.X, 0, vec.Z).Magnitude end
+	local function wedgeOf(part, cf, size)
+		local normal = (cf.UpVector * size.Z + cf.LookVector * size.Y).Unit
+		if normal.Y < 0 then normal = -normal end
+		local r, l = cf.RightVector, cf.LookVector
+		return { part = part, c = cf.Position, u = level(r), v = level(l), hu = size.X / 2 * flatLen(r),
+			hv = size.Z / 2 * flatLen(l), y = cf.Position.Y, normal = normal, truss = false }
+	end
+	function Floors.of(part, maxSlope)
+		if part:IsA("Terrain") or not part.CanCollide then return nil end
+		local isPart = part:IsA("Part")
+		if isPart and part.Shape == Enum.PartType.Ball then return nil end
+		local cf, size = part.CFrame, part.Size
+		if part:IsA("WedgePart") then return wedgeOf(part, cf, size) end
+		local axes = { cf.RightVector, cf.UpVector, cf.LookVector }
+		local half = { size.X / 2, size.Y / 2, size.Z / 2 }
+		local up = 1
+		for i = 2, 3 do
+			if math.abs(axes[i].Y) > math.abs(axes[up].Y) then up = i end
+		end
+		local n = axes[up]
+		if n.Y < 0 then n = -n end
+		if math.deg(math.acos(math.clamp(n.Y, -1, 1))) > (maxSlope or 89) + 1e-6 then return nil end
+		local a, b = up % 3 + 1, (up + 1) % 3 + 1
+		local c = cf.Position + n * half[up]
+		return { part = part, c = c, u = level(axes[a]), v = level(axes[b]), hu = half[a] * flatLen(axes[a]),
+			hv = half[b] * flatLen(axes[b]), y = c.Y, normal = n, truss = part:IsA("TrussPart") }
+	end
+	function Floors.heightAt(f, x, z)
+		local n, c = f.normal, f.c
+		if n.Y >= 1 - 1e-9 then return f.y end
+		return c.Y - (n.X * (x - c.X) + n.Z * (z - c.Z)) / n.Y
+	end
+	function Floors.inside(f, pos, margin)
+		local m = margin or 0
+		local dx, dz = pos.X - f.c.X, pos.Z - f.c.Z
+		return math.abs(dx * f.u.X + dz * f.u.Z) <= f.hu - m + 1e-9 and math.abs(dx * f.v.X + dz * f.v.Z) <= f.hv - m + 1e-9
+	end
+	function Floors.nearest(f, pos, margin)
+		local m = margin or 0
+		local ru, rv = math.max(f.hu - m, 0), math.max(f.hv - m, 0)
+		local dx, dz = pos.X - f.c.X, pos.Z - f.c.Z
+		local a = math.clamp(dx * f.u.X + dz * f.u.Z, -ru, ru)
+		local b = math.clamp(dx * f.v.X + dz * f.v.Z, -rv, rv)
+		local x, z = f.c.X + f.u.X * a + f.v.X * b, f.c.Z + f.u.Z * a + f.v.Z * b
+		return Vector3.new(x, Floors.heightAt(f, x, z), z)
+	end
+	local function apart(a, b, ax)
+		local ca = a.c.X * ax.X + a.c.Z * ax.Z
+			local cb = b.c.X * ax.X + b.c.Z * ax.Z
+			local ra = a.hu * math.abs(a.u.X * ax.X + a.u.Z * ax.Z) + a.hv * math.abs(a.v.X * ax.X + a.v.Z * ax.Z)
+			local rb = b.hu * math.abs(b.u.X * ax.X + b.u.Z * ax.Z) + b.hv * math.abs(b.v.X * ax.X + b.v.Z * ax.Z)
+		return math.abs(ca - cb) > ra + rb + 1e-9
+	end
+	local function separated(a, b)
+		return apart(a, b, a.u) or apart(a, b, a.v) or apart(a, b, b.u) or apart(a, b, b.v)
+	end
+	function Floors.gap(a, b)
+		if not separated(a, b) then return 0 end
+		local p = Floors.nearest(a, b.c, 0)
+		local q = Floors.nearest(b, p, 0)
+		for _ = 1, 6 do
+			p = Floors.nearest(a, q, 0)
+			q = Floors.nearest(b, p, 0)
+		end
+		return Vector3.new(q.X - p.X, 0, q.Z - p.Z).Magnitude
+	end
+	local Map = {}
+	Map.__index = Map
+	Floors.Map = Map
+	function Map.new(exclude, maxSlope)
+		local ex = {}
+		for _, i in ipairs(exclude or {}) do ex[#ex + 1] = i end
+		if workspace.CurrentCamera then ex[#ex + 1] = workspace.CurrentCamera end
+		local o = OverlapParams.new()
+		o.FilterType = Enum.RaycastFilterType.Exclude
+		o.FilterDescendantsInstances = ex
+		local p = RaycastParams.new()
+		p.FilterType = Enum.RaycastFilterType.Exclude
+		p.FilterDescendantsInstances = ex
+		p.RespectCanCollide = true
+		return setmetatable({ floors = {}, byPart = {}, grid = {}, overlap = o, ray = p, maxSlope = maxSlope or 89 }, Map)
+	end
+	Map.CELL = 16
+	Map.TILE = 256
+	local function extent(f)
+		return math.abs(f.u.X) * f.hu + math.abs(f.v.X) * f.hv, math.abs(f.u.Z) * f.hu + math.abs(f.v.Z) * f.hv
+	end
+	local function cellsOf(f, pad, fn)
+		local ex, ez = extent(f)
+		local c = Map.CELL
+		for i = math.floor((f.c.X - ex - pad) / c), math.floor((f.c.X + ex + pad) / c) do
+			for j = math.floor((f.c.Z - ez - pad) / c), math.floor((f.c.Z + ez + pad) / c) do
+				fn(i .. "," .. j)
+			end
+		end
+	end
+	function Map:add(f)
+		self.floors[#self.floors + 1] = f
+		cellsOf(f, 0, function(k)
+			local list = self.grid[k]
+			if not list then list = {}; self.grid[k] = list end
+			list[#list + 1] = f
+		end)
+	end
+	function Map:near(f, dist)
+		local out, seen = {}, {}
+		cellsOf(f, dist, function(k)
+			local list = self.grid[k]
+			if list then
+				for _, g in ipairs(list) do
+					if not seen[g] then seen[g] = true; out[#out + 1] = g end
+				end
+			end
+		end)
+		return out
+	end
+	function Map:scan(lo, hi, slice)
+		local x0, x1 = math.min(lo.X, hi.X), math.max(lo.X, hi.X)
+		local z0, z1 = math.min(lo.Z, hi.Z), math.max(lo.Z, hi.Z)
+		local y0, y1 = math.min(lo.Y, hi.Y), math.max(lo.Y, hi.Y)
+		local T = Map.TILE
+		local x = x0
+		while x < x1 do
+			local z = z0
+			while z < z1 do
+				local tlo = Vector3.new(x, y0, z)
+				local thi = Vector3.new(math.min(x + T, x1), y1, math.min(z + T, z1))
+				local parts = workspace:GetPartBoundsInBox(CFrame.new((tlo + thi) / 2), thi - tlo, self.overlap)
+				for _, part in ipairs(parts) do
+					if self.byPart[part] == nil and part.Name ~= "HappaTASIgnore" then
+						local f = Floors.of(part, self.maxSlope)
+						self.byPart[part] = f or false
+						if f then self:add(f) end
+					end
+					if slice and os.clock() > slice.sliceEnd then coroutine.yield() end
+				end
+				if slice and os.clock() > slice.sliceEnd then coroutine.yield() end
+				z = z + T
+			end
+			x = x + T
+		end
+	end
+	function Map:floorUnder(pos, below)
+		local r = workspace:Raycast(pos, Vector3.new(0, -below, 0), self.ray)
+		if not r then return nil end
+		local f = self.byPart[r.Instance]
+		if f == nil then
+			f = Floors.of(r.Instance, self.maxSlope) or false
+			self.byPart[r.Instance] = f
+			if f then self:add(f) end
+		end
+		return f or nil
+	end
+	return Floors
+end
+__mods["world/auto/moves"] = function(import)
+	local Floors = import("world/auto/floors")
+	local Sim = import("world/trajectory/sim")
+	local Moves = {}
+	Moves.STEP_UP = 2
+	Moves.EDGE = 1
+	Moves.SIM_TIME = 3
+	Moves.SIM_SLACK = 0.4
+	Moves.LAND_TOLERANCE = 0.5
+	local function flat(v) return Vector3.new(v.X, 0, v.Z) end
+	function Moves.reach(body, rise)
+		local v = (body.jumpSpeed or 50) * Sim.JUMP_SCALE
+		local g = body.gravity or 196.2
+		local d = v * v - 2 * g * rise
+		if d < 0 then return 0 end
+		return (body.walkSpeed or 16) * (v + math.sqrt(d)) / g
+	end
+	function Moves.fallReach(body, drop)
+		if drop <= 0 then return 0 end
+		return (body.walkSpeed or 16) * math.sqrt(2 * drop / (body.gravity or 196.2))
+	end
+	function Moves.link(a, b, from, body)
+		local p = Floors.nearest(a, b.c, Moves.EDGE)
+		local q = Floors.nearest(b, p, Moves.EDGE)
+		local gap = Floors.gap(a, b)
+		local rise = q.Y - p.Y
+		local kind
+		if gap <= 0.5 and math.abs(rise) <= Moves.STEP_UP then
+			kind = "walk"
+		elseif rise < -Moves.STEP_UP and gap <= Moves.fallReach(body, -rise) then
+			kind = "fall"
+		elseif Moves.reach(body, rise) > 0 and gap <= Moves.reach(body, rise) then
+			kind = "jump"
+		else
+			return nil
+		end
+		local step = { kind = kind, from = a, to = b, p = p, q = q, time = 0 }
+		if kind == "walk" then step.time = flat(q - p).Magnitude / math.max(body.walkSpeed or 16, 1e-3) end
+		return step
+	end
+	function Moves.check(step, body, world, slice)
+		local a, b = step.from, step.to
+		local ground = body.ground or 3
+		local v = (body.jumpSpeed or 50) * Sim.JUMP_SCALE
+		local g = body.gravity or 196.2
+		local function try(p)
+			local dir = flat(step.q - p)
+			if dir.Magnitude < 1e-3 then dir = flat(b.c - a.c) end
+			if dir.Magnitude < 1e-3 then dir = Vector3.xAxis end
+			dir = dir.Unit
+			local st = table.clone(body)
+			st.pos = p + Vector3.new(0, ground, 0)
+			st.vel = dir * (body.walkSpeed or 16)
+			st.cf = CFrame.lookAt(Vector3.zero, dir)
+			st.onFloor, st.offTime, st.jumping, st.airJumped = true, 0, false, false
+			st.state, st.timer, st.climb, st.slopeHold, st.spin = "Running", nil, nil, nil, 0
+			st.floorNormal = a.normal
+			st.autoRotate = true
+			local rise = step.q.Y - p.Y
+			local flight = (v + math.sqrt(math.max(v * v - 2 * g * rise, 0))) / g
+			local span = math.min(Moves.SIM_TIME, flight + Moves.SIM_SLACK)
+			local pts = Sim.run(st, { move = dir, tap = step.kind == "jump" }, world, { time = span, every = 1 / 60, slice = slice })
+			local over = false
+			for i = 2, #pts do
+				local pt = pts[i]
+				if Floors.inside(b, pt, 0) then
+					if math.abs(pt.Y - (Floors.heightAt(b, pt.X, pt.Z) + ground)) <= Moves.LAND_TOLERANCE then
+						local out = table.create(i)
+						out.t = {}
+						for k = 1, i do out[k] = pts[k]; out.t[k] = pts.t[k] end
+						step.time = pts.t[i]
+						return out
+					end
+					over = true
+				end
+			end
+			return nil, over, dir
+		end
+		local pts, over, dir = try(step.p)
+		if pts or not over then return pts end
+		local mid = Floors.nearest(b, b.c, 0)
+		local back = Floors.nearest(a, mid - dir * Moves.reach(body, mid.Y - step.p.Y), Moves.EDGE)
+		if flat(back - step.p).Magnitude < 0.25 then return nil end
+		pts = try(back)
+		if pts then step.p = back end
+		return pts
+	end
+	return Moves
+end
+__mods["world/auto/route"] = function(import)
+	local Floors = import("world/auto/floors")
+	local Moves = import("world/auto/moves")
+	local Route = {}
+	Route.__index = Route
+	Route.PENALTY = { walk = 0, jump = 0.25, fall = 0.1 }
+	Route.PATIENCE = 200
+	Route.GREED = 2
+	local function flatDist(a, b) return Vector3.new(b.X - a.X, 0, b.Z - a.Z).Magnitude end
+	local function push(h, node, key)
+		h[#h + 1] = { node, key }
+		local i = #h
+		while i > 1 do
+			local p = math.floor(i / 2)
+			if h[p][2] <= h[i][2] then break end
+			h[p], h[i] = h[i], h[p]
+			i = p
+		end
+	end
+	local function pop(h)
+		local top = h[1]
+		local last = table.remove(h)
+		if #h > 0 then
+			h[1] = last
+			local i = 1
+			while true do
+				local l, r, m = 2 * i, 2 * i + 1, i
+				if l <= #h and h[l][2] < h[m][2] then m = l end
+				if r <= #h and h[r][2] < h[m][2] then m = r end
+				if m == i then break end
+				h[m], h[i] = h[i], h[m]
+				i = m
+			end
+		end
+		return top[1]
+	end
+	function Route.new(map, startFloor, startPos, goalFloor, goalPos, body, world)
+		return setmetatable({ map = map, start = startFloor, startPos = startPos, goal = goalFloor, goalPos = goalPos,
+			body = body, world = world, result = nil, pairs = {} }, Route)
+	end
+	function Route:edge(a, b)
+		local row = self.pairs[a]
+		if not row then row = {}; self.pairs[a] = row end
+		local e = row[b]
+		if e ~= nil then return e end
+		local step = Moves.link(a, b, a.c, self.body)
+		if step and step.kind ~= "walk" then
+			local pts = Moves.check(step, self.body, self.world, self.slice)
+			if pts then
+				step.points = pts
+				local last = pts[#pts]
+				step.land = Vector3.new(last.X, Floors.heightAt(b, last.X, last.Z), last.Z)
+			else
+				step = nil
+			end
+		elseif step then
+			step.land = step.q
+		end
+		row[b] = step or false
+		return row[b]
+	end
+	function Route:run(slice)
+		self.slice = slice
+		local ws = math.max(self.body.walkSpeed or 16, 1e-3)
+		local goal, goalPos = self.goal, self.goalPos
+		local greed, sims = 1, 0
+		local cost, at, from, closed = { [self.start] = 0 }, {}, {}, {}
+		local order = {}
+		local heap = {}
+		local maxGap = Moves.reach(self.body, -50) + 1
+		local function moveCost(a, step, time) return cost[a] + flatDist(at[a], step.p) / ws + time + (Route.PENALTY[step.kind] or 0) end
+		local function offer(b, c, land, fromA, step)
+			if c < (cost[b] or math.huge) then
+				cost[b] = c
+				push(heap, { b, c, land, { fromA, step }, nil, nil, land }, c + greed * flatDist(land, goalPos) / ws)
+			end
+		end
+		push(heap, { self.start, 0, self.startPos, nil, nil, nil, self.startPos }, flatDist(self.startPos, goalPos) / ws)
+		local reached = false
+		while #heap > 0 do
+			local item = pop(heap)
+			local b = item[1]
+			if closed[b] then
+			elseif item[5] then
+				local a = item[5]
+				local fresh = self.pairs[a] == nil or self.pairs[a][b] == nil
+				local step = self:edge(a, b)
+				if fresh then sims = sims + 1 end
+				if greed == 1 and sims > Route.PATIENCE then
+					greed = Route.GREED
+					local old = heap
+					heap = {}
+					for _, e in ipairs(old) do local it = e[1]; push(heap, it, it[2] + greed * flatDist(it[7], goalPos) / ws) end
+				end
+				if step then offer(b, moveCost(a, step, step.time), step.land, a, step) end
+			else
+				closed[b] = true
+				at[b], from[b] = item[3], item[4]
+				order[#order + 1] = b
+				if b == goal then reached = true break end
+				local a = b
+				for _, n in ipairs(self.map:near(a, maxGap)) do
+					if n ~= a and not closed[n] and Floors.gap(a, n) <= maxGap then
+						local row = self.pairs[a]
+						local known = row and row[n]
+						if known ~= nil then
+							if known then offer(n, moveCost(a, known, known.time), known.land, a, known) end
+						else
+							local link = Moves.link(a, n, a.c, self.body)
+							if not link then
+								if not row then row = {}; self.pairs[a] = row end
+								row[n] = false
+							elseif link.kind == "walk" then
+								local step = self:edge(a, n)
+								offer(n, moveCost(a, step, step.time), step.land, a, step)
+							else
+								local guess = moveCost(a, link, flatDist(link.p, link.q) / ws)
+								if guess < (cost[n] or math.huge) then
+									push(heap, { n, guess, nil, nil, a, nil, link.q }, guess + greed * flatDist(link.q, goalPos) / ws)
+								end
+							end
+						end
+					end
+					if slice and os.clock() > slice.sliceEnd then coroutine.yield() end
+				end
+			end
+		end
+		local last, endPos = goal, goalPos
+		if not reached then
+			local best = math.huge
+			for _, f in ipairs(order) do
+				local n = Floors.nearest(f, goalPos, Moves.EDGE)
+				local d = (n - goalPos).Magnitude
+				if d < best then best, last, endPos = d, f, n end
+				if slice and os.clock() > slice.sliceEnd then coroutine.yield() end
+			end
+		end
+		local steps = {}
+		local node = last
+		while from[node] and from[node][1] do
+			local a, step = from[node][1], from[node][2]
+			local s = table.clone(step)
+			s.at = at[a]
+			table.insert(steps, 1, s)
+			node = a
+		end
+		steps[#steps + 1] = { kind = "walk", from = last, to = last, at = at[last], p = at[last], q = endPos,
+			time = flatDist(at[last], endPos) / ws, land = endPos }
+		self.result = { reached = reached, steps = steps, closest = reached and 0 or (endPos - goalPos).Magnitude }
+		return true
+	end
+	function Route.points(steps, body)
+		local up = Vector3.new(0, body.ground or 3, 0)
+		local walks, jumps = {}, {}
+		local inWalk = false
+		local function walkTo(a, b)
+			if not inWalk then walks[#walks + 1] = a + up; inWalk = true end
+			walks[#walks + 1] = b + up
+		end
+		for _, s in ipairs(steps) do
+			walkTo(s.at, s.p)
+			if s.kind == "walk" then
+				walkTo(s.p, s.q)
+			else
+				walks[#walks + 1] = false
+				inWalk = false
+				for _, pt in ipairs(s.points) do jumps[#jumps + 1] = pt end
+				jumps[#jumps + 1] = false
+				walks[#walks + 1] = s.land + up
+				inWalk = true
+			end
+		end
+		return walks, jumps
+	end
+	return Route
+end
+__mods["world/autocomplete"] = function(import)
+	local Env = import("platform/env")
+	local Draw = import("world/trajectory/draw")
+	local Trajectory = import("world/trajectory")
+	local Floors = import("world/auto/floors")
+	local Route = import("world/auto/route")
+	local AutoComplete = { name = "autocomplete", order = 71 }
+	AutoComplete.__index = AutoComplete
+	AutoComplete.BUDGET = 0.003
+	AutoComplete.MARGIN = 60
+	AutoComplete.PICK_RANGE = 1000
+	local PATH_COLOR, PATH_JUMP = Color3.fromRGB(0, 170, 255), Color3.fromRGB(255, 220, 0)
+	function AutoComplete.new(E)
+		local self = setmetatable({ E = E, uis = Env.svc("UserInputService"), target = nil, status = "", route = nil,
+			picking = false, planning = false, co = nil, off = nil, gui = nil, draw = nil, lastSlice = 0 }, AutoComplete)
+		E.life:own(function() self:stop(); self:undraw(true) end)
+		return self
+	end
+	function AutoComplete:setStatus(text)
+		self.status = text
+		if self.E.bus then self.E.bus:emit("autoStatus", text) end
+	end
+	function AutoComplete:pick()
+		self.picking = true
+		self:setStatus("Click where to go (Esc cancels)")
+	end
+	function AutoComplete:pointUnderMouse(pos)
+		local cam = workspace.CurrentCamera
+		if not (cam and self.uis) then return nil end
+		local ray
+		if pos then
+			ray = cam:ScreenPointToRay(pos.X, pos.Y)
+		else
+			local m = self.uis:GetMouseLocation()
+			ray = cam:ViewportPointToRay(m.X, m.Y)
+		end
+		local p = RaycastParams.new()
+		p.FilterType = Enum.RaycastFilterType.Exclude
+		local ex = { cam }
+		local model = self.E.char and self.E.char.model
+		if model then ex[#ex + 1] = model end
+		p.FilterDescendantsInstances = ex
+		local r = workspace:Raycast(ray.Origin, ray.Direction.Unit * AutoComplete.PICK_RANGE, p)
+		return r and r.Position or nil
+	end
+	function AutoComplete:takesClick(inp, proc)
+		if not self.picking then return false end
+		local touch = inp.UserInputType == Enum.UserInputType.Touch
+		if touch and proc then return false end
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or touch then
+			self.picking = false
+			local hit = self:pointUnderMouse(touch and inp.Position or nil)
+			if hit then
+				self.target = hit
+				self:setStatus("Target set")
+				self:drawTarget()
+			else
+				self:setStatus("No part there")
+			end
+			return true
+		end
+		if inp.KeyCode == Enum.KeyCode.Escape then
+			self.picking = false
+			self:setStatus("Picking cancelled")
+			return true
+		end
+		return false
+	end
+	function AutoComplete:start()
+		local E = self.E
+		self:stop()
+		if not self.target then self:setStatus("Pick a target first") return false end
+		local hrp = E.char and E.char.hrp
+		if not (hrp and E.char.hum) then self:setStatus("Not standing on a part") return false end
+		local body = E.trajectory:start(false)
+		if not body then self:setStatus("Not standing on a part") return false end
+		self.body = body
+		local map = Floors.Map.new({ E.char.model }, body.maxSlope)
+		local root = hrp.Position
+		local startFloor = map:floorUnder(root, (body.ground or 3) + 4)
+		if not startFloor then self:setStatus("Not standing on a part") return false end
+		local target = self.target
+		local m = AutoComplete.MARGIN
+		local lo = Vector3.new(math.min(root.X, target.X), math.min(root.Y, target.Y), math.min(root.Z, target.Z)) - Vector3.new(m, m, m)
+		local hi = Vector3.new(math.max(root.X, target.X), math.max(root.Y, target.Y), math.max(root.Z, target.Z)) + Vector3.new(m, m, m)
+		local startPos = Vector3.new(root.X, Floors.heightAt(startFloor, root.X, root.Z), root.Z)
+		self.planning = true
+		self.model = E.char.model
+		self:setStatus("Planning...")
+		self.slice = { sliceEnd = 0 }
+		local slice = self.slice
+		self.co = coroutine.create(function()
+			map:scan(lo, hi, slice)
+			local goalFloor = map:floorUnder(target + Vector3.new(0, 0.5, 0), 2)
+			if not goalFloor then
+				local best = math.huge
+				for _, f in ipairs(map.floors) do
+					local d = (Floors.nearest(f, target, 0) - target).Magnitude
+					if d < best then best, goalFloor = d, f end
+					if os.clock() > slice.sliceEnd then coroutine.yield() end
+				end
+			end
+			if not goalFloor then return nil end
+			local search = Route.new(map, startFloor, startPos, goalFloor, target, body, E.trajectory:world())
+			search:run(slice)
+			return search.result
+		end)
+		self.off = E.pipe:add("PreRender", 239, "auto.plan", function() self:step() end, "autocomplete")
+		return true
+	end
+	function AutoComplete:step()
+		local co = self.co
+		if not co then return end
+		if self.E.char.model ~= self.model then
+			self:stop()
+			self:setStatus("Character changed")
+			return
+		end
+		local t0 = os.clock()
+		self.slice.sliceEnd = t0 + AutoComplete.BUDGET
+		local ok, res = coroutine.resume(co)
+		self.lastSlice = os.clock() - t0
+		if not ok then
+			self:stop()
+			self:setStatus("Planning failed")
+			warn("TASpectrum Auto Complete: " .. tostring(res))
+			return
+		end
+		if coroutine.status(co) ~= "dead" then return end
+		self:stop()
+		self.route = res
+		if not res then
+			self:setStatus("No way found")
+		elseif res.reached then
+			self:setStatus("Route found: " .. #res.steps .. " moves")
+		else
+			self:setStatus(string.format("No way found (closest %d studs)", math.floor(res.closest + 0.5)))
+		end
+		self:drawRoute()
+	end
+	function AutoComplete:stop()
+		self.co = nil
+		self.planning = false
+		if self.off then self.off(); self.off = nil end
+	end
+	function AutoComplete:clear()
+		self:stop()
+		self.picking = false
+		self.target, self.route = nil, nil
+		self:undraw(false)
+		self:setStatus("")
+	end
+	function AutoComplete:canvas()
+		local ui = self.E.ui
+		local root = ui and ui.root and ui.root.gui
+		local place = root and root.Parent
+		if not place then return nil end
+		if not (self.gui and self.gui.Parent) then
+			local g = Instance.new("ScreenGui")
+			g.Name = "TASpectrumAuto"
+			g.ResetOnSpawn = false
+			g.Enabled = true
+			g.Parent = place
+			self.gui = g
+			if self.draw then self.draw:destroy() end
+			self.draw = nil
+		end
+		self.draw = self.draw or Draw.new(self.gui, { boxes = self.E.trajectory and self.E.trajectory.touchOnly })
+		return self.draw
+	end
+	function AutoComplete:colors()
+		local s = self.E.settings
+		return Trajectory.colorOf(s, "tasPathColor", PATH_COLOR), Trajectory.colorOf(s, "tasPathJumpColor", PATH_JUMP),
+			s:get("trajectoryThickness")
+	end
+	function AutoComplete:drawTarget()
+		local d = self:canvas()
+		if not (d and self.target) then return end
+		local t = self.target
+		local _, jump, th = self:colors()
+		d:line("autoTarget", { t - Vector3.xAxis, t + Vector3.xAxis, false, t - Vector3.yAxis, t + Vector3.yAxis, false,
+			t - Vector3.zAxis, t + Vector3.zAxis }, jump, th, false)
+	end
+	function AutoComplete:drawRoute()
+		local d = self:canvas()
+		if not d then return end
+		if not (self.route and self.route.steps) then d:hide("autoWalk"); d:hide("autoJump") return end
+		local walks, jumps = Route.points(self.route.steps, self.body or { ground = 3 })
+		local walk, jump, th = self:colors()
+		d:line("autoWalk", walks, walk, th, false)
+		d:line("autoJump", jumps, jump, th, false)
+		self:drawTarget()
+	end
+	function AutoComplete:undraw(destroy)
+		if self.draw then
+			if destroy then self.draw:destroy(); self.draw = nil else self.draw:hide() end
+		end
+		if destroy and self.gui then pcall(function() self.gui:Destroy() end); self.gui = nil end
+	end
+	return AutoComplete
+end
 __mods["world/kit/clock"] = function(import)
 	local Env = import("platform/env")
 	local RunService = Env.svc("RunService")
@@ -17001,6 +17630,7 @@ __mods["engine/frame"] = function(import)
 		E.life:connect(uis.InputBegan, function(inp, proc)
 			if E.typing:active(inp) then return end
 			if E.inputs:isOverOwnUI(inp) then return end
+			if E.auto and E.auto:takesClick(inp, proc) then return end
 			if proc and not E.settings:on("ignoreGameProcessed") then return end
 			if not E.char.hum then return end
 			for _, c in ipairs(KEY_ACTIONS) do
@@ -20635,6 +21265,7 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = "V3.22", bullets = { "Auto Complete: route preview" } },
 		{ heading = "V3.21", bullets = { "More physics values" } },
 		{ heading = "V3.20", bullets = { "Physics tab shows your values" } },
 		{ heading = "V3.19", bullets = { "Faster trajectory" } },
@@ -20861,6 +21492,15 @@ __mods["ui/win/helptext"] = function(import)
 			.. "Sinking into the wall again (falling fast again, or leaving the wall and coming back) can glide again.\n\n"
 			.. "TASpectrum only moves you by a few tenths of a stud at most. It works in Idle and while recording, with R6 "
 			.. "characters." },
+		{ "auto", "Auto Complete",
+			"Auto Complete plans a way from where you stand to a spot you pick (the Auto tab).\n\n"
+			.. "Press Pick target and click the spot in the world (Esc cancels). Then press Start: TASpectrum reads the "
+			.. "parts around you and the spot, finds the easiest way there and draws it in the TAS path's colours (walks in "
+			.. "blue, jumps and falls in the jump colour).\n\nEvery jump and fall on it is tried first with the trajectory's own "
+			.. "rules.\n\nClear removes the target and the route.\n\n"
+			.. "This first version only shows the route: your character doesn't move yet. It knows walking, jumping and "
+			.. "falling between parts, nothing about kill bricks, moving parts, buttons or tricks yet. When there is no way, "
+			.. "it says how close it got." },
 		{ "classiclook", "HappaTAS interface",
 			"Settings > Interface switches between the HappaTAS and the Tasability interface. HappaTAS is the menu with "
 			.. "Controls, Settings, Saves, Help and More tabs, the stats panels, and V2's mobile buttons on phones. "
@@ -21195,10 +21835,11 @@ __mods["ui/classic/tree"] = function(import)
 				{"TextButton","ModalFree",27,{Position=u(0,0,0,0),Size=u(0,1,0,1),Text="",Modal=true}},
 				UC,
 				{"Frame","Line",26,{Position=u(0,0,0,40),Size=u(0,400,0,1)}},
-				{"TextButton","ControlsToggle",27,{Position=u(0,0,0,41),Size=u(1/6,0,0,30),ZIndex=3,Text="Controls",TextSize=15}},
-				{"TextButton","SettingsToggle",28,{Position=u(1/6,0,0,41),Size=u(1/6,0,0,30),ZIndex=3,Text="Settings",TextSize=15}},
-				{"TextButton","PhysicsToggle",28,{Position=u(2/6,0,0,41),Size=u(1/6,0,0,30),ZIndex=3,Text="Physics",TextSize=15}},
-				{"TextButton","SavesToggle",28,{Position=u(3/6,0,0,41),Size=u(1/6,0,0,30),ZIndex=3,Text="Saves",TextSize=15}},
+				{"TextButton","ControlsToggle",27,{Position=u(0,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="Controls",TextSize=15}},
+				{"TextButton","SettingsToggle",28,{Position=u(1/7,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="Settings",TextSize=15}},
+				{"TextButton","PhysicsToggle",28,{Position=u(2/7,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="Physics",TextSize=15}},
+				{"TextButton","AutoToggle",28,{Position=u(3/7,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="Auto",TextSize=15}},
+				{"TextButton","SavesToggle",28,{Position=u(4/7,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="Saves",TextSize=15}},
 				{"ScrollingFrame","ControlsFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),CanvasSize=u(0,0,0,0)},{
 					HD("Instruct", "Click on any control to change the keybind.", 14),
 					{"Frame","List",31,{Position=u(0,20,0,40),Size=u(0,360,0,450)},{
@@ -21222,6 +21863,12 @@ __mods["ui/classic/tree"] = function(import)
 						ST(33),
 					}}
 				}},
+				{"ScrollingFrame","AutoFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),Visible=false,CanvasSize=u(0,0,0,0)},{
+					{"TextButton","PickTarget",20,{Position=u(0,20,0,12),Size=u(0,360,0,30),Text="Pick target",TextSize=16},{ K(21), ST(48) }},
+					{"TextButton","Start",20,{Position=u(0,20,0,52),Size=u(0,360,0,30),Text="Start",TextSize=16},{ K(21), ST(48) }},
+					{"TextButton","Clear",20,{Position=u(0,20,0,92),Size=u(0,360,0,30),Text="Clear",TextSize=16},{ K(21), ST(48) }},
+					{"TextLabel","Status",30,{Position=u(0,20,0,132),Size=u(0,360,0,30),Text="",TextSize=14}}
+				}},
 				{"ScrollingFrame","SavesFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),Visible=false,CanvasSize=u(0,0,4,0)},{
 					{"Frame","YourSlots",42,{Position=u(0,20,0,20),Size=u(0,360,0,30)},{
 						{"UIListLayout","UIListLayout",43,{}},
@@ -21234,8 +21881,8 @@ __mods["ui/classic/tree"] = function(import)
 						}}
 					}}
 				}},
-				{"TextButton","HelpToggle",28,{Position=u(4/6,0,0,41),Size=u(1/6,0,0,30),ZIndex=3,Text="Help",TextSize=15}},
-				{"TextButton","MoreToggle",28,{Position=u(5/6,0,0,41),Size=u(1/6,0,0,30),ZIndex=3,Text="More",TextSize=15}},
+				{"TextButton","HelpToggle",28,{Position=u(5/7,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="Help",TextSize=15}},
+				{"TextButton","MoreToggle",28,{Position=u(6/7,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="More",TextSize=15}},
 				{"ScrollingFrame","MoreFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),Visible=false,CanvasSize=u(0,0,0,0),AutomaticCanvasSize=Enum.AutomaticSize.Y},{
 					{"Frame","List",19,{Position=u(0,20,0,0),Size=u(0,360,0,0),AutomaticSize=Enum.AutomaticSize.Y},{
 						{"UIListLayout","UIListLayout",44,{}},
@@ -22964,7 +23611,7 @@ __mods["ui/classic/classic"] = function(import)
 	Classic.__index = Classic
 	local NAME = "TASpectrumClassic"
 	local DISPLAY_ORDER = 10
-	local TABS = { "Controls", "Settings", "Physics", "Saves", "Help", "More" }
+	local TABS = { "Controls", "Settings", "Physics", "Auto", "Saves", "Help", "More" }
 	local STATUS_TIME = 2.5
 	local u = UDim2.new
 	function Classic.new(ui)
@@ -23009,9 +23656,9 @@ __mods["ui/classic/classic"] = function(import)
 		self.touch = self.uis ~= nil and self.uis.TouchEnabled and not self.uis.KeyboardEnabled
 		if self.touch then
 			byPath["MainMenu.ControlsToggle"].Visible = false
-			for x, t in pairs({ [0] = "Settings", [0.2] = "Physics", [0.4] = "Saves", [0.6] = "Help", [0.8] = "More" }) do
-				byPath["MainMenu." .. t .. "Toggle"].Position = u(x, 0, 0.108, 0)
-				byPath["MainMenu." .. t .. "Toggle"].Size = u(0, 80, 0, 30)
+			for i, t in ipairs({ "Settings", "Physics", "Auto", "Saves", "Help", "More" }) do
+				byPath["MainMenu." .. t .. "Toggle"].Position = u((i - 1) / 6, 0, 0.108, 0)
+				byPath["MainMenu." .. t .. "Toggle"].Size = u(1 / 6, 0, 0, 30)
 			end
 			self:tab("Settings")
 		else
@@ -23055,6 +23702,11 @@ __mods["ui/classic/classic"] = function(import)
 			life:connect(b["MainMenu." .. t .. "Toggle"].MouseButton1Click, function() self:tab(t) end)
 		end
 		life:connect(b["MainMenu.PhysicsFrame.Reset"].MouseButton1Click, function() if E.physics then E.physics:reset() end end)
+		life:connect(b["MainMenu.AutoFrame.PickTarget"].MouseButton1Click, function() if E.auto then E.auto:pick() end end)
+		life:connect(b["MainMenu.AutoFrame.Start"].MouseButton1Click, function() if E.auto then E.auto:start() end end)
+		life:connect(b["MainMenu.AutoFrame.Clear"].MouseButton1Click, function() if E.auto then E.auto:clear() end end)
+		b["MainMenu.AutoFrame.Status"].Text = E.auto and E.auto.status or ""
+		self.offs[#self.offs + 1] = E.bus:on("autoStatus", function(text) b["MainMenu.AutoFrame.Status"].Text = tostring(text or "") end)
 		life:connect(b["MainMenu.MoreFrame.List.1Model"].MouseButton1Click, function()
 			local h = Env.genv.__TASpectrum
 			if h and h.Unload then task.spawn(h.Unload) end
@@ -26331,6 +26983,60 @@ __mods["ui/compact/more"] = function(import)
 	end
 	return TMore
 end
+__mods["ui/compact/auto"] = function(import)
+	local W = import("ui/write")
+	local K = import("ui/kit/base")
+	local CK = import("ui/compact/kit")
+	local P = import("ui/compact/parts")
+	local TAuto = {}
+	TAuto.__index = TAuto
+	local PAD, BTN = 6, 22
+	function TAuto.build(cp)
+		local ui, E = cp.ui, cp.E
+		local th = ui.theme
+		local self = setmetatable({ cp = cp, ui = ui, E = E, offs = {}, parts = {} }, TAuto)
+		local sec = CK.section(cp.ctx, cp.pages.auto, "Auto Complete")
+		cp.pieces[#cp.pieces + 1] = sec
+		sec.gui.Position = UDim2.new(0, PAD, 0, PAD)
+		sec.gui.Size = UDim2.new(0.5, -PAD, 0, 0)
+		self.section = sec
+		local function button(order, label, fn)
+			local b = P.button(cp.ctx, sec.body, label, { onClick = function() if E.auto then fn(E.auto) end end })
+			b.gui.Size = UDim2.new(1, 0, 0, BTN)
+			b.gui.LayoutOrder = order
+			self.parts[#self.parts + 1] = b
+			return b
+		end
+		self.pick = button(1, "Pick target", function(a) a:pick() end)
+		self.start = button(2, "Start", function(a) a:start() end)
+		self.clear = button(3, "Clear", function(a) a:clear() end)
+		local status = K.text("TextLabel", "Status", sec.body)
+		status.LayoutOrder = 4
+		status.Size = UDim2.new(1, 0, 0, 18)
+		status.TextXAlignment = Enum.TextXAlignment.Left
+		status.TextTruncate = Enum.TextTruncate.AtEnd
+		status.Text = E.auto and E.auto.status or ""
+		K.stroke(status, Color3.new(0, 0, 0), 0, 1)
+		self.status = status
+		self.offs[#self.offs + 1] = E.bus:on("autoStatus", function(text) W.set(status, "Text", tostring(text or "")) end)
+		self.offs[#self.offs + 1] = th:changed(function() self:paint() end)
+		self:paint()
+		return self
+	end
+	function TAuto:paint()
+		local th = self.ui.theme
+		W.set(self.status, "FontFace", th.font("text"))
+		W.set(self.status, "TextSize", th.size(11))
+		W.set(self.status, "TextColor3", th.c.text2)
+	end
+	function TAuto:destroy()
+		for _, off in ipairs(self.offs) do pcall(off) end
+		self.offs = {}
+		for _, p in ipairs(self.parts) do pcall(function() p:destroy() end) end
+		self.parts = {}
+	end
+	return TAuto
+end
 __mods["ui/compact/compact"] = function(import)
 	local W = import("ui/write")
 	local K = import("ui/kit/base")
@@ -26343,6 +27049,7 @@ __mods["ui/compact/compact"] = function(import)
 	local TKeys = import("ui/compact/keys")
 	local THelp = import("ui/compact/help")
 	local TMore = import("ui/compact/more")
+	local TAuto = import("ui/compact/auto")
 	local LibraryWin = import("ui/win/library")
 	local InspectorWin = import("ui/win/inspector")
 	local Compact = {}
@@ -26351,7 +27058,7 @@ __mods["ui/compact/compact"] = function(import)
 	Compact.TITLE_H = 28
 	Compact.SEARCH_W, Compact.SEARCH_MIN, Compact.STATUS_W, Compact.STATUS_MIN = 160, 90, 118, 70
 	Compact.LIB_W, Compact.INS_W, Compact.GAP = 320, 260, 8
-	Compact.TABS = { "controls", "settings", "physics", "help", "more" }
+	Compact.TABS = { "controls", "settings", "physics", "auto", "help", "more" }
 	local Z = 20
 	function Compact.new(ui)
 		local self = setmetatable({ ui = ui, E = ui.E, live = false, folded = false, tab = "controls", rects = {}, offs = {},
@@ -26375,6 +27082,8 @@ __mods["ui/compact/compact"] = function(import)
 		self.physicsPage = TSettings.build(self, { page = self.pages.physics, sections = { "Physics" }, live = true,
 			shown = function(def) return def.physics == true and not def.switchFor end })
 		self.pieces[#self.pieces + 1] = self.physicsPage
+		self.autoPage = TAuto.build(self)
+		self.pieces[#self.pieces + 1] = self.autoPage
 		self.keys = TKeys.build(self, self.keysFrame, self:clippedCtx(self.pages.controls))
 		self.pieces[#self.pieces + 1] = self.keys
 		self.helpPage = THelp.build(self)
@@ -26482,7 +27191,8 @@ __mods["ui/compact/compact"] = function(import)
 		self.inlineStroke = CK.border(inline)
 		for i, id in ipairs(Compact.TABS) do
 			local t = CK.tab(ctx, inline, id, function() self:showTab(id) end)
-			t.gui.Position = UDim2.new(0, 7 + (i - 1) * 95, 0, 7)
+			t.gui.Position = UDim2.new(0, 7 + (i - 1) * 86, 0, 7)
+			t.gui.Size = UDim2.new(0, 82, 0, 22)
 			t.gui.ZIndex = 2
 			self.tabs[id] = t
 			self.pieces[#self.pieces + 1] = t
@@ -29837,6 +30547,7 @@ __mods["main"] = function(import)
 	local Thumbstick = import("world/thumbstick")
 	local Chat = import("world/chat")
 	local Trajectory = import("world/trajectory")
+	local AutoComplete = import("world/autocomplete")
 	local ClientObjects = import("world/clientobjects")
 	local Buttons = import("world/buttons")
 	local Lighting = import("world/lighting")
@@ -29897,6 +30608,7 @@ __mods["main"] = function(import)
 		E.glide = guard(E.plugins:add(Glide.new(E)), "glide")
 		E.physics = guard(E.plugins:add(Physics.new(E)), "physics")
 		E.trajectory = guard(E.plugins:add(Trajectory.new(E)), "trajectory")
+		E.auto = guard(E.plugins:add(AutoComplete.new(E)), "autocomplete")
 		E.kitClock = guard(E.plugins:add(KitClockPlugin.new(E)), "kitClock")
 		E.kitObjects = guard(E.plugins:add(KitObjectsPlugin.new(E)), "kitObjects")
 		E.zipline = guard(E.plugins:add(Zipline.new(E)), "zipline")

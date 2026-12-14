@@ -214,6 +214,15 @@ local TOPICS = {
 		.. "Sinking into the wall again (falling fast again, or leaving the wall and coming back) can glide again.\n\n"
 		.. "TASpectrum only moves you by a few tenths of a stud at most. It works in Idle and while recording, with R6 "
 		.. "characters." },
+	{ "auto", "Auto Complete",
+		"Auto Complete plans a way from where you stand to a spot you pick (the Auto tab).\n\n"
+		.. "Press Pick target and click the spot in the world (Esc cancels). Then press Start: TASpectrum reads the "
+		.. "parts around you and the spot, finds the easiest way there and draws it in the TAS path's colours (walks in "
+		.. "blue, jumps and falls in the jump colour).\n\nEvery jump and fall on it is tried first with the trajectory's own "
+		.. "rules.\n\nClear removes the target and the route.\n\n"
+		.. "This first version only shows the route: your character doesn't move yet. It knows walking, jumping and "
+		.. "falling between parts, nothing about kill bricks, moving parts, buttons or tricks yet. When there is no way, "
+		.. "it says how close it got." },
 	{ "classiclook", "HappaTAS interface",
 		"Settings > Interface switches between the HappaTAS and the Tasability interface. HappaTAS is the menu with "
 		.. "Controls, Settings, Saves, Help and More tabs, the stats panels, and V2's mobile buttons on phones. "

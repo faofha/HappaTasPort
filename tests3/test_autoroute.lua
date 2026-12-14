@@ -1,0 +1,186 @@
+-- ================================================================================================
+-- TASpectrum 3.22, Auto Complete step 1: the route search (world/auto/route): the cheapest chain of walks, jumps and
+-- falls from the character's floor to the target, walking preferred, the closest floor when there's no way, the
+-- line to draw, and the search spread over frames (headless)
+-- ================================================================================================
+check(boot(30), "boots")
+local E = getgenv().__TASpectrum_T.engine
+local guard = 0
+while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
+local Floors = __T3("world/auto/floors")
+local Route = __T3("world/auto/route")
+local folder = Instance.new("Folder")
+folder.Name = "AutoRouteWorld"
+folder.Parent = workspace
+local Y = 200
+local function part(name, size, pos)
+	local p = Instance.new("Part")
+	p.Name, p.Anchored, p.Size, p.Position = name, true, size, pos
+	p.Parent = folder
+	return p
+end
+local function clear() for _, c in ipairs(folder:GetChildren()) do c:Destroy() end end
+local body = E.trajectory:start(false)
+body.walkSpeed, body.jumpSpeed, body.gravity = 16, 50, 196.2
+local function map() local m = Floors.Map.new({ E.char.model }); m:scan(Vector3.new(-100, Y - 60, -100), Vector3.new(100, Y + 60, 100)); return m end
+local function plan(m, s, sPos, g, gPos)
+	local search = Route.new(m, m.byPart[s], sPos, m.byPart[g], gPos, body, E.trajectory:world())
+	search:run()
+	return search.result
+end
+local function kinds(r)
+	local t = {}
+	for _, st in ipairs(r.steps) do t[#t + 1] = st.kind end
+	return table.concat(t, ",")
+end
+local function top(p) return p.Position.Y + p.Size.Y / 2 end
+
+section("same floor")
+do
+	local s = part("S", Vector3.new(20, 1, 20), Vector3.new(0, Y, 0))
+	local r = plan(map(), s, Vector3.new(-5, top(s), 0), s, Vector3.new(5, top(s), 3))
+	eq(r.reached, true, "reached")
+	eq(kinds(r), "walk", "one walk")
+	eq(r.closest, 0, "closest 0")
+	clear()
+end
+
+section("stairs")
+do
+	local p = {}
+	for i = 0, 3 do p[i] = part("Stair" .. i, Vector3.new(6, 1, 6), Vector3.new(i * 6, Y + i * 1.5, 0)) end
+	local r = plan(map(), p[0], Vector3.new(0, top(p[0]), 0), p[3], Vector3.new(18, top(p[3]), 0))
+	eq(r.reached, true, "reached")
+	eq(kinds(r), "walk,walk,walk,walk", "walked up: 3 steps up and the walk to the spot, no jump")
+	clear()
+end
+
+section("a gap")
+do
+	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	local g = part("G", Vector3.new(6, 1, 6), Vector3.new(10, Y, 0))
+	local r = plan(map(), s, Vector3.new(0, top(s), 0), g, Vector3.new(10, top(g), 0))
+	eq(r.reached, true, "reached")
+	eq(kinds(r), "jump,walk", "jump, then walk to the spot")
+	check(r.steps[1].points ~= nil and #r.steps[1].points > 2, "the jump keeps its sim points")
+	clear()
+end
+
+section("walk rather than jump: a preference, not a ban")
+do
+	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	local g = part("G", Vector3.new(6, 1, 6), Vector3.new(10, Y, 0))
+	part("Low", Vector3.new(4, 1, 6), Vector3.new(5, Y - 1.5, 0)) -- (fills the gap 1.5 lower: walkable)
+	local r = plan(map(), s, Vector3.new(0, top(s), 0), g, Vector3.new(10, top(g), 0))
+	eq(r.reached, true, "reached")
+	eq(kinds(r), "walk,walk,walk", "walks down into the gap and up again")
+	clear()
+	s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	g = part("G", Vector3.new(6, 1, 6), Vector3.new(10, Y, 0))
+	-- (a way round, about 90 studs: more than 5 s of walking)
+	part("Left", Vector3.new(6, 1, 40), Vector3.new(0, Y, 23))
+	part("Top", Vector3.new(16, 1, 6), Vector3.new(5, Y, 46))
+	part("Right", Vector3.new(6, 1, 40), Vector3.new(10, Y, 23))
+	r = plan(map(), s, Vector3.new(0, top(s), -2), g, Vector3.new(10, top(g), -2))
+	eq(r.reached, true, "reached")
+	eq(r.steps[1].kind, "jump", "the long way round costs more: it jumps")
+	clear()
+end
+
+section("unreachable")
+do
+	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	local g = part("G", Vector3.new(6, 1, 6), Vector3.new(30, Y, 0))
+	local r = plan(map(), s, Vector3.new(0, top(s), 0), g, Vector3.new(30, top(g), 0))
+	eq(r.reached, false, "not reached")
+	eq(kinds(r), "walk", "walks to the start block's edge nearest the goal")
+	near(r.steps[#r.steps].q.X, 2, 1e-6, "1 stud inside the edge")
+	near(r.closest, 28, 1e-6, "28 studs short")
+	clear()
+end
+
+section("only nearby floors are compared (review)")
+do
+	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	local g = part("G", Vector3.new(6, 1, 6), Vector3.new(3000, Y, 0))
+	-- (a walkable strip of 150 blocks: every one is explored, none reaches the goal)
+	for i = 1, 150 do part("Strip" .. i, Vector3.new(4, 1, 4), Vector3.new(1 + i * 4, Y, 0)) end
+	local m = Floors.Map.new({ E.char.model })
+	m:scan(Vector3.new(-100, Y - 60, -100), Vector3.new(6100, Y + 60, 700))
+	local calls, real = 0, Floors.gap
+	Floors.gap = function(a, b) calls = calls + 1; return real(a, b) end
+	local search = Route.new(m, m.byPart[s], Vector3.new(0, top(s), 0), m.byPart[g], Vector3.new(3000, top(g), 0), body, E.trajectory:world())
+	search:run()
+	Floors.gap = real
+	eq(search.result.reached, false, "not reached")
+	check(calls < 3000, "the nearby floors' gap checks, not every pair (" .. calls .. ")")
+	clear()
+end
+
+section("jumps are sim-checked only when the search wants them (live, 3.22)")
+do
+	-- (live: a 30 x 30 grid of small blocks took 34 s, every possible jump was simulated before the search went on)
+	local parts = {}
+	for i = 0, 5 do for j = 0, 5 do parts[i .. "," .. j] = part("G" .. i .. j, Vector3.new(3, 1, 3), Vector3.new(i * 10, Y, j * 10)) end end
+	local Moves = __T3("world/auto/moves")
+	local calls, real = 0, Moves.check
+	Moves.check = function(...) calls = calls + 1; return real(...) end
+	local s, g = parts["0,0"], parts["5,5"]
+	local patience = Route.PATIENCE
+	local r = plan(map(), s, Vector3.new(0, top(s), 0), g, Vector3.new(50, top(g), 50))
+	Moves.check = real
+	eq(r.reached, true, "reached across the grid")
+	eq(kinds(r), "jump,jump,jump,jump,jump,jump,jump,jump,jump,jump,walk", "ten jumps")
+	check(calls <= 45, "a few sim checks, not every jump in the grid (" .. calls .. ")")
+	-- (live, 900 blocks: 1920 sims of ~5 ms each when the search fans out over every block as close as the target;
+	-- after PATIENCE sims it leans towards the target instead, a route that may be a little longer than the cheapest)
+	clear()
+	for i = 0, 5 do for j = 0, 5 do parts[i .. "," .. j] = part("G" .. i .. j, Vector3.new(3, 1, 3), Vector3.new(i * 10, Y, j * 10)) end end
+	s, g = parts["0,0"], parts["5,5"]
+	Route.PATIENCE = 5
+	calls = 0
+	Moves.check = function(...) calls = calls + 1; return real(...) end
+	r = plan(map(), s, Vector3.new(0, top(s), 0), g, Vector3.new(50, top(g), 50))
+	Moves.check = real
+	Route.PATIENCE = patience
+	eq(r.reached, true, "impatient: reached")
+	check(calls <= 16, "impatient: only near the way there (" .. calls .. ")")
+	clear()
+end
+
+section("the line")
+do
+	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	local g = part("G", Vector3.new(6, 1, 6), Vector3.new(10, Y, 0))
+	local startPos = Vector3.new(0, top(s), 0)
+	local r = plan(map(), s, startPos, g, Vector3.new(10, top(g), 0))
+	local walks, jumps = Route.points(r.steps, body)
+	near((walks[1] - (startPos + Vector3.new(0, body.ground, 0))).Magnitude, 0, 1e-6, "the line starts at the root")
+	local breaks = 0
+	for _, v in ipairs(walks) do if v == false then breaks = breaks + 1 end end
+	check(breaks >= 1, "the walk line breaks where the jump is")
+	eq(jumps[1], r.steps[1].points[1], "the jump line is the jump's sim points")
+	clear()
+end
+
+section("slices")
+do
+	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	local g = part("G", Vector3.new(6, 1, 6), Vector3.new(10, Y, 0))
+	local m = map()
+	local search = Route.new(m, m.byPart[s], Vector3.new(0, top(s), 0), m.byPart[g], Vector3.new(10, top(g), 0), body, E.trajectory:world())
+	local slice = { sliceEnd = -1 }
+	local co = coroutine.create(function() return search:run(slice) end)
+	local yields, done = 0, false
+	while not done and yields < 10000 do
+		local ok, res = coroutine.resume(co)
+		check(ok, "resumes without an error")
+		if coroutine.status(co) == "dead" then done = true else yields = yields + 1 end
+	end
+	check(yields >= 1, "it gave the frame back at least once (" .. yields .. ")")
+	eq(search.result and search.result.reached, true, "and still found the route")
+	eq(search.result and kinds(search.result), "jump,walk", "the same route")
+	clear()
+end
+
+finish()

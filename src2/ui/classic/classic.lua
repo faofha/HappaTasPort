@@ -27,7 +27,7 @@ Classic.__index = Classic
 
 local NAME = "TASpectrumClassic"
 local DISPLAY_ORDER = 10
-local TABS = { "Controls", "Settings", "Physics", "Saves", "Help", "More" }
+local TABS = { "Controls", "Settings", "Physics", "Auto", "Saves", "Help", "More" }
 local STATUS_TIME = 2.5
 local u = UDim2.new
 
@@ -75,11 +75,11 @@ function Classic.new(ui)
 	pcall(function() gui.Parent = parent end)
 	self.touch = self.uis ~= nil and self.uis.TouchEnabled and not self.uis.KeyboardEnabled
 	if self.touch then
-		-- (touch screens: no Controls tab, the other five in a row: V2's p19_menu.lua, plus Physics)
+		-- (touch screens: no Controls tab, the other six in a row: V2's p19_menu.lua, plus Physics and Auto)
 		byPath["MainMenu.ControlsToggle"].Visible = false
-		for x, t in pairs({ [0] = "Settings", [0.2] = "Physics", [0.4] = "Saves", [0.6] = "Help", [0.8] = "More" }) do
-			byPath["MainMenu." .. t .. "Toggle"].Position = u(x, 0, 0.108, 0)
-			byPath["MainMenu." .. t .. "Toggle"].Size = u(0, 80, 0, 30)
+		for i, t in ipairs({ "Settings", "Physics", "Auto", "Saves", "Help", "More" }) do
+			byPath["MainMenu." .. t .. "Toggle"].Position = u((i - 1) / 6, 0, 0.108, 0)
+			byPath["MainMenu." .. t .. "Toggle"].Size = u(1 / 6, 0, 0, 30)
 		end
 		self:tab("Settings")
 	else
@@ -137,6 +137,12 @@ function Classic:wire()
 		life:connect(b["MainMenu." .. t .. "Toggle"].MouseButton1Click, function() self:tab(t) end)
 	end
 	life:connect(b["MainMenu.PhysicsFrame.Reset"].MouseButton1Click, function() if E.physics then E.physics:reset() end end)
+	-- (3.22: Auto Complete's buttons and its status)
+	life:connect(b["MainMenu.AutoFrame.PickTarget"].MouseButton1Click, function() if E.auto then E.auto:pick() end end)
+	life:connect(b["MainMenu.AutoFrame.Start"].MouseButton1Click, function() if E.auto then E.auto:start() end end)
+	life:connect(b["MainMenu.AutoFrame.Clear"].MouseButton1Click, function() if E.auto then E.auto:clear() end end)
+	b["MainMenu.AutoFrame.Status"].Text = E.auto and E.auto.status or ""
+	self.offs[#self.offs + 1] = E.bus:on("autoStatus", function(text) b["MainMenu.AutoFrame.Status"].Text = tostring(text or "") end)
 	life:connect(b["MainMenu.MoreFrame.List.1Model"].MouseButton1Click, function()
 		local h = Env.genv.__TASpectrum
 		if h and h.Unload then task.spawn(h.Unload) end

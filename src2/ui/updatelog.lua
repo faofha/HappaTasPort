@@ -5,6 +5,7 @@
 local UpdateLog = {}
 
 UpdateLog.ENTRIES = {
+	{ heading = "V3.22", bullets = { "Auto Complete: route preview" } },
 	{ heading = "V3.21", bullets = { "More physics values" } },
 	{ heading = "V3.20", bullets = { "Physics tab shows your values" } },
 	{ heading = "V3.19", bullets = { "Faster trajectory" } },

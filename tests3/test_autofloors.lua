@@ -1,0 +1,170 @@
+-- ================================================================================================
+-- TASpectrum 3.22, Auto Complete step 1: the map of floors (world/auto/floors): the walkable top of each part, its
+-- outline, height, nearest point and gap, and the map that reads the parts in a box (headless)
+-- ================================================================================================
+check(boot(30), "boots")
+local E = getgenv().__TASpectrum_T.engine
+local guard = 0
+while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
+local Floors = __T3("world/auto/floors")
+local world = Instance.new("Folder")
+world.Name = "AutoFloorsWorld"
+world.Parent = workspace
+local function part(name, size, pos, class)
+	local p = Instance.new(class or "Part")
+	p.Name, p.Anchored, p.Size, p.Position = name, true, size, pos
+	p.Parent = world
+	return p
+end
+local function halves(f)
+	local a, b = f.hu, f.hv
+	if a > b then a, b = b, a end
+	return a, b
+end
+
+section("a block")
+do
+	local b = part("Block", Vector3.new(10, 2, 6), Vector3.new(0, 1, 0))
+	local f = Floors.of(b, 89)
+	check(f ~= nil, "a block has a floor")
+	near(f.y, 2, 1e-9, "its top at 2")
+	local lo, hi = halves(f)
+	near(lo, 3, 1e-9, "half extents 3")
+	near(hi, 5, 1e-9, "and 5")
+	near(f.normal.Y, 1, 1e-9, "flat: the normal points up")
+	eq(f.truss, false, "not a truss")
+	eq(Floors.inside(f, Vector3.new(4, 2, 2), 0), true, "a point on it is inside")
+	eq(Floors.inside(f, Vector3.new(4.9, 2, 2), 1), false, "near the edge with a 1 stud margin: not inside")
+	eq(Floors.inside(f, Vector3.new(6, 2, 0), 0), false, "past the edge: not inside")
+	near(Floors.heightAt(f, 3, -2), 2, 1e-9, "flat: the height is the top's")
+	b:Destroy()
+end
+
+section("tilted")
+do
+	local b = part("Tilted", Vector3.new(10, 2, 6), Vector3.new(0, 1, 0))
+	b.CFrame = CFrame.new(0, 1, 0) * CFrame.Angles(math.rad(30), 0, 0)
+	local f = Floors.of(b, 89)
+	check(f ~= nil, "a 30 degree slope is a floor")
+	-- (the top plane: through the top face's centre, normal = the part's up)
+	local up = b.CFrame.UpVector
+	local top = b.Position + up * 1
+	local expect = top.Y - (up.X * (0 - top.X) + up.Z * (1 - top.Z)) / up.Y
+	near(Floors.heightAt(f, 0, 1), expect, 1e-6, "the height follows the slope")
+	near(f.normal.Y, math.cos(math.rad(30)), 1e-6, "the normal is the part's up")
+	eq(Floors.of(b, 20), nil, "steeper than Max Slope 20: no floor")
+	b.CFrame = CFrame.new(0, 1, 0) * CFrame.Angles(math.rad(60), 0, 0)
+	local f60 = Floors.of(b, 89)
+	check(f60 ~= nil, "60 degrees: its most upright axis is 30 off, still a floor")
+	near(f60.normal.Y, math.cos(math.rad(30)), 1e-6, "on the other face")
+	b.CFrame = CFrame.new(0, 5, 0) * CFrame.Angles(math.rad(90), 0, 0)
+	local wall = Floors.of(b, 89)
+	check(wall ~= nil, "a part stood on its side: its top")
+	local lo, hi = halves(wall)
+	near(lo, 1, 1e-6, "the thin top: half 1")
+	near(hi, 5, 1e-6, "and 5")
+	near(wall.y, 5 + 3, 1e-6, "at 8")
+	b:Destroy()
+end
+
+section("not floors")
+do
+	local g = part("Ghost", Vector3.new(4, 1, 4), Vector3.new(0, 0, 0))
+	g.CanCollide = false
+	eq(Floors.of(g, 89), nil, "CanCollide off: no floor")
+	g:Destroy()
+	local ball = part("Ball", Vector3.new(4, 4, 4), Vector3.new(0, 0, 0))
+	ball.Shape = Enum.PartType.Ball
+	eq(Floors.of(ball, 89), nil, "a ball: no floor")
+	ball:Destroy()
+	local t = part("Truss", Vector3.new(2, 10, 2), Vector3.new(0, 5, 0), "TrussPart")
+	local tf = Floors.of(t, 89)
+	check(tf ~= nil and tf.truss == true, "a truss: its top, marked truss")
+	t:Destroy()
+end
+
+section("a wedge")
+do
+	local w = part("Wedge", Vector3.new(4, 4, 8), Vector3.new(0, 2, 0), "WedgePart")
+	local f = Floors.of(w, 89)
+	check(f ~= nil, "a wedge is a floor")
+	near(f.normal.Y, math.cos(math.atan(4 / 8)), 1e-6, "its slope's normal")
+	-- (measured live, 3.22: a 4 x 4 x 8 wedge at y 302 is 300.5 at z -3, 302 in the middle, 303.5 at z +3)
+	near(Floors.heightAt(f, 0, -3), 0.5, 1e-6, "low at -Z (live: 300.5 of 302)")
+	near(Floors.heightAt(f, 0, 3), 3.5, 1e-6, "high at +Z, the wedge's back (live: 303.5)")
+	near(Floors.heightAt(f, 0, 0), 2, 1e-6, "half way up at the middle")
+	w:Destroy()
+end
+
+section("nearest and gap")
+do
+	local a = part("A", Vector3.new(4, 1, 4), Vector3.new(0, 0, 0))
+	local b = part("B", Vector3.new(4, 1, 4), Vector3.new(8, 0, 0))
+	local c = part("C", Vector3.new(4, 1, 4), Vector3.new(3, 0, 1))
+	local fa, fb, fc = Floors.of(a, 89), Floors.of(b, 89), Floors.of(c, 89)
+	near(Floors.gap(fa, fb), 4, 1e-9, "4 studs apart")
+	near(Floors.gap(fa, fc), 0, 1e-9, "overlapping: 0")
+	local n = Floors.nearest(fa, Vector3.new(20, 5, 0), 0.5)
+	near(n.X, 1.5, 1e-9, "the nearest point 0.5 inside the edge")
+	near(n.Z, 0, 1e-9, "straight across")
+	near(n.Y, 0.5, 1e-9, "at the top")
+	local m = Floors.nearest(fa, Vector3.new(0.3, 9, -0.4), 0.5)
+	near(m.X, 0.3, 1e-9, "a point above it: itself")
+	near(m.Z, -0.4, 1e-9, "both ways")
+	a:Destroy(); b:Destroy(); c:Destroy()
+end
+
+section("the map")
+do
+	local root = E.char.hrp.Position
+	local under = part("Under", Vector3.new(6, 1, 6), Vector3.new(root.X, root.Y - 3.5, root.Z))
+	local p1 = part("P1", Vector3.new(4, 1, 4), Vector3.new(root.X + 10, root.Y - 3.5, root.Z))
+	local p2 = part("P2", Vector3.new(4, 1, 4), Vector3.new(root.X + 20, root.Y, root.Z))
+	local far = part("Far", Vector3.new(4, 1, 4), Vector3.new(root.X + 500, root.Y, root.Z))
+	local map = Floors.Map.new({ E.char.model })
+	map:scan(root - Vector3.new(10, 20, 10), root + Vector3.new(30, 20, 10))
+	local have = {}
+	for _, f in ipairs(map.floors) do have[f.part] = true end
+	eq(have[under] and have[p1] and have[p2], true, "the three parts in the box")
+	eq(have[far], nil, "not the one outside it")
+	local own = false
+	for _, f in ipairs(map.floors) do if f.part:IsDescendantOf(E.char.model) then own = true end end
+	eq(own, false, "not the character's own parts")
+	local fu = map:floorUnder(root, 10)
+	check(fu ~= nil and fu.part == under, "the floor under the character")
+	eq(map:floorUnder(root + Vector3.new(0, 100, 0), 10), nil, "nothing within 10 studs down: nil")
+	under:Destroy(); p1:Destroy(); p2:Destroy(); far:Destroy()
+end
+
+section("terrain is not a floor (review)")
+eq(Floors.of(workspace.Terrain, 89), nil, "Terrain: no floor (its CFrame and Size are not a part's)")
+
+section("a big box is read in tiles, giving the frame back between them (review)")
+do
+	local map = Floors.Map.new({ E.char.model })
+	local slice = { sliceEnd = -1 }
+	local co = coroutine.create(function() map:scan(Vector3.new(-1000, -100, -1000), Vector3.new(1000, 100, 1000), slice) end)
+	local yields = 0
+	while coroutine.status(co) ~= "dead" and yields < 10000 do
+		assert(coroutine.resume(co))
+		if coroutine.status(co) ~= "dead" then yields = yields + 1 end
+	end
+	check(yields >= 16, "a 2000-stud box: at least 16 tiles, a yield each (" .. yields .. ")")
+end
+
+section("floors near a floor (review: the search looks only there)")
+do
+	local map = Floors.Map.new({ E.char.model })
+	for i = 0, 9 do part("Row" .. i, Vector3.new(4, 1, 4), Vector3.new(i * 50, 500, 0)) end
+	map:scan(Vector3.new(-10, 490, -10), Vector3.new(470, 510, 10))
+	eq(#map.floors, 10, "ten floors 50 apart")
+	local first = map.floors[1]
+	for _, f in ipairs(map.floors) do if f.c.X < first.c.X then first = f end end
+	local near = map:near(first, 20)
+	eq(#near, 1, "within 20 studs of the first: only itself")
+	near = map:near(first, 60)
+	eq(#near, 2, "within 60: itself and the next")
+	for _, c in ipairs(world:GetChildren()) do c:Destroy() end
+end
+
+finish()

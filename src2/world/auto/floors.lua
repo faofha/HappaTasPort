@@ -1,0 +1,203 @@
+-- ================================================================================================
+--  AUTO COMPLETE: FLOORS  (TASpectrum world, 3.22, docs/superpowers/specs/2026-12-14-auto-complete-design.md): the
+--  map the route search walks on. A floor is the walkable top of a part: of the part's three axes the most upright
+--  one is "up" (a block stood on its side has its thin face on top), a wedge gives its slope. Its outline is the
+--  top's rectangle seen from above: centre c, horizontal axes u / v, half extents hu / hv (an approximation for parts
+--  tilted about two axes at once). Meshes and unions use their bounding box: a script can't read their collision
+--  shape. Pure maths on part properties; Map reads the parts in a box.
+--  floor = { part, c (the top's centre), u, v, hu, hv, y (c.Y), normal (the top's up), truss }
+-- ================================================================================================
+local Floors = {}
+
+local function level(vec)
+	local h = Vector3.new(vec.X, 0, vec.Z)
+	if h.Magnitude < 1e-6 then return Vector3.xAxis end
+	return h.Unit
+end
+local function flatLen(vec) return Vector3.new(vec.X, 0, vec.Z).Magnitude end
+
+-- (Roblox's wedge: the slope rises toward the part's back (+Z), its normal is up x Size.Z + look x Size.Y; measured
+-- live in 3.22: a 4 x 4 x 8 wedge at y 302 is 300.5 at z -3 and 303.5 at z +3)
+local function wedgeOf(part, cf, size)
+	local normal = (cf.UpVector * size.Z + cf.LookVector * size.Y).Unit
+	if normal.Y < 0 then normal = -normal end
+	local r, l = cf.RightVector, cf.LookVector
+	return { part = part, c = cf.Position, u = level(r), v = level(l), hu = size.X / 2 * flatLen(r),
+		hv = size.Z / 2 * flatLen(l), y = cf.Position.Y, normal = normal, truss = false }
+end
+
+-- the walkable top of part, nil if it has none (not CanCollide, a ball, or steeper than maxSlope degrees)
+function Floors.of(part, maxSlope)
+	-- (Terrain is a BasePart too, but its CFrame and Size say nothing about where its ground is)
+	if part:IsA("Terrain") or not part.CanCollide then return nil end
+	local isPart = part:IsA("Part")
+	if isPart and part.Shape == Enum.PartType.Ball then return nil end
+	local cf, size = part.CFrame, part.Size
+	if part:IsA("WedgePart") then return wedgeOf(part, cf, size) end
+	local axes = { cf.RightVector, cf.UpVector, cf.LookVector }
+	local half = { size.X / 2, size.Y / 2, size.Z / 2 }
+	local up = 1
+	for i = 2, 3 do
+		if math.abs(axes[i].Y) > math.abs(axes[up].Y) then up = i end
+	end
+	local n = axes[up]
+	if n.Y < 0 then n = -n end
+	if math.deg(math.acos(math.clamp(n.Y, -1, 1))) > (maxSlope or 89) + 1e-6 then return nil end
+	local a, b = up % 3 + 1, (up + 1) % 3 + 1
+	local c = cf.Position + n * half[up]
+	return { part = part, c = c, u = level(axes[a]), v = level(axes[b]), hu = half[a] * flatLen(axes[a]),
+		hv = half[b] * flatLen(axes[b]), y = c.Y, normal = n, truss = part:IsA("TrussPart") }
+end
+
+-- the top's height at (x, z)
+function Floors.heightAt(f, x, z)
+	local n, c = f.normal, f.c
+	if n.Y >= 1 - 1e-9 then return f.y end
+	return c.Y - (n.X * (x - c.X) + n.Z * (z - c.Z)) / n.Y
+end
+
+-- pos's X / Z within the outline shrunk by margin
+function Floors.inside(f, pos, margin)
+	local m = margin or 0
+	local dx, dz = pos.X - f.c.X, pos.Z - f.c.Z
+	return math.abs(dx * f.u.X + dz * f.u.Z) <= f.hu - m + 1e-9 and math.abs(dx * f.v.X + dz * f.v.Z) <= f.hv - m + 1e-9
+end
+
+-- the point of the outline shrunk by margin closest to pos, at the top's height
+function Floors.nearest(f, pos, margin)
+	local m = margin or 0
+	local ru, rv = math.max(f.hu - m, 0), math.max(f.hv - m, 0)
+	local dx, dz = pos.X - f.c.X, pos.Z - f.c.Z
+	local a = math.clamp(dx * f.u.X + dz * f.u.Z, -ru, ru)
+	local b = math.clamp(dx * f.v.X + dz * f.v.Z, -rv, rv)
+	local x, z = f.c.X + f.u.X * a + f.v.X * b, f.c.Z + f.u.Z * a + f.v.Z * b
+	return Vector3.new(x, Floors.heightAt(f, x, z), z)
+end
+
+-- (separating axes of the two outlines: overlapping outlines have none)
+local function apart(a, b, ax)
+	local ca = a.c.X * ax.X + a.c.Z * ax.Z
+		local cb = b.c.X * ax.X + b.c.Z * ax.Z
+		local ra = a.hu * math.abs(a.u.X * ax.X + a.u.Z * ax.Z) + a.hv * math.abs(a.v.X * ax.X + a.v.Z * ax.Z)
+		local rb = b.hu * math.abs(b.u.X * ax.X + b.u.Z * ax.Z) + b.hv * math.abs(b.v.X * ax.X + b.v.Z * ax.Z)
+	return math.abs(ca - cb) > ra + rb + 1e-9
+end
+local function separated(a, b)
+	return apart(a, b, a.u) or apart(a, b, a.v) or apart(a, b, b.u) or apart(a, b, b.v)
+end
+
+-- the horizontal distance between the two outlines (0 when they overlap): alternating nearest points
+function Floors.gap(a, b)
+	if not separated(a, b) then return 0 end
+	local p = Floors.nearest(a, b.c, 0)
+	local q = Floors.nearest(b, p, 0)
+	for _ = 1, 6 do
+		p = Floors.nearest(a, q, 0)
+		q = Floors.nearest(b, p, 0)
+	end
+	return Vector3.new(q.X - p.X, 0, q.Z - p.Z).Magnitude
+end
+
+-- ------------------------------------------------------------------------------------------------ the map
+local Map = {}
+Map.__index = Map
+Floors.Map = Map
+
+-- exclude: instances whose parts never count (the character); maxSlope: degrees (default 89)
+function Map.new(exclude, maxSlope)
+	local ex = {}
+	for _, i in ipairs(exclude or {}) do ex[#ex + 1] = i end
+	if workspace.CurrentCamera then ex[#ex + 1] = workspace.CurrentCamera end
+	local o = OverlapParams.new()
+	o.FilterType = Enum.RaycastFilterType.Exclude
+	o.FilterDescendantsInstances = ex
+	local p = RaycastParams.new()
+	p.FilterType = Enum.RaycastFilterType.Exclude
+	p.FilterDescendantsInstances = ex
+	p.RespectCanCollide = true
+	return setmetatable({ floors = {}, byPart = {}, grid = {}, overlap = o, ray = p, maxSlope = maxSlope or 89 }, Map)
+end
+
+Map.CELL = 16 -- (studs: the grid the floors are filed in, so a floor's neighbours are found without a pass over all)
+Map.TILE = 256 -- (studs: a scan reads its box in tiles this wide, giving the frame back between them)
+
+-- (the outline's horizontal reach from its centre)
+local function extent(f)
+	return math.abs(f.u.X) * f.hu + math.abs(f.v.X) * f.hv, math.abs(f.u.Z) * f.hu + math.abs(f.v.Z) * f.hv
+end
+local function cellsOf(f, pad, fn)
+	local ex, ez = extent(f)
+	local c = Map.CELL
+	for i = math.floor((f.c.X - ex - pad) / c), math.floor((f.c.X + ex + pad) / c) do
+		for j = math.floor((f.c.Z - ez - pad) / c), math.floor((f.c.Z + ez + pad) / c) do
+			fn(i .. "," .. j)
+		end
+	end
+end
+
+-- files floor f in the map
+function Map:add(f)
+	self.floors[#self.floors + 1] = f
+	cellsOf(f, 0, function(k)
+		local list = self.grid[k]
+		if not list then list = {}; self.grid[k] = list end
+		list[#list + 1] = f
+	end)
+end
+
+-- the floors whose outlines may be within `dist` studs of f's (f itself too), each once
+function Map:near(f, dist)
+	local out, seen = {}, {}
+	cellsOf(f, dist, function(k)
+		local list = self.grid[k]
+		if list then
+			for _, g in ipairs(list) do
+				if not seen[g] then seen[g] = true; out[#out + 1] = g end
+			end
+		end
+	end)
+	return out
+end
+
+-- reads the parts in the box lo .. hi (new ones join, known ones are kept); yields through slice like Sim.run
+function Map:scan(lo, hi, slice)
+	local x0, x1 = math.min(lo.X, hi.X), math.max(lo.X, hi.X)
+	local z0, z1 = math.min(lo.Z, hi.Z), math.max(lo.Z, hi.Z)
+	local y0, y1 = math.min(lo.Y, hi.Y), math.max(lo.Y, hi.Y)
+	local T = Map.TILE
+	local x = x0
+	while x < x1 do
+		local z = z0
+		while z < z1 do
+			local tlo = Vector3.new(x, y0, z)
+			local thi = Vector3.new(math.min(x + T, x1), y1, math.min(z + T, z1))
+			local parts = workspace:GetPartBoundsInBox(CFrame.new((tlo + thi) / 2), thi - tlo, self.overlap)
+			for _, part in ipairs(parts) do
+				if self.byPart[part] == nil and part.Name ~= "HappaTASIgnore" then
+					local f = Floors.of(part, self.maxSlope)
+					self.byPart[part] = f or false
+					if f then self:add(f) end
+				end
+				if slice and os.clock() > slice.sliceEnd then coroutine.yield() end
+			end
+			if slice and os.clock() > slice.sliceEnd then coroutine.yield() end
+			z = z + T
+		end
+		x = x + T
+	end
+end
+
+-- the floor of the part a ray straight down from pos hits within `below` studs (nil: none, or not a floor)
+function Map:floorUnder(pos, below)
+	local r = workspace:Raycast(pos, Vector3.new(0, -below, 0), self.ray)
+	if not r then return nil end
+	local f = self.byPart[r.Instance]
+	if f == nil then
+		f = Floors.of(r.Instance, self.maxSlope) or false
+		self.byPart[r.Instance] = f
+		if f then self:add(f) end
+	end
+	return f or nil
+end
+
+return Floors
