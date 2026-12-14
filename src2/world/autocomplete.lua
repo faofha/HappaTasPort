@@ -42,6 +42,27 @@ end
 function AutoComplete:setStatus(text)
 	self.status = text
 	if self.E.bus then self.E.bus:emit("autoStatus", text) end
+	self:publish()
+end
+
+-- true while Start's run plans or follows (the interfaces' Start button reads Stop then)
+function AutoComplete:busy() return self.running == true or self.planning == true end
+
+-- ("autoRunning" (bool) when busy() changes)
+function AutoComplete:publish()
+	local b = self:busy()
+	if b == self.shownBusy then return end
+	self.shownBusy = b
+	if self.E.bus then self.E.bus:emit("autoRunning", b) end
+end
+
+-- the Start button: Start, or Stop while busy
+function AutoComplete:toggle()
+	if self:busy() then
+		if self.running then self:stopRun("Stopped") else self:cancel() end
+		return
+	end
+	self:start()
 end
 
 -- ------------------------------------------------------------------------------------------------ the target
@@ -377,6 +398,7 @@ function AutoComplete:stopRun(status, noPause)
 	if was and self.planning then self:stop() end
 	if was and not noPause and E.mode == 2 and not E.paused then E.modes:request("pause") end
 	if status then self:setStatus(status) end
+	self:publish()
 end
 
 -- stops planning (the route found so far is not kept)
@@ -385,6 +407,7 @@ function AutoComplete:stop()
 	self.planning = false
 	if self.off then self.off(); self.off = nil end
 	self:showOverlay(false)
+	self:publish()
 end
 
 function AutoComplete:clear()

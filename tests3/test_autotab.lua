@@ -77,6 +77,60 @@ do
 	eq(b["MainMenu.AutoFrame.Status"].Text, "Pick a target first", "Start without a target")
 end
 
+section("Start reads Stop while it plans or follows; a click stops it (3.24)")
+do
+	local floor = Instance.new("Part")
+	floor.Anchored, floor.Size, floor.Position = true, Vector3.new(40, 1, 40), Vector3.new(0, 400, 0)
+	floor.Parent = workspace
+	local g = E.trajectory:start(false).ground or 3
+	local function home()
+		E.modes:request("idle")
+		M.steps(2)
+		E.char.hrp.CFrame = CFrame.new(-10, 400.5 + g, 0)
+		E.char.hrp.AssemblyLinearVelocity = Vector3.zero
+		E.auto.target = Vector3.new(10, 400.5, 0)
+	end
+	-- Tasability
+	s:set("interface", "Tasability")
+	M.steps(2)
+	local cp = ui.compact
+	cp:showTab("auto")
+	M.steps(1)
+	local page = cp.autoPage
+	home()
+	page.start.onClick()
+	eq(E.auto.running, true, "Start runs")
+	eq(page.start.label.Text, "Stop", "Tasability: Start reads Stop")
+	page.start.onClick()
+	eq(E.auto.running, false, "a click stops it")
+	eq(E.auto.status, "Stopped", "status")
+	eq(page.start.label.Text, "Start", "and it reads Start again")
+	-- HappaTAS
+	s:set("interface", "HappaTAS")
+	M.steps(2)
+	local b = ui.classic.byPath
+	home()
+	b["MainMenu.AutoFrame.Start"].MouseButton1Click:Fire()
+	eq(E.auto.running, true, "Start runs")
+	eq(b["MainMenu.AutoFrame.Start"].Text, "Stop", "HappaTAS: Start reads Stop")
+	b["MainMenu.AutoFrame.Start"].MouseButton1Click:Fire()
+	eq(E.auto.running, false, "a click stops it")
+	eq(E.auto.status, "Stopped", "status")
+	eq(b["MainMenu.AutoFrame.Start"].Text, "Start", "and it reads Start again")
+	-- (an interface built while it runs shows Stop at once)
+	home()
+	E.auto:start()
+	s:set("interface", "Tasability")
+	M.steps(2)
+	eq(ui.compact.autoPage.start.label.Text, "Stop", "built while running: Stop")
+	E.auto:stopRun("Stopped")
+	E.modes:request("idle")
+	M.steps(2)
+	s:set("interface", "HappaTAS")
+	M.steps(2)
+	floor:Destroy()
+end
+
 section("HappaTAS on a touch screen: six tabs at sixths, Auto third")
 do
 	local uis = M.services.UserInputService

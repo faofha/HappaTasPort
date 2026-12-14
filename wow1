@@ -1,4 +1,4 @@
--- TASpectrum V3.23 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.24 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.23",
-		LABEL = "V3.23",
+		VERSION = "3.24",
+		LABEL = "V3.24",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -10888,6 +10888,7 @@ __mods["world/time/control"] = function(import)
 			return ch ~= nil and p:IsDescendantOf(ch)
 		end
 		function SH.Wanted()
+			if engine.autoDriving then return 1 end
 			if not engine.settings:on("speedHack") then return 1 end
 			local s = clampn(tonumber(engine.settings:get("speedHackSpeed")) or 0.5, 0.1, 1)
 			if math.abs(s - 1) < 0.001 then return 1 end
@@ -12222,6 +12223,19 @@ __mods["world/trajectory/sim"] = function(import)
 	Sim.CLIMB_JUMP_SCALE = 1.0757
 	Sim.COYOTE = States.JUMP_MAX_OFF_FLOOR
 	Sim.CLIMB_DELAY, Sim.CLIMB_K, Sim.CLIMB_OVER = 0, 0.7, 2.4
+	Sim.SCRIPT_TURN = math.rad(360)
+	function Sim.keysFor(dir, face)
+		local f = Vector3.new(face.X, 0, face.Z).Unit
+		local r = f:Cross(Vector3.yAxis)
+		local k = math.floor(math.atan2(dir:Dot(r), dir:Dot(f)) / (math.pi / 4) + 0.5) % 8
+		return k == 0 or k == 1 or k == 7, k == 5 or k == 6 or k == 7, k == 3 or k == 4 or k == 5, k == 1 or k == 2 or k == 3
+	end
+	function Sim.keyDir(w, a, s, d, face)
+		local f = Vector3.new(face.X, 0, face.Z).Unit
+		local r = f:Cross(Vector3.yAxis)
+		local v = f * ((w and 1 or 0) - (s and 1 or 0)) + r * ((d and 1 or 0) - (a and 1 or 0))
+		return v.Magnitude > 1e-6 and v.Unit or Vector3.zero
+	end
 	Sim.LAUNCH_TIME = 0.125
 	Sim.LAUNCH_DELAY = 0.05
 	local GAIN = Force.GAIN
@@ -12321,6 +12335,7 @@ __mods["world/trajectory/sim"] = function(import)
 		local turning = st.autoRotate ~= false and st.cf ~= nil
 		local spin, turnE = turning and (st.spin or 0) or 0, 0
 		local script, segI = input.script, 1
+		local lastDir = nil
 		local firstMove = input.move
 		if script and script[1] then firstMove = script[1].face or script[1].move end
 		if st.autoRotate ~= false and not st.cf and firstMove and flat(firstMove).Magnitude > 1e-6 then
@@ -12403,7 +12418,26 @@ __mods["world/trajectory/sim"] = function(import)
 						local d = flat(seg.toward - pos)
 						m = d.Magnitude > 1e-3 and d.Unit or nil
 					end
-					move = m and flat(m) or Vector3.zero
+					m = m and flat(m)
+					if m and m.Magnitude > 1e-6 then
+						m = m.Unit
+						local fc = seg.face and flat(seg.face)
+						if fc and fc.Magnitude > 1e-6 then
+							local w, a, s, d = Sim.keysFor(m, fc)
+							m = Sim.keyDir(w, a, s, d, fc)
+						elseif lastDir then
+							local ang = math.atan2(lastDir:Cross(m).Y, lastDir:Dot(m))
+							local cap = Sim.SCRIPT_TURN * n * h
+							if math.abs(ang) > cap then
+								local turn = ang > 0 and cap or -cap
+								m = CFrame.Angles(0, turn, 0):VectorToWorldSpace(lastDir)
+							end
+						end
+						lastDir = m.Magnitude > 1e-6 and m or nil
+					else
+						m, lastDir = nil, nil
+					end
+					move = m or Vector3.zero
 					target = (move.Magnitude > 1e-6 and move.Unit or Vector3.zero) * (ws * math.min(1, move.Magnitude))
 					wants = seg.jump or (seg.tap and t0 - seg.t < Sim.TAP_HOLD - 1e-9) or false
 					if seg.face and flat(seg.face).Magnitude > 1e-6 then
@@ -14276,7 +14310,7 @@ __mods["world/auto/recipes"] = function(import)
 		end
 		return out, c
 	end
-	function Recipes.wraps(step, body, blocker)
+	function Recipes.wraps(step, body, blocker, noLock)
 		local a, b = step.from, step.to
 		local base = dirOf(step.p, step.q, flat(b.c - a.c))
 		local perp = Vector3.new(-base.Z, 0, base.X)
@@ -14284,7 +14318,7 @@ __mods["world/auto/recipes"] = function(import)
 		local ws = math.max(body.walkSpeed or 16, 1e-3)
 		local list = {}
 		for _, side in ipairs({ 1, -1 }) do
-			for _, lock in ipairs({ false, true }) do
+			for _, lock in ipairs(noLock and { false } or { false, true }) do
 				local clr = lock and Recipes.CLEAR_LOCK or Recipes.CLEAR
 				local way = {}
 				for _, k in ipairs(cs) do
@@ -14343,7 +14377,7 @@ __mods["world/auto/recipes"] = function(import)
 		end
 		local pts = try(list)
 		if not pts and blocker and step.kind ~= "fall" and step.kind ~= "climb" and blocker ~= step.from.part and blocker ~= step.to.part then
-			pts = try(Recipes.wraps(step, body, blocker))
+			pts = try(Recipes.wraps(step, body, blocker, step.noLock))
 		end
 		step.sims = sims
 		return pts
@@ -14464,9 +14498,9 @@ __mods["world/auto/route"] = function(import)
 		if world.overlap and world.overlap(cf, size) then return false end
 		return world.cast(cf, size, d) == nil
 	end
-	function Route.new(map, startFloor, startPos, goalFloor, goalPos, body, world)
+	function Route.new(map, startFloor, startPos, goalFloor, goalPos, body, world, opts)
 		return setmetatable({ map = map, start = startFloor, startPos = startPos, goal = goalFloor, goalPos = goalPos,
-			body = body, world = world, result = nil, pairs = {} }, Route)
+			body = body, world = world, result = nil, pairs = {}, opts = opts or {} }, Route)
 	end
 	function Route:edge(a, b)
 		local row = self.pairs[a]
@@ -14476,6 +14510,7 @@ __mods["world/auto/route"] = function(import)
 		local step = Moves.link(a, b, a.c, self.body)
 		if step and step.kind == "walk" and not Route.clearWalk(self.world, self.body, step.p, step.q) then step.kind = "jump" end
 		if step and step.kind ~= "walk" then
+			step.noLock = self.opts and self.opts.noLock or nil
 			local pts = Moves.check(step, self.body, self.world, self.slice)
 			self.sims = (self.sims or 0) + (step.sims or 0)
 			if pts then
@@ -14611,12 +14646,323 @@ __mods["world/auto/route"] = function(import)
 	end
 	return Route
 end
+__mods["world/auto/drive"] = function(import)
+	local Floors = import("world/auto/floors")
+	local Sim = import("world/trajectory/sim")
+	local Drive = {}
+	Drive.__index = Drive
+	Drive.RUNUP = 2
+	Drive.ARRIVE = 0.6
+	Drive.WALK_TURN = math.rad(45)
+	Drive.ALIGN = math.rad(8)
+	Drive.SETTLE = 0.25
+	Drive.TAP = 0.1
+	Drive.DRIFT = 3
+	Drive.STUCK_TIME = 2
+	Drive.STUCK_GAIN = 0.2
+	Drive.LAND_Y = 1
+	Drive.LAND_EDGE = 0.5
+	Drive.FALL_TIME = 0.5
+	Drive.LINEUP_TIME = 3
+	Drive.AIR_SLACK = 3
+	local function flat(v) return Vector3.new(v.X, 0, v.Z) end
+	local function unit(v, fallback)
+		local f = flat(v)
+		if f.Magnitude > 1e-6 then return f.Unit end
+		return fallback
+	end
+	local function angle(a, b)
+		local x, y = flat(a), flat(b)
+		if x.Magnitude < 1e-6 or y.Magnitude < 1e-6 then return math.pi end
+		return math.acos(math.clamp(x.Unit:Dot(y.Unit), -1, 1))
+	end
+	local function segDist(p, a, b)
+		local ab, ap = flat(b - a), flat(p - a)
+		local len2 = ab:Dot(ab)
+		local t = len2 > 1e-9 and math.clamp(ap:Dot(ab) / len2, 0, 1) or 0
+		return (ap - ab * t).Magnitude
+	end
+	function Drive.new(steps, body)
+		local self = setmetatable({ steps = steps, body = body, ground = body.ground or 3, index = 0, phase = nil }, Drive)
+		self:enter(1)
+		return self
+	end
+	local function recipeOf(step)
+		local r = step.recipes and step.recipes[step.index or 1]
+		if r then return r end
+		local dir = unit(step.q - step.p, Vector3.xAxis)
+		return { name = "step", p = step.p, aim = step.q, dir = dir, run = true,
+			script = step.script or { { t = 0, move = dir, tap = step.kind == "jump" or nil } } }
+	end
+	function Drive:enter(i)
+		self.index = i
+		local step = self.steps[i]
+		self.step = step
+		self.legFrom, self.best, self.bestT, self.offT = nil, math.huge, 0, 0
+		self.settle, self.lineT, self.clock, self.fresh, self.airborne, self.lined = 0, 0, nil, false, false, false
+		self.face, self.rec, self.leg = nil, nil, 1
+		if not step then return end
+		if step.kind == "walk" then
+			self.phase = "walk"
+			return
+		end
+		local r = recipeOf(step)
+		self.rec = r
+		self.dir = unit(r.dir or (r.aim - r.p), Vector3.xAxis)
+		for _, seg in ipairs(r.script or {}) do
+			if seg.face and flat(seg.face).Magnitude > 1e-6 then self.face = flat(seg.face).Unit break end
+		end
+		self.tightNow = step.tight == true or self.face ~= nil or not r.run
+		self.runup = r.run and Floors.nearest(step.from, r.p - self.dir * Drive.RUNUP, 0) or r.p
+		self.phase = "approach"
+	end
+	local function cmd(look, w, a, s, d, space, lock)
+		return { w = w or false, a = a or false, s = s or false, d = d or false, space = space or false,
+			shiftLock = lock or false, look = look }
+	end
+	function Drive:fail(event, reason, s)
+		self.event = { w = false, a = false, s = false, d = false, space = false, shiftLock = false, look = s.look,
+			event = event, reason = reason }
+		return self.event
+	end
+	function Drive:frame(s, dt)
+		local step, pos = self.step, s.pos
+		if not step then return self:fail("arrived", nil, s) end
+		if not self.legFrom then self.legFrom = pos end
+		local onFloor = s.onFloor and not s.climbing
+		local phase = self.phase
+		local function watch(dist)
+			if not onFloor then
+				self.offT = self.offT + dt
+				if self.offT > Drive.FALL_TIME then return "fell" end
+			else
+				self.offT = 0
+			end
+			if dist < self.best - Drive.STUCK_GAIN then
+				self.best, self.bestT = dist, 0
+			else
+				self.bestT = self.bestT + dt
+				if self.bestT > Drive.STUCK_TIME then return "stuck" end
+			end
+			return nil
+		end
+		if phase == "walk" then
+			local d = flat(step.q - pos)
+			if d.Magnitude <= Drive.ARRIVE then
+				if self.index >= #self.steps then return self:fail("arrived", nil, s) end
+				self:enter(self.index + 1)
+				return nil
+			end
+			if segDist(pos, self.legFrom, step.q) > Drive.DRIFT then return self:fail("replan", "drifted off the route", s) end
+			local why = watch(d.Magnitude)
+			if why then return self:fail("replan", why, s) end
+			local look = d.Unit
+			return cmd(look, angle(s.look, look) <= Drive.WALK_TURN and not s.shiftLocked)
+		end
+		local r, dir, face = self.rec, self.dir, self.face
+		if phase == "approach" and self.leg == 1 then
+			local target = self.runup
+			local d = flat(target - pos)
+			local along = (pos - r.p):Dot(dir)
+			local side = flat((pos - r.p) - dir * along).Magnitude
+			local skip = r.run and not self.tightNow and along <= -0.3 and along >= -(Drive.RUNUP + 1) and side <= 1
+				and angle(s.look, dir) <= Drive.WALK_TURN
+			if s.climbing and step.kind == "climb" then
+				self.phase, self.clock, self.fresh = "script", 0, true
+				return nil
+			end
+			if d.Magnitude <= Drive.ARRIVE or skip then
+				if self.tightNow and not self.lined then
+					self.phase, self.settle, self.lineT = "lineup", 0, 0
+				elseif r.run then
+					self.leg, self.legFrom, self.best, self.bestT = 2, pos, math.huge, 0
+				else
+					self.phase, self.clock, self.fresh = "script", 0, true
+				end
+				return nil
+			end
+			if segDist(pos, self.legFrom, target) > Drive.DRIFT then return self:fail("replan", "drifted off the route", s) end
+			local why = watch(d.Magnitude)
+			if why then return self:fail("replan", why, s) end
+			local look = d.Unit
+			return cmd(look, angle(s.look, look) <= Drive.WALK_TURN and not s.shiftLocked)
+		end
+		if phase == "lineup" then
+			local look = face or dir
+			self.lineT = self.lineT + dt
+			if self.lineT > Drive.LINEUP_TIME then return self:fail("replan", "couldn't line up", s) end
+			local ok = angle(s.look, look) <= Drive.ALIGN and (face == nil or s.shiftLocked == true)
+			self.settle = ok and (self.settle + dt) or 0
+			if self.settle >= Drive.SETTLE - 1e-9 then
+				self.lined = true
+				if r.run then
+					self.phase, self.leg, self.legFrom, self.best, self.bestT = "approach", 2, pos, math.huge, 0
+				else
+					self.phase, self.clock, self.fresh = "script", 0, true
+				end
+				return nil
+			end
+			return cmd(look, false, false, false, false, false, face ~= nil)
+		end
+		if phase == "approach" then
+			local along = (pos - r.p):Dot(dir)
+			if along >= 0 or not onFloor then
+				self.phase, self.clock, self.fresh = "script", 0, true
+				return nil
+			end
+			local side = flat((pos - r.p) - dir * along).Magnitude
+			if side > Drive.DRIFT or along < -(Drive.RUNUP + Drive.DRIFT) then return self:fail("replan", "drifted off the route", s) end
+			local why = watch(-along)
+			if why then return self:fail("replan", why, s) end
+			local want = unit(r.p + dir * (along + 1.5) - pos, dir)
+			if face then
+				local w, a, sk, d = Sim.keysFor(want, face)
+				return cmd(face, w, a, sk, d, false, true)
+			end
+			return cmd(want, angle(s.look, want) <= Drive.WALK_TURN and not s.shiftLocked)
+		end
+		if self.fresh then self.fresh = false else self.clock = self.clock + dt end
+		local clock = self.clock
+		if not onFloor then self.airborne, self.phase = true, "air" end
+		local to = step.to
+		local function landed()
+			return Floors.inside(to, pos, -Drive.LAND_EDGE)
+				and math.abs(pos.Y - (Floors.heightAt(to, pos.X, pos.Z) + self.ground)) <= Drive.LAND_Y
+		end
+		if onFloor and (self.airborne or (clock > 0 and landed() and not Floors.inside(step.from, pos, 0))) then
+			if not landed() then return self:fail("replan", "missed the landing", s) end
+			if self.index >= #self.steps then return self:fail("arrived", nil, s) end
+			self:enter(self.index + 1)
+			return nil
+		end
+		if clock > (step.time or 1) + Drive.AIR_SLACK then return self:fail("replan", "stuck", s) end
+		local script = r.script or {}
+		local seg = script[1] or { t = 0 }
+		for _, sg in ipairs(script) do
+			if sg.t <= clock + 1e-9 then seg = sg end
+		end
+		local want = nil
+		if seg.move then
+			want = unit(seg.move, nil)
+		elseif seg.toward then
+			want = unit(seg.toward - pos, nil)
+		end
+		local space = seg.jump == true or (seg.tap == true and clock - seg.t < Drive.TAP - 1e-9)
+		if face then
+			local w, a, sk, d = false, false, false, false
+			if want then w, a, sk, d = Sim.keysFor(want, face) end
+			return cmd(face, w, a, sk, d, space, true)
+		end
+		return cmd(want or s.look, want ~= nil, false, false, false, space)
+	end
+	function Drive:update(s)
+		if self.event then return self.event end
+		local dt = s.dt or 1 / 60
+		for _ = 1, 6 do
+			local c = self:frame(s, dt)
+			if c then return c end
+		end
+		return cmd(s.look, false)
+	end
+	return Drive
+end
+__mods["world/auto/pilot"] = function(import)
+	local Env = import("platform/env")
+	local Sim = import("world/trajectory/sim")
+	local Pilot = {}
+	Pilot.__index = Pilot
+	Pilot.TURN_RATE = Sim.SCRIPT_TURN
+	Pilot.TAP = 0.1
+	Pilot.RETRY = 0.5
+	Pilot.OWN = 0.5
+	Pilot.VK = { W = 0x57, A = 0x41, S = 0x53, D = 0x44, Space = 0x20, LeftShift = 0xA0 }
+	local KEYS = { { "W", "w" }, { "A", "a" }, { "S", "s" }, { "D", "d" }, { "Space", "space" } }
+	function Pilot.new(E)
+		return setmetatable({ E = E, held = {}, recent = {}, tapT = nil, waitT = 0, wanted = nil }, Pilot)
+	end
+	local function active(self)
+		return self.E.inputs == nil or self.E.inputs:windowActive()
+	end
+	function Pilot:send(name, down)
+		local f = down and Env.keypress or Env.keyrelease
+		self.recent[name] = os.clock()
+		if f then pcall(f, Pilot.VK[name]) end
+	end
+	function Pilot:shiftLocked()
+		local cs = self.E.cs
+		if not cs then return false end
+		local ok, on = pcall(cs.isShiftlocked, cs)
+		return ok and on == true
+	end
+	function Pilot:apply(c, dt)
+		local on = active(self)
+		for _, k in ipairs(KEYS) do
+			local name, want = k[1], c[k[2]] == true
+			if want ~= (self.held[name] == true) then
+				if want then
+					if on then self:send(name, true); self.held[name] = true end
+				else
+					self:send(name, false); self.held[name] = nil
+				end
+			end
+		end
+		if self.tapT then
+			self.tapT = self.tapT + dt
+			if self.tapT >= Pilot.TAP - 1e-9 then self:send("LeftShift", false); self.held.LeftShift, self.tapT = nil, nil end
+		end
+		local want = c.shiftLock == true
+		if want ~= self.wanted then self.wanted, self.waitT = want, math.huge end
+		if want ~= self:shiftLocked() then
+			self.waitT = self.waitT + dt
+			if self.waitT >= Pilot.RETRY and not self.tapT and on then
+				self:send("LeftShift", true)
+				self.held.LeftShift, self.tapT, self.waitT = true, 0, 0
+			end
+		else
+			self.waitT = 0
+		end
+	end
+	function Pilot:releaseAll()
+		for name in pairs(self.held) do self:send(name, false) end
+		self.held, self.tapT, self.wanted = {}, nil, nil
+	end
+	function Pilot:turn(look, dt, pivot)
+		local cam = workspace.CurrentCamera
+		if not (cam and look) then return end
+		local want = Vector3.new(look.X, 0, look.Z)
+		local cur = cam.CFrame.LookVector
+		cur = Vector3.new(cur.X, 0, cur.Z)
+		if want.Magnitude < 1e-6 or cur.Magnitude < 1e-6 then return end
+		want, cur = want.Unit, cur.Unit
+		local ang = math.atan2(cur:Cross(want).Y, cur:Dot(want))
+		local cap = Pilot.TURN_RATE * dt
+		if math.abs(ang) > cap then ang = ang > 0 and cap or -cap end
+		if math.abs(ang) < 1e-9 then return end
+		local p = pivot or cam.Focus.Position
+		cam.CFrame = CFrame.new(p) * CFrame.Angles(0, ang, 0) * CFrame.new(-p) * cam.CFrame
+	end
+	function Pilot:watch(onUserKey)
+		local uis = Env.svc("UserInputService")
+		if not uis then return function() end end
+		local conn = uis.InputBegan:Connect(function(inp)
+			if inp.UserInputType ~= Enum.UserInputType.Keyboard then return end
+			local name = inp.KeyCode.Name
+			if self.held[name] or (self.recent[name] and os.clock() - self.recent[name] < Pilot.OWN) then return end
+			if self.E.typing and self.E.typing:active(inp) then return end
+			onUserKey(inp.KeyCode)
+		end)
+		return function() conn:Disconnect() end
+	end
+	return Pilot
+end
 __mods["world/autocomplete"] = function(import)
 	local Env = import("platform/env")
 	local Draw = import("world/trajectory/draw")
 	local Trajectory = import("world/trajectory")
 	local Floors = import("world/auto/floors")
 	local Route = import("world/auto/route")
+	local Drive = import("world/auto/drive")
+	local Pilot = import("world/auto/pilot")
 	local Touch = import("ui/touch")
 	local AutoComplete = { name = "autocomplete", order = 71 }
 	AutoComplete.__index = AutoComplete
@@ -14625,11 +14971,12 @@ __mods["world/autocomplete"] = function(import)
 	AutoComplete.PICK_RANGE = 1000
 	AutoComplete.DOT_TIME = 0.4
 	AutoComplete.TAP_WINDOW = 1
+	AutoComplete.MAX_REPLANS = 5
 	local PATH_COLOR, PATH_JUMP = Color3.fromRGB(0, 170, 255), Color3.fromRGB(255, 220, 0)
 	function AutoComplete.new(E)
 		local self = setmetatable({ E = E, uis = Env.svc("UserInputService"), target = nil, status = "", route = nil,
 			picking = false, planning = false, co = nil, off = nil, gui = nil, draw = nil, lastSlice = 0 }, AutoComplete)
-		E.life:own(function() self:stop(); self:undraw(true) end)
+		E.life:own(function() self:stopRun(nil, true); self:stop(); self:undraw(true) end)
 		if self.uis then
 			E.life:connect(self.uis.TouchTap, function() self:tap() end)
 		end
@@ -14638,6 +14985,21 @@ __mods["world/autocomplete"] = function(import)
 	function AutoComplete:setStatus(text)
 		self.status = text
 		if self.E.bus then self.E.bus:emit("autoStatus", text) end
+		self:publish()
+	end
+	function AutoComplete:busy() return self.running == true or self.planning == true end
+	function AutoComplete:publish()
+		local b = self:busy()
+		if b == self.shownBusy then return end
+		self.shownBusy = b
+		if self.E.bus then self.E.bus:emit("autoRunning", b) end
+	end
+	function AutoComplete:toggle()
+		if self:busy() then
+			if self.running then self:stopRun("Stopped") else self:cancel() end
+			return
+		end
+		self:start()
 	end
 	function AutoComplete:pick()
 		self.picking = true
@@ -14699,6 +15061,7 @@ __mods["world/autocomplete"] = function(import)
 		self.lastTap = now
 	end
 	function AutoComplete:cancel()
+		if self.running then self:stopRun("Cancelled") return end
 		self:stop()
 		self:setStatus("Cancelled")
 	end
@@ -14741,8 +15104,25 @@ __mods["world/autocomplete"] = function(import)
 	end
 	function AutoComplete:start()
 		local E = self.E
+		self:stopRun(nil, true)
 		self:stop()
 		if not self.target then self:setStatus("Pick a target first") return false end
+		if E.mode == 3 then self:setStatus("Leave Test first") return false end
+		if E.mode == 1 then E.modes:request("create") elseif not E.paused then E.modes:request("pause") end
+		if E.mode ~= 2 or not E.paused then self:setStatus("Couldn't enter Create") return false end
+		self.running, self.replans = true, 0
+		E.autoDriving = true
+		if not self:plan("Planning...") then self:stopRun(nil, true) return false end
+		return true
+	end
+	function AutoComplete:noLock()
+		local ok, v = pcall(function() return Env.svc("Players").LocalPlayer.DevEnableMouseLock end)
+		if ok and v == false then return true end
+		local ok2, mode = pcall(function() return UserSettings():GetService("UserGameSettings").ControlMode end)
+		return ok2 and mode == Enum.ControlMode.Classic
+	end
+	function AutoComplete:plan(status)
+		local E = self.E
 		local hrp = E.char and E.char.hrp
 		if not (hrp and E.char.hum) then self:setStatus("Not standing on a part") return false end
 		local body = E.trajectory:start(false)
@@ -14757,9 +15137,11 @@ __mods["world/autocomplete"] = function(import)
 		local lo = Vector3.new(math.min(root.X, target.X), math.min(root.Y, target.Y), math.min(root.Z, target.Z)) - Vector3.new(m, m, m)
 		local hi = Vector3.new(math.max(root.X, target.X), math.max(root.Y, target.Y), math.max(root.Z, target.Z)) + Vector3.new(m, m, m)
 		local startPos = Vector3.new(root.X, Floors.heightAt(startFloor, root.X, root.Z), root.Z)
+		self.startPos = startPos
 		self.planning = true
 		self.model = E.char.model
-		self:setStatus("Planning...")
+		self:setStatus(status or "Planning...")
+		local opts = { noLock = self:noLock() }
 		self.slice = { sliceEnd = 0 }
 		local slice = self.slice
 		self.co = coroutine.create(function()
@@ -14774,7 +15156,7 @@ __mods["world/autocomplete"] = function(import)
 				end
 			end
 			if not goalFloor then return nil end
-			local search = Route.new(map, startFloor, startPos, goalFloor, target, body, E.trajectory:world())
+			local search = Route.new(map, startFloor, startPos, goalFloor, target, body, E.trajectory:world(), opts)
 			search:run(slice)
 			return search.result
 		end)
@@ -14789,6 +15171,7 @@ __mods["world/autocomplete"] = function(import)
 		self.planT = (self.planT or 0) + (dt or 0)
 		self:showOverlay(true)
 		if self.E.char.model ~= self.model then
+			if self.running then self:stopRun("Character changed") return end
 			self:stop()
 			self:setStatus("Character changed")
 			return
@@ -14798,8 +15181,7 @@ __mods["world/autocomplete"] = function(import)
 		local ok, res = coroutine.resume(co)
 		self.lastSlice = os.clock() - t0
 		if not ok then
-			self:stop()
-			self:setStatus("Planning failed")
+			if self.running then self:stopRun("Planning failed") else self:stop(); self:setStatus("Planning failed") end
 			warn("TASpectrum Auto Complete: " .. tostring(res))
 			return
 		end
@@ -14814,14 +15196,115 @@ __mods["world/autocomplete"] = function(import)
 			self:setStatus(string.format("No way found (closest %d studs)", math.floor(res.closest + 0.5)))
 		end
 		self:drawRoute()
+		if self.running then self:follow() end
+	end
+	local CLIMBING = Enum.HumanoidStateType.Climbing
+	function AutoComplete:followStatus()
+		local n = self.route and #self.route.steps or 0
+		self:setStatus(string.format("Following route (move %d / %d)", self.drive and self.drive.index or 1, n))
+	end
+	function AutoComplete:follow()
+		local E = self.E
+		local res = self.route
+		if not (res and res.reached) then self:stopRun(nil) return end
+		self.drive = Drive.new(res.steps, self.body)
+		self.pilot = self.pilot or Pilot.new(E)
+		if not self.unwatch then
+			self.unwatch = self.pilot:watch(function() if self.running then self:stopRun("Stopped: you pressed a key") end end)
+		end
+		self.following, self.selfPaused, self.waitWindow, self.lastIndex = true, false, false, 1
+		self.model = E.char.model
+		if not self.followOff then
+			self.followOff = E.pipe:add("PreRender", 238, "auto.follow", function(dt) self:followStep(dt) end, "autocomplete")
+		end
+		E.modes:request("unpause")
+		self:followStatus()
+	end
+	function AutoComplete:followStep(dt)
+		local E = self.E
+		if not self.following then return end
+		if E.mode ~= 2 then self:stopRun("Stopped", true) return end
+		if E.char.model ~= self.model then self:stopRun("Character changed") return end
+		local pilot = self.pilot
+		if E.paused then
+			if self.waitWindow then
+				if E.inputs:windowActive() then
+					self.waitWindow, self.selfPaused = false, false
+					E.modes:request("unpause")
+					self:followStatus()
+				end
+				return
+			end
+			if not self.selfPaused then self:stopRun("Stopped") end
+			return
+		end
+		if not E.inputs:windowActive() then
+			pilot:releaseAll()
+			self.waitWindow, self.selfPaused = true, true
+			E.modes:request("pause")
+			self:setStatus("Waiting for the Roblox window")
+			return
+		end
+		if E.deferred then return end
+		local hrp, hum = E.char.hrp, E.char.hum
+		if not (hrp and hum) then self:stopRun("Character changed") return end
+		local cam = workspace.CurrentCamera
+		local state = hum:GetState()
+		local s = { pos = hrp.Position, onFloor = not Trajectory.airborne(state, hum.FloorMaterial, hrp.AssemblyLinearVelocity.Y),
+			climbing = state == CLIMBING, look = cam and cam.CFrame.LookVector or hrp.CFrame.LookVector,
+			shiftLocked = pilot:shiftLocked(), dt = dt or 1 / 60 }
+		local c = self.drive:update(s)
+		if c.event == "arrived" then self:stopRun("Arrived") return end
+		if c.event == "stuck" then self:stopRun("Stuck: " .. tostring(c.reason)) return end
+		if c.event == "replan" then self:replan(tostring(c.reason)) return end
+		if c.shiftLock then self.lockedByRun = true end
+		pilot:apply(c, s.dt)
+		pilot:turn(c.look, s.dt, hrp.Position + Vector3.new(0, 1.5, 0))
+		if self.drive.index ~= self.lastIndex then
+			self.lastIndex, self.replans = self.drive.index, 0
+			self:drawRoute(self.drive.index)
+			self:followStatus()
+		end
+	end
+	function AutoComplete:replan(reason)
+		local E = self.E
+		self.pilot:releaseAll()
+		self.replans = (self.replans or 0) + 1
+		if self.replans > AutoComplete.MAX_REPLANS then self:stopRun("Stuck: " .. reason) return end
+		self.following, self.selfPaused = false, true
+		E.modes:request("pause")
+		if not self:plan("Replanning: " .. reason) then self:stopRun(nil) end
+	end
+	function AutoComplete:stopRun(status, noPause)
+		local E = self.E
+		local was = self.running
+		self.running, self.following, self.waitWindow, self.selfPaused = false, false, false, false
+		E.autoDriving = false
+		if self.followOff then self.followOff(); self.followOff = nil end
+		if self.unwatch then self.unwatch(); self.unwatch = nil end
+		local pilot = self.pilot
+		if pilot then
+			pilot:releaseAll()
+			if self.lockedByRun and pilot:shiftLocked() and E.inputs:windowActive() then
+				pilot:send("LeftShift", true)
+				pilot:send("LeftShift", false)
+			end
+		end
+		self.lockedByRun = false
+		if was and self.planning then self:stop() end
+		if was and not noPause and E.mode == 2 and not E.paused then E.modes:request("pause") end
+		if status then self:setStatus(status) end
+		self:publish()
 	end
 	function AutoComplete:stop()
 		self.co = nil
 		self.planning = false
 		if self.off then self.off(); self.off = nil end
 		self:showOverlay(false)
+		self:publish()
 	end
 	function AutoComplete:clear()
+		self:stopRun(nil)
 		self:stop()
 		self.picking = false
 		self.target, self.route = nil, nil
@@ -14859,11 +15342,17 @@ __mods["world/autocomplete"] = function(import)
 		d:line("autoTarget", { t - Vector3.xAxis, t + Vector3.xAxis, false, t - Vector3.yAxis, t + Vector3.yAxis, false,
 			t - Vector3.zAxis, t + Vector3.zAxis }, jump, th, false)
 	end
-	function AutoComplete:drawRoute()
+	function AutoComplete:drawRoute(from)
 		local d = self:canvas()
 		if not d then return end
 		if not (self.route and self.route.steps) then d:hide("autoWalk"); d:hide("autoJump") return end
-		local walks, jumps = Route.points(self.route.steps, self.body or { ground = 3 })
+		local steps = self.route.steps
+		if from and from > 1 then
+			local rest = {}
+			for i = from, #steps do rest[#rest + 1] = steps[i] end
+			steps = rest
+		end
+		local walks, jumps = Route.points(steps, self.body or { ground = 3 })
 		local walk, jump, th = self:colors()
 		d:line("autoWalk", walks, walk, th, false)
 		d:line("autoJump", jumps, jump, th, false)
@@ -21609,6 +22098,7 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = "V3.24", bullets = { "Auto Complete: follows the route (real keys, smooth camera, shift-lock wraps)" } },
 		{ heading = "V3.23", bullets = { "Auto Complete: wraps, stickout and cylinder wraps, headhitters, truss climbs",
 			"Auto Complete: walks checked for walls, round cylinder tops", "Auto Complete: Pathfinding text, any key (or two taps) cancels" } },
 		{ heading = "V3.22", bullets = { "Auto Complete: route preview" } },
@@ -21839,18 +22329,24 @@ __mods["ui/win/helptext"] = function(import)
 			.. "TASpectrum only moves you by a few tenths of a stud at most. It works in Idle and while recording, with R6 "
 			.. "characters." },
 		{ "auto", "Auto Complete",
-			"Auto Complete plans a way from where you stand to a spot you pick (the Auto tab).\n\n"
-			.. "Press Pick target and click the spot in the world (Esc cancels). Then press Start: TASpectrum reads the "
-			.. "parts around you and the spot, finds the easiest way there and draws it in the TAS path's colours (walks in "
-			.. "blue, jumps and falls in the jump colour).\n\nWhile it looks, \"Pathfinding...\" shows at the bottom of the "
-			.. "screen. Any key cancels it (on a phone, tap the screen twice).\n\n"
+			"Auto Complete takes your character to a spot you pick (the Auto tab).\n\n"
+			.. "Press Pick target and click the spot in the world (Esc cancels). Then press Start: TASpectrum goes into "
+			.. "Create mode, reads the parts around you and the spot, finds the easiest way there and draws it in the TAS "
+			.. "path's colours (walks in blue, jumps and falls in the jump colour).\n\nWhile it looks, \"Pathfinding...\" "
+			.. "shows at the bottom of the screen. Any key cancels it (on a phone, tap the screen twice).\n\n"
+			.. "Then it plays the route with real key presses (W, A, S, D, Space), turning the camera smoothly, and records it "
+			.. "as a normal TAS, at normal speed even with the speed hack on. It stops to line up only before tight jumps.\n\n"
+			.. "Shift-lock wraps turn shift lock on and off by themselves. Knocked off the route or a missed landing: it plans "
+			.. "again from where the character is.\n\n"
+			.. "Keep the Roblox window active while it plays (it waits when you switch away). Stop (the Start button), a pause "
+			.. "or any key you press hands control back.\n\n"
 			.. "Every move on the route is tried first with the trajectory's own rules. A jump may start back, to the side, "
 			.. "late off the edge (to get under a headhitter) or let go of the key in the air. Walls in the way of a walk count.\n\n"
 			.. "When nothing plain works it tries a wrap round the part in the way (a block, a stickout, a cylinder; turned "
 			.. "sideways with shift lock for a tight one), and it climbs trusses. Cylinder tops count as floors.\n\n"
 			.. "Clear removes the target and the route.\n\n"
-			.. "It only shows the route for now: your character doesn't move yet. It knows nothing about kill bricks, moving "
-			.. "parts or buttons yet. When there is no way, it says how close it got." },
+			.. "It knows nothing about kill bricks, moving parts or buttons yet. When there is no way, it says how close it "
+			.. "got." },
 		{ "classiclook", "HappaTAS interface",
 			"Settings > Interface switches between the HappaTAS and the Tasability interface. HappaTAS is the menu with "
 			.. "Controls, Settings, Saves, Help and More tabs, the stats panels, and V2's mobile buttons on phones. "
@@ -24053,7 +24549,10 @@ __mods["ui/classic/classic"] = function(import)
 		end
 		life:connect(b["MainMenu.PhysicsFrame.Reset"].MouseButton1Click, function() if E.physics then E.physics:reset() end end)
 		life:connect(b["MainMenu.AutoFrame.PickTarget"].MouseButton1Click, function() if E.auto then E.auto:pick() end end)
-		life:connect(b["MainMenu.AutoFrame.Start"].MouseButton1Click, function() if E.auto then E.auto:start() end end)
+		life:connect(b["MainMenu.AutoFrame.Start"].MouseButton1Click, function() if E.auto then E.auto:toggle() end end)
+		local function startLabel(busy) b["MainMenu.AutoFrame.Start"].Text = busy and "Stop" or "Start" end
+		startLabel(E.auto and E.auto:busy())
+		self.offs[#self.offs + 1] = E.bus:on("autoRunning", startLabel)
 		life:connect(b["MainMenu.AutoFrame.Clear"].MouseButton1Click, function() if E.auto then E.auto:clear() end end)
 		b["MainMenu.AutoFrame.Status"].Text = E.auto and E.auto.status or ""
 		self.offs[#self.offs + 1] = E.bus:on("autoStatus", function(text) b["MainMenu.AutoFrame.Status"].Text = tostring(text or "") end)
@@ -27358,7 +27857,10 @@ __mods["ui/compact/auto"] = function(import)
 			return b
 		end
 		self.pick = button(1, "Pick target", function(a) a:pick() end)
-		self.start = button(2, "Start", function(a) a:start() end)
+		self.start = button(2, "Start", function(a) a:toggle() end)
+		local function startLabel(busy) self.start:set(busy and "Stop" or "Start") end
+		startLabel(E.auto and E.auto:busy())
+		self.offs[#self.offs + 1] = E.bus:on("autoRunning", startLabel)
 		self.clear = button(3, "Clear", function(a) a:clear() end)
 		local status = K.text("TextLabel", "Status", sec.body)
 		status.LayoutOrder = 4

@@ -139,7 +139,11 @@ function Classic:wire()
 	life:connect(b["MainMenu.PhysicsFrame.Reset"].MouseButton1Click, function() if E.physics then E.physics:reset() end end)
 	-- (3.22: Auto Complete's buttons and its status)
 	life:connect(b["MainMenu.AutoFrame.PickTarget"].MouseButton1Click, function() if E.auto then E.auto:pick() end end)
-	life:connect(b["MainMenu.AutoFrame.Start"].MouseButton1Click, function() if E.auto then E.auto:start() end end)
+	life:connect(b["MainMenu.AutoFrame.Start"].MouseButton1Click, function() if E.auto then E.auto:toggle() end end)
+	-- (3.24: Stop while it plans or follows)
+	local function startLabel(busy) b["MainMenu.AutoFrame.Start"].Text = busy and "Stop" or "Start" end
+	startLabel(E.auto and E.auto:busy())
+	self.offs[#self.offs + 1] = E.bus:on("autoRunning", startLabel)
 	life:connect(b["MainMenu.AutoFrame.Clear"].MouseButton1Click, function() if E.auto then E.auto:clear() end end)
 	b["MainMenu.AutoFrame.Status"].Text = E.auto and E.auto.status or ""
 	self.offs[#self.offs + 1] = E.bus:on("autoStatus", function(text) b["MainMenu.AutoFrame.Status"].Text = tostring(text or "") end)
