@@ -53,6 +53,7 @@ world/trajectory/sim
 world/trajectory/beats
 world/trajectory/draw
 world/trajectory
+world/auto/floors
 world/kit/clock
 world/kit/vanishers
 world/kit/objects
