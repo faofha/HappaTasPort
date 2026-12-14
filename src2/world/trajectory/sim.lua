@@ -24,7 +24,8 @@
 --              the flat direction to it, worked out each frame), tap? (Space pressed at the segment's start), jump?
 --              (Space held through the segment), face? (shift lock: the body faces this flat direction) }; the
 --              segment is picked at each frame's start
---    info = { jumped, cut, look, wall? (a wall stopped the body), wallPart?, climbed? (a truss was grabbed) }
+--    info = { jumped, cut, look, wall? (a wall stopped the body), wallPart?, climbed? (a truss was grabbed), ceiling?
+--             (the head hit something) }
 --    world = { ray(origin, dir, t) -> { pos, normal, part, vel?, carry? }?, cast(cf, size, dir, t) -> { pos, normal,
 --              dist, part, vel?, carry? }? (t = the step's game time from the start: moving parts are asked where they
 --              will be then; vel = that surface's speed, carry = it carries a character standing on it),
@@ -559,6 +560,7 @@ function Sim.run(st, input, world, opts)
 						if dy > 0 then
 							local room, hit = ceiling(dy, t)
 							if room then
+								info.ceiling = true
 								local e = hit.part and effect(hit.part)
 								if e and e.kind == "bounce" then
 									bounce(e)

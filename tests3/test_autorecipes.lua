@@ -1,0 +1,113 @@
+-- ================================================================================================
+-- TASpectrum 3.23, Auto Complete step 2: moves as recipes (world/auto/recipes): the variations tried for a jump (the
+-- takeoff nearest the landing first), a headhitter found by a later variation, tight and easy jumps, and the cap on
+-- sims per move (headless)
+-- ================================================================================================
+check(boot(30), "boots")
+local E = getgenv().__TASpectrum_T.engine
+local guard = 0
+while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
+local Floors = __T3("world/auto/floors")
+local Moves = __T3("world/auto/moves")
+local Recipes = __T3("world/auto/recipes")
+local Sim = __T3("world/trajectory/sim")
+local folder = Instance.new("Folder")
+folder.Name = "AutoRecipesWorld"
+folder.Parent = workspace
+local Y = 200
+local function part(name, size, pos, cls)
+	local p = Instance.new(cls or "Part")
+	p.Name, p.Anchored, p.Size, p.Position = name, true, size, pos
+	p.Parent = folder
+	return p
+end
+local function clear() for _, c in ipairs(folder:GetChildren()) do c:Destroy() end end
+local body = E.trajectory:start(false)
+body.walkSpeed, body.jumpSpeed, body.gravity = 16, 50, 196.2
+-- (the sim's world is a snapshot of the parts when it is made: one per section, after its parts)
+local world
+local function link(pa, pb)
+	local a, b = Floors.of(pa, 89), Floors.of(pb, 89)
+	return Moves.link(a, b, a.c, body)
+end
+
+section("the takeoff nearest b first")
+do
+	local a = part("A", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	local b = part("B", Vector3.new(6, 1, 6), Vector3.new(10, Y, 0))
+	world = E.trajectory:world()
+	local step = link(a, b)
+	eq(step and step.kind, "jump", "a jump")
+	local pts = Moves.check(step, body, world)
+	check(pts ~= nil, "lands")
+	eq(step.recipe, "near", "the nearest takeoff")
+	check(step.script ~= nil and step.script[1].tap == true, "its script taps Space at the start")
+	clear()
+end
+
+section("a headhitter: a slab over the takeoff edge, a late jump in coyote time")
+do
+	local a = part("A", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	local b = part("B", Vector3.new(6, 1, 6), Vector3.new(10, Y, 0))
+	local slab = part("Slab", Vector3.new(3, 1, 6), Vector3.new(1.5, Y + 6.5, 0)) -- (bottom at Y + 6: x 0 .. 3, to the edge)
+	world = E.trajectory:world()
+	local step = link(a, b)
+	local pts = Moves.check(step, body, world)
+	check(pts ~= nil, "lands")
+	check(step.recipe ~= "near", "not with the plain jump from under the slab (" .. tostring(step.recipe) .. ")")
+	local into = false
+	for _, p in ipairs(pts or {}) do
+		-- (the sim's ceiling check reaches 0.8 out from the root, its corners)
+		if p.X > 0 - 0.8 and p.X < 3 + 0.8 and p.Y + 2 > Y + 6 + 1e-3 then into = string.format("%.2f %.3f", p.X, p.Y - Y) end
+	end
+	check(not into, "the path never rises into the slab " .. tostring(into) .. " " .. tostring(step.recipe))
+	slab:Destroy()
+	clear()
+end
+
+section("a tight jump, an easy jump")
+do
+	local reach = Moves.reach(body, 0)
+	local a = part("A", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	local b = part("B", Vector3.new(6, 1, 6), Vector3.new(6 + reach * 0.97, Y, 0))
+	world = E.trajectory:world()
+	local step = link(a, b)
+	local route = { step }
+	check(Moves.check(step, body, world) ~= nil, "the long jump lands")
+	Recipes.tighten(route, body, world)
+	eq(step.tight, true, "a jump at 97 % of the reach is tight")
+	clear()
+	a = part("A", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	b = part("B", Vector3.new(6, 1, 6), Vector3.new(8, Y, 0))
+	world = E.trajectory:world()
+	step = link(a, b)
+	check(Moves.check(step, body, world) ~= nil, "the short jump lands")
+	Recipes.tighten({ step }, body, world)
+	eq(step.tight, false, "a 2-stud gap is easy")
+	clear()
+end
+
+section("at most MAX_SIMS sims a move")
+do
+	local a = part("A", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	local b = part("B", Vector3.new(6, 1, 6), Vector3.new(10, Y, 0))
+	part("Wall", Vector3.new(1, 40, 40), Vector3.new(5, Y + 10, 0))
+	world = E.trajectory:world()
+	local step = link(a, b)
+	local real, n = Sim.run, 0
+	Sim.run = function(...) n = n + 1; return real(...) end
+	local pts = Moves.check(step, body, world)
+	Sim.run = real
+	eq(pts, nil, "a wall all the way: no way")
+	check(n >= 2, "tried more than one recipe (" .. n .. ")")
+	check(n <= 8, "the wall picks the variations that can help: the sides and the late jumps (" .. n .. ")")
+	local cap = Recipes.MAX_SIMS
+	Recipes.MAX_SIMS, n = 3, 0
+	Sim.run = function(...) n = n + 1; return real(...) end
+	Moves.check(link(a, b), body, world)
+	Sim.run, Recipes.MAX_SIMS = real, cap
+	eq(n, 3, "never more than MAX_SIMS")
+	clear()
+end
+
+finish()

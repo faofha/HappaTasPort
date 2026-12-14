@@ -12,6 +12,7 @@
 -- ================================================================================================
 local Floors = import("world/auto/floors")
 local Moves = import("world/auto/moves")
+local Recipes = import("world/auto/recipes")
 
 local Route = {}
 Route.__index = Route
@@ -192,6 +193,7 @@ function Route:run(slice)
 	end
 	steps[#steps + 1] = { kind = "walk", from = last, to = last, at = at[last], p = at[last], q = endPos,
 		time = flatDist(at[last], endPos) / ws, land = endPos }
+	Recipes.tighten(steps, self.body, self.world, slice) -- (which jumps the follower lines up for)
 	self.result = { reached = reached, steps = steps, closest = reached and 0 or (endPos - goalPos).Magnitude }
 	return true
 end
