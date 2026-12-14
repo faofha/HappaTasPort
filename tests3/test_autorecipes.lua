@@ -189,4 +189,42 @@ do
 	clear()
 end
 
+section("a truss climb")
+do
+	local a = part("A", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	local t = part("Truss", Vector3.new(2, 20, 2), Vector3.new(4, Y + 9.5, 0), "TrussPart") -- (x 3 .. 5, top Y + 19.5)
+	world = E.trajectory:world()
+	local step = link(a, t)
+	eq(step and step.kind, "climb", "a truss 19 studs up: a climb")
+	local pts = Moves.check(step, body, world)
+	check(pts ~= nil, "climbed onto the top")
+	local rose = true
+	for i = 2, #(pts or {}) do if pts[i].Y < pts[i - 1].Y - 3 then rose = false end end
+	check(rose, "up the truss, no fall")
+	near(step.time or 0, 19 / (0.7 * 16), 0.8, "about the climb's time (" .. tostring(step.time) .. ")")
+	clear()
+end
+
+section("a tall truss, a truss under a ceiling")
+do
+	local a = part("A", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	local t = part("Truss", Vector3.new(2, 50, 2), Vector3.new(4, Y + 24.5, 0), "TrussPart")
+	world = E.trajectory:world()
+	local step = link(a, t)
+	local real, n = Sim.run, 0
+	Sim.run = function(...) n = n + 1; return real(...) end
+	local pts = Moves.check(step, body, world)
+	check(pts ~= nil, "a 50-stud truss climbed")
+	check(n <= Recipes.MAX_SIMS, "in at most MAX_SIMS sims (" .. n .. ")")
+	part("Lid", Vector3.new(8, 1, 8), Vector3.new(4, Y + 51, 0))
+	world = E.trajectory:world()
+	step = link(a, t)
+	local t0 = os.clock()
+	pts = Moves.check(step, body, world)
+	Sim.run = real
+	eq(pts, nil, "a lid over the top: no climb")
+	check(os.clock() - t0 < 20, "and it ends")
+	clear()
+end
+
 finish()

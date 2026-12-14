@@ -192,6 +192,21 @@ do
 	clear()
 end
 
+section("too far to jump, but a truss (3.23)")
+do
+	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	part("Truss", Vector3.new(2, 11, 2), Vector3.new(6, Y + 5, 0)) -- (2 studs from S, top 10 above)
+	folder:FindFirstChild("Truss"):Destroy()
+	local t = Instance.new("TrussPart")
+	t.Name, t.Anchored, t.Size, t.Position = "Truss", true, Vector3.new(2, 11, 2), Vector3.new(6, Y + 5, 0)
+	t.Parent = folder
+	local g = part("G", Vector3.new(6, 1, 6), Vector3.new(18, Y, 0)) -- (12 studs from S: no jump)
+	local r = plan(map(), s, Vector3.new(0, top(s), 0), g, Vector3.new(18, top(g), 0))
+	eq(r.reached, true, "reached")
+	check(kinds(r):sub(1, 5) == "climb", "up the truss first (" .. kinds(r) .. ")")
+	clear()
+end
+
 section("the line")
 do
 	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))

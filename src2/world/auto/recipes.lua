@@ -97,7 +97,7 @@ function Recipes.run(step, r, body, world, slice)
 	local rise = r.aim.Y - r.p.Y
 	local flight = (v + math.sqrt(math.max(v * v - 2 * g * rise, 0))) / g
 	local lead = r.script[#r.script].t
-	local span = math.min(M.SIM_TIME, flight + M.SIM_SLACK + lead)
+	local span = r.span or math.min(M.SIM_TIME, flight + M.SIM_SLACK + lead)
 	local pts, info = Sim.run(st, { script = r.script }, world, { time = span, every = 1 / 60, slice = slice })
 	local over = false
 	for i = 2, #pts do
@@ -124,6 +124,32 @@ local function missOf(over, info)
 	if info and info.ceiling then return "ceiling" end
 	if info and info.wall then return "wall" end
 	return "short"
+end
+
+-- ------------------------------------------------------------------------------------------------ truss climbs
+Recipes.CLIMB_MAX = 12 -- (seconds of sim a climb gets at most: a truss under a ceiling never ends)
+
+-- onto a truss (step.to is its top) and up: walk into its face when it is touching, else a running jump at it, W held
+-- toward its middle until standing on top (the sim steps over the top, Sim.CLIMB_OVER). Its time is the climb at
+-- 0.7 x WalkSpeed plus the jump and a second
+function Recipes.climb(step, body)
+	local a, b = step.from, step.to
+	local ws = math.max(body.walkSpeed or 16, 1e-3)
+	local mid = Vector3.new(b.c.X, step.p.Y, b.c.Z)
+	local list = {}
+	local rise = b.y - step.p.Y
+	local span = math.min(Recipes.CLIMB_MAX, rise / (Sim.CLIMB_K * ws) + 0.6 + 1)
+	local base = dirOf(step.p, mid, flat(b.c - a.c))
+	local side = Vector3.new(-base.Z, 0, base.X)
+	for _, k in ipairs({ 0, 1.5, -1.5 }) do
+		local p = Floors.nearest(a, step.p + side * k, M.EDGE)
+		local gap = flat(mid - p).Magnitude - (math.max(b.hu, b.hv) + 0.5)
+		for _, jump in ipairs({ gap > 0.5, gap <= 0.5 }) do
+			list[#list + 1] = { name = jump and "climb jump" or "climb", p = p, aim = mid, dir = dirOf(p, mid, base), run = true,
+				span = span, script = { { t = 0, toward = mid, tap = jump or nil } } }
+		end
+	end
+	return list
 end
 
 -- ------------------------------------------------------------------------------------------------ wraps

@@ -4,7 +4,8 @@
 --  apart; a fall walks off an edge onto a lower floor; a jump is a running jump from 1 stud inside the edge. The
 --  outlines only say a move might work: Moves.check runs it in the trajectory sim (world/trajectory/sim), so walls,
 --  ceilings and the real jump arc decide.
---  step = { kind = "walk" | "jump" | "fall", from, to (floors), p (takeoff on from), q (landing on to), time }
+--  step = { kind = "walk" | "jump" | "fall" | "climb" | "wrap", from, to (floors), p (takeoff on from), q (landing on
+--  to), time }
 -- ================================================================================================
 local Floors = import("world/auto/floors")
 local Sim = import("world/trajectory/sim")
@@ -43,6 +44,8 @@ function Moves.link(a, b, from, body)
 	local kind
 	if gap <= 0.5 and math.abs(rise) <= Moves.STEP_UP then
 		kind = "walk"
+	elseif b.truss and rise > Moves.STEP_UP and gap <= Moves.reach(body, 0) then
+		kind = "climb" -- (3.23: walk or jump onto the truss and climb it, however high)
 	elseif rise < -Moves.STEP_UP and gap <= Moves.fallReach(body, -rise) then
 		kind = "fall"
 	elseif Moves.reach(body, rise) > 0 and gap <= Moves.reach(body, rise) then
@@ -59,6 +62,7 @@ end
 -- landing on step.to, nil when none lands there; step gets the recipe's takeoff, script and time. slice: as Sim.run's
 -- (inside a coroutine, gives the frame back)
 function Moves.check(step, body, world, slice)
+	if step.kind == "climb" then return Recipes.find(step, body, world, slice, Recipes.climb(step, body)) end
 	return Recipes.find(step, body, world, slice, Recipes.plain(step, body))
 end
 

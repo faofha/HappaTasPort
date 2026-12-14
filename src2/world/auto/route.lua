@@ -16,7 +16,7 @@ local Recipes = import("world/auto/recipes")
 
 local Route = {}
 Route.__index = Route
-Route.PENALTY = { walk = 0, jump = 0.25, fall = 0.1, wrap = 3 } -- (wrap: any technique, 3.23: only when nothing plain works)
+Route.PENALTY = { walk = 0, jump = 0.25, fall = 0.1, climb = 0.3, wrap = 3 } -- (wrap: any technique, 3.23: only when nothing plain works)
 -- (after PATIENCE sims the search leans towards the target: the straight line's time counts GREED times. Until then
 -- it finds the cheapest route, but on a big map that opens every floor as close as the target first: live, 554 of
 -- 900 small blocks and 1920 sims of ~5 ms each, 20 s of planning)
