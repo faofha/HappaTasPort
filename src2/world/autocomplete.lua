@@ -11,12 +11,15 @@ local Draw = import("world/trajectory/draw")
 local Trajectory = import("world/trajectory")
 local Floors = import("world/auto/floors")
 local Route = import("world/auto/route")
+local Touch = import("ui/touch")
 
 local AutoComplete = { name = "autocomplete", order = 71 }
 AutoComplete.__index = AutoComplete
 AutoComplete.BUDGET = 0.003 -- (seconds of planning per frame)
 AutoComplete.MARGIN = 60 -- (studs the scanned box reaches past the start and the target)
 AutoComplete.PICK_RANGE = 1000
+AutoComplete.DOT_TIME = 0.4 -- (seconds per step of the "Pathfinding." dots)
+AutoComplete.TAP_WINDOW = 1 -- (seconds: two taps within it cancel on a phone, as Test's quit)
 
 local PATH_COLOR, PATH_JUMP = Color3.fromRGB(0, 170, 255), Color3.fromRGB(255, 220, 0)
 
@@ -24,6 +27,9 @@ function AutoComplete.new(E)
 	local self = setmetatable({ E = E, uis = Env.svc("UserInputService"), target = nil, status = "", route = nil,
 		picking = false, planning = false, co = nil, off = nil, gui = nil, draw = nil, lastSlice = 0 }, AutoComplete)
 	E.life:own(function() self:stop(); self:undraw(true) end)
+	if self.uis then
+		E.life:connect(self.uis.TouchTap, function() self:tap() end)
+	end
 	return self
 end
 
@@ -85,6 +91,71 @@ function AutoComplete:takesClick(inp, proc)
 	return false
 end
 
+-- ------------------------------------------------------------------------------------------------ cancelling
+-- a key pressed while planning cancels it (frame.lua calls this before the key's own control, which still runs; not
+-- while typing). Returns nothing: the key isn't eaten
+function AutoComplete:cancelInput(inp)
+	if self.planning and inp.UserInputType == Enum.UserInputType.Keyboard then self:cancel() end
+end
+
+-- a tap on a phone while planning: the second within TAP_WINDOW s cancels
+function AutoComplete:tap()
+	if not self.planning or not Touch.wanted(self.uis) then self.lastTap = nil return end
+	local now = os.clock()
+	if self.lastTap and now - self.lastTap <= AutoComplete.TAP_WINDOW then
+		self.lastTap = nil
+		self:cancel()
+		return
+	end
+	self.lastTap = now
+end
+
+function AutoComplete:cancel()
+	self:stop()
+	self:setStatus("Cancelled")
+end
+
+-- ------------------------------------------------------------------------------------------------ the Pathfinding text
+local function label(gui, name, y, size)
+	local l = gui:FindFirstChild(name)
+	if not l then
+		l = Instance.new("TextLabel")
+		l.Name = name
+		l.AnchorPoint = Vector2.new(0.5, 1)
+		l.Size = UDim2.new(0, 400, 0, size + 6)
+		l.BackgroundTransparency = 1
+		l.TextColor3 = Color3.new(1, 1, 1)
+		l.TextStrokeTransparency = 0.3
+		l.Font = Enum.Font.GothamBold
+		l.TextSize = size
+		l.Parent = gui
+	end
+	l.Position = UDim2.new(0.5, 0, 1, y)
+	return l
+end
+
+-- shows (or with on false hides) the looping "Pathfinding." text at the bottom and the cancel hint above it
+function AutoComplete:showOverlay(on)
+	if not on then
+		local g = self.gui
+		if g then
+			for _, n in ipairs({ "AutoPathfinding", "AutoCancelHint" }) do
+				local l = g:FindFirstChild(n)
+				if l then l.Visible = false end
+			end
+		end
+		return
+	end
+	if not self:canvas() then return end
+	local dots = math.floor((self.planT or 0) / AutoComplete.DOT_TIME) % 3 + 1
+	local main = label(self.gui, "AutoPathfinding", -110, 22) -- (above the game's hotbar)
+	main.Text = "Pathfinding" .. string.rep(".", dots)
+	main.Visible = true
+	local hint = label(self.gui, "AutoCancelHint", -142, 16)
+	hint.Text = Touch.wanted(self.uis) and "Tap the screen twice to cancel" or "Press any key to cancel"
+	hint.Visible = true
+end
+
 -- ------------------------------------------------------------------------------------------------ planning
 function AutoComplete:start()
 	local E = self.E
@@ -126,14 +197,18 @@ function AutoComplete:start()
 		search:run(slice)
 		return search.result
 	end)
-	self.off = E.pipe:add("PreRender", 239, "auto.plan", function() self:step() end, "autocomplete")
+	self.planT, self.lastTap = 0, nil
+	self:showOverlay(true)
+	self.off = E.pipe:add("PreRender", 239, "auto.plan", function(dt) self:step(dt) end, "autocomplete")
 	return true
 end
 
 -- one frame's slice of the planning
-function AutoComplete:step()
+function AutoComplete:step(dt)
 	local co = self.co
 	if not co then return end
+	self.planT = (self.planT or 0) + (dt or 0)
+	self:showOverlay(true)
 	-- (a respawn: the new character isn't excluded from the map, and the start no longer stands)
 	if self.E.char.model ~= self.model then
 		self:stop()
@@ -168,6 +243,7 @@ function AutoComplete:stop()
 	self.co = nil
 	self.planning = false
 	if self.off then self.off(); self.off = nil end
+	self:showOverlay(false)
 end
 
 function AutoComplete:clear()

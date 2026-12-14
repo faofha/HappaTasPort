@@ -148,6 +148,98 @@ do
 	clear()
 end
 
+section("a block between touching floors: no walk through it (3.23)")
+do
+	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	local g = part("G", Vector3.new(6, 1, 6), Vector3.new(6, Y, 0))
+	part("Block", Vector3.new(2, 10, 6), Vector3.new(3, Y + 5.5, 0))
+	local r = plan(map(), s, Vector3.new(-1, top(s), 0), g, Vector3.new(7, top(g), 0))
+	check(kinds(r) ~= "walk,walk", "not a walk through the block (" .. kinds(r) .. ")")
+	clear()
+end
+
+section("a pillar on one floor: walks go round or not at all (review)")
+do
+	local s = part("S", Vector3.new(30, 1, 6), Vector3.new(0, Y, 0))
+	part("Pillar", Vector3.new(2, 10, 6), Vector3.new(5, Y + 5.5, 0))
+	local g = part("G", Vector3.new(6, 1, 6), Vector3.new(20, Y, 0))
+	local r = plan(map(), s, Vector3.new(-10, top(s), 0), g, Vector3.new(20, top(g), 0))
+	for i, st in ipairs(r.steps) do
+		local function across(u, v) return u and v and math.min(u.X, v.X) < 6 and math.max(u.X, v.X) > 4 end
+		local crosses = across(st.at, st.p) or (st.kind == "walk" and across(st.p, st.q))
+		check(not crosses, "step " .. i .. " (" .. st.kind .. ") doesn't walk through the pillar")
+	end
+	clear()
+end
+
+section("a wrap in a route, and walking round beats it (3.23)")
+do
+	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(-3, Y, 0))
+	local g = part("G", Vector3.new(6, 1, 6), Vector3.new(3, Y, 0))
+	part("Block", Vector3.new(2, 12, 6), Vector3.new(0, Y + 6.5, 0))
+	local r = plan(map(), s, Vector3.new(-4, top(s), 0), g, Vector3.new(4, top(g), 0))
+	eq(r.reached, true, "reached")
+	eq(kinds(r), "wrap,walk", "a wrap round the block")
+	clear()
+	s = part("S", Vector3.new(6, 1, 6), Vector3.new(-3, Y, 0))
+	g = part("G", Vector3.new(6, 1, 6), Vector3.new(3, Y, 0))
+	part("Block", Vector3.new(2, 12, 4), Vector3.new(0, Y + 6.5, -1)) -- (z -3 .. 1)
+	part("C", Vector3.new(14, 1, 4), Vector3.new(0, Y, 5)) -- (a way round: touching both, past the block)
+	-- (walks on one floor are straight lines: from (-4, 0) the walk to the way round would clip the block's corner)
+	r = plan(map(), s, Vector3.new(-4, top(s), 2), g, Vector3.new(4, top(g), 0))
+	eq(r.reached, true, "reached the long way")
+	check(not kinds(r):find("wrap"), "walked round instead of wrapping (" .. kinds(r) .. ")")
+	clear()
+end
+
+section("too far to jump, but a truss (3.23)")
+do
+	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	part("Truss", Vector3.new(2, 11, 2), Vector3.new(6, Y + 5, 0)) -- (2 studs from S, top 10 above)
+	folder:FindFirstChild("Truss"):Destroy()
+	local t = Instance.new("TrussPart")
+	t.Name, t.Anchored, t.Size, t.Position = "Truss", true, Vector3.new(2, 11, 2), Vector3.new(6, Y + 5, 0)
+	t.Parent = folder
+	local g = part("G", Vector3.new(6, 1, 6), Vector3.new(18, Y, 0)) -- (12 studs from S: no jump)
+	local r = plan(map(), s, Vector3.new(0, top(s), 0), g, Vector3.new(18, top(g), 0))
+	eq(r.reached, true, "reached")
+	check(kinds(r):sub(1, 5) == "climb", "up the truss first (" .. kinds(r) .. ")")
+	clear()
+end
+
+section("the walk to the spot on the goal floor is checked too (review)")
+do
+	-- (G is cut in two by a wall; the jump from S lands on its near half, H's jump on the far half where the spot is)
+	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	local g = part("G", Vector3.new(20, 1, 6), Vector3.new(14, Y, 0)) -- (x 4 .. 24)
+	part("Wall", Vector3.new(1, 10, 6), Vector3.new(10, Y + 5.5, 0))
+	part("H", Vector3.new(30, 1, 4), Vector3.new(14, Y, 8)) -- (z 6 .. 10)
+	local r = plan(map(), s, Vector3.new(0, top(s), 0), g, Vector3.new(20, top(g), 0))
+	eq(r.reached, true, "reached")
+	local last = r.steps[#r.steps]
+	check(last.p.X > 10.5, "the last walk starts past the wall (from x " .. string.format("%.1f", last.p.X) .. ", " .. kinds(r) .. ")")
+	clear()
+end
+
+section("PATIENCE counts sims (review)")
+do
+	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	part("Wall", Vector3.new(1, 12, 12), Vector3.new(4.5, Y + 6.5, 0))
+	local g = part("G", Vector3.new(6, 1, 6), Vector3.new(9, Y, 0))
+	local Sim = __T3("world/trajectory/sim")
+	local Recipes = __T3("world/auto/recipes")
+	local real, tight, n = Sim.run, Recipes.tighten, 0
+	Sim.run = function(...) n = n + 1; return real(...) end
+	Recipes.tighten = function() end
+	local m = map()
+	local search = Route.new(m, m.byPart[s], Vector3.new(0, top(s), 0), m.byPart[g], Vector3.new(9, top(g), 0), body, E.trajectory:world())
+	search:run()
+	Sim.run, Recipes.tighten = real, tight
+	check(n > 2, "the wall costs several sims (" .. n .. ")")
+	eq(search.sims, n, "the search counts every sim")
+	clear()
+end
+
 section("the line")
 do
 	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))

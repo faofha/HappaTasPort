@@ -54,6 +54,7 @@ world/trajectory/beats
 world/trajectory/draw
 world/trajectory
 world/auto/floors
+world/auto/recipes
 world/auto/moves
 world/auto/route
 world/autocomplete

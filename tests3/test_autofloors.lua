@@ -167,4 +167,35 @@ do
 	for _, c in ipairs(world:GetChildren()) do c:Destroy() end
 end
 
+section("cylinders: a round top standing up, a strip lying down, no ball (3.23)")
+do
+	local up = part("Up", Vector3.new(4, 10, 10), Vector3.new(0, 2, 40))
+	up.Shape = Enum.PartType.Cylinder
+	up.CFrame = CFrame.new(0, 2, 40) * CFrame.Angles(0, 0, math.pi / 2) -- (its X axis, the cylinder's, points up)
+	local f = Floors.of(up, 89)
+	check(f ~= nil, "a standing cylinder has a floor")
+	eq(f and f.round, 5, "round, radius 5")
+	near(f and f.y or 0, 4, 1e-6, "its top at 4")
+	check(f and Floors.inside(f, Vector3.new(4.9, 4, 40), 0), "inside the circle")
+	check(f and not Floors.inside(f, Vector3.new(4, 4, 44), 0), "inside the box but outside the circle")
+	local n = f and Floors.nearest(f, Vector3.new(20, 4, 60), 0)
+	near(n and (Vector3.new(n.X, 0, n.Z) - Vector3.new(0, 0, 40)).Magnitude or 0, 5, 1e-6, "nearest: on the circle")
+	local lying = part("Lying", Vector3.new(10, 10, 10), Vector3.new(30, 5, 40))
+	lying.Shape = Enum.PartType.Cylinder
+	local s = Floors.of(lying, 89)
+	check(s ~= nil, "a lying cylinder has a strip")
+	local a, b = halves(s)
+	near(a, 1.25, 1e-6, "the strip is 2.5 wide")
+	near(b, 5, 1e-6, "and as long as the cylinder")
+	near(s.y, 10, 1e-6, "on its top line")
+	local ball = part("Ball", Vector3.new(6, 6, 6), Vector3.new(60, 3, 40))
+	ball.Shape = Enum.PartType.Ball
+	eq(Floors.of(ball, 89), nil, "a ball has none")
+	local up2 = part("Up2", Vector3.new(4, 10, 10), Vector3.new(12, 2, 40))
+	up2.Shape = Enum.PartType.Cylinder
+	up2.CFrame = CFrame.new(12, 2, 40) * CFrame.Angles(0, 0, math.pi / 2)
+	near(Floors.gap(f, Floors.of(up2, 89)), 2, 1e-3, "the gap between two round tops 12 apart: 2")
+	up:Destroy(); lying:Destroy(); ball:Destroy(); up2:Destroy()
+end
+
 finish()

@@ -5,6 +5,8 @@
 local UpdateLog = {}
 
 UpdateLog.ENTRIES = {
+	{ heading = "V3.23", bullets = { "Auto Complete: wraps, stickout and cylinder wraps, headhitters, truss climbs",
+		"Auto Complete: walks checked for walls, round cylinder tops", "Auto Complete: Pathfinding text, any key (or two taps) cancels" } },
 	{ heading = "V3.22", bullets = { "Auto Complete: route preview" } },
 	{ heading = "V3.21", bullets = { "More physics values" } },
 	{ heading = "V3.20", bullets = { "Physics tab shows your values" } },

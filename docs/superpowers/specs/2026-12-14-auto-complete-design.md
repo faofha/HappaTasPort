@@ -219,15 +219,42 @@ Each recipe is a timed key-and-camera script. Recipes need the trajectory sim to
 Auto Complete always runs at 1x: while it runs, Speed Hack / Frame Step are off in Create even when the settings have
 them on (keeps key timing, drift checks and rewinds simple). They come back when it stops.
 
-## Suggested build order (each a separate PR, tested before the next; each step gets its own plan, made once the
-step before it is tested: the first plan covers step 1 only, in detail)
+## Changes after dzr tested 3.22 (2026-12-14)
 
-1. Floors + route search + target picking + the blue route drawn (no moving yet).
-2. Following the route in Create mode with real keys and camera, normal pace, replanning on drift.
-3. Danger: the test dummy, learning from real touches, teleport steps, rewind and reroute.
-4. Techniques, one at a time (wraps first).
-5. Waiting for timed / moving parts, if not already covered by 1 - 2.
-6. Buttons: kit buttons as route moves, platforms they turn on / off, timer buttons with the time limit.
+dzr's findings with the step 1 preview: the route walked through a tall block (a simple wrap) and through a cylinder,
+it didn't use trusses, and it couldn't do stickout wraps or headhitters. dzr's decisions:
+
+- **Moves are recipes.** Every jump, fall, climb and technique is a short timed script: which keys are held (W, A, D),
+  when Space is pressed, where the camera looks, shift lock on or off (the body's facing: its rotation matters around
+  corners). The trajectory sim runs these scripts (input that changes over time), so the planner can try several
+  variations of a move and keep one that lands; the follower later plays the same script.
+- **Variations tried per move:** the takeoff spot along the edge, a running or a standing jump, holding W the whole
+  flight or letting go of it, turning in mid-air (to go around a corner), shift lock on or off. Plain variations
+  first; the technique variations (wraps) only when the plain ones failed against something in the way.
+- **Wraps** (simple wraps around a block, stickout wraps around a part sticking out, wraps around cylinders) and
+  **headhitters** (a block above the jump) are found this way, in step 2, not step 4.
+- **Trusses:** a climb move: face the truss, walk (or jump) into it, climb to the top, step onto it, go on from there.
+  Used when a jump is too far but a truss leads up.
+- **Walks are checked for walls** (a walk between two touching floors went through a block standing between them).
+- **Cylinders keep their real shape:** an upright cylinder's top is a round floor.
+- **No pause for easy jumps:** only a tight move (few variations landed, or a technique) stops and lines up first;
+  an easy jump is taken straight from the run.
+- **While planning**, text at the bottom of the screen: "Pathfinding." / "Pathfinding.." / "Pathfinding..." looping,
+  and above it "Press any key to cancel" (on a phone: "Tap the screen twice to cancel", the same double tap that stops
+  a TAS in Test). Cancelling stops the planning.
+
+## Suggested build order (each a separate PR, tested before the next; each step gets its own plan, made once the
+step before it is tested)
+
+1. Floors + route search + target picking + the blue route drawn (no moving yet). (Done: 3.22.)
+2. A smarter planner, preview only: recipes in the sim, move variations, wraps, stickout / cylinder wraps,
+   headhitters, truss climbs, wall-checked walks, round cylinder tops, the "Pathfinding" text and cancelling.
+3. Following the route in Create mode with real keys and camera (playing each move's recipe), normal pace, a pause
+   only before tight moves, replanning on drift.
+4. Danger: the test dummy, learning from real touches, teleport steps, rewind and reroute.
+5. More techniques (wall hops, shift lock flicks, truss tricks), one at a time.
+6. Waiting for timed / moving parts, if not already covered.
+7. Buttons: kit buttons as route moves, platforms they turn on / off, timer buttons with the time limit.
 
 ## What's left to the builder
 

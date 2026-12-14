@@ -1,4 +1,4 @@
--- TASpectrum V3.22 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.23 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.22",
-		LABEL = "V3.22",
+		VERSION = "3.23",
+		LABEL = "V3.23",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -12320,8 +12320,11 @@ __mods["world/trajectory/sim"] = function(import)
 		local rot = st.cf and (st.cf - st.cf.Position) or CFrame.new()
 		local turning = st.autoRotate ~= false and st.cf ~= nil
 		local spin, turnE = turning and (st.spin or 0) or 0, 0
-		if st.autoRotate ~= false and not st.cf and input.move and flat(input.move).Magnitude > 1e-6 then
-			rot = CFrame.lookAt(Vector3.zero, flat(input.move).Unit)
+		local script, segI = input.script, 1
+		local firstMove = input.move
+		if script and script[1] then firstMove = script[1].face or script[1].move end
+		if st.autoRotate ~= false and not st.cf and firstMove and flat(firstMove).Magnitude > 1e-6 then
+			rot = CFrame.lookAt(Vector3.zero, flat(firstMove).Unit)
 		end
 		local turnBox = Vector3.new(math.max(0.1, box.X - WALL_SHRINK), box.Y, math.max(0.1, box.Z - WALL_SHRINK))
 		local pressN = nil
@@ -12391,6 +12394,25 @@ __mods["world/trajectory/sim"] = function(import)
 				if opts.slice and os.clock() > opts.slice.sliceEnd then coroutine.yield() end
 				local t0 = i * h
 				local wants = input.jump or (input.tap and t0 < Sim.TAP_HOLD - 1e-9)
+				local seg = nil
+				if script then
+					while script[segI + 1] and script[segI + 1].t <= t0 + 1e-9 do segI = segI + 1 end
+					seg = script[segI]
+					local m = seg.move
+					if seg.toward then
+						local d = flat(seg.toward - pos)
+						m = d.Magnitude > 1e-3 and d.Unit or nil
+					end
+					move = m and flat(m) or Vector3.zero
+					target = (move.Magnitude > 1e-6 and move.Unit or Vector3.zero) * (ws * math.min(1, move.Magnitude))
+					wants = seg.jump or (seg.tap and t0 - seg.t < Sim.TAP_HOLD - 1e-9) or false
+					if seg.face and flat(seg.face).Magnitude > 1e-6 then
+						if not climb then rot = CFrame.lookAt(Vector3.zero, flat(seg.face).Unit) end
+						turning, spin = false, 0
+					else
+						turning = st.autoRotate ~= false
+					end
+				end
 				if launchLeft <= 1e-9 then
 					f = Sense.floor(world, pos, rot, box, f.found and f.normal.Y or 1, f.found, vel.Y, t0, WALL_UP, legs, ground)
 					if f.found then lastFloorN = f.normal end
@@ -12461,6 +12483,7 @@ __mods["world/trajectory/sim"] = function(import)
 					i = i + 1
 					local t = (i - 1) * h
 					local pressed = input.jump or (input.tap and i == 1)
+					if seg then pressed = seg.jump or (seg.tap and math.abs(t - seg.t) < h / 2 + 1e-9) or false end
 					if grabWait > 0 then grabWait = grabWait - h end
 					if denseLeft > 0 then denseLeft = denseLeft - h end
 					local landing = false
@@ -12551,6 +12574,7 @@ __mods["world/trajectory/sim"] = function(import)
 						local wallPart, wallN
 						pos, hv, wallPart, wallN = moveFlat(world, pos, hv * h, hv, rot, box, math.max(minUp, WALL_UP), clear, t, top)
 						if wallN and flat(wallN).Magnitude > 1e-6 then pressN = flat(wallN).Unit end
+						if wallPart and not info.wall then info.wall, info.wallPart = true, wallPart end
 						vel = Vector3.new(hv.X, vel.Y, hv.Z)
 						local wallE = wallPart and effect(wallPart)
 						if wallE and wallE.kind == "bounce" then bounce(wallE) end
@@ -12568,6 +12592,7 @@ __mods["world/trajectory/sim"] = function(import)
 						end
 						local function grab(nrm, e, p, k)
 							climb, climbContact, launchLeft, launchNext = { n = nrm, top = e.top, p = p, fromFloor = f.found == true }, 0, 0, nil
+							info.climbed = true
 							hs.state, hs.timer, pushDone = "Climbing", 0, false
 							rot, spin, turnE = CFrame.lookAt(Vector3.zero, -climb.n), 0, 0
 							vel = Vector3.new(vel.X, vStart.Y + (k - vStart.Y) * GAIN, vel.Z)
@@ -12612,6 +12637,8 @@ __mods["world/trajectory/sim"] = function(import)
 							if dy > 0 then
 								local room, hit = ceiling(dy, t)
 								if room then
+									info.ceiling = true
+									if not info.ceilingPart then info.ceilingPart = hit and hit.part end
 									local e = hit.part and effect(hit.part)
 									if e and e.kind == "bounce" then
 										bounce(e)
@@ -13920,11 +13947,30 @@ __mods["world/auto/floors"] = function(import)
 		return { part = part, c = cf.Position, u = level(r), v = level(l), hu = size.X / 2 * flatLen(r),
 			hv = size.Z / 2 * flatLen(l), y = cf.Position.Y, normal = normal, truss = false }
 	end
+	Floors.STRIP = 0.25
+	Floors.UPRIGHT = 10
+	function Floors.cylinder(part, cf, size)
+		local axis, r = cf.RightVector, math.min(size.Y, size.Z) / 2
+		if math.abs(axis.Y) >= math.cos(math.rad(Floors.UPRIGHT)) then
+			local up = axis.Y > 0 and axis or -axis
+			local c = cf.Position + up * size.X / 2
+			return { part = part, c = c, u = Vector3.xAxis, v = Vector3.zAxis, hu = r, hv = r, y = c.Y, normal = Vector3.yAxis,
+				truss = false, round = r }
+		end
+		if math.abs(axis.Y) <= math.sin(math.rad(Floors.UPRIGHT)) then
+			local c = cf.Position + Vector3.yAxis * r
+			local u = level(axis)
+			return { part = part, c = c, u = u, v = Vector3.new(-u.Z, 0, u.X), hu = size.X / 2 * flatLen(axis), hv = r * Floors.STRIP,
+				y = c.Y, normal = Vector3.yAxis, truss = false }
+		end
+		return nil
+	end
 	function Floors.of(part, maxSlope)
 		if part:IsA("Terrain") or not part.CanCollide then return nil end
 		local isPart = part:IsA("Part")
 		if isPart and part.Shape == Enum.PartType.Ball then return nil end
 		local cf, size = part.CFrame, part.Size
+		if isPart and part.Shape == Enum.PartType.Cylinder then return Floors.cylinder(part, cf, size) end
 		if part:IsA("WedgePart") then return wedgeOf(part, cf, size) end
 		local axes = { cf.RightVector, cf.UpVector, cf.LookVector }
 		local half = { size.X / 2, size.Y / 2, size.Z / 2 }
@@ -13948,10 +13994,17 @@ __mods["world/auto/floors"] = function(import)
 	function Floors.inside(f, pos, margin)
 		local m = margin or 0
 		local dx, dz = pos.X - f.c.X, pos.Z - f.c.Z
+		if f.round then return dx * dx + dz * dz <= math.max(f.round - m, 0) ^ 2 + 1e-9 end
 		return math.abs(dx * f.u.X + dz * f.u.Z) <= f.hu - m + 1e-9 and math.abs(dx * f.v.X + dz * f.v.Z) <= f.hv - m + 1e-9
 	end
 	function Floors.nearest(f, pos, margin)
 		local m = margin or 0
+		if f.round then
+			local d = Vector3.new(pos.X - f.c.X, 0, pos.Z - f.c.Z)
+			local r = math.max(f.round - m, 0)
+			if d.Magnitude > r then d = d.Unit * r end
+			return Vector3.new(f.c.X + d.X, f.y, f.c.Z + d.Z)
+		end
 		local ru, rv = math.max(f.hu - m, 0), math.max(f.hv - m, 0)
 		local dx, dz = pos.X - f.c.X, pos.Z - f.c.Z
 		local a = math.clamp(dx * f.u.X + dz * f.u.Z, -ru, ru)
@@ -13970,7 +14023,7 @@ __mods["world/auto/floors"] = function(import)
 		return apart(a, b, a.u) or apart(a, b, a.v) or apart(a, b, b.u) or apart(a, b, b.v)
 	end
 	function Floors.gap(a, b)
-		if not separated(a, b) then return 0 end
+		if not a.round and not b.round and not separated(a, b) then return 0 end
 		local p = Floors.nearest(a, b.c, 0)
 		local q = Floors.nearest(b, p, 0)
 		for _ = 1, 6 do
@@ -14068,9 +14121,255 @@ __mods["world/auto/floors"] = function(import)
 	end
 	return Floors
 end
+__mods["world/auto/recipes"] = function(import)
+	local Floors = import("world/auto/floors")
+	local Sim = import("world/trajectory/sim")
+	local Recipes = {}
+	Recipes.MAX_SIMS = 24
+	Recipes.SLOP = 0.5
+	Recipes.SIDES = { 1.5, -1.5, 3, -3 }
+	Recipes.LATE = { 0.1, 0.18 }
+	Recipes.LET_GO = { 0.15, 0.25, 0.35 }
+	local M = nil
+	function Recipes.bind(moves) M = moves end
+	local function flat(v) return Vector3.new(v.X, 0, v.Z) end
+	local function dirOf(from, to, fallback)
+		local d = flat(to - from)
+		if d.Magnitude < 1e-3 then d = fallback end
+		if d.Magnitude < 1e-3 then d = Vector3.xAxis end
+		return d.Unit
+	end
+	function Recipes.plain(step, body)
+		local a, b = step.from, step.to
+		local jump = step.kind == "jump"
+		local base = dirOf(step.p, step.q, flat(b.c - a.c))
+		local list, seen = {}, {}
+		local function add(name, p, aim, opts)
+			local key = name .. string.format("%.1f,%.1f", p.X, p.Z)
+			if seen[key] then return end
+			seen[key] = true
+			local dir = dirOf(p, aim, base)
+			local script
+			if opts and opts.late then
+				script = { { t = 0, move = dir }, { t = opts.late, move = dir, tap = true } }
+			elseif opts and opts.letGo then
+				script = { { t = 0, move = dir, tap = true }, { t = opts.letGo } }
+			else
+				script = { { t = 0, move = dir, tap = jump or nil } }
+			end
+			list[#list + 1] = { name = name, p = p, aim = aim, dir = dir, run = not (opts and opts.stand), script = script,
+				when = opts and opts.when }
+		end
+		add("near", step.p, step.q)
+		local mid = Floors.nearest(b, b.c, 0)
+		local back = Floors.nearest(a, mid - base * M.reach(body, mid.Y - step.p.Y), M.EDGE)
+		if flat(back - step.p).Magnitude >= 0.25 then add("back", back, mid, { when = "over" }) end
+		local side = Vector3.new(-base.Z, 0, base.X)
+		for _, k in ipairs(Recipes.SIDES) do
+			local p = Floors.nearest(a, step.p + side * k, M.EDGE)
+			if flat(p - step.p).Magnitude >= 0.25 then add("side", p, Floors.nearest(b, p, M.EDGE), { when = "wall ceiling over" }) end
+		end
+		if jump then
+			add("stand", step.p, step.q, { stand = true, when = "over ceiling" })
+			for _, t in ipairs(Recipes.LATE) do add("late" .. t, step.p, step.q, { late = t, when = "short ceiling wall" }) end
+			for _, t in ipairs(Recipes.LET_GO) do add("let" .. t, step.p, step.q, { letGo = t, when = "over ceiling" }) end
+		end
+		return list
+	end
+	function Recipes.run(step, r, body, world, slice)
+		local a, b = step.from, step.to
+		local ground = body.ground or 3
+		local st = table.clone(body)
+		st.pos = r.p + Vector3.new(0, ground, 0)
+		st.vel = r.run and r.dir * (body.walkSpeed or 16) or Vector3.zero
+		st.cf = CFrame.lookAt(Vector3.zero, r.dir)
+		st.onFloor, st.offTime, st.jumping, st.airJumped = true, 0, false, false
+		st.state, st.timer, st.climb, st.slopeHold, st.spin = "Running", nil, nil, nil, 0
+		st.floorNormal = a.normal
+		st.autoRotate = true
+		if world.overlap then
+			local box = body.box or Vector3.new(2, 2, 1)
+			local face = (r.script[1] and r.script[1].face) and flat(r.script[1].face).Unit or r.dir
+			local size = Vector3.new(math.max(0.1, box.X - 0.2), math.max(0.1, box.Y - 0.5), math.max(0.1, box.Z - 0.2))
+			if world.overlap(CFrame.lookAt(st.pos + Vector3.new(0, 0.25, 0), st.pos + Vector3.new(0, 0.25, 0) + face), size) then
+				return nil, false, { blocked = true }
+			end
+		end
+		local v = (body.jumpSpeed or 50) * Sim.JUMP_SCALE
+		local g = body.gravity or 196.2
+		local rise = r.aim.Y - r.p.Y
+		local flight = (v + math.sqrt(math.max(v * v - 2 * g * rise, 0))) / g
+		local lead = r.script[#r.script].t
+		local span = r.span or math.min(M.SIM_TIME, flight + M.SIM_SLACK + lead)
+		local pts, info = Sim.run(st, { script = r.script }, world, { time = span, every = 1 / 60, slice = slice })
+		local over = false
+		for i = 2, #pts do
+			local pt = pts[i]
+			if Floors.inside(b, pt, 0) then
+				local rest = Floors.heightAt(b, pt.X, pt.Z) + ground
+				if math.abs(pt.Y - rest) <= M.LAND_TOLERANCE then
+					local out = table.create(i)
+					out.t = {}
+					for k = 1, i do out[k] = pts[k]; out.t[k] = pts.t[k] end
+					return out, true, info
+				end
+				if pt.Y > rest then over = true end
+			end
+		end
+		return nil, over, info
+	end
+	local function missOf(over, info)
+		if over then return "over" end
+		if info and info.ceiling then return "ceiling" end
+		if info and info.wall then return "wall" end
+		return "short"
+	end
+	Recipes.CLIMB_MAX = 12
+	function Recipes.climb(step, body)
+		local a, b = step.from, step.to
+		local ws = math.max(body.walkSpeed or 16, 1e-3)
+		local mid = Vector3.new(b.c.X, step.p.Y, b.c.Z)
+		local list = {}
+		local rise = b.y - step.p.Y
+		local span = math.min(Recipes.CLIMB_MAX, rise / (Sim.CLIMB_K * ws) + 0.6 + 1)
+		local base = dirOf(step.p, mid, flat(b.c - a.c))
+		local side = Vector3.new(-base.Z, 0, base.X)
+		for _, k in ipairs({ 0, 1.5, -1.5 }) do
+			local p = Floors.nearest(a, step.p + side * k, M.EDGE)
+			local gap = flat(mid - p).Magnitude - (math.max(b.hu, b.hv) + 0.5)
+			for _, jump in ipairs({ gap > 0.5, gap <= 0.5 }) do
+				list[#list + 1] = { name = jump and "climb jump" or "climb", p = p, aim = mid, dir = dirOf(p, mid, base), run = true,
+					span = span, climb = true, script = { { t = 0, toward = mid, tap = jump or nil } } }
+			end
+		end
+		return list
+	end
+	Recipes.CLEAR = 1.1
+	Recipes.CLEAR_LOCK = 0.6
+	Recipes.WRAP_SIDES = { 0, 1.5, -1.5 }
+	local function corners(part, base)
+		local cf, size = part.CFrame, part.Size
+		local c = Vector3.new(cf.Position.X, 0, cf.Position.Z)
+		local round = nil
+		if part:IsA("Part") and part.Shape == Enum.PartType.Ball then round = math.min(size.X, size.Y, size.Z) / 2 end
+		if part:IsA("Part") and part.Shape == Enum.PartType.Cylinder and math.abs(cf.RightVector.Y) > 0.98 then
+			round = math.min(size.Y, size.Z) / 2
+		end
+		local U, V, hu, hv
+		if round then
+			U, V, hu, hv = base, Vector3.new(-base.Z, 0, base.X), round, round
+		else
+			local axes, half = { cf.RightVector, cf.UpVector, cf.LookVector }, { size.X / 2, size.Y / 2, size.Z / 2 }
+			local up = 1
+			for i = 2, 3 do if math.abs(axes[i].Y) > math.abs(axes[up].Y) then up = i end end
+			local ia, ib = up % 3 + 1, (up + 1) % 3 + 1
+			U, V = flat(axes[ia]), flat(axes[ib])
+			hu, hv = half[ia] * U.Magnitude, half[ib] * V.Magnitude
+			U = U.Magnitude > 1e-6 and U.Unit or Vector3.xAxis
+			V = V.Magnitude > 1e-6 and V.Unit or Vector3.zAxis
+		end
+		local out = {}
+		for _, su in ipairs({ 1, -1 }) do
+			for _, sv in ipairs({ 1, -1 }) do
+				out[#out + 1] = { pos = c + U * (hu * su) + V * (hv * sv), out = U * su + V * sv }
+			end
+		end
+		return out, c
+	end
+	function Recipes.wraps(step, body, blocker)
+		local a, b = step.from, step.to
+		local base = dirOf(step.p, step.q, flat(b.c - a.c))
+		local perp = Vector3.new(-base.Z, 0, base.X)
+		local cs, centre = corners(blocker, base)
+		local ws = math.max(body.walkSpeed or 16, 1e-3)
+		local list = {}
+		for _, side in ipairs({ 1, -1 }) do
+			for _, lock in ipairs({ false, true }) do
+				local clr = lock and Recipes.CLEAR_LOCK or Recipes.CLEAR
+				local way = {}
+				for _, k in ipairs(cs) do
+					if (k.pos - centre):Dot(perp) * side > 1e-6 then way[#way + 1] = k.pos + k.out * clr end
+				end
+				table.sort(way, function(x, y) return x:Dot(base) < y:Dot(base) end)
+				if #way > 0 then
+					local first = Floors.nearest(a, way[1], M.EDGE)
+					for _, k in ipairs(Recipes.WRAP_SIDES) do
+						local p = Floors.nearest(a, first + base * k, M.EDGE)
+						local aim = Floors.nearest(b, way[#way], M.EDGE)
+						local face = lock and (perp * -side) or nil
+						local script, at, len = {}, flat(p), 0
+						for i, w in ipairs(way) do
+							script[i] = { t = len / ws, toward = Vector3.new(w.X, p.Y, w.Z), tap = i == 1 or nil, face = face }
+							len = len + (flat(w) - at).Magnitude
+							at = flat(w)
+						end
+						script[#script + 1] = { t = len / ws, toward = aim, face = face }
+						len = len + (flat(aim) - at).Magnitude
+						if len <= M.reach(body, aim.Y - p.Y) + 1 then
+							list[#list + 1] = { name = lock and "wrap lock" or "wrap", p = p, aim = aim, dir = dirOf(p, way[1], base),
+								run = true, script = script, technique = true, lock = lock, len = len }
+						end
+					end
+				end
+			end
+		end
+		table.sort(list, function(x, y)
+			if x.lock ~= y.lock then return not x.lock end
+			return x.len < y.len
+		end)
+		return list
+	end
+	function Recipes.find(step, body, world, slice, list)
+		local sims, miss, blocker = 0, nil, nil
+		local function try(rs)
+			for i, r in ipairs(rs) do
+				if sims >= Recipes.MAX_SIMS then return nil end
+				local pts, over, info = nil, false, nil
+				if r.technique or not miss or not r.when or string.find(" " .. r.when .. " ", " " .. miss .. " ", 1, true) then
+					pts, over, info = Recipes.run(step, r, body, world, slice)
+					local ran = not (info and info.blocked)
+					if ran then sims = sims + 1 end
+					if ran and not miss and not pts then miss = missOf(over, info) end
+					if not pts and not blocker and info then blocker = info.wallPart or info.ceilingPart end
+				end
+				if not pts and r.climb and info and info.climbed then return nil end
+				if pts then
+					step.p, step.script, step.time, step.recipe = r.p, r.script, pts.t[#pts], r.name
+					step.recipes, step.index, step.technique = rs, i, r.technique == true
+					return pts
+				end
+			end
+			return nil
+		end
+		local pts = try(list)
+		if not pts and blocker and step.kind ~= "fall" and step.kind ~= "climb" and blocker ~= step.from.part and blocker ~= step.to.part then
+			pts = try(Recipes.wraps(step, body, blocker))
+		end
+		step.sims = sims
+		return pts
+	end
+	function Recipes.tighten(steps, body, world, slice)
+		for _, step in ipairs(steps) do
+			step.tight = false
+			local r = step.kind ~= "walk" and step.kind ~= "fall" and step.recipes and step.recipes[step.index]
+			if r and r.technique then
+				step.tight = true
+			elseif r then
+				local side = Vector3.new(-r.dir.Z, 0, r.dir.X)
+				for _, off in ipairs({ -r.dir, side, -side }) do
+					local p = Floors.nearest(step.from, r.p + off * Recipes.SLOP, 0)
+					local nudged = { name = r.name, p = p, aim = r.aim, dir = r.dir, run = r.run, script = r.script, span = r.span }
+					if not Recipes.run(step, nudged, body, world, slice) then step.tight = true break end
+				end
+			end
+		end
+	end
+	return Recipes
+end
 __mods["world/auto/moves"] = function(import)
 	local Floors = import("world/auto/floors")
 	local Sim = import("world/trajectory/sim")
+	local Recipes = import("world/auto/recipes")
 	local Moves = {}
 	Moves.STEP_UP = 2
 	Moves.EDGE = 1
@@ -14097,6 +14396,8 @@ __mods["world/auto/moves"] = function(import)
 		local kind
 		if gap <= 0.5 and math.abs(rise) <= Moves.STEP_UP then
 			kind = "walk"
+		elseif b.truss and rise > Moves.STEP_UP and gap <= Moves.reach(body, 0) then
+			kind = "climb"
 		elseif rise < -Moves.STEP_UP and gap <= Moves.fallReach(body, -rise) then
 			kind = "fall"
 		elseif Moves.reach(body, rise) > 0 and gap <= Moves.reach(body, rise) then
@@ -14109,60 +14410,19 @@ __mods["world/auto/moves"] = function(import)
 		return step
 	end
 	function Moves.check(step, body, world, slice)
-		local a, b = step.from, step.to
-		local ground = body.ground or 3
-		local v = (body.jumpSpeed or 50) * Sim.JUMP_SCALE
-		local g = body.gravity or 196.2
-		local function try(p)
-			local dir = flat(step.q - p)
-			if dir.Magnitude < 1e-3 then dir = flat(b.c - a.c) end
-			if dir.Magnitude < 1e-3 then dir = Vector3.xAxis end
-			dir = dir.Unit
-			local st = table.clone(body)
-			st.pos = p + Vector3.new(0, ground, 0)
-			st.vel = dir * (body.walkSpeed or 16)
-			st.cf = CFrame.lookAt(Vector3.zero, dir)
-			st.onFloor, st.offTime, st.jumping, st.airJumped = true, 0, false, false
-			st.state, st.timer, st.climb, st.slopeHold, st.spin = "Running", nil, nil, nil, 0
-			st.floorNormal = a.normal
-			st.autoRotate = true
-			local rise = step.q.Y - p.Y
-			local flight = (v + math.sqrt(math.max(v * v - 2 * g * rise, 0))) / g
-			local span = math.min(Moves.SIM_TIME, flight + Moves.SIM_SLACK)
-			local pts = Sim.run(st, { move = dir, tap = step.kind == "jump" }, world, { time = span, every = 1 / 60, slice = slice })
-			local over = false
-			for i = 2, #pts do
-				local pt = pts[i]
-				if Floors.inside(b, pt, 0) then
-					if math.abs(pt.Y - (Floors.heightAt(b, pt.X, pt.Z) + ground)) <= Moves.LAND_TOLERANCE then
-						local out = table.create(i)
-						out.t = {}
-						for k = 1, i do out[k] = pts[k]; out.t[k] = pts.t[k] end
-						step.time = pts.t[i]
-						return out
-					end
-					over = true
-				end
-			end
-			return nil, over, dir
-		end
-		local pts, over, dir = try(step.p)
-		if pts or not over then return pts end
-		local mid = Floors.nearest(b, b.c, 0)
-		local back = Floors.nearest(a, mid - dir * Moves.reach(body, mid.Y - step.p.Y), Moves.EDGE)
-		if flat(back - step.p).Magnitude < 0.25 then return nil end
-		pts = try(back)
-		if pts then step.p = back end
-		return pts
+		if step.kind == "climb" then return Recipes.find(step, body, world, slice, Recipes.climb(step, body)) end
+		return Recipes.find(step, body, world, slice, Recipes.plain(step, body))
 	end
+	Recipes.bind(Moves)
 	return Moves
 end
 __mods["world/auto/route"] = function(import)
 	local Floors = import("world/auto/floors")
 	local Moves = import("world/auto/moves")
+	local Recipes = import("world/auto/recipes")
 	local Route = {}
 	Route.__index = Route
-	Route.PENALTY = { walk = 0, jump = 0.25, fall = 0.1 }
+	Route.PENALTY = { walk = 0, jump = 0.25, fall = 0.1, climb = 0.3, wrap = 3 }
 	Route.PATIENCE = 200
 	Route.GREED = 2
 	local function flatDist(a, b) return Vector3.new(b.X - a.X, 0, b.Z - a.Z).Magnitude end
@@ -14193,6 +14453,17 @@ __mods["world/auto/route"] = function(import)
 		end
 		return top[1]
 	end
+	function Route.clearWalk(world, body, from, to)
+		local d = to - from
+		local fd = Vector3.new(d.X, 0, d.Z)
+		if fd.Magnitude < 1e-3 or not world or not world.cast then return true end
+		local box = body.box or Vector3.new(2, 2, 1)
+		local lift = Vector3.new(0, (body.ground or 3) + 0.25, 0)
+		local size = Vector3.new(math.max(0.1, box.X - 0.2), math.max(0.1, box.Y - 0.5), math.max(0.1, box.Z - 0.2))
+		local cf = CFrame.lookAt(from + lift, from + lift + fd)
+		if world.overlap and world.overlap(cf, size) then return false end
+		return world.cast(cf, size, d) == nil
+	end
 	function Route.new(map, startFloor, startPos, goalFloor, goalPos, body, world)
 		return setmetatable({ map = map, start = startFloor, startPos = startPos, goal = goalFloor, goalPos = goalPos,
 			body = body, world = world, result = nil, pairs = {} }, Route)
@@ -14203,12 +14474,15 @@ __mods["world/auto/route"] = function(import)
 		local e = row[b]
 		if e ~= nil then return e end
 		local step = Moves.link(a, b, a.c, self.body)
+		if step and step.kind == "walk" and not Route.clearWalk(self.world, self.body, step.p, step.q) then step.kind = "jump" end
 		if step and step.kind ~= "walk" then
 			local pts = Moves.check(step, self.body, self.world, self.slice)
+			self.sims = (self.sims or 0) + (step.sims or 0)
 			if pts then
 				step.points = pts
 				local last = pts[#pts]
 				step.land = Vector3.new(last.X, Floors.heightAt(b, last.X, last.Z), last.Z)
+				if step.technique then step.kind = "wrap" end
 			else
 				step = nil
 			end
@@ -14222,12 +14496,14 @@ __mods["world/auto/route"] = function(import)
 		self.slice = slice
 		local ws = math.max(self.body.walkSpeed or 16, 1e-3)
 		local goal, goalPos = self.goal, self.goalPos
-		local greed, sims = 1, 0
+		local greed = 1
+		self.sims = 0
 		local cost, at, from, closed = { [self.start] = 0 }, {}, {}, {}
 		local order = {}
 		local heap = {}
 		local maxGap = Moves.reach(self.body, -50) + 1
 		local function moveCost(a, step, time) return cost[a] + flatDist(at[a], step.p) / ws + time + (Route.PENALTY[step.kind] or 0) end
+		local function reachable(a, step) return Route.clearWalk(self.world, self.body, at[a], step.p) end
 		local function offer(b, c, land, fromA, step)
 			if c < (cost[b] or math.huge) then
 				cost[b] = c
@@ -14240,18 +14516,18 @@ __mods["world/auto/route"] = function(import)
 			local item = pop(heap)
 			local b = item[1]
 			if closed[b] then
+			elseif b == goal and not item[5] and b ~= self.start and not Route.clearWalk(self.world, self.body, item[3], goalPos) then
+				cost[b] = nil
 			elseif item[5] then
 				local a = item[5]
-				local fresh = self.pairs[a] == nil or self.pairs[a][b] == nil
 				local step = self:edge(a, b)
-				if fresh then sims = sims + 1 end
-				if greed == 1 and sims > Route.PATIENCE then
+				if greed == 1 and self.sims > Route.PATIENCE then
 					greed = Route.GREED
 					local old = heap
 					heap = {}
 					for _, e in ipairs(old) do local it = e[1]; push(heap, it, it[2] + greed * flatDist(it[7], goalPos) / ws) end
 				end
-				if step then offer(b, moveCost(a, step, step.time), step.land, a, step) end
+				if step and reachable(a, step) then offer(b, moveCost(a, step, step.time), step.land, a, step) end
 			else
 				closed[b] = true
 				at[b], from[b] = item[3], item[4]
@@ -14263,7 +14539,7 @@ __mods["world/auto/route"] = function(import)
 						local row = self.pairs[a]
 						local known = row and row[n]
 						if known ~= nil then
-							if known then offer(n, moveCost(a, known, known.time), known.land, a, known) end
+							if known and reachable(a, known) then offer(n, moveCost(a, known, known.time), known.land, a, known) end
 						else
 							local link = Moves.link(a, n, a.c, self.body)
 							if not link then
@@ -14271,10 +14547,10 @@ __mods["world/auto/route"] = function(import)
 								row[n] = false
 							elseif link.kind == "walk" then
 								local step = self:edge(a, n)
-								offer(n, moveCost(a, step, step.time), step.land, a, step)
+								if step and reachable(a, step) then offer(n, moveCost(a, step, step.time), step.land, a, step) end
 							else
 								local guess = moveCost(a, link, flatDist(link.p, link.q) / ws)
-								if guess < (cost[n] or math.huge) then
+								if guess < (cost[n] or math.huge) and reachable(a, link) then
 									push(heap, { n, guess, nil, nil, a, nil, link.q }, guess + greed * flatDist(link.q, goalPos) / ws)
 								end
 							end
@@ -14289,6 +14565,7 @@ __mods["world/auto/route"] = function(import)
 			local best = math.huge
 			for _, f in ipairs(order) do
 				local n = Floors.nearest(f, goalPos, Moves.EDGE)
+				if not Route.clearWalk(self.world, self.body, at[f], n) then n = at[f] end
 				local d = (n - goalPos).Magnitude
 				if d < best then best, last, endPos = d, f, n end
 				if slice and os.clock() > slice.sliceEnd then coroutine.yield() end
@@ -14305,6 +14582,7 @@ __mods["world/auto/route"] = function(import)
 		end
 		steps[#steps + 1] = { kind = "walk", from = last, to = last, at = at[last], p = at[last], q = endPos,
 			time = flatDist(at[last], endPos) / ws, land = endPos }
+		Recipes.tighten(steps, self.body, self.world, slice)
 		self.result = { reached = reached, steps = steps, closest = reached and 0 or (endPos - goalPos).Magnitude }
 		return true
 	end
@@ -14339,16 +14617,22 @@ __mods["world/autocomplete"] = function(import)
 	local Trajectory = import("world/trajectory")
 	local Floors = import("world/auto/floors")
 	local Route = import("world/auto/route")
+	local Touch = import("ui/touch")
 	local AutoComplete = { name = "autocomplete", order = 71 }
 	AutoComplete.__index = AutoComplete
 	AutoComplete.BUDGET = 0.003
 	AutoComplete.MARGIN = 60
 	AutoComplete.PICK_RANGE = 1000
+	AutoComplete.DOT_TIME = 0.4
+	AutoComplete.TAP_WINDOW = 1
 	local PATH_COLOR, PATH_JUMP = Color3.fromRGB(0, 170, 255), Color3.fromRGB(255, 220, 0)
 	function AutoComplete.new(E)
 		local self = setmetatable({ E = E, uis = Env.svc("UserInputService"), target = nil, status = "", route = nil,
 			picking = false, planning = false, co = nil, off = nil, gui = nil, draw = nil, lastSlice = 0 }, AutoComplete)
 		E.life:own(function() self:stop(); self:undraw(true) end)
+		if self.uis then
+			E.life:connect(self.uis.TouchTap, function() self:tap() end)
+		end
 		return self
 	end
 	function AutoComplete:setStatus(text)
@@ -14401,6 +14685,60 @@ __mods["world/autocomplete"] = function(import)
 		end
 		return false
 	end
+	function AutoComplete:cancelInput(inp)
+		if self.planning and inp.UserInputType == Enum.UserInputType.Keyboard then self:cancel() end
+	end
+	function AutoComplete:tap()
+		if not self.planning or not Touch.wanted(self.uis) then self.lastTap = nil return end
+		local now = os.clock()
+		if self.lastTap and now - self.lastTap <= AutoComplete.TAP_WINDOW then
+			self.lastTap = nil
+			self:cancel()
+			return
+		end
+		self.lastTap = now
+	end
+	function AutoComplete:cancel()
+		self:stop()
+		self:setStatus("Cancelled")
+	end
+	local function label(gui, name, y, size)
+		local l = gui:FindFirstChild(name)
+		if not l then
+			l = Instance.new("TextLabel")
+			l.Name = name
+			l.AnchorPoint = Vector2.new(0.5, 1)
+			l.Size = UDim2.new(0, 400, 0, size + 6)
+			l.BackgroundTransparency = 1
+			l.TextColor3 = Color3.new(1, 1, 1)
+			l.TextStrokeTransparency = 0.3
+			l.Font = Enum.Font.GothamBold
+			l.TextSize = size
+			l.Parent = gui
+		end
+		l.Position = UDim2.new(0.5, 0, 1, y)
+		return l
+	end
+	function AutoComplete:showOverlay(on)
+		if not on then
+			local g = self.gui
+			if g then
+				for _, n in ipairs({ "AutoPathfinding", "AutoCancelHint" }) do
+					local l = g:FindFirstChild(n)
+					if l then l.Visible = false end
+				end
+			end
+			return
+		end
+		if not self:canvas() then return end
+		local dots = math.floor((self.planT or 0) / AutoComplete.DOT_TIME) % 3 + 1
+		local main = label(self.gui, "AutoPathfinding", -110, 22)
+		main.Text = "Pathfinding" .. string.rep(".", dots)
+		main.Visible = true
+		local hint = label(self.gui, "AutoCancelHint", -142, 16)
+		hint.Text = Touch.wanted(self.uis) and "Tap the screen twice to cancel" or "Press any key to cancel"
+		hint.Visible = true
+	end
 	function AutoComplete:start()
 		local E = self.E
 		self:stop()
@@ -14440,12 +14778,16 @@ __mods["world/autocomplete"] = function(import)
 			search:run(slice)
 			return search.result
 		end)
-		self.off = E.pipe:add("PreRender", 239, "auto.plan", function() self:step() end, "autocomplete")
+		self.planT, self.lastTap = 0, nil
+		self:showOverlay(true)
+		self.off = E.pipe:add("PreRender", 239, "auto.plan", function(dt) self:step(dt) end, "autocomplete")
 		return true
 	end
-	function AutoComplete:step()
+	function AutoComplete:step(dt)
 		local co = self.co
 		if not co then return end
+		self.planT = (self.planT or 0) + (dt or 0)
+		self:showOverlay(true)
 		if self.E.char.model ~= self.model then
 			self:stop()
 			self:setStatus("Character changed")
@@ -14477,6 +14819,7 @@ __mods["world/autocomplete"] = function(import)
 		self.co = nil
 		self.planning = false
 		if self.off then self.off(); self.off = nil end
+		self:showOverlay(false)
 	end
 	function AutoComplete:clear()
 		self:stop()
@@ -17631,6 +17974,7 @@ __mods["engine/frame"] = function(import)
 			if E.typing:active(inp) then return end
 			if E.inputs:isOverOwnUI(inp) then return end
 			if E.auto and E.auto:takesClick(inp, proc) then return end
+			if E.auto then E.auto:cancelInput(inp) end
 			if proc and not E.settings:on("ignoreGameProcessed") then return end
 			if not E.char.hum then return end
 			for _, c in ipairs(KEY_ACTIONS) do
@@ -21265,6 +21609,8 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = "V3.23", bullets = { "Auto Complete: wraps, stickout and cylinder wraps, headhitters, truss climbs",
+			"Auto Complete: walks checked for walls, round cylinder tops", "Auto Complete: Pathfinding text, any key (or two taps) cancels" } },
 		{ heading = "V3.22", bullets = { "Auto Complete: route preview" } },
 		{ heading = "V3.21", bullets = { "More physics values" } },
 		{ heading = "V3.20", bullets = { "Physics tab shows your values" } },
@@ -21496,11 +21842,15 @@ __mods["ui/win/helptext"] = function(import)
 			"Auto Complete plans a way from where you stand to a spot you pick (the Auto tab).\n\n"
 			.. "Press Pick target and click the spot in the world (Esc cancels). Then press Start: TASpectrum reads the "
 			.. "parts around you and the spot, finds the easiest way there and draws it in the TAS path's colours (walks in "
-			.. "blue, jumps and falls in the jump colour).\n\nEvery jump and fall on it is tried first with the trajectory's own "
-			.. "rules.\n\nClear removes the target and the route.\n\n"
-			.. "This first version only shows the route: your character doesn't move yet. It knows walking, jumping and "
-			.. "falling between parts, nothing about kill bricks, moving parts, buttons or tricks yet. When there is no way, "
-			.. "it says how close it got." },
+			.. "blue, jumps and falls in the jump colour).\n\nWhile it looks, \"Pathfinding...\" shows at the bottom of the "
+			.. "screen. Any key cancels it (on a phone, tap the screen twice).\n\n"
+			.. "Every move on the route is tried first with the trajectory's own rules. A jump may start back, to the side, "
+			.. "late off the edge (to get under a headhitter) or let go of the key in the air. Walls in the way of a walk count.\n\n"
+			.. "When nothing plain works it tries a wrap round the part in the way (a block, a stickout, a cylinder; turned "
+			.. "sideways with shift lock for a tight one), and it climbs trusses. Cylinder tops count as floors.\n\n"
+			.. "Clear removes the target and the route.\n\n"
+			.. "It only shows the route for now: your character doesn't move yet. It knows nothing about kill bricks, moving "
+			.. "parts or buttons yet. When there is no way, it says how close it got." },
 		{ "classiclook", "HappaTAS interface",
 			"Settings > Interface switches between the HappaTAS and the Tasability interface. HappaTAS is the menu with "
 			.. "Controls, Settings, Saves, Help and More tabs, the stats panels, and V2's mobile buttons on phones. "
