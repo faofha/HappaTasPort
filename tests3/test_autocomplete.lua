@@ -1,0 +1,195 @@
+-- needs: ui
+-- ================================================================================================
+-- TASpectrum 3.22, Auto Complete step 1 (world/autocomplete): a clicked target, Start plans a route a slice per
+-- frame within the 3 ms budget, the route drawn in the TAS path's colours, Clear and Unload stop it (headless)
+-- ================================================================================================
+check(boot(30), "boots")
+local E = getgenv().__TASpectrum_T.engine
+local guard = 0
+while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
+local folder = Instance.new("Folder")
+folder.Name = "AutoCompleteWorld"
+folder.Parent = workspace
+local function part(name, size, pos)
+	local p = Instance.new("Part")
+	p.Name, p.Anchored, p.Size, p.Position = name, true, size, pos
+	p.Parent = folder
+	return p
+end
+local function guiNamed(name)
+	for _, d in ipairs(game:GetDescendants()) do
+		if d.Name == name and d:IsA("ScreenGui") then return d end
+	end
+	return nil
+end
+local function planEntry()
+	for _, e in ipairs(E.pipe.stages.PreRender) do if e.name == "auto.plan" then return e end end
+	return nil
+end
+local function shown(id)
+	local d = E.auto and E.auto.draw
+	return d and (d.shown[id] or 0) or 0
+end
+
+-- (the character on a floor, a block past a 4-stud gap)
+local Y = 300
+local home = part("Home", Vector3.new(8, 1, 8), Vector3.new(0, Y, 0))
+local far = part("Far", Vector3.new(6, 1, 6), Vector3.new(11, Y, 0))
+local function putHome()
+	local g = E.trajectory:start(false).ground
+	E.char.hrp.CFrame = CFrame.new(0, Y + 0.5 + g, 0)
+	E.char.hrp.AssemblyLinearVelocity = Vector3.zero
+end
+putHome()
+local farTop = Vector3.new(11, Y + 0.5, 0)
+-- (the camera looking straight at a point, the mouse in the middle of the screen)
+local function aimAt(p)
+	workspace.CurrentCamera.CFrame = CFrame.lookAt(p + Vector3.new(0, 20, 12), p)
+	M.mouse = Vector2.new(M.viewport.X / 2, M.viewport.Y / 2)
+end
+
+section("nothing until used")
+eq(E.auto.status, "", "no status")
+eq(guiNamed("TASpectrumAuto"), nil, "no ScreenGui")
+eq(planEntry(), nil, "no frame handler")
+
+section("pick a target")
+E.auto:pick()
+check(E.auto.status:find("Click where") ~= nil, "status asks for a click")
+aimAt(farTop)
+M.click(1, false)
+check(E.auto.target ~= nil and (E.auto.target - farTop).Magnitude < 0.01, "the target is the clicked spot")
+eq(E.auto.picking, false, "picking ends")
+check(guiNamed("TASpectrumAuto") ~= nil and shown("autoTarget") == 3, "the target marker is drawn (3 lines)")
+
+section("a click in Create mode doesn't pause")
+do
+	E.modes:request("create")
+	M.steps(10)
+	local paused = E.paused
+	E.auto:pick()
+	aimAt(farTop)
+	M.click(1, false)
+	M.steps(2)
+	eq(E.paused, paused, "still " .. (paused and "paused" or "unpaused"))
+	E.auto:pick()
+	M.click(1, false)
+	local before = E.paused
+	M.click(1, false) -- (picking is over: this click is the control's again)
+	M.steps(2)
+	check(E.paused ~= before, "the next click is a control again")
+	E.modes:request("idle")
+	M.steps(5)
+	putHome()
+	M.steps(2)
+end
+
+section("a miss")
+do
+	E.auto:pick()
+	aimAt(farTop)
+	local old = E.auto.target
+	workspace.CurrentCamera.CFrame = CFrame.lookAt(Vector3.new(0, Y + 50, 0), Vector3.new(0, Y + 500, 1))
+	M.click(1, false)
+	eq(E.auto.status, "No part there", "status")
+	eq(E.auto.target, old, "the old target is kept")
+end
+
+section("Esc")
+E.auto:pick()
+M.pressKey(Enum.KeyCode.Escape); M.releaseKey(Enum.KeyCode.Escape)
+eq(E.auto.picking, false, "picking off")
+eq(E.auto.status, "Picking cancelled", "status")
+
+section("start")
+do
+	putHome()
+	M.steps(2)
+	putHome()
+	local ok = E.auto:start()
+	eq(ok, true, "started")
+	check(planEntry() ~= nil, "the frame handler is on while planning")
+	local n = 0
+	while E.auto.planning and n < 600 do M.step(1 / 60); n = n + 1 end
+	eq(E.auto.planning, false, "planning ends (" .. n .. " frames)")
+	check(E.auto.status:find("^Route found") ~= nil, "status: " .. E.auto.status)
+	eq(E.auto.route and E.auto.route.reached, true, "reached")
+	check(shown("autoWalk") > 0, "the walk line is drawn")
+	check(shown("autoJump") > 0, "the jump line is drawn")
+	eq(planEntry(), nil, "the frame handler is gone")
+end
+
+-- (a 10 x 10 grid of blocks 25 studs past the far block, out of reach: a big map to read)
+local grid = Instance.new("Folder")
+grid.Name = "Grid"
+grid.Parent = folder
+for i = 0, 9 do
+	for j = 0, 9 do
+		local p = Instance.new("Part")
+		p.Anchored, p.Size, p.Position = true, Vector3.new(2, 1, 2), Vector3.new(40 + i * 4, Y, j * 4)
+		p.Parent = grid
+	end
+end
+local gridFar = Vector3.new(40 + 9 * 4, Y + 0.5, 9 * 4)
+
+section("budget")
+do
+	E.auto.target = gridFar
+	putHome()
+	local step0 = M.clockStep
+	M.clockStep = 1e-4 -- (each os.clock() read 0.1 ms: the 3 ms budget is used up after about 30 reads)
+	E.auto:start()
+	local frames, worst = 0, 0
+	while E.auto.planning and frames < 2000 do
+		M.step(1 / 60)
+		frames = frames + 1
+		if E.auto.lastSlice > worst then worst = E.auto.lastSlice end
+	end
+	check(frames > 1, "a big map takes more than one frame (" .. frames .. ")")
+	check(worst <= 0.0035, "no frame plans longer than the budget (worst " .. string.format("%.4f", worst) .. " s)")
+	eq(E.auto.planning, false, "and it finishes")
+	check(E.auto.status:find("^No way found") ~= nil, "out of reach: " .. E.auto.status)
+	M.clockStep = step0
+end
+
+section("clear mid-plan")
+do
+	E.auto.target = gridFar
+	putHome()
+	local step0 = M.clockStep
+	M.clockStep = 1e-4
+	E.auto:start()
+	M.step(1 / 60)
+	eq(E.auto.planning, true, "planning")
+	E.auto:clear()
+	M.clockStep = step0
+	eq(E.auto.planning, false, "stopped")
+	eq(planEntry(), nil, "handler gone")
+	eq(shown("autoWalk") + shown("autoJump") + shown("autoTarget"), 0, "lines hidden")
+	eq(E.auto.target, nil, "target cleared")
+	eq(E.auto.status, "", "status cleared")
+	M.steps(3)
+	eq(E.auto.route, nil, "nothing finishes later")
+end
+
+section("no target / no floor")
+do
+	E.auto:clear()
+	E.auto:start()
+	eq(E.auto.status, "Pick a target first", "no target")
+	E.auto.target = farTop
+	E.char.hrp.CFrame = CFrame.new(0, Y + 60, 0)
+	E.auto:start()
+	eq(E.auto.status, "Not standing on a part", "in the air")
+	eq(E.auto.planning, false, "not planning")
+end
+
+section("unload")
+do
+	local h = getgenv().__TASpectrum
+	h.Unload()
+	M.steps(5)
+	eq(guiNamed("TASpectrumAuto"), nil, "no ScreenGui left")
+end
+
+finish()

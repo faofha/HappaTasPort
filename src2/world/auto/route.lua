@@ -59,7 +59,7 @@ function Route:edge(a, b)
 	if e ~= nil then return e end
 	local step = Moves.link(a, b, a.c, self.body)
 	if step and step.kind ~= "walk" then
-		local pts = Moves.check(step, self.body, self.world)
+		local pts = Moves.check(step, self.body, self.world, self.slice)
 		if pts then
 			step.points = pts
 			local last = pts[#pts]
@@ -76,6 +76,7 @@ end
 
 -- runs the search to the end (inside a coroutine, it gives the frame back through slice like Sim.run)
 function Route:run(slice)
+	self.slice = slice
 	local ws = math.max(self.body.walkSpeed or 16, 1e-3)
 	local goal, goalPos = self.goal, self.goalPos
 	local cost, at, from, closed = { [self.start] = 0 }, { [self.start] = self.startPos }, {}, {}

@@ -12,7 +12,8 @@ local Sim = import("world/trajectory/sim")
 local Moves = {}
 Moves.STEP_UP = 2 -- (studs a walk may step up or down)
 Moves.EDGE = 1 -- (studs the takeoff and the landing stay inside an outline)
-Moves.SIM_TIME = 3 -- (seconds of sim per check)
+Moves.SIM_TIME = 3 -- (seconds of sim per check, at most)
+Moves.SIM_SLACK = 0.4 -- (seconds of sim past the flight time worked out for the rise)
 Moves.LAND_TOLERANCE = 0.5 -- (studs from the floor's rest height that count as standing on it)
 
 local function flat(v) return Vector3.new(v.X, 0, v.Z) end
@@ -54,8 +55,8 @@ function Moves.link(a, b, from, body)
 end
 
 -- runs a jump / fall in the sim from standing at step.p; the points up to landing on step.to (and step.time set),
--- nil when it doesn't land there
-function Moves.check(step, body, world)
+-- nil when it doesn't land there; slice: as Sim.run's (inside a coroutine, gives the frame back)
+function Moves.check(step, body, world, slice)
 	local a, b = step.from, step.to
 	local dir = flat(step.q - step.p)
 	if dir.Magnitude < 1e-3 then dir = flat(b.c - a.c) end
@@ -69,7 +70,13 @@ function Moves.check(step, body, world)
 	st.state, st.timer, st.climb, st.slopeHold, st.spin = "Running", nil, nil, nil, 0
 	st.floorNormal = a.normal
 	st.autoRotate = true
-	local pts = Sim.run(st, { move = dir, tap = step.kind == "jump" }, world, { time = Moves.SIM_TIME, every = 1 / 60 })
+	-- (only as long as a jump to that height can fly, plus some slack: most checks are of moves that miss)
+	local v = (body.jumpSpeed or 50) * Sim.JUMP_SCALE
+	local g = body.gravity or 196.2
+	local rise = step.q.Y - step.p.Y
+	local flight = (v + math.sqrt(math.max(v * v - 2 * g * rise, 0))) / g
+	local span = math.min(Moves.SIM_TIME, flight + Moves.SIM_SLACK)
+	local pts = Sim.run(st, { move = dir, tap = step.kind == "jump" }, world, { time = span, every = 1 / 60, slice = slice })
 	local ground = body.ground or 3
 	for i = 2, #pts do
 		local pt = pts[i]
