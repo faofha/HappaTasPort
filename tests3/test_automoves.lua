@@ -1,0 +1,94 @@
+-- ================================================================================================
+-- TASpectrum 3.22, Auto Complete step 1: moves between floors (world/auto/moves): how far a running jump reaches,
+-- which move links two floors (walk, jump, fall), and the trajectory sim's check that it really lands (headless)
+-- ================================================================================================
+check(boot(30), "boots")
+local E = getgenv().__TASpectrum_T.engine
+local guard = 0
+while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
+local Floors = __T3("world/auto/floors")
+local Moves = __T3("world/auto/moves")
+local folder = Instance.new("Folder")
+folder.Name = "AutoMovesWorld"
+folder.Parent = workspace
+local function part(name, size, pos)
+	local p = Instance.new("Part")
+	p.Name, p.Anchored, p.Size, p.Position = name, true, size, pos
+	p.Parent = folder
+	return p
+end
+local body = E.trajectory:start(false)
+body.walkSpeed, body.jumpSpeed, body.gravity = 16, 50, 196.2
+
+local Y = 200 -- (high above everything else in the mock)
+local function floorOf(p) return Floors.of(p, 89) end
+local function clear() for _, c in ipairs(folder:GetChildren()) do c:Destroy() end end
+
+section("reach")
+near(Moves.reach(body, 0), 16 * 2 * 53 / 196.2, 0.05, "level: about 8.64 studs")
+eq(Moves.reach(body, 7.5), 0, "above the jump's top (7.27): 0")
+check(Moves.reach(body, -10) > Moves.reach(body, 0), "lower lands farther")
+check(Moves.reach(body, 3) < Moves.reach(body, 0), "higher lands nearer")
+
+section("walk")
+do
+	local a = floorOf(part("A", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0)))
+	local b = floorOf(part("B", Vector3.new(6, 1, 6), Vector3.new(6, Y + 1, 0)))
+	local s = Moves.link(a, b, a.c, body)
+	eq(s and s.kind, "walk", "touching, 1 stud up: a walk")
+	check(s and s.time > 0, "a walk has its time")
+	clear()
+	a = floorOf(part("A", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0)))
+	b = floorOf(part("B", Vector3.new(6, 1, 6), Vector3.new(6, Y + 3, 0)))
+	s = Moves.link(a, b, a.c, body)
+	eq(s and s.kind, "jump", "touching, 3 studs up: a jump")
+	clear()
+end
+
+section("jump")
+do
+	local a = floorOf(part("A", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0)))
+	local b = floorOf(part("B", Vector3.new(6, 1, 6), Vector3.new(10, Y, 0)))
+	local s = Moves.link(a, b, a.c, body)
+	eq(s and s.kind, "jump", "a 4-stud gap: a jump")
+	near(s.p.X, 2, 1e-6, "takes off 1 stud inside a's edge")
+	near(s.q.X, 8, 1e-6, "aims 1 stud inside b's edge")
+	local pts = Moves.check(s, body, E.trajectory:world())
+	check(pts ~= nil, "the sim lands it")
+	if pts then
+		local last = pts[#pts]
+		eq(Floors.inside(b, last, 0), true, "the last point is on b")
+		near(last.Y, b.y + body.ground, 0.5, "standing on b")
+		check(s.time > 0.3 and s.time < 0.8, "it takes 0.3 - 0.8 s (" .. tostring(s.time) .. ")")
+	end
+	clear()
+	a = floorOf(part("A", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0)))
+	b = floorOf(part("B", Vector3.new(6, 1, 6), Vector3.new(18, Y, 0)))
+	eq(Moves.link(a, b, a.c, body), nil, "a 12-stud gap: no move")
+	clear()
+end
+
+section("fall")
+do
+	local a = floorOf(part("A", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0)))
+	local b = floorOf(part("B", Vector3.new(8, 1, 8), Vector3.new(10, Y - 10, 0)))
+	local s = Moves.link(a, b, a.c, body)
+	eq(s and s.kind, "fall", "10 lower, 3 away: a fall")
+	local pts = s and Moves.check(s, body, E.trajectory:world())
+	check(pts ~= nil, "the sim lands it")
+	if pts then near(pts[#pts].Y, b.y + body.ground, 0.5, "standing on b") end
+	clear()
+end
+
+section("a wall in the way")
+do
+	local a = floorOf(part("A", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0)))
+	local b = floorOf(part("B", Vector3.new(6, 1, 6), Vector3.new(10, Y, 0)))
+	part("Wall", Vector3.new(1, 30, 30), Vector3.new(5, Y + 10, 0))
+	local s = Moves.link(a, b, a.c, body)
+	eq(s and s.kind, "jump", "the outlines say jump")
+	eq(Moves.check(s, body, E.trajectory:world()), nil, "the sim hits the wall: no")
+	clear()
+end
+
+finish()
