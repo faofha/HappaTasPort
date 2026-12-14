@@ -19,6 +19,7 @@ local TSettings = import("ui/compact/settings")
 local TKeys = import("ui/compact/keys")
 local THelp = import("ui/compact/help")
 local TMore = import("ui/compact/more")
+local TAuto = import("ui/compact/auto")
 local LibraryWin = import("ui/win/library")
 local InspectorWin = import("ui/win/inspector")
 
@@ -30,7 +31,7 @@ Compact.TITLE_H = 28
 Compact.SEARCH_W, Compact.SEARCH_MIN, Compact.STATUS_W, Compact.STATUS_MIN = 160, 90, 118, 70
 -- (the Library's narrow layout needs ~320; 260 is the Inspector's own minimum)
 Compact.LIB_W, Compact.INS_W, Compact.GAP = 320, 260, 8
-Compact.TABS = { "controls", "settings", "physics", "help", "more" }
+Compact.TABS = { "controls", "settings", "physics", "auto", "help", "more" }
 local Z = 20 -- (pointer z: under every New window, so the shared Merge window is above it)
 
 function Compact.new(ui)
@@ -58,6 +59,9 @@ function Compact.new(ui)
 	self.physicsPage = TSettings.build(self, { page = self.pages.physics, sections = { "Physics" }, live = true,
 		shown = function(def) return def.physics == true and not def.switchFor end })
 	self.pieces[#self.pieces + 1] = self.physicsPage
+	-- (AUTO: Auto Complete's buttons and status, 3.22)
+	self.autoPage = TAuto.build(self)
+	self.pieces[#self.pieces + 1] = self.autoPage
 	-- (KEYS: its own key boxes, V3.1)
 	self.keys = TKeys.build(self, self.keysFrame, self:clippedCtx(self.pages.controls))
 	self.pieces[#self.pieces + 1] = self.keys
@@ -179,7 +183,9 @@ function Compact:buildBody()
 	self.inlineStroke = CK.border(inline)
 	for i, id in ipairs(Compact.TABS) do
 		local t = CK.tab(ctx, inline, id, function() self:showTab(id) end)
-		t.gui.Position = UDim2.new(0, 7 + (i - 1) * 95, 0, 7)
+		-- (3.22: six tabs, 86 apart and 82 wide, fit the narrowest window)
+		t.gui.Position = UDim2.new(0, 7 + (i - 1) * 86, 0, 7)
+		t.gui.Size = UDim2.new(0, 82, 0, 22)
 		t.gui.ZIndex = 2
 		self.tabs[id] = t
 		self.pieces[#self.pieces + 1] = t
