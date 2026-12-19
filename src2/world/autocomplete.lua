@@ -26,6 +26,8 @@ AutoComplete.PICK_RANGE = 1000
 AutoComplete.DOT_TIME = 0.4 -- (seconds per step of the "Pathfinding." dots)
 AutoComplete.TAP_WINDOW = 1 -- (seconds: two taps within it cancel on a phone, as Test's quit)
 AutoComplete.MAX_REPLANS = 5
+AutoComplete.RETRIES = 1 -- (3.29: a missed landing or a fall: the move tried again lined up, from its rewound start)
+AutoComplete.WATCH_TRIES, AutoComplete.WATCH_WINDOW = 8, 30 -- (3.29: more tries than this in this many seconds: stop)
 AutoComplete.LOCK_OFF_TIME = 2 -- (seconds an arrival waits for shift lock to switch off) -- (plans in a row from the same move before it gives up)
 
 local PATH_COLOR, PATH_JUMP = Color3.fromRGB(0, 170, 255), Color3.fromRGB(255, 220, 0)
@@ -203,7 +205,7 @@ function AutoComplete:start()
 	-- (Idle -> Create puts the character on the run's last frame: planning starts after that, from there)
 	if E.mode == 1 then E.modes:request("create") elseif not E.paused then E.modes:request("pause") end
 	if E.mode ~= 2 or not E.paused then self:setStatus("Couldn't enter Create") return false end
-	self.running, self.replans = true, 0
+	self.running, self.replans, self.retries, self.tries = true, 0, 0, {}
 	E.autoDriving = true
 	if not self:plan("Planning...") then self:stopRun(nil, true) return false end
 	return true
@@ -302,6 +304,7 @@ end
 
 -- ------------------------------------------------------------------------------------------------ following
 local CLIMBING = Enum.HumanoidStateType.Climbing
+local JUMPING, FREEFALL = Enum.HumanoidStateType.Jumping, Enum.HumanoidStateType.Freefall
 
 function AutoComplete:followStatus()
 	local n = self.route and #self.route.steps or 0
@@ -321,6 +324,7 @@ function AutoComplete:follow()
 	end
 	self.following, self.selfPaused, self.waitWindow, self.lastIndex, self.offT = true, false, false, 1, 0
 	self.model = E.char.model
+	self.stepFrame = math.max(E.frame or 0, 1) -- (where the current move starts in the TAS (an empty run: its first frame): a failed try goes back there)
 	if not self.followOff then
 		self.followOff = E.pipe:add("PreRender", 238, "auto.follow", function(dt) self:followStep(dt) end, "autocomplete")
 	end
@@ -371,8 +375,9 @@ function AutoComplete:followFrame(dt)
 	if hum.Health <= 0 then self:stopRun("Character died") return end
 	local cam = workspace.CurrentCamera
 	local state = hum:GetState()
-	local s = { pos = hrp.Position, onFloor = not Trajectory.airborne(state, hum.FloorMaterial, hrp.AssemblyLinearVelocity.Y),
-		climbing = state == CLIMBING, look = cam and cam.CFrame.LookVector or hrp.CFrame.LookVector,
+	local onFloor = not Trajectory.airborne(state, hum.FloorMaterial, hrp.AssemblyLinearVelocity.Y)
+	local s = { pos = hrp.Position, onFloor = onFloor, climbing = state == CLIMBING,
+		jumped = state == CLIMBING or (not onFloor and (state == JUMPING or state == FREEFALL)), look = cam and cam.CFrame.LookVector or hrp.CFrame.LookVector,
 		shiftLocked = pilot:shiftLocked(), dt = dt or 1 / 60 }
 	local c = self.drive:update(s)
 	if c.event == "arrived" then
@@ -385,15 +390,46 @@ function AutoComplete:followFrame(dt)
 		return
 	end
 	if c.event == "stuck" then self:stopRun("Stuck: " .. tostring(c.reason)) return end
-	if c.event == "replan" then self:replan(tostring(c.reason)) return end
+	if c.event == "replan" then self:recover(tostring(c.reason)) return end
 	if c.shiftLock then self.lockedByRun = true end
 	pilot:apply(c, s.dt)
 	pilot:turn(c.look, s.dt, hrp.Position + Vector3.new(0, 1.5, 0))
 	if self.drive.index ~= self.lastIndex then
-		self.lastIndex, self.replans = self.drive.index, 0
+		self.lastIndex, self.replans, self.retries = self.drive.index, 0, 0
+		self.stepFrame = E.tl:count()
 		self:drawRoute(self.drive.index)
 		self:followStatus()
 	end
+end
+
+-- (3.29) the drive gave up on a move. A missed landing or a fall: back to the frame the move started on (the TAS
+-- keeps no failed try) and the move again lined up, once; then a new plan from there. Anything else: a new plan from
+-- here. More than WATCH_TRIES of these in WATCH_WINDOW s: stop
+function AutoComplete:recover(reason)
+	local E = self.E
+	local now = os.clock()
+	local kept = {}
+	for _, t in ipairs(self.tries or {}) do if now - t <= AutoComplete.WATCH_WINDOW then kept[#kept + 1] = t end end
+	kept[#kept + 1] = now
+	self.tries = kept
+	local f = self.stepFrame
+	local rewind = (reason == "missed the landing" or reason == "fell") and f ~= nil and f >= 1
+	if rewind then
+		self.pilot:releaseAll()
+		self.following, self.selfPaused = false, true
+		E.modes:request("pause")
+		if f <= E.tl:count() then E.modes:seek(f) end
+	end
+	if #kept > AutoComplete.WATCH_TRIES then self:stopRun("Stuck: too many tries (" .. reason .. ")") return end
+	if rewind and (self.retries or 0) < AutoComplete.RETRIES then
+		self.retries = (self.retries or 0) + 1
+		self.drive:retry(self.drive.index)
+		self:setStatus("Retrying: " .. reason, true)
+		self.following = true
+		E.modes:request("unpause")
+		return
+	end
+	self:replan(reason)
 end
 
 -- drifted / missed / stuck: pause, plan again from here, follow that

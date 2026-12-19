@@ -84,6 +84,9 @@ local function place(pos, look)
 	E.char.hrp.CFrame = CFrame.lookAt(pos, pos + (look or Vector3.xAxis))
 	E.char.hrp.AssemblyLinearVelocity = Vector3.zero
 	mdl.vy, mdl.onFloor, mdl.space = 0, true, false
+	-- (standing: Running on a floor, as Roblox reports it; the state left from an earlier fall read as in the air)
+	E.char.hum:ChangeState(Enum.HumanoidStateType.Running)
+	E.char.hum.FloorMaterial = Enum.Material.Plastic
 	local cam = workspace.CurrentCamera
 	cam.CFrame = CFrame.lookAt(pos + Vector3.new(0, 5, 0) - (look or Vector3.xAxis) * 12, pos + Vector3.new(0, 1.5, 0))
 end
@@ -540,6 +543,72 @@ do
 	eq(E.char.hum.MoveDirection, Vector3.zero, "no move left")
 	uis.PreferredInput = nil
 	if type(off) == "function" then off() end
+	toIdleEmpty()
+	clear()
+end
+
+section("a missed landing is rewound and tried again: the TAS keeps no failed try (PR 2)")
+do
+	local s, g = jumpCourse(4)
+	local low = part("Low", Vector3.new(40, 1, 40), Vector3.new(6, Y - 20, 0))
+	place(Vector3.new(-2, top(s) + G, 0))
+	E.auto.target = Vector3.new(14, top(g), 0)
+	statuses = {}
+	E.auto:start()
+	local nudged, lined = false, false
+	run(1500, function()
+		local d = E.auto.drive
+		if not nudged and E.auto.following and not E.paused and d and d.phase == "air" then
+			E.char.hrp.CFrame = E.char.hrp.CFrame + Vector3.new(0, 0, 8) -- (knocked sideways in the air: lands on Low)
+			nudged = true
+		end
+		if nudged and d and d.phase == "lineup" then lined = true end
+	end)
+	check(saw("^Retrying: missed the landing"), "retried (" .. table.concat(statuses, " | ") .. ")")
+	check(not saw("^Replanning"), "no new plan needed")
+	check(lined, "lined up for the retry")
+	eq(E.auto.status, "Arrived", "arrives")
+	-- (the run played back: never down on Low)
+	mdl.off = true
+	E.modes:request("test")
+	local n, lowest = 0, math.huge
+	while E.mode == 3 and n < 900 do
+		M.step(1 / 60); n = n + 1
+		lowest = math.min(lowest, E.char.hrp.Position.Y)
+	end
+	mdl.off = false
+	check(lowest > top(low) + G + 5, "the TAS never goes down to the lower floor (lowest " .. string.format("%.2f", lowest) .. ")")
+	low:Destroy()
+	toIdleEmpty()
+	clear()
+end
+
+section("a move that always fails: retry, plan again, then stop rewound (PR 2)")
+do
+	local s, g = jumpCourse(4)
+	local low = part("Low", Vector3.new(40, 1, 40), Vector3.new(6, Y - 20, 0))
+	place(Vector3.new(-2, top(s) + G, 0))
+	E.auto.target = Vector3.new(14, top(g), 0)
+	statuses = {}
+	local AC2 = __T3("world/autocomplete")
+	local maxR = AC2.MAX_REPLANS
+	AC2.MAX_REPLANS = 100 -- (only the watchdog can stop it)
+	E.auto:start()
+	local lastAir = false
+	run(6000, function()
+		local d = E.auto.drive
+		local air = E.auto.following and not E.paused and d and d.phase == "air"
+		if air and not lastAir then E.char.hrp.CFrame = E.char.hrp.CFrame + Vector3.new(0, 0, 8) end
+		lastAir = air
+	end)
+	AC2.MAX_REPLANS = maxR
+	check(saw("^Retrying"), "retried")
+	check(saw("^Replanning"), "then planned again")
+	eq(E.auto.status, "Stuck: too many tries (missed the landing)", "the watchdog stops it")
+	eq(E.auto.running, false, "stopped")
+	local y = E.char.hrp.Position.Y
+	check(y > top(s), "left on the start floor, not down below (y " .. string.format("%.2f", y) .. ")")
+	low:Destroy()
 	toIdleEmpty()
 	clear()
 end

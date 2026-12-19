@@ -5,6 +5,7 @@
 local UpdateLog = {}
 
 UpdateLog.ENTRIES = {
+	{ heading = "V3.29", bullets = { "Auto Complete: a missed landing is rewound and tried again" } },
 	{ heading = "V3.28", bullets = { "Auto Complete: phones, tap to stop, messages" } },
 	{ heading = "V3.27", bullets = { "Auto Complete: ladders, taller jumps and drops, no zigzag" } },
 	{ heading = "V3.26", bullets = { "Auto Complete: the walk on from a landing beside a wall counts" } },

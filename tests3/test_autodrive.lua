@@ -497,4 +497,44 @@ do
 	clear()
 end
 
+section("Space let go once the jump took: no truss grabbed and jumped off (PR 2)")
+do
+	local s, g, r = jumpCourse(4)
+	local st = r.steps[1]
+	local rec = st.recipes[st.index]
+	st.recipes, st.index = { { name = "tap", p = rec.p, dir = rec.dir, run = true, aim = rec.aim,
+		script = { { t = 0, move = rec.dir, tap = true } } } }, 1
+	local d = Drive.new(r.steps, body)
+	local c = newChar(Vector3.new(-2, top(s) + G, 0), Vector3.new(1, 0, 0))
+	local pressed, inAir, cmd = false, 0, nil
+	local t = 0
+	while t < 6 do
+		cmd = d:update({ pos = c.pos, onFloor = c.onFloor, climbing = c.climbing, look = c.look, shiftLocked = c.locked,
+			dt = 1 / 240, jumped = not c.onFloor })
+		if cmd.space then
+			pressed = true
+			if not c.onFloor then inAir = inAir + 1 end
+		end
+		if cmd.event then break end
+		stepChar(c, cmd, 1 / 240)
+		t = t + 1 / 240
+	end
+	check(pressed, "Space pressed for the jump")
+	eq(inAir, 0, "never held once the character left the floor")
+	eq(cmd.event, "arrived", "arrives")
+	clear()
+end
+
+section("a retry starts the move again, lined up (PR 2)")
+do
+	local s, g, r = jumpCourse(4)
+	local d = Drive.new(r.steps, body)
+	d:fail("replan", "missed the landing", { look = Vector3.xAxis })
+	d:retry(1)
+	eq(d.event, nil, "the event is gone")
+	eq(d.index, 1, "the same move")
+	eq(d.tightNow, true, "lined up this time")
+	clear()
+end
+
 finish()
