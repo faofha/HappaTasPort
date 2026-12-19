@@ -251,12 +251,22 @@ function Drive:frame(s, dt)
 		want = unit(seg.toward - pos, nil)
 	end
 	local space = seg.jump == true or (seg.tap == true and clock - seg.t < Drive.TAP - 1e-9)
+	-- (3.29: let go once the jump took (Jumping, Freefall, Climbing): Space still held on a truss jumps off it, live
+	-- 5 grabs and drops in 2.5 s)
+	if s.jumped then space = false end
 	if face then
 		local w, a, sk, d = false, false, false, false
 		if want then w, a, sk, d = Sim.keysFor(want, face) end
 		return cmd(face, w, a, sk, d, space, true)
 	end
 	return cmd(want or s.look, want ~= nil, false, false, false, space)
+end
+
+-- (3.29) step i from its start again after a rewind, lined up this time
+function Drive:retry(i)
+	self.event = nil
+	self:enter(i)
+	if self.step and self.step.kind ~= "walk" then self.tightNow = true end
 end
 
 function Drive:update(s)

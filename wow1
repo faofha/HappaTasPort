@@ -1,4 +1,4 @@
--- TASpectrum V3.28 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.29 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.28",
-		LABEL = "V3.28",
+		VERSION = "3.29",
+		LABEL = "V3.29",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -15064,12 +15064,18 @@ __mods["world/auto/drive"] = function(import)
 			want = unit(seg.toward - pos, nil)
 		end
 		local space = seg.jump == true or (seg.tap == true and clock - seg.t < Drive.TAP - 1e-9)
+		if s.jumped then space = false end
 		if face then
 			local w, a, sk, d = false, false, false, false
 			if want then w, a, sk, d = Sim.keysFor(want, face) end
 			return cmd(face, w, a, sk, d, space, true)
 		end
 		return cmd(want or s.look, want ~= nil, false, false, false, space)
+	end
+	function Drive:retry(i)
+		self.event = nil
+		self:enter(i)
+		if self.step and self.step.kind ~= "walk" then self.tightNow = true end
 	end
 	function Drive:update(s)
 		if self.event then return self.event end
@@ -15211,6 +15217,8 @@ __mods["world/autocomplete"] = function(import)
 	AutoComplete.DOT_TIME = 0.4
 	AutoComplete.TAP_WINDOW = 1
 	AutoComplete.MAX_REPLANS = 5
+	AutoComplete.RETRIES = 1
+	AutoComplete.WATCH_TRIES, AutoComplete.WATCH_WINDOW = 8, 30
 	AutoComplete.LOCK_OFF_TIME = 2
 	local PATH_COLOR, PATH_JUMP = Color3.fromRGB(0, 170, 255), Color3.fromRGB(255, 220, 0)
 	function AutoComplete.new(E)
@@ -15355,7 +15363,7 @@ __mods["world/autocomplete"] = function(import)
 		if E.mode == 3 then self:setStatus("Leave Test first") return false end
 		if E.mode == 1 then E.modes:request("create") elseif not E.paused then E.modes:request("pause") end
 		if E.mode ~= 2 or not E.paused then self:setStatus("Couldn't enter Create") return false end
-		self.running, self.replans = true, 0
+		self.running, self.replans, self.retries, self.tries = true, 0, 0, {}
 		E.autoDriving = true
 		if not self:plan("Planning...") then self:stopRun(nil, true) return false end
 		return true
@@ -15444,6 +15452,7 @@ __mods["world/autocomplete"] = function(import)
 		if self.running then self:follow() end
 	end
 	local CLIMBING = Enum.HumanoidStateType.Climbing
+	local JUMPING, FREEFALL = Enum.HumanoidStateType.Jumping, Enum.HumanoidStateType.Freefall
 	function AutoComplete:followStatus()
 		local n = self.route and #self.route.steps or 0
 		self:setStatus(string.format("Following route (move %d / %d)", self.drive and self.drive.index or 1, n), true)
@@ -15460,6 +15469,7 @@ __mods["world/autocomplete"] = function(import)
 		end
 		self.following, self.selfPaused, self.waitWindow, self.lastIndex, self.offT = true, false, false, 1, 0
 		self.model = E.char.model
+		self.stepFrame = math.max(E.frame or 0, 1)
 		if not self.followOff then
 			self.followOff = E.pipe:add("PreRender", 238, "auto.follow", function(dt) self:followStep(dt) end, "autocomplete")
 		end
@@ -15506,8 +15516,9 @@ __mods["world/autocomplete"] = function(import)
 		if hum.Health <= 0 then self:stopRun("Character died") return end
 		local cam = workspace.CurrentCamera
 		local state = hum:GetState()
-		local s = { pos = hrp.Position, onFloor = not Trajectory.airborne(state, hum.FloorMaterial, hrp.AssemblyLinearVelocity.Y),
-			climbing = state == CLIMBING, look = cam and cam.CFrame.LookVector or hrp.CFrame.LookVector,
+		local onFloor = not Trajectory.airborne(state, hum.FloorMaterial, hrp.AssemblyLinearVelocity.Y)
+		local s = { pos = hrp.Position, onFloor = onFloor, climbing = state == CLIMBING,
+			jumped = state == CLIMBING or (not onFloor and (state == JUMPING or state == FREEFALL)), look = cam and cam.CFrame.LookVector or hrp.CFrame.LookVector,
 			shiftLocked = pilot:shiftLocked(), dt = dt or 1 / 60 }
 		local c = self.drive:update(s)
 		if c.event == "arrived" then
@@ -15519,15 +15530,42 @@ __mods["world/autocomplete"] = function(import)
 			return
 		end
 		if c.event == "stuck" then self:stopRun("Stuck: " .. tostring(c.reason)) return end
-		if c.event == "replan" then self:replan(tostring(c.reason)) return end
+		if c.event == "replan" then self:recover(tostring(c.reason)) return end
 		if c.shiftLock then self.lockedByRun = true end
 		pilot:apply(c, s.dt)
 		pilot:turn(c.look, s.dt, hrp.Position + Vector3.new(0, 1.5, 0))
 		if self.drive.index ~= self.lastIndex then
-			self.lastIndex, self.replans = self.drive.index, 0
+			self.lastIndex, self.replans, self.retries = self.drive.index, 0, 0
+			self.stepFrame = E.tl:count()
 			self:drawRoute(self.drive.index)
 			self:followStatus()
 		end
+	end
+	function AutoComplete:recover(reason)
+		local E = self.E
+		local now = os.clock()
+		local kept = {}
+		for _, t in ipairs(self.tries or {}) do if now - t <= AutoComplete.WATCH_WINDOW then kept[#kept + 1] = t end end
+		kept[#kept + 1] = now
+		self.tries = kept
+		local f = self.stepFrame
+		local rewind = (reason == "missed the landing" or reason == "fell") and f ~= nil and f >= 1
+		if rewind then
+			self.pilot:releaseAll()
+			self.following, self.selfPaused = false, true
+			E.modes:request("pause")
+			if f <= E.tl:count() then E.modes:seek(f) end
+		end
+		if #kept > AutoComplete.WATCH_TRIES then self:stopRun("Stuck: too many tries (" .. reason .. ")") return end
+		if rewind and (self.retries or 0) < AutoComplete.RETRIES then
+			self.retries = (self.retries or 0) + 1
+			self.drive:retry(self.drive.index)
+			self:setStatus("Retrying: " .. reason, true)
+			self.following = true
+			E.modes:request("unpause")
+			return
+		end
+		self:replan(reason)
 	end
 	function AutoComplete:replan(reason)
 		local E = self.E
@@ -22358,6 +22396,7 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = "V3.29", bullets = { "Auto Complete: a missed landing is rewound and tried again" } },
 		{ heading = "V3.28", bullets = { "Auto Complete: phones, tap to stop, messages" } },
 		{ heading = "V3.27", bullets = { "Auto Complete: ladders, taller jumps and drops, no zigzag" } },
 		{ heading = "V3.26", bullets = { "Auto Complete: the walk on from a landing beside a wall counts" } },
@@ -22603,7 +22642,8 @@ __mods["ui/win/helptext"] = function(import)
 			.. "Then it plays the route with real key presses (W, A, S, D, Space), turning the camera smoothly, and records it "
 			.. "as a normal TAS, at normal speed even with the speed hack on. It stops to line up only before tight jumps.\n\n"
 			.. "Shift-lock wraps turn shift lock on and off by themselves. Knocked off the route or a missed landing: it plans "
-			.. "again from where the character is.\n\n"
+			.. "again from where the character is. A missed landing or a fall first goes back to where that move started "
+			.. "(the TAS keeps no failed try) and tries it again lined up; too many tries in a row and it stops.\n\n"
 			.. "Keep the Roblox window active while it plays (it waits when you switch away). Stop (the Start button), a pause "
 			.. "or any key you press hands control back.\n\n"
 			.. "Every move on the route is tried first with the trajectory's own rules. A jump may start back, to the side, "
