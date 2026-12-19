@@ -514,6 +514,36 @@ do
 	clear()
 end
 
+section("a phone: following by Humanoid:Move, two taps stop it (PR 1)")
+do
+	local uis = M.services.UserInputService
+	uis.PreferredInput = Enum.PreferredInput.Touch
+	local lines = {}
+	local off = E.bus:on("status", function(t) lines[#lines + 1] = tostring(t) end)
+	local moves = M.moveCalls
+	longWalk()
+	check(E.auto.following and E.auto.pilot.held.W == true, "walking")
+	eq(vkCount("keypress", 0x57), 0, "no W key press")
+	check(M.moveCalls > moves, "Humanoid:Move used")
+	local said = false
+	for _, l in ipairs(lines) do if l == "Tap the screen twice to stop" then said = true end end
+	check(said, "says how to stop")
+	uis.TouchTap:Fire({ Vector2.new(500, 500) }, false)
+	M.step(1 / 60)
+	eq(E.auto.running, true, "one tap doesn't stop")
+	eq(lines[#lines], "Tap again to stop", "it asks")
+	uis.TouchTap:Fire({ Vector2.new(500, 500) }, false)
+	M.step(1 / 60)
+	eq(E.auto.running, false, "two taps stop")
+	eq(E.auto.status, "Cancelled", "status")
+	eq(lines[#lines], "Cancelled", "on the status line too")
+	eq(E.char.hum.MoveDirection, Vector3.zero, "no move left")
+	uis.PreferredInput = nil
+	if type(off) == "function" then off() end
+	toIdleEmpty()
+	clear()
+end
+
 section("Unload")
 do
 	longWalk()

@@ -1,4 +1,4 @@
--- TASpectrum V3.27 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.28 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.27",
-		LABEL = "V3.27",
+		VERSION = "3.28",
+		LABEL = "V3.28",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -15085,6 +15085,7 @@ end
 __mods["world/auto/pilot"] = function(import)
 	local Env = import("platform/env")
 	local Sim = import("world/trajectory/sim")
+	local Touch = import("ui/touch")
 	local Pilot = {}
 	Pilot.__index = Pilot
 	Pilot.TURN_RATE = Sim.SCRIPT_TURN
@@ -15093,8 +15094,24 @@ __mods["world/auto/pilot"] = function(import)
 	Pilot.OWN = 0.5
 	Pilot.VK = { W = 0x57, A = 0x41, S = 0x53, D = 0x44, Space = 0x20, LeftShift = 0xA0 }
 	local KEYS = { { "W", "w" }, { "A", "a" }, { "S", "s" }, { "D", "d" }, { "Space", "space" } }
+	function Pilot.isPhone()
+		return Touch.wanted(Env.svc("UserInputService")) or Env.keypress == nil
+	end
 	function Pilot.new(E)
-		return setmetatable({ E = E, held = {}, recent = {}, tapT = nil, waitT = 0, wanted = nil }, Pilot)
+		return setmetatable({ E = E, held = {}, recent = {}, tapT = nil, waitT = 0, wanted = nil, phone = Pilot.isPhone() },
+			Pilot)
+	end
+	function Pilot:moveHeld()
+		local hum = self.E.char and self.E.char.hum
+		if not hum then return end
+		local h = self.held
+		local x = (h.D and 1 or 0) - (h.A and 1 or 0)
+		local z = (h.S and 1 or 0) - (h.W and 1 or 0)
+		local v = Vector3.new(x, 0, z)
+		pcall(function()
+			hum:Move(v.Magnitude > 0 and v.Unit or Vector3.zero, true)
+			hum.Jump = h.Space == true
+		end)
 	end
 	function Pilot.windowActive()
 		if not Env.isactive then return true end
@@ -15103,8 +15120,9 @@ __mods["world/auto/pilot"] = function(import)
 	end
 	local function active() return Pilot.windowActive() end
 	function Pilot:send(name, down)
-		local f = down and Env.keypress or Env.keyrelease
 		self.recent[name] = os.clock()
+		if self.phone and name ~= "LeftShift" then return end
+		local f = down and Env.keypress or Env.keyrelease
 		if f then pcall(f, Pilot.VK[name]) end
 	end
 	function Pilot:shiftLocked()
@@ -15125,6 +15143,7 @@ __mods["world/auto/pilot"] = function(import)
 				end
 			end
 		end
+		if self.phone then self:moveHeld() end
 		if self.tapT then
 			self.tapT = self.tapT + dt
 			if self.tapT >= Pilot.TAP - 1e-9 then self:send("LeftShift", false); self.held.LeftShift, self.tapT = nil, nil end
@@ -15144,6 +15163,7 @@ __mods["world/auto/pilot"] = function(import)
 	function Pilot:releaseAll()
 		for name in pairs(self.held) do self:send(name, false) end
 		self.held, self.tapT, self.wanted = {}, nil, nil
+		if self.phone then self:moveHeld() end
 	end
 	function Pilot:turn(look, dt, pivot)
 		local cam = workspace.CurrentCamera
@@ -15198,13 +15218,16 @@ __mods["world/autocomplete"] = function(import)
 			picking = false, planning = false, co = nil, off = nil, gui = nil, draw = nil, lastSlice = 0 }, AutoComplete)
 		E.life:own(function() self:stopRun(nil, true); self:stop(); self:undraw(true) end)
 		if self.uis then
-			E.life:connect(self.uis.TouchTap, function() self:tap() end)
+			E.life:connect(self.uis.TouchTap, function(_, proc) self:tap(proc) end)
 		end
 		return self
 	end
-	function AutoComplete:setStatus(text)
+	function AutoComplete:setStatus(text, quiet)
 		self.status = text
-		if self.E.bus then self.E.bus:emit("autoStatus", text) end
+		if self.E.bus then
+			self.E.bus:emit("autoStatus", text)
+			if not quiet and text ~= "" then self.E.bus:emit("status", text) end
+		end
 		self:publish()
 	end
 	function AutoComplete:busy() return self.running == true or self.planning == true end
@@ -15223,7 +15246,7 @@ __mods["world/autocomplete"] = function(import)
 	end
 	function AutoComplete:pick()
 		self.picking = true
-		self:setStatus("Click where to go (Esc cancels)")
+		self:setStatus(Touch.wanted(self.uis) and "Tap where to go" or "Click where to go (Esc cancels)")
 	end
 	function AutoComplete:pointUnderMouse(pos)
 		local cam = workspace.CurrentCamera
@@ -15270,8 +15293,9 @@ __mods["world/autocomplete"] = function(import)
 	function AutoComplete:cancelInput(inp)
 		if self.planning and inp.UserInputType == Enum.UserInputType.Keyboard then self:cancel() end
 	end
-	function AutoComplete:tap()
-		if not self.planning or not Touch.wanted(self.uis) then self.lastTap = nil return end
+	function AutoComplete:tap(proc)
+		if proc == true then return end
+		if not self:busy() or not Touch.wanted(self.uis) then self.lastTap = nil return end
 		local now = os.clock()
 		if self.lastTap and now - self.lastTap <= AutoComplete.TAP_WINDOW then
 			self.lastTap = nil
@@ -15279,6 +15303,7 @@ __mods["world/autocomplete"] = function(import)
 			return
 		end
 		self.lastTap = now
+		if self.E.bus then self.E.bus:emit("status", self.following and "Tap again to stop" or "Tap again to cancel") end
 	end
 	function AutoComplete:cancel()
 		if self.running then self:stopRun("Cancelled") return end
@@ -15360,7 +15385,7 @@ __mods["world/autocomplete"] = function(import)
 		self.startPos = startPos
 		self.planning = true
 		self.model = E.char.model
-		self:setStatus(status or "Planning...")
+		self:setStatus(status or "Planning...", true)
 		local opts = { noLock = self:noLock() }
 		self.slice = { sliceEnd = 0 }
 		local slice = self.slice
@@ -15411,7 +15436,7 @@ __mods["world/autocomplete"] = function(import)
 		if not res then
 			self:setStatus("No way found")
 		elseif res.reached then
-			self:setStatus("Route found: " .. #res.steps .. " moves")
+			self:setStatus("Route found: " .. #res.steps .. " moves", true)
 		else
 			self:setStatus(string.format("No way found (closest %d studs)", math.floor(res.closest + 0.5)))
 		end
@@ -15421,7 +15446,7 @@ __mods["world/autocomplete"] = function(import)
 	local CLIMBING = Enum.HumanoidStateType.Climbing
 	function AutoComplete:followStatus()
 		local n = self.route and #self.route.steps or 0
-		self:setStatus(string.format("Following route (move %d / %d)", self.drive and self.drive.index or 1, n))
+		self:setStatus(string.format("Following route (move %d / %d)", self.drive and self.drive.index or 1, n), true)
 	end
 	function AutoComplete:follow()
 		local E = self.E
@@ -15429,6 +15454,7 @@ __mods["world/autocomplete"] = function(import)
 		if not (res and res.reached) then self:stopRun(nil) return end
 		self.drive = Drive.new(res.steps, self.body)
 		self.pilot = self.pilot or Pilot.new(E)
+		self.pilot.phone = Pilot.isPhone()
 		if not self.unwatch then
 			self.unwatch = self.pilot:watch(function() if self.running then self:stopRun("Stopped: you pressed a key") end end)
 		end
@@ -15438,6 +15464,7 @@ __mods["world/autocomplete"] = function(import)
 			self.followOff = E.pipe:add("PreRender", 238, "auto.follow", function(dt) self:followStep(dt) end, "autocomplete")
 		end
 		E.modes:request("unpause")
+		if Touch.wanted(self.uis) and E.bus then E.bus:emit("status", "Tap the screen twice to stop") end
 		self:followStatus()
 	end
 	function AutoComplete:followStep(dt)
@@ -15470,7 +15497,7 @@ __mods["world/autocomplete"] = function(import)
 			pilot:releaseAll()
 			self.waitWindow, self.selfPaused = true, true
 			E.modes:request("pause")
-			self:setStatus("Waiting for the Roblox window")
+			self:setStatus("Waiting for the Roblox window", true)
 			return
 		end
 		if E.deferred then return end
@@ -22331,6 +22358,7 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = "V3.28", bullets = { "Auto Complete: phones, tap to stop, messages" } },
 		{ heading = "V3.27", bullets = { "Auto Complete: ladders, taller jumps and drops, no zigzag" } },
 		{ heading = "V3.26", bullets = { "Auto Complete: the walk on from a landing beside a wall counts" } },
 		{ heading = "V3.25", bullets = { "Auto Complete: finds shift-lock wraps that take off beside a wall" } },
@@ -22570,6 +22598,8 @@ __mods["ui/win/helptext"] = function(import)
 			.. "Create mode, reads the parts around you and the spot, finds the easiest way there and draws it in the TAS "
 			.. "path's colours (walks in blue, jumps and falls in the jump colour).\n\nWhile it looks, \"Pathfinding...\" "
 			.. "shows at the bottom of the screen. Any key cancels it (on a phone, tap the screen twice).\n\n"
+			.. "On a phone it walks with the game's own movement instead of keys; tap the screen twice to stop it while it "
+			.. "plays. Its messages (Arrived, Stopped, No way found...) also show on the status line.\n\n"
 			.. "Then it plays the route with real key presses (W, A, S, D, Space), turning the camera smoothly, and records it "
 			.. "as a normal TAS, at normal speed even with the speed hack on. It stops to line up only before tight jumps.\n\n"
 			.. "Shift-lock wraps turn shift lock on and off by themselves. Knocked off the route or a missed landing: it plans "
@@ -22668,7 +22698,10 @@ __mods["ui/touch"] = function(import)
 	Touch.__index = Touch
 	local QUIT_WINDOW = 1
 	function Touch.wanted(uis)
-		return uis ~= nil and uis.TouchEnabled == true and uis.KeyboardEnabled ~= true
+		if uis == nil then return false end
+		local ok, pref = pcall(function() return uis.PreferredInput end)
+		if ok and pref ~= nil then return pref == Enum.PreferredInput.Touch end
+		return uis.TouchEnabled == true and uis.KeyboardEnabled ~= true
 	end
 	function Touch.new(ui)
 		local self = setmetatable({ ui = ui, E = ui.E, lastTap = nil }, Touch)

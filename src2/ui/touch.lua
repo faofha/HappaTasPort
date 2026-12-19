@@ -12,9 +12,13 @@ Touch.__index = Touch
 
 local QUIT_WINDOW = 1
 
--- a touch screen without a keyboard
+-- a touch screen without a keyboard: Roblox's PreferredInput when it has one (a phone can report KeyboardEnabled),
+-- else TouchEnabled without KeyboardEnabled
 function Touch.wanted(uis)
-	return uis ~= nil and uis.TouchEnabled == true and uis.KeyboardEnabled ~= true
+	if uis == nil then return false end
+	local ok, pref = pcall(function() return uis.PreferredInput end)
+	if ok and pref ~= nil then return pref == Enum.PreferredInput.Touch end
+	return uis.TouchEnabled == true and uis.KeyboardEnabled ~= true
 end
 
 function Touch.new(ui)

@@ -4,10 +4,12 @@
 --  keyrelease (only on a change; nothing is pressed while the Roblox window isn't active), shift lock switched with a
 --  LeftShift tap (Roblox's own shift lock key), the camera turned about the character's head at most TURN_RATE a second
 --  (the rate the planner's sim checked the moves with), and the keys the user presses watched so following can hand
---  control back.
+--  control back. On a phone (ui/touch's Touch.wanted, or no keypress at all) the keys become Humanoid:Move along the
+--  camera and Humanoid.Jump, written every frame after the game's own touch controls (they write them every frame too).
 -- ================================================================================================
 local Env = import("platform/env")
 local Sim = import("world/trajectory/sim")
+local Touch = import("ui/touch")
 
 local Pilot = {}
 Pilot.__index = Pilot
@@ -18,8 +20,28 @@ Pilot.OWN = 0.5 -- (seconds a key the pilot pressed or released still counts as 
 Pilot.VK = { W = 0x57, A = 0x41, S = 0x53, D = 0x44, Space = 0x20, LeftShift = 0xA0 }
 local KEYS = { { "W", "w" }, { "A", "a" }, { "S", "s" }, { "D", "d" }, { "Space", "space" } }
 
+-- whether keys go through Humanoid:Move / Jump (a touch device, or an executor without keypress)
+function Pilot.isPhone()
+	return Touch.wanted(Env.svc("UserInputService")) or Env.keypress == nil
+end
+
 function Pilot.new(E)
-	return setmetatable({ E = E, held = {}, recent = {}, tapT = nil, waitT = 0, wanted = nil }, Pilot)
+	return setmetatable({ E = E, held = {}, recent = {}, tapT = nil, waitT = 0, wanted = nil, phone = Pilot.isPhone() },
+		Pilot)
+end
+
+-- (phone) the held keys as a move along the camera and a jump
+function Pilot:moveHeld()
+	local hum = self.E.char and self.E.char.hum
+	if not hum then return end
+	local h = self.held
+	local x = (h.D and 1 or 0) - (h.A and 1 or 0)
+	local z = (h.S and 1 or 0) - (h.W and 1 or 0)
+	local v = Vector3.new(x, 0, z)
+	pcall(function()
+		hum:Move(v.Magnitude > 0 and v.Unit or Vector3.zero, true)
+		hum.Jump = h.Space == true
+	end)
 end
 
 -- whether the Roblox window is in front, whatever Window Guarding says (that setting is for replays; the pilot's
@@ -33,8 +55,9 @@ end
 local function active() return Pilot.windowActive() end
 
 function Pilot:send(name, down)
-	local f = down and Env.keypress or Env.keyrelease
 	self.recent[name] = os.clock()
+	if self.phone and name ~= "LeftShift" then return end -- (moveHeld does it)
+	local f = down and Env.keypress or Env.keyrelease
 	if f then pcall(f, Pilot.VK[name]) end
 end
 
@@ -58,6 +81,7 @@ function Pilot:apply(c, dt)
 			end
 		end
 	end
+	if self.phone then self:moveHeld() end
 	-- (shift lock: a LeftShift tap when the state differs from the one wanted, again after RETRY if it didn't change)
 	if self.tapT then
 		self.tapT = self.tapT + dt
@@ -80,6 +104,7 @@ end
 function Pilot:releaseAll()
 	for name in pairs(self.held) do self:send(name, false) end
 	self.held, self.tapT, self.wanted = {}, nil, nil
+	if self.phone then self:moveHeld() end
 end
 
 -- turns the camera about pivot (the character's head) towards the flat direction look, at most TURN_RATE * dt;

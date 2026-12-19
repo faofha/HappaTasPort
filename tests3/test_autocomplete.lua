@@ -278,6 +278,57 @@ do
 	fastAgain()
 end
 
+section("a phone that reports a keyboard: PreferredInput decides (PR 1)")
+do
+	local uis = M.services.UserInputService
+	uis.TouchEnabled, uis.KeyboardEnabled, uis.PreferredInput = true, true, Enum.PreferredInput.Touch
+	local lines = {}
+	local off = E.bus:on("status", function(t) lines[#lines + 1] = tostring(t) end)
+	slowPlan()
+	M.step(1 / 60)
+	eq(label("AutoCancelHint"), "Tap the screen twice to cancel", "the phone's hint")
+	uis.TouchTap:Fire({ Vector2.new(500, 500) }, true)
+	uis.TouchTap:Fire({ Vector2.new(500, 500) }, true)
+	M.step(1 / 60)
+	eq(E.auto.planning, true, "taps the game took (thumbstick, jump button) don't count")
+	uis.TouchTap:Fire({ Vector2.new(500, 500) }, false)
+	M.step(1 / 60)
+	eq(lines[#lines], "Tap again to cancel", "the first tap asks")
+	uis.TouchTap:Fire({ Vector2.new(500, 500) }, false)
+	M.step(1 / 60)
+	eq(E.auto.planning, false, "two taps cancel")
+	fastAgain()
+	uis.TouchEnabled, uis.KeyboardEnabled, uis.PreferredInput = true, false, Enum.PreferredInput.KeyboardAndMouse
+	slowPlan()
+	M.step(1 / 60)
+	eq(label("AutoCancelHint"), "Press any key to cancel", "a touch laptop on its keys: the key hint")
+	E.auto:cancel()
+	fastAgain()
+	uis.TouchEnabled, uis.KeyboardEnabled, uis.PreferredInput = false, true, nil
+	if type(off) == "function" then off() end
+	E.modes:request("idle")
+	M.steps(2)
+end
+
+section("messages reach the status line (PR 1)")
+do
+	local lines = {}
+	local off = E.bus:on("status", function(t) lines[#lines + 1] = tostring(t) end)
+	local function has(s) for _, l in ipairs(lines) do if l == s then return true end end return false end
+	E.auto.target = nil
+	E.auto:start()
+	check(has("Pick a target first"), "a refused Start")
+	slowPlan()
+	M.step(1 / 60)
+	check(not has("Planning..."), "progress stays in Auto Complete's own text")
+	E.auto:cancel()
+	check(has("Cancelled"), "Cancelled")
+	fastAgain()
+	if type(off) == "function" then off() end
+	E.modes:request("idle")
+	M.steps(2)
+end
+
 section("a new character while planning (review)")
 do
 	E.auto.target = gridFar

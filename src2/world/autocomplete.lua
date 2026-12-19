@@ -35,14 +35,18 @@ function AutoComplete.new(E)
 		picking = false, planning = false, co = nil, off = nil, gui = nil, draw = nil, lastSlice = 0 }, AutoComplete)
 	E.life:own(function() self:stopRun(nil, true); self:stop(); self:undraw(true) end)
 	if self.uis then
-		E.life:connect(self.uis.TouchTap, function() self:tap() end)
+		E.life:connect(self.uis.TouchTap, function(_, proc) self:tap(proc) end)
 	end
 	return self
 end
 
-function AutoComplete:setStatus(text)
+-- the status (Auto Complete's own text); also on the status line (toast / bottom text) unless quiet (progress)
+function AutoComplete:setStatus(text, quiet)
 	self.status = text
-	if self.E.bus then self.E.bus:emit("autoStatus", text) end
+	if self.E.bus then
+		self.E.bus:emit("autoStatus", text)
+		if not quiet and text ~= "" then self.E.bus:emit("status", text) end
+	end
 	self:publish()
 end
 
@@ -69,7 +73,7 @@ end
 -- ------------------------------------------------------------------------------------------------ the target
 function AutoComplete:pick()
 	self.picking = true
-	self:setStatus("Click where to go (Esc cancels)")
+	self:setStatus(Touch.wanted(self.uis) and "Tap where to go" or "Click where to go (Esc cancels)")
 end
 
 -- (the world point under the mouse, or under a touch at InputObject position pos; nil on a miss)
@@ -126,9 +130,11 @@ function AutoComplete:cancelInput(inp)
 	if self.planning and inp.UserInputType == Enum.UserInputType.Keyboard then self:cancel() end
 end
 
--- a tap on a phone while planning: the second within TAP_WINDOW s cancels
-function AutoComplete:tap()
-	if not self.planning or not Touch.wanted(self.uis) then self.lastTap = nil return end
+-- a tap on a phone while planning or following (not one the game took: thumbstick, jump button): the first asks, the
+-- second within TAP_WINDOW s cancels
+function AutoComplete:tap(proc)
+	if proc == true then return end
+	if not self:busy() or not Touch.wanted(self.uis) then self.lastTap = nil return end
 	local now = os.clock()
 	if self.lastTap and now - self.lastTap <= AutoComplete.TAP_WINDOW then
 		self.lastTap = nil
@@ -136,6 +142,7 @@ function AutoComplete:tap()
 		return
 	end
 	self.lastTap = now
+	if self.E.bus then self.E.bus:emit("status", self.following and "Tap again to stop" or "Tap again to cancel") end
 end
 
 function AutoComplete:cancel()
@@ -230,7 +237,7 @@ function AutoComplete:plan(status)
 	self.startPos = startPos
 	self.planning = true
 	self.model = E.char.model
-	self:setStatus(status or "Planning...")
+	self:setStatus(status or "Planning...", true)
 	local opts = { noLock = self:noLock() }
 	self.slice = { sliceEnd = 0 }
 	local slice = self.slice
@@ -285,7 +292,7 @@ function AutoComplete:step(dt)
 	if not res then
 		self:setStatus("No way found")
 	elseif res.reached then
-		self:setStatus("Route found: " .. #res.steps .. " moves")
+		self:setStatus("Route found: " .. #res.steps .. " moves", true)
 	else
 		self:setStatus(string.format("No way found (closest %d studs)", math.floor(res.closest + 0.5)))
 	end
@@ -298,7 +305,7 @@ local CLIMBING = Enum.HumanoidStateType.Climbing
 
 function AutoComplete:followStatus()
 	local n = self.route and #self.route.steps or 0
-	self:setStatus(string.format("Following route (move %d / %d)", self.drive and self.drive.index or 1, n))
+	self:setStatus(string.format("Following route (move %d / %d)", self.drive and self.drive.index or 1, n), true)
 end
 
 -- starts following the route just planned (Create is paused on the character's frame)
@@ -308,6 +315,7 @@ function AutoComplete:follow()
 	if not (res and res.reached) then self:stopRun(nil) return end -- (the "No way found" status stays)
 	self.drive = Drive.new(res.steps, self.body)
 	self.pilot = self.pilot or Pilot.new(E)
+	self.pilot.phone = Pilot.isPhone()
 	if not self.unwatch then
 		self.unwatch = self.pilot:watch(function() if self.running then self:stopRun("Stopped: you pressed a key") end end)
 	end
@@ -317,6 +325,7 @@ function AutoComplete:follow()
 		self.followOff = E.pipe:add("PreRender", 238, "auto.follow", function(dt) self:followStep(dt) end, "autocomplete")
 	end
 	E.modes:request("unpause")
+	if Touch.wanted(self.uis) and E.bus then E.bus:emit("status", "Tap the screen twice to stop") end
 	self:followStatus()
 end
 
@@ -353,7 +362,7 @@ function AutoComplete:followFrame(dt)
 		pilot:releaseAll()
 		self.waitWindow, self.selfPaused = true, true
 		E.modes:request("pause")
-		self:setStatus("Waiting for the Roblox window")
+		self:setStatus("Waiting for the Roblox window", true)
 		return
 	end
 	if E.deferred then return end -- (the unpause finishes after the next Heartbeat)
