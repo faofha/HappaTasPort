@@ -613,6 +613,46 @@ do
 	clear()
 end
 
+section("a far target is planned piece by piece (PR 3)")
+do
+	local AC3 = __T3("world/autocomplete")
+	local s = part("Long", Vector3.new(460, 1, 12), Vector3.new(220, Y, 0))
+	local g = part("End", Vector3.new(8, 1, 8), Vector3.new(462, Y, 0))
+	place(Vector3.new(0, top(s) + G, 0))
+	E.auto.target = Vector3.new(462, top(g), 0)
+	statuses = {}
+	local widest = 0
+	E.auto:start()
+	run(4000, function()
+		local bx = E.auto.box
+		if bx then widest = math.max(widest, (bx.hi - bx.lo).X) end
+	end)
+	check(saw("^Planning the next piece"), "planned again on the way (" .. table.concat(statuses, " | ") .. ")")
+	eq(E.auto.status, "Arrived", "arrives")
+	local pos = E.char.hrp.Position
+	check(math.abs(pos.X - 462) < 1.5, "at the far target (" .. tostring(pos) .. ")")
+	check(widest > 0 and widest <= AC3.SEGMENT + 2 * AC3.MARGIN + 1, "each scan stays small (" .. widest .. " studs wide)")
+	toIdleEmpty()
+	clear()
+end
+
+section("a far target with no way on: stops once a piece gets no closer (PR 3)")
+do
+	local s = part("Short", Vector3.new(300, 1, 12), Vector3.new(150, Y, 0))
+	place(Vector3.new(0, top(s) + G, 0))
+	E.auto.target = Vector3.new(600, top(s), 0)
+	statuses = {}
+	E.auto:start()
+	run(4000)
+	check(saw("^Planning the next piece"), "went as far as it could first")
+	check(E.auto.status:find("^No way found") ~= nil, "then stops: " .. tostring(E.auto.status))
+	eq(E.auto.running, false, "stopped")
+	local pos = E.char.hrp.Position
+	check(pos.X > 250, "at the far end of the floor (" .. tostring(pos) .. ")")
+	toIdleEmpty()
+	clear()
+end
+
 section("Unload")
 do
 	longWalk()
