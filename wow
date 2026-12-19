@@ -1,4 +1,4 @@
--- TASpectrum V3.30 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.31 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.30",
-		LABEL = "V3.30",
+		VERSION = "3.31",
+		LABEL = "V3.31",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -14645,6 +14645,7 @@ __mods["world/auto/route"] = function(import)
 	Route.PENALTY = { walk = 0, jump = 0.25, fall = 0.1, climb = 0.3, wrap = 3 }
 	Route.PATIENCE = 200
 	Route.GREED = 2
+	Route.TIME_LIMIT = 2
 	local function flatDist(a, b) return Vector3.new(b.X - a.X, 0, b.Z - a.Z).Magnitude end
 	local function push(h, node, key)
 		h[#h + 1] = { node, key }
@@ -14730,6 +14731,8 @@ __mods["world/auto/route"] = function(import)
 		local cost, at, from, closed = { [self.start] = 0 }, {}, {}, {}
 		self.at = at
 		local order = {}
+		self.order = order
+		local timedOut = false
 		local heap = {}
 		local maxGap = Moves.reach(self.body, -50) + 1
 		local function moveCost(a, step, time) return cost[a] + flatDist(at[a], step.p) / ws + time + (Route.PENALTY[step.kind] or 0) end
@@ -14746,6 +14749,7 @@ __mods["world/auto/route"] = function(import)
 		push(heap, { self.start, 0, self.startPos, nil, nil, nil, self.startPos }, flatDist(self.startPos, goalPos) / ws)
 		local reached = false
 		while #heap > 0 do
+			if slice and (slice.spent or 0) > Route.TIME_LIMIT then timedOut = true break end
 			local item = pop(heap)
 			local b = item[1]
 			if closed[b] then
@@ -14816,7 +14820,8 @@ __mods["world/auto/route"] = function(import)
 		steps[#steps + 1] = { kind = "walk", from = last, to = last, at = at[last], p = at[last], q = endPos,
 			time = flatDist(at[last], endPos) / ws, land = endPos }
 		Recipes.tighten(steps, self.body, self.world, slice)
-		self.result = { reached = reached, steps = steps, closest = reached and 0 or (endPos - goalPos).Magnitude }
+		self.result = { reached = reached, steps = steps, closest = reached and 0 or (endPos - goalPos).Magnitude,
+			timedOut = timedOut or nil }
 		return true
 	end
 	function Route.points(steps, body)
@@ -15212,6 +15217,9 @@ __mods["world/autocomplete"] = function(import)
 	local AutoComplete = { name = "autocomplete", order = 71 }
 	AutoComplete.__index = AutoComplete
 	AutoComplete.BUDGET = 0.003
+	AutoComplete.BUDGET_PHONE = 0.0015
+	AutoComplete.MAX_DOTS = 64
+	AutoComplete.DOTS_EVERY = 0.1
 	AutoComplete.MARGIN = 60
 	AutoComplete.PICK_RANGE = 1000
 	AutoComplete.DOT_TIME = 0.4
@@ -15402,7 +15410,9 @@ __mods["world/autocomplete"] = function(import)
 		self.model = E.char.model
 		self:setStatus(status or "Planning...", true)
 		local opts = { noLock = self:noLock() }
-		self.slice = { sliceEnd = 0 }
+		self.slice = { sliceEnd = 0, spent = 0 }
+		self.budget = Pilot.isPhone() and AutoComplete.BUDGET_PHONE or AutoComplete.BUDGET
+		self.dotsT = nil
 		local slice = self.slice
 		self.co = coroutine.create(function()
 			map:scan(lo, hi, slice)
@@ -15418,6 +15428,7 @@ __mods["world/autocomplete"] = function(import)
 			if not goalFloor then return nil end
 			local goalPos = final and target or Floors.nearest(goalFloor, target, 0)
 			local search = Route.new(map, startFloor, startPos, goalFloor, goalPos, body, E.trajectory:world(), opts)
+			self.search = search
 			search:run(slice)
 			return search.result
 		end)
@@ -15438,17 +15449,19 @@ __mods["world/autocomplete"] = function(import)
 			return
 		end
 		local t0 = os.clock()
-		self.slice.sliceEnd = t0 + AutoComplete.BUDGET
+		self.slice.sliceEnd = t0 + (self.budget or AutoComplete.BUDGET)
 		local ok, res = coroutine.resume(co)
 		self.lastSlice = os.clock() - t0
+		self.slice.spent = (self.slice.spent or 0) + self.lastSlice
 		if not ok then
 			if self.running then self:stopRun("Planning failed") else self:stop(); self:setStatus("Planning failed") end
 			warn("TASpectrum Auto Complete: " .. tostring(res))
 			return
 		end
-		if coroutine.status(co) ~= "dead" then return end
+		if coroutine.status(co) ~= "dead" then self:drawDots() return end
 		self:stop()
 		self.route = res
+		if res and res.timedOut and self.running then self.legFinal = false end
 		if not res then
 			self:setStatus("No way found")
 		elseif not self.legFinal and self.running then
@@ -15623,9 +15636,31 @@ __mods["world/autocomplete"] = function(import)
 		if status then self:setStatus(status) end
 		self:publish()
 	end
+	function AutoComplete:drawDots()
+		local s = self.search
+		local t = self.planT or 0
+		if not (s and s.order and s.at) or (self.dotsT and t - self.dotsT < AutoComplete.DOTS_EVERY) then return end
+		local d = self:canvas()
+		if not d then return end
+		self.dotsT = t
+		local order, n = s.order, #s.order
+		local every = math.max(1, math.ceil(n / AutoComplete.MAX_DOTS))
+		local up = Vector3.new(0, (self.body and self.body.ground or 3), 0)
+		local tall = Vector3.new(0, 0.6, 0)
+		local pts = {}
+		for i = n, 1, -every do
+			local p = s.at[order[i]]
+			if p then pts[#pts + 1] = p + up; pts[#pts + 1] = p + up + tall; pts[#pts + 1] = false end
+		end
+		local _, jump, th = self:colors()
+		d:line("autoDots", pts, jump, th, false)
+	end
 	function AutoComplete:stop()
 		self.co = nil
 		self.planning = false
+		self.lastOrder = self.search and self.search.order or nil
+		self.search = nil
+		if self.draw then self.draw:hide("autoDots") end
 		if self.off then self.off(); self.off = nil end
 		self:showOverlay(false)
 		self:publish()
@@ -22425,6 +22460,7 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = "V3.31", bullets = { "Auto Complete: planning dots, a time limit, phones plan lighter" } },
 		{ heading = "V3.30", bullets = { "Auto Complete: far targets planned piece by piece" } },
 		{ heading = "V3.29", bullets = { "Auto Complete: a missed landing is rewound and tried again" } },
 		{ heading = "V3.28", bullets = { "Auto Complete: phones, tap to stop, messages" } },
@@ -22674,7 +22710,8 @@ __mods["ui/win/helptext"] = function(import)
 			.. "Shift-lock wraps turn shift lock on and off by themselves. Knocked off the route or a missed landing: it plans "
 			.. "again from where the character is. A missed landing or a fall first goes back to where that move started "
 			.. "(the TAS keeps no failed try) and tries it again lined up; too many tries in a row and it stops.\n\nA spot more than 200 studs away is "
-			.. "reached a piece at a time: it plans the next 200 studs toward it, follows that, then plans again from there.\n\n"
+			.. "reached a piece at a time: it plans the next 200 studs toward it, follows that, then plans again from there. A search that runs "
+			.. "longer than 2 s of planning follows the best part it found and plans again from there.\n\n"
 			.. "Keep the Roblox window active while it plays (it waits when you switch away). Stop (the Start button), a pause "
 			.. "or any key you press hands control back.\n\n"
 			.. "Every move on the route is tried first with the trajectory's own rules. A jump may start back, to the side, "

@@ -653,6 +653,29 @@ do
 	clear()
 end
 
+section("a search that runs too long follows the best part found so far (PR 4)")
+do
+	local Route4 = __T3("world/auto/route")
+	local floors = {}
+	for i = 0, 5 do floors[#floors + 1] = part("Step" .. i, Vector3.new(10, 1, 10), Vector3.new(i * 15, Y, 0)) end
+	place(Vector3.new(0, top(floors[1]) + G, 0))
+	E.auto.target = Vector3.new(75, top(floors[6]), 0)
+	statuses = {}
+	local limit0, step0 = Route4.TIME_LIMIT, M.clockStep
+	Route4.TIME_LIMIT = 0.03
+	M.clockStep = 1e-4
+	E.auto:start()
+	run(6000)
+	Route4.TIME_LIMIT, M.clockStep = limit0, step0
+	check(saw("part of the way"), "a part of the way was followed (" .. table.concat(statuses, " | ") .. ")")
+	check(saw("^Planning the next piece"), "then planned again from there")
+	eq(E.auto.status, "Arrived", "arrives")
+	local pos = E.char.hrp.Position
+	check(math.abs(pos.X - 75) < 1.5, "at the target (" .. tostring(pos) .. ")")
+	toIdleEmpty()
+	clear()
+end
+
 section("Unload")
 do
 	longWalk()

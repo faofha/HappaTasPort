@@ -5,6 +5,7 @@
 local UpdateLog = {}
 
 UpdateLog.ENTRIES = {
+	{ heading = "V3.31", bullets = { "Auto Complete: planning dots, a time limit, phones plan lighter" } },
 	{ heading = "V3.30", bullets = { "Auto Complete: far targets planned piece by piece" } },
 	{ heading = "V3.29", bullets = { "Auto Complete: a missed landing is rewound and tried again" } },
 	{ heading = "V3.28", bullets = { "Auto Complete: phones, tap to stop, messages" } },
