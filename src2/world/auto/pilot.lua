@@ -26,7 +26,7 @@ function Pilot.isPhone()
 end
 
 function Pilot.new(E)
-	return setmetatable({ E = E, held = {}, recent = {}, tapT = nil, waitT = 0, wanted = nil, phone = Pilot.isPhone() },
+	return setmetatable({ E = E, held = {}, recent = {}, tapT = nil, pendT = nil, phone = Pilot.isPhone() },
 		Pilot)
 end
 
@@ -82,28 +82,28 @@ function Pilot:apply(c, dt)
 		end
 	end
 	if self.phone then self:moveHeld() end
-	-- (shift lock: a LeftShift tap when the state differs from the one wanted, again after RETRY if it didn't change)
+	-- (shift lock: a LeftShift tap when the state differs from the one wanted. 3.32: after a tap nothing taps again until
+	-- the state changed or RETRY s passed, whatever the route wants meanwhile: a second tap before the first one shows
+	-- (live: 2 frames) switches it straight back)
 	if self.tapT then
 		self.tapT = self.tapT + dt
 		if self.tapT >= Pilot.TAP - 1e-9 then self:send("LeftShift", false); self.held.LeftShift, self.tapT = nil, nil end
 	end
-	local want = c.shiftLock == true
-	if want ~= self.wanted then self.wanted, self.waitT = want, math.huge end
-	if want ~= self:shiftLocked() then
-		self.waitT = self.waitT + dt
-		if self.waitT >= Pilot.RETRY and not self.tapT and on then
-			self:send("LeftShift", true)
-			self.held.LeftShift, self.tapT, self.waitT = true, 0, 0
-		end
-	else
-		self.waitT = 0
+	local now = self:shiftLocked()
+	if self.pendT then
+		self.pendT = self.pendT + dt
+		if now ~= self.pendFrom or self.pendT >= Pilot.RETRY - 1e-9 then self.pendT = nil end
+	end
+	if (c.shiftLock == true) ~= now and not self.pendT and not self.tapT and on then
+		self:send("LeftShift", true)
+		self.held.LeftShift, self.tapT, self.pendT, self.pendFrom = true, 0, 0, now
 	end
 end
 
 -- lets go of every key the pilot holds (safe to call again)
 function Pilot:releaseAll()
 	for name in pairs(self.held) do self:send(name, false) end
-	self.held, self.tapT, self.wanted = {}, nil, nil
+	self.held, self.tapT = {}, nil -- (pendT stays: a tap sent may still be on its way)
 	if self.phone then self:moveHeld() end
 end
 
