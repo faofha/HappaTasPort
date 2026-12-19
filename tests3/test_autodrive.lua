@@ -299,6 +299,68 @@ do
 	clear()
 end
 
+section("a rung ladder: a touch on the top rung's edge isn't a missed landing (3.27)")
+do
+	-- (live 2026-12-15: after the step-over the body touched down for a frame on the top rung's edge, short of the
+	-- tower, then walked on; the follower called it a missed landing and replanned with no floor under it)
+	local a = part("A", Vector3.new(12, 1, 8), Vector3.new(-4, Y, 0))
+	local b = part("B", Vector3.new(6, 14, 6), Vector3.new(4.5, Y + 7.5, 0))
+	for k = 0, 12 do part("Rung" .. k, Vector3.new(0.4, 0.3, 2), Vector3.new(1.3, Y + 1.35 + k, 0)) end
+	local r = plan(a, Vector3.new(-6, top(a), 0), b, Vector3.new(5, top(b), 0))
+	check(r and r.steps[1] and r.steps[1].ladder ~= nil, "a ladder climb")
+	local d = Drive.new(r.steps, body)
+	local c = newChar(Vector3.new(-6, top(a) + G, 0), Vector3.new(1, 0, 0))
+	local stage, cmd = "ground", nil
+	local t, touched = 0, false
+	while t < 10 do
+		cmd = d:update({ pos = c.pos, onFloor = c.onFloor, climbing = c.climbing, look = c.look, shiftLocked = c.locked, dt = 1 / 60 })
+		if cmd.event then break end
+		if stage == "ground" then
+			stepChar(c, cmd, 1 / 60)
+			if c.pos.X >= 0.6 and cmd.w then stage = "climb" end
+		elseif stage == "climb" then
+			c.climbing, c.onFloor = true, false
+			c.pos = Vector3.new(0.67, c.pos.Y + 0.7 * 16 / 60, 0)
+			if c.pos.Y >= Y + 13.5 + 2 then stage, c.climbing = "touch", false end
+		elseif stage == "touch" then
+			-- (one frame on the top rung's edge, then on: W walks onto the tower)
+			c.onFloor, touched, stage = true, true, "over"
+		elseif stage == "over" then
+			c.onFloor = false
+			if cmd.w then c.pos = c.pos + Vector3.new(16 / 60, 0, 0) end
+			if c.pos.X > 1.8 then c.pos, c.onFloor, stage = Vector3.new(c.pos.X, top(b) + G, 0), true, "on" end
+		else
+			stepChar(c, cmd, 1 / 60)
+		end
+		t = t + 1 / 60
+	end
+	check(touched, "it touched the top rung's edge")
+	eq(cmd and cmd.event, "arrived", "walks on and arrives (" .. tostring(cmd and cmd.reason) .. ", " .. tostring(c.pos) .. ")")
+	-- (let go half way up and back on A's floor at the ladder's foot: that is a missed landing)
+	d = Drive.new(r.steps, body)
+	c = newChar(Vector3.new(-6, top(a) + G, 0), Vector3.new(1, 0, 0))
+	stage, t = "ground", 0
+	while t < 10 do
+		cmd = d:update({ pos = c.pos, onFloor = c.onFloor, climbing = c.climbing, look = c.look, shiftLocked = c.locked, dt = 1 / 60 })
+		if cmd.event then break end
+		if stage == "ground" then
+			stepChar(c, cmd, 1 / 60)
+			if c.pos.X >= 0.6 and cmd.w then stage = "climb" end
+		elseif stage == "climb" then
+			c.climbing, c.onFloor = true, false
+			c.pos = Vector3.new(0.67, c.pos.Y + 0.7 * 16 / 60, 0)
+			if c.pos.Y >= Y + 8 then stage, c.climbing = "fall", false end
+		elseif stage == "fall" then
+			c.pos = Vector3.new(0.4, top(a) + G, 0)
+			c.onFloor, stage = true, "down"
+		end
+		t = t + 1 / 60
+	end
+	eq(cmd and cmd.event, "replan", "fell off half way: replan")
+	eq(cmd and cmd.reason, "missed the landing", "missed the landing")
+	clear()
+end
+
 section("missed landing")
 do
 	local s, g, r = jumpCourse(4)
@@ -312,6 +374,73 @@ do
 	eq(cmd.event, "replan", "replan")
 	eq(cmd.reason, "missed the landing", "reason")
 	eq(cmd.w, false, "keys let go")
+	clear()
+end
+
+section("no circling and no walking back (3.27)")
+do
+	-- (W held while the camera turns walks a curve about 2.5 studs wide: a spot close and to the side was circled or
+	-- overshot and walked back to. Now W waits until the camera points near enough to the spot)
+	local function pathOf(spot, look)
+		local s = part("S", Vector3.new(30, 1, 30), Vector3.new(0, Y, 0))
+		local steps = { { kind = "walk", from = nil, to = nil, p = Vector3.new(0, top(s), 0), q = Vector3.new(spot.X, top(s), spot.Z), time = 0 } }
+		local d = Drive.new(steps, body)
+		local c = newChar(Vector3.new(0, top(s) + G, 0), look)
+		local len, last = 0, c.pos
+		local _, cmd = drive(d, c, 1 / 60, 4, function(ch) len = len + flat(ch.pos - last).Magnitude; last = ch.pos end)
+		clear()
+		return cmd.event, len
+	end
+	for _, case in ipairs({ { Vector3.new(0, 0, 1.6), "1.6 studs to the side" }, { Vector3.new(-2, 0, 0), "2 studs behind" },
+		{ Vector3.new(1.5, 0, 2.5), "close, ahead and to the side" } }) do
+		local ev, len = pathOf(case[1], Vector3.new(1, 0, 0))
+		eq(ev, "arrived", case[2] .. ": arrives")
+		check(len <= case[1].Magnitude + 0.5, case[2] .. ": a straight walk, no curve or way back (" .. string.format("%.2f", len) .. " studs for " .. string.format("%.2f", case[1].Magnitude) .. ")")
+	end
+	-- (an easy jump's run-in: joined where the character already is on its line, not 2 studs back at the run-up point)
+	local s, g, r = jumpCourse(4)
+	local st = r.steps[1]
+	local rec = st.recipes[st.index]
+	local side = Vector3.new(-rec.dir.Z, 0, rec.dir.X)
+	local startAt = rec.p - rec.dir * 0.8 + side * 1.4
+	local d = Drive.new(r.steps, body)
+	local c = newChar(Vector3.new(startAt.X, top(s) + G, startAt.Z), rec.dir)
+	local minAlong = math.huge
+	local _, cmd = drive(d, c, 1 / 60, 6, function(ch)
+		if d.index == 1 and d.phase == "approach" then minAlong = math.min(minAlong, (ch.pos - rec.p):Dot(rec.dir)) end
+	end)
+	eq(cmd.event, "arrived", "beside the takeoff: arrives")
+	check(minAlong >= -0.8 - 0.3, "beside the takeoff: no walk back to the run-up point (" .. string.format("%.2f", minAlong) .. ")")
+	clear()
+end
+
+section("a shift-lock run-in doesn't flip keys back and forth (3.27)")
+do
+	-- (side on with shift lock only 8 key directions exist: steering at a point ahead flipped between the straight key
+	-- and a diagonal every few frames as the body drifted. Now it corrects only past CORRECT studs off the line, until
+	-- back within CORRECT_DONE)
+	local s, g, r = jumpCourse(4)
+	local st = r.steps[1]
+	local rec = st.recipes[st.index]
+	local face = Vector3.new(-rec.dir.Z, 0, rec.dir.X)
+	local lock = { name = "wrap lock", p = rec.p - rec.dir * 1, dir = rec.dir, run = true, aim = rec.aim, lock = true, technique = true,
+		script = { { t = 0, toward = rec.aim, tap = true, face = face } } }
+	st.recipes, st.index, st.tight = { lock }, 1, true
+	local d = Drive.new(r.steps, body)
+	local c = newChar(Vector3.new(-3, top(s) + G, 0), Vector3.new(1, 0, 0))
+	local flips, last, worst = 0, nil, 0
+	local _, cmd = drive(d, c, 1 / 60, 8, function(ch, cm)
+		if d.index == 1 and d.phase == "approach" and d.leg == 2 then
+			ch.pos = ch.pos + face * 0.1 -- (a steady drift, like the real body's)
+			local key = tostring(cm.w) .. tostring(cm.a) .. tostring(cm.s) .. tostring(cm.d)
+			if last and key ~= last then flips = flips + 1 end
+			last = key
+			local along = (ch.pos - lock.p):Dot(lock.dir)
+			worst = math.max(worst, flat((ch.pos - lock.p) - lock.dir * along).Magnitude)
+		end
+	end)
+	check(flips <= 2, "few key changes on the run-in (" .. flips .. ")")
+	check(worst <= Drive.CORRECT + 0.25, "kept near the line (two frames of this drift) (" .. string.format("%.2f", worst) .. ")")
 	clear()
 end
 

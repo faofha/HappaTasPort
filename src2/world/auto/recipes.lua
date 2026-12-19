@@ -135,6 +135,22 @@ Recipes.CLIMB_MAX = 12 -- (seconds of sim a climb gets at most: a truss under a 
 function Recipes.climb(step, body)
 	local a, b = step.from, step.to
 	local ws = math.max(body.walkSpeed or 16, 1e-3)
+	if step.ladder then
+		-- (3.27: a ladder of plain parts: walk at it, W held toward a point on b past it, until standing on b)
+		local L = step.ladder
+		local mid = Vector3.new(L.c.X, step.p.Y, L.c.Z)
+		local base = dirOf(step.p, mid, flat(b.c - a.c))
+		local side = Vector3.new(-base.Z, 0, base.X)
+		local span = math.min(Recipes.CLIMB_MAX, (L.y - step.p.Y) / (Sim.CLIMB_K * ws) + 0.6 + 1.5)
+		local list = {}
+		for _, k in ipairs({ 0, 1, -1 }) do
+			local p = k == 0 and step.p or Floors.nearest(a, step.p + side * k, M.EDGE)
+			local aim = Floors.nearest(b, L.c + side * k + base * 2, M.EDGE)
+			list[#list + 1] = { name = "ladder", p = p, aim = aim, dir = dirOf(p, mid, base), run = true, span = span, climb = true,
+				script = { { t = 0, toward = aim } } }
+		end
+		return list
+	end
 	local mid = Vector3.new(b.c.X, step.p.Y, b.c.Z)
 	local list = {}
 	local rise = b.y - step.p.Y

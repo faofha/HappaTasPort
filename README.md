@@ -4,7 +4,7 @@ TASpectrum (formerly HappaTAS) as **one client-side Luau script** for Roblox exe
 (tool-assisted speedrun) runs frame by frame and saves them as compact `.tas` files in
 `<executor workspace>/TASpectrum/<PlaceId>/`.
 
-**Latest version: TASpectrum V3.25**: two interfaces, HappaTAS (V2's menu, the default) and Tasability, with a
+**Latest version: TASpectrum V3.27**: two interfaces, HappaTAS (V2's menu, the default) and Tasability, with a
 Show Trajectory line that follows Roblox's own character rules at your frame rate, an exact slow-motion speed hack and Glide Manipulation, on top of TASpectrum 3.0 (then called TASpectrum), a rewrite
 from scratch of HappaTAS V2.38.17 with a library for your runs and smaller files that save faster. Every V2
 feature stays, and your old runs and settings carry over.
@@ -311,9 +311,17 @@ of V2's size. Versions 1 - 5 are V2's (v5: kit events and the speed hack factor,
 
 ## Version history (short)
 
-The update log in the script (HappaTAS's More page, Tasability's MORE tab) shows V3.25 ("Auto Complete: finds shift-lock wraps that take off beside a wall"), V3.24 ("Auto Complete: follows the route (real keys, smooth camera, shift-lock wraps)"), V3.23 ("Auto Complete: wraps, stickout and cylinder wraps, headhitters, truss climbs" and two more lines), V3.22 ("Auto Complete: route preview"), V3.21 ("More physics values"), V3.20 ("Physics tab shows your values"), V3.19 ("Faster trajectory"), V3.18 ("Kit slow motion, physics boxes, trajectory fixes"), V3.17 ("Trajectory: Hip Height and Max Slope"), V3.16 ("Physics tab"), V3.15 ("Client object and kit fixes"), V3.14 ("Optimization fixes")
+The update log in the script (HappaTAS's More page, Tasability's MORE tab) shows V3.27 ("Auto Complete: ladders, taller jumps and drops, no zigzag"), V3.26 ("Auto Complete: the walk on from a landing beside a wall counts"), V3.25 ("Auto Complete: finds shift-lock wraps that take off beside a wall"), V3.24 ("Auto Complete: follows the route (real keys, smooth camera, shift-lock wraps)"), V3.23 ("Auto Complete: wraps, stickout and cylinder wraps, headhitters, truss climbs" and two more lines), V3.22 ("Auto Complete: route preview"), V3.21 ("More physics values"), V3.20 ("Physics tab shows your values"), V3.19 ("Faster trajectory"), V3.18 ("Kit slow motion, physics boxes, trajectory fixes"), V3.17 ("Trajectory: Hip Height and Max Slope"), V3.16 ("Physics tab"), V3.15 ("Client object and kit fixes"), V3.14 ("Optimization fixes")
 and V3.13 ("Release"); the history is below.
 
+- **HappaTAS V3.27**: Auto Complete climbs ladders made of plain parts (rungs), with Roblox's own ladder rule: 27
+  rays along the facing, a hit within 0.7 studs with a gap above it; it plans jumps onto blocks up to about 9 studs
+  tall (only the torso has to clear the top) and back down from them, taking off and landing beside the block, not
+  under it; and it walks straight to a takeoff instead of backing up, and corrects a shift-lock run-in once instead
+  of switching between left and right keys.
+- **HappaTAS V3.26**: Auto Complete counts the walk on from a landing right past a wall (the body's first stud
+  there is the jump's own pose; before, the turned box clipped the wall it had just passed), so the sideways
+  shift-lock jump through a narrow slot is planned and followed.
 - **HappaTAS V3.25**: Auto Complete finds shift-lock wraps whose takeoff is right beside a wall (the walk to the
   takeoff was checked with the body carried past it, which clipped the wall).
 - **HappaTAS V3.24**: Auto Complete follows the route: Start goes into Create mode, plans, then plays the route with

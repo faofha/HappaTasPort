@@ -57,13 +57,17 @@ end
 -- can the body walk straight from `from` to `to` (floor points)? Its torso box, a little narrower and lifted half a
 -- stud so a step up isn't a wall, cast along the walk at root height (3.23: a walk between touching floors went
 -- through a block standing on their join). short: studs before `to` the check stops (the walk to a jump's takeoff:
--- the pose at the takeoff is the sim's, and the box carried up to it reached past it and clipped a wall beside it)
-function Route.clearWalk(world, body, from, to, short)
+-- the pose at the takeoff is the sim's, and the box carried up to it reached past it and clipped a wall beside it).
+-- skip: studs after `from` it starts (the walk on from a landing: the pose there is the sim's too; live 3.25, the
+-- box turned towards the next spot clipped the wall the jump had just passed)
+function Route.clearWalk(world, body, from, to, short, skip)
 	local box = body.box or Vector3.new(2, 2, 1)
-	if short then
-		local fl = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
-		local len = fl.Magnitude
-		to = len > short and from + (to - from) * ((len - short) / len) or from
+	local len = Vector3.new(to.X - from.X, 0, to.Z - from.Z).Magnitude
+	if (short or 0) + (skip or 0) > 0 then
+		if len <= (short or 0) + (skip or 0) then return true end
+		local a, b = from, to
+		if skip then from = a + (b - a) * (skip / len) end
+		if short then to = a + (b - a) * ((len - short) / len) end
 	end
 	local d = to - from
 	local fd = Vector3.new(d.X, 0, d.Z)
@@ -87,7 +91,8 @@ function Route:edge(a, b)
 	if not row then row = {}; self.pairs[a] = row end
 	local e = row[b]
 	if e ~= nil then return e end
-	local step = Moves.link(a, b, a.c, self.body)
+	-- (from where the character arrived on a, toward the spot when b is the target's floor, 3.27)
+	local step = Moves.link(a, b, self.at and self.at[a] or a.c, self.body, b == self.goal and self.goalPos or nil)
 	-- (a walk with a wall in the way is tried as a jump: its variations and the ways round the wall)
 	if step and step.kind == "walk" and not Route.clearWalk(self.world, self.body, step.p, step.q) then step.kind = "jump" end
 	if step and step.kind ~= "walk" then
@@ -112,6 +117,7 @@ end
 -- runs the search to the end (inside a coroutine, it gives the frame back through slice like Sim.run)
 function Route:run(slice)
 	self.slice = slice
+	if self.map.findLadders then self.map:findLadders() end -- (3.27: ladders of plain parts, b.ladders)
 	local ws = math.max(self.body.walkSpeed or 16, 1e-3)
 	local goal, goalPos = self.goal, self.goalPos
 	-- (heap items: { floor, cost, at, from, nil, nil, pos } checked, or { floor, cost, nil, nil, a, nil, pos } a jump /
@@ -119,6 +125,7 @@ function Route:run(slice)
 	local greed = 1
 	self.sims = 0 -- (sims run by the search's moves: after PATIENCE of them it leans towards the target)
 	local cost, at, from, closed = { [self.start] = 0 }, {}, {}, {}
+	self.at = at
 	local order = {}
 	local heap = {}
 	local maxGap = Moves.reach(self.body, -50) + 1
@@ -126,7 +133,9 @@ function Route:run(slice)
 	-- (the walk from where the character arrived on a to the move's takeoff must be clear too)
 	local box = self.body.box or Vector3.new(2, 2, 1)
 	local short = math.max(box.X, box.Z) / 2
-	local function reachable(a, step) return Route.clearWalk(self.world, self.body, at[a], step.p, short) end
+	local width = math.max(box.X, box.Z)
+	-- (from a landing the first body width is the sim's: see Route.clearWalk's skip)
+	local function reachable(a, step) return Route.clearWalk(self.world, self.body, at[a], step.p, short, a ~= self.start and width or nil) end
 	local function offer(b, c, land, fromA, step)
 		if c < (cost[b] or math.huge) then
 			cost[b] = c
@@ -140,7 +149,7 @@ function Route:run(slice)
 		local b = item[1]
 		if closed[b] then
 			-- (already reached more cheaply)
-		elseif b == goal and not item[5] and b ~= self.start and not Route.clearWalk(self.world, self.body, item[3], goalPos) then
+		elseif b == goal and not item[5] and b ~= self.start and not Route.clearWalk(self.world, self.body, item[3], goalPos, nil, width) then
 			-- (an arrival on the goal floor with something in the way of the spot: another arrival may get there)
 			cost[b] = nil
 		elseif item[5] then
@@ -168,7 +177,7 @@ function Route:run(slice)
 					if known ~= nil then
 						if known and reachable(a, known) then offer(n, moveCost(a, known, known.time), known.land, a, known) end
 					else
-						local link = Moves.link(a, n, a.c, self.body)
+						local link = Moves.link(a, n, at[a], self.body, n == goal and goalPos or nil)
 						if not link then
 							if not row then row = {}; self.pairs[a] = row end
 							row[n] = false

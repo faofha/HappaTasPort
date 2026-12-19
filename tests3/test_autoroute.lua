@@ -261,6 +261,81 @@ do
 	clear()
 end
 
+section("the walk on from a landing beside a wall (live, 3.25; boxes turned as in Roblox)")
+do
+	-- (the slot again, floors touching and 2 studs apart: live, the box at the landing, turned towards the spot,
+	-- clipped the corner of the wall the jump had just passed, so the arrival didn't count)
+	M.turnedBounds = true
+	for _, gap in ipairs({ 0, 2 }) do
+		local a = part("A", Vector3.new(6, 1, 8), Vector3.new(-3 - gap / 2, Y, 0))
+		local b = part("B", Vector3.new(6, 1, 8), Vector3.new(3 + gap / 2, Y, 0))
+		part("B1", Vector3.new(2, 12, 4.8), Vector3.new(0, Y + 6.5, -1.6))
+		part("B2", Vector3.new(2, 12, 1.6), Vector3.new(0, Y + 6.5, 3.2))
+		part("Back", Vector3.new(20, 12, 1), Vector3.new(0, Y + 6.5, -4.5))
+		local r = plan(map(), a, Vector3.new(-4.5 - gap / 2, top(a), 0), b, Vector3.new(4.5 + gap / 2, top(b), 0))
+		eq(r and r.reached, true, "gap " .. gap .. ": reached")
+		eq(r and kinds(r), "wrap,walk", "gap " .. gap .. ": through the slot")
+		clear()
+	end
+	-- (and on from the landing to the next jump's takeoff: the slot, then a gap onto a third floor)
+	do
+		local a = part("A", Vector3.new(6, 1, 8), Vector3.new(-3, Y, 0))
+		local b = part("B", Vector3.new(6, 1, 8), Vector3.new(3, Y, 0))
+		part("B1", Vector3.new(2, 12, 4.8), Vector3.new(0, Y + 6.5, -1.6))
+		part("B2", Vector3.new(2, 12, 1.6), Vector3.new(0, Y + 6.5, 3.2))
+		part("Back", Vector3.new(20, 12, 1), Vector3.new(0, Y + 6.5, -4.5))
+		local c = part("C", Vector3.new(6, 1, 8), Vector3.new(13, Y, 1))
+		local r = plan(map(), a, Vector3.new(-4.5, top(a), 0), c, Vector3.new(13, top(c), 1))
+		eq(r and r.reached, true, "slot then a gap: reached")
+		eq(r and kinds(r), "wrap,jump,walk", "slot then a gap: wrap, jump")
+		clear()
+	end
+	-- (a wall across the goal floor between the landing and the spot still counts)
+	local a = part("A", Vector3.new(6, 1, 8), Vector3.new(-4, Y, 0))
+	local b = part("B", Vector3.new(12, 1, 8), Vector3.new(6, Y, 0))
+	part("B1", Vector3.new(2, 12, 4.8), Vector3.new(0, Y + 6.5, -1.6))
+	part("B2", Vector3.new(2, 12, 1.6), Vector3.new(0, Y + 6.5, 3.2))
+	part("Back", Vector3.new(30, 12, 1), Vector3.new(0, Y + 6.5, -4.5))
+	part("Across", Vector3.new(0.4, 12, 8), Vector3.new(6, Y + 6.5, 0))
+	local r = plan(map(), a, Vector3.new(-5, top(a), 0), b, Vector3.new(10, top(b), 0))
+	eq(r and r.reached, false, "a wall between the landing and the spot: not reached")
+	M.turnedBounds = nil
+	clear()
+end
+
+section("a tall block standing on the floor, and down from it (3.27)")
+do
+	-- (the floor under a block is no takeoff: before, the takeoff was put inside the block and every jump was skipped.
+	-- R6 only needs the torso over the top, the hips lift the body the rest: about 9 studs, live 8 was jumped onto)
+	for _, h in ipairs({ 6, 8 }) do
+		local s = part("S", Vector3.new(30, 1, 10), Vector3.new(0, Y, 0))
+		local b = part("B", Vector3.new(4, h, 6), Vector3.new(6, top(s) + h / 2, 0))
+		local r = plan(map(), s, Vector3.new(-5, top(s), 0), b, Vector3.new(6, top(b), 0))
+		eq(r and r.reached, true, h .. " studs tall: reached")
+		eq(r and kinds(r), "jump,walk", h .. " studs tall: one jump")
+		local st = r and r.steps[1]
+		check(st and not (math.abs(st.p.X - 6) < 2 + 0.5 and math.abs(st.p.Z) < 3 + 0.5), h .. " studs tall: the takeoff isn't under the block")
+		-- (and back down onto the floor it stands on: the landing isn't under the block either)
+		local r2 = plan(map(), b, Vector3.new(6, top(b), 0), s, Vector3.new(-5, top(s), 0))
+		eq(r2 and r2.reached, true, h .. " studs tall: down again")
+		local land = r2 and r2.steps[1] and r2.steps[1].land
+		check(land and not (math.abs(land.X - 6) < 2 and math.abs(land.Z) < 3), h .. " studs tall: lands beside the block")
+		clear()
+	end
+	-- (too tall for the torso to clear: still no way)
+	local s = part("S", Vector3.new(30, 1, 10), Vector3.new(0, Y, 0))
+	local b = part("B", Vector3.new(4, 10, 6), Vector3.new(6, top(s) + 5, 0))
+	local r = plan(map(), s, Vector3.new(-5, top(s), 0), b, Vector3.new(6, top(b), 0))
+	eq(r and r.reached, false, "10 studs tall: no way")
+	clear()
+	-- (a platform 8 higher across a gap, not standing on anything)
+	s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	b = part("B", Vector3.new(6, 1, 6), Vector3.new(7, Y + 8, 0))
+	r = plan(map(), s, Vector3.new(-1, top(s), 0), b, Vector3.new(7, top(b), 0))
+	eq(r and r.reached, true, "a platform 8 higher across a 1-stud gap: reached")
+	clear()
+end
+
 section("the line")
 do
 	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))

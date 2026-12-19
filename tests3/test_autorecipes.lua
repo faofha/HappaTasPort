@@ -69,7 +69,9 @@ section("a tight jump, an easy jump")
 do
 	local reach = Moves.reach(body, 0)
 	local a = part("A", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
-	local b = part("B", Vector3.new(6, 1, 6), Vector3.new(6 + reach * 0.97, Y, 0))
+	-- (3.27: a solid block, its top where the plate's was: a thin plate falling short at chest height is climbed by
+	-- Roblox's ladder rule, live 2026-12-15, so a nudged jump onto a plate is saved and not tight)
+	local b = part("B", Vector3.new(6, 6, 6), Vector3.new(6 + reach * 0.97, Y - 2.5, 0))
 	world = E.trajectory:world()
 	local step = link(a, b)
 	local route = { step }

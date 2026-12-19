@@ -20,8 +20,17 @@ Moves.LAND_TOLERANCE = 0.5 -- (studs from the floor's rest height that count as 
 
 local function flat(v) return Vector3.new(v.X, 0, v.Z) end
 
+-- (studs of a rise the jump needn't lift the feet over, 3.27: R6 only needs the torso above the top, the hip spring
+-- lifts the body the rest; root at rest = top + ground, torso bottom = root - half the box's height, a quarter stud to
+-- spare. Live 8 studs was jumped onto, the feet's top is 7.27)
+function Moves.ledge(body)
+	local box = body.box or Vector3.new(2, 2, 1)
+	return math.max(0, (body.ground or 3) - box.Y / 2 - 0.25)
+end
+
 -- horizontal studs a running jump covers landing `rise` studs higher (lower: negative); 0 above the jump's top
 function Moves.reach(body, rise)
+	if rise > 0 then rise = math.max(0, rise - Moves.ledge(body)) end
 	local v = (body.jumpSpeed or 50) * Sim.JUMP_SCALE
 	local g = body.gravity or 196.2
 	local d = v * v - 2 * g * rise
@@ -35,17 +44,50 @@ function Moves.fallReach(body, drop)
 	return (body.walkSpeed or 16) * math.sqrt(2 * drop / (body.gravity or 196.2))
 end
 
--- the move from floor a to floor b (from = where the character is on a), nil when none can work
-function Moves.link(a, b, from, body)
+-- the move from floor a to floor b (from = where the character is on a; toward: where it heads on b, the floor's
+-- middle when left out), nil when none can work
+function Moves.link(a, b, from, body, toward)
 	local p = Floors.nearest(a, b.c, Moves.EDGE)
 	local q = Floors.nearest(b, p, Moves.EDGE)
 	local gap = Floors.gap(a, b)
 	local rise = q.Y - p.Y
-	local kind
+	-- (3.27: one floor over the other, a block standing on a floor or a platform above it: the takeoff isn't under the
+	-- higher one, nor the landing: the takeoff nearest the character, the landing nearest where it heads)
+	if gap <= 0 and math.abs(rise) > Moves.STEP_UP then
+		local clear = math.max((body.box or Vector3.new(2, 2, 1)).X, (body.box or Vector3.new(2, 2, 1)).Z) / 2 + 0.25
+		if rise > 0 then
+			p = Floors.outside(a, b, from or a.c, Moves.EDGE, clear)
+			if not p then return nil end
+			q = Floors.nearest(b, p, Moves.EDGE)
+		else
+			q = Floors.outside(b, a, toward or b.c, Moves.EDGE, clear)
+			if not q then return nil end
+			p = Floors.nearest(a, q, Moves.EDGE)
+		end
+		rise = q.Y - p.Y
+	end
+	local kind, ladder
+	-- (3.27: a ladder of plain parts up to b, when no jump gets there: its lowest rung within reach of a's floor)
+	if b.ladders and rise > Moves.STEP_UP and not (Moves.reach(body, rise) > 0 and gap <= Moves.reach(body, rise)) then
+		for _, L in ipairs(b.ladders) do
+			if L.lo <= p.Y + (body.ground or 3) + 1 and L.y > p.Y + Moves.STEP_UP and Floors.gap(a, L) <= Moves.reach(body, 0) then ladder = L break end
+		end
+	end
 	if gap <= 0.5 and math.abs(rise) <= Moves.STEP_UP then
 		kind = "walk"
 	elseif b.truss and rise > Moves.STEP_UP and gap <= Moves.reach(body, 0) then
 		kind = "climb" -- (3.23: walk or jump onto the truss and climb it, however high)
+	elseif ladder then
+		kind = "climb"
+		-- (the takeoff beside the ladder, not under its rungs)
+		if Floors.gap(a, ladder) <= 0 then
+			local box = body.box or Vector3.new(2, 2, 1)
+			p = Floors.outside(a, ladder, from or a.c, Moves.EDGE, math.max(box.X, box.Z) / 2 + 0.25)
+			if not p then return nil end
+		else
+			p = Floors.nearest(a, ladder.c, Moves.EDGE)
+		end
+		q = Floors.nearest(b, ladder.c, Moves.EDGE)
 	elseif rise < -Moves.STEP_UP and gap <= Moves.fallReach(body, -rise) then
 		kind = "fall"
 	elseif Moves.reach(body, rise) > 0 and gap <= Moves.reach(body, rise) then
@@ -53,7 +95,7 @@ function Moves.link(a, b, from, body)
 	else
 		return nil
 	end
-	local step = { kind = kind, from = a, to = b, p = p, q = q, time = 0 }
+	local step = { kind = kind, from = a, to = b, p = p, q = q, time = 0, ladder = ladder }
 	if kind == "walk" then step.time = flat(q - p).Magnitude / math.max(body.walkSpeed or 16, 1e-3) end
 	return step
 end

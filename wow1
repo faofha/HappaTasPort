@@ -1,4 +1,4 @@
--- TASpectrum V3.25 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.27 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.25",
-		LABEL = "V3.25",
+		VERSION = "3.27",
+		LABEL = "V3.27",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -12105,6 +12105,49 @@ __mods["world/trajectory/sense"] = function(import)
 		end
 		return nil
 	end
+	Sense.RUNG_RAYS, Sense.RUNG_STEP, Sense.RUNG_BASE, Sense.RUNG_LEN, Sense.RUNG_NEAR = 27, 1 / 7, -2.7, 1.05, 0.7
+	function Sense.ladderRule(world, pos, look, t)
+		local effect = world.effect
+		local d = look * Sense.RUNG_LEN
+		local hits, low = {}, nil
+		for j = 1, Sense.RUNG_RAYS do
+			local r = world.ray(pos + UP * (j * Sense.RUNG_STEP + Sense.RUNG_BASE), d, t)
+			if r and r.part then
+				local e = effect and effect(r.part)
+				if e and e.kind == "truss" then return { hit = r, truss = true, e = e } end
+				if (r.dist or 0) <= Sense.RUNG_NEAR + 1e-6 then
+					hits[j] = true
+					low = low or r
+				end
+			end
+		end
+		local first, space, second = 0, 0, 0
+		for k = 1, Sense.RUNG_RAYS do
+			if first == 0 and hits[k] then first = k end
+			if first ~= 0 and space == 0 and not hits[k] then space = k end
+			if space ~= 0 and second == 0 and hits[k] then second = k end
+		end
+		local ok = (first > 3 and first < 18 and space ~= 0 and space - first < 18)
+			or (first >= 1 and first <= 3 and second ~= 0 and space - first < 18)
+		if not ok then return nil end
+		return { hit = low }
+	end
+	function Sense.ladderTop(world, pos, look, t)
+		local d = look * Sense.RUNG_LEN
+		local y = pos.Y + Sense.RUNG_BASE + Sense.RUNG_STEP
+		local last, miss = y, 0
+		for _ = 1, 2000 do
+			local r = world.ray(Vector3.new(pos.X, y, pos.Z), d, t)
+			if r and r.part and (r.dist or 0) <= Sense.RUNG_NEAR + 1e-6 then
+				last, miss = y, 0
+			else
+				miss = miss + 1
+				if miss >= 18 then break end
+			end
+			y = y + Sense.RUNG_STEP
+		end
+		return last
+	end
 	return Sense
 end
 __mods["world/trajectory/control"] = function(import)
@@ -12223,6 +12266,7 @@ __mods["world/trajectory/sim"] = function(import)
 	Sim.CLIMB_JUMP_SCALE = 1.0757
 	Sim.COYOTE = States.JUMP_MAX_OFF_FLOOR
 	Sim.CLIMB_DELAY, Sim.CLIMB_K, Sim.CLIMB_OVER = 0, 0.7, 2.4
+	Sim.PLAIN_OVER = 2.0
 	Sim.SCRIPT_TURN = math.rad(360)
 	function Sim.keysFor(dir, face)
 		local f = Vector3.new(face.X, 0, face.Z).Unit
@@ -12568,7 +12612,7 @@ __mods["world/trajectory/sim"] = function(import)
 						end
 						vel = Vector3.new(hvC.X, vy, hvC.Z)
 						pos = Vector3.new(np.X, ny, np.Z)
-						if climb and pos.Y >= climb.top + Sim.CLIMB_OVER then
+						if climb and pos.Y >= climb.top + (climb.plain and Sim.PLAIN_OVER or Sim.CLIMB_OVER) then
 							vel, climb = -climb.n * ws, nil
 							hs.state, hs.timer = "Freefall", 0
 						end
@@ -12648,6 +12692,20 @@ __mods["world/trajectory/sim"] = function(import)
 								local rn = r and r.normal and flat(r.normal)
 								if rn and rn.Magnitude > 1e-6 then nn = rn.Unit end
 								if r then grab(nn, e, r.pos - UP * (r.pos.Y - posStart.Y), Sim.CLIMB_K * ws) end
+							end
+						end
+						if not climb and ladderNow and grabWait <= 1e-9 and hs.state ~= "Jumping" and target.Magnitude > 1e-6
+							and (wallN or (ahead and ahead.part)) then
+							local lk = lookFlat()
+							if target.Unit:Dot(lk) > 0.5 then
+								local L = Sense.ladderRule(world, posStart, lk, t)
+								if L and not L.truss and L.hit then
+									local nn = L.hit.normal and flat(L.hit.normal)
+									nn = (nn and nn.Magnitude > 1e-6) and nn.Unit or -lk
+									local hp = L.hit.pos
+									grab(nn, { top = Sense.ladderTop(world, posStart, lk, t) + Sense.RUNG_STEP / 2 }, Vector3.new(hp.X, posStart.Y, hp.Z), Sim.CLIMB_K * ws)
+									climb.plain = true
+								end
 							end
 						end
 						if not climb and hs.state ~= "Running" and hs.state ~= "Landed" and trussFace and grabWait <= 1e-9 and (target.Magnitude < 1e-6 or target.Unit:Dot(-trussFace.n) >= -CLIMB_AWAY) then
@@ -14018,7 +14076,7 @@ __mods["world/auto/floors"] = function(import)
 		local a, b = up % 3 + 1, (up + 1) % 3 + 1
 		local c = cf.Position + n * half[up]
 		return { part = part, c = c, u = level(axes[a]), v = level(axes[b]), hu = half[a] * flatLen(axes[a]),
-			hv = half[b] * flatLen(axes[b]), y = c.Y, normal = n, truss = part:IsA("TrussPart") }
+			hv = half[b] * flatLen(axes[b]), y = c.Y, normal = n, truss = part:IsA("TrussPart"), th = half[up] * 2 * n.Y }
 	end
 	function Floors.heightAt(f, x, z)
 		local n, c = f.normal, f.c
@@ -14045,6 +14103,42 @@ __mods["world/auto/floors"] = function(import)
 		local b = math.clamp(dx * f.v.X + dz * f.v.Z, -rv, rv)
 		local x, z = f.c.X + f.u.X * a + f.v.X * b, f.c.Z + f.u.Z * a + f.v.Z * b
 		return Vector3.new(x, Floors.heightAt(f, x, z), z)
+	end
+	function Floors.outside(f, other, pos, margin, clear)
+		local o = { c = other.c, u = other.u, v = other.v, hu = other.hu + clear, hv = other.hv + clear,
+			round = other.round and other.round + clear or nil }
+		local cands = {}
+		local dx, dz = pos.X - o.c.X, pos.Z - o.c.Z
+		if o.round then
+			local d = Vector3.new(dx, 0, dz)
+			if d.Magnitude < 1e-6 then d = Vector3.xAxis end
+			local w = o.c + d.Unit * (o.round + 0.01)
+			cands[1] = Vector3.new(w.X, pos.Y, w.Z)
+		else
+			local a, b = dx * o.u.X + dz * o.u.Z, dx * o.v.X + dz * o.v.Z
+			for _, sgn in ipairs({ 1, -1 }) do
+				local au, bv = sgn * (o.hu + 0.01), sgn * (o.hv + 0.01)
+				cands[#cands + 1] = Vector3.new(o.c.X + o.u.X * au + o.v.X * b, pos.Y, o.c.Z + o.u.Z * au + o.v.Z * b)
+				cands[#cands + 1] = Vector3.new(o.c.X + o.u.X * a + o.v.X * bv, pos.Y, o.c.Z + o.u.Z * a + o.v.Z * bv)
+			end
+		end
+		local m = margin or 0
+		local ru, rv = math.max(f.hu - m, 0), math.max((f.round or f.hv) - m, 0)
+		if f.round then ru = rv end
+		for i = -4, 4 do
+			for j = -4, 4 do
+				cands[#cands + 1] = f.c + f.u * (ru * i / 4) + f.v * (rv * j / 4)
+			end
+		end
+		local best, bestD = nil, math.huge
+		for _, c in ipairs(cands) do
+			local x = Floors.nearest(f, c, m)
+			if not Floors.inside(o, x, -1e-3) then
+				local d = Vector3.new(x.X - pos.X, 0, x.Z - pos.Z).Magnitude
+				if d < bestD then best, bestD = x, d end
+			end
+		end
+		return best
 	end
 	local function apart(a, b, ax)
 		local ca = a.c.X * ax.X + a.c.Z * ax.Z
@@ -14141,6 +14235,50 @@ __mods["world/auto/floors"] = function(import)
 			end
 			x = x + T
 		end
+	end
+	Map.RUNG_SPACE_MIN, Map.RUNG_SPACE_MAX, Map.LADDER_RUNGS = 1 / 7, 17 / 7, 3
+	Map.LEAD_BELOW, Map.LEAD_ABOVE, Map.LEAD_GAP = 3, 1.2, 2
+	function Map:findLadders()
+		if self.ladderList then return self.ladderList end
+		local list, used = {}, {}
+		local cands = {}
+		for _, f in ipairs(self.floors) do
+			if f.th and not f.truss and not f.round then cands[#cands + 1] = f end
+		end
+		table.sort(cands, function(x, y) return x.y < y.y end)
+		for _, f in ipairs(cands) do
+			if not used[f] then
+				local chain, cur = { f }, f
+				while true do
+					local nxt = nil
+					for _, g in ipairs(self:near(cur, 0)) do
+						if g ~= cur and g.th and not g.truss and not g.round and not used[g] and Floors.gap(cur, g) <= 0 then
+							local space = (g.y - g.th) - cur.y
+							if space >= Map.RUNG_SPACE_MIN - 1e-6 and space <= Map.RUNG_SPACE_MAX + 1e-6 and (not nxt or g.y < nxt.y) then nxt = g end
+						end
+					end
+					if not nxt then break end
+					chain[#chain + 1] = nxt
+					cur = nxt
+				end
+				if #chain >= Map.LADDER_RUNGS then
+					local set = {}
+					for _, g in ipairs(chain) do used[g], set[g] = true, true end
+					local t = chain[#chain]
+					local L = { c = t.c, u = t.u, v = t.v, hu = t.hu, hv = t.hv, y = t.y, lo = chain[1].y, normal = Vector3.yAxis,
+						ladder = true, rungs = chain, part = t.part }
+					list[#list + 1] = L
+					for _, b in ipairs(self:near(L, Map.LEAD_GAP)) do
+						if not set[b] and b.y >= L.y - Map.LEAD_BELOW and b.y <= L.y + Map.LEAD_ABOVE and Floors.gap(L, b) <= Map.LEAD_GAP then
+							b.ladders = b.ladders or {}
+							b.ladders[#b.ladders + 1] = L
+						end
+					end
+				end
+			end
+		end
+		self.ladderList = list
+		return list
 	end
 	function Map:floorUnder(pos, below)
 		local r = workspace:Raycast(pos, Vector3.new(0, -below, 0), self.ray)
@@ -14262,6 +14400,21 @@ __mods["world/auto/recipes"] = function(import)
 	function Recipes.climb(step, body)
 		local a, b = step.from, step.to
 		local ws = math.max(body.walkSpeed or 16, 1e-3)
+		if step.ladder then
+			local L = step.ladder
+			local mid = Vector3.new(L.c.X, step.p.Y, L.c.Z)
+			local base = dirOf(step.p, mid, flat(b.c - a.c))
+			local side = Vector3.new(-base.Z, 0, base.X)
+			local span = math.min(Recipes.CLIMB_MAX, (L.y - step.p.Y) / (Sim.CLIMB_K * ws) + 0.6 + 1.5)
+			local list = {}
+			for _, k in ipairs({ 0, 1, -1 }) do
+				local p = k == 0 and step.p or Floors.nearest(a, step.p + side * k, M.EDGE)
+				local aim = Floors.nearest(b, L.c + side * k + base * 2, M.EDGE)
+				list[#list + 1] = { name = "ladder", p = p, aim = aim, dir = dirOf(p, mid, base), run = true, span = span, climb = true,
+					script = { { t = 0, toward = aim } } }
+			end
+			return list
+		end
 		local mid = Vector3.new(b.c.X, step.p.Y, b.c.Z)
 		local list = {}
 		local rise = b.y - step.p.Y
@@ -14411,7 +14564,12 @@ __mods["world/auto/moves"] = function(import)
 	Moves.SIM_SLACK = 0.4
 	Moves.LAND_TOLERANCE = 0.5
 	local function flat(v) return Vector3.new(v.X, 0, v.Z) end
+	function Moves.ledge(body)
+		local box = body.box or Vector3.new(2, 2, 1)
+		return math.max(0, (body.ground or 3) - box.Y / 2 - 0.25)
+	end
 	function Moves.reach(body, rise)
+		if rise > 0 then rise = math.max(0, rise - Moves.ledge(body)) end
 		local v = (body.jumpSpeed or 50) * Sim.JUMP_SCALE
 		local g = body.gravity or 196.2
 		local d = v * v - 2 * g * rise
@@ -14422,16 +14580,44 @@ __mods["world/auto/moves"] = function(import)
 		if drop <= 0 then return 0 end
 		return (body.walkSpeed or 16) * math.sqrt(2 * drop / (body.gravity or 196.2))
 	end
-	function Moves.link(a, b, from, body)
+	function Moves.link(a, b, from, body, toward)
 		local p = Floors.nearest(a, b.c, Moves.EDGE)
 		local q = Floors.nearest(b, p, Moves.EDGE)
 		local gap = Floors.gap(a, b)
 		local rise = q.Y - p.Y
-		local kind
+		if gap <= 0 and math.abs(rise) > Moves.STEP_UP then
+			local clear = math.max((body.box or Vector3.new(2, 2, 1)).X, (body.box or Vector3.new(2, 2, 1)).Z) / 2 + 0.25
+			if rise > 0 then
+				p = Floors.outside(a, b, from or a.c, Moves.EDGE, clear)
+				if not p then return nil end
+				q = Floors.nearest(b, p, Moves.EDGE)
+			else
+				q = Floors.outside(b, a, toward or b.c, Moves.EDGE, clear)
+				if not q then return nil end
+				p = Floors.nearest(a, q, Moves.EDGE)
+			end
+			rise = q.Y - p.Y
+		end
+		local kind, ladder
+		if b.ladders and rise > Moves.STEP_UP and not (Moves.reach(body, rise) > 0 and gap <= Moves.reach(body, rise)) then
+			for _, L in ipairs(b.ladders) do
+				if L.lo <= p.Y + (body.ground or 3) + 1 and L.y > p.Y + Moves.STEP_UP and Floors.gap(a, L) <= Moves.reach(body, 0) then ladder = L break end
+			end
+		end
 		if gap <= 0.5 and math.abs(rise) <= Moves.STEP_UP then
 			kind = "walk"
 		elseif b.truss and rise > Moves.STEP_UP and gap <= Moves.reach(body, 0) then
 			kind = "climb"
+		elseif ladder then
+			kind = "climb"
+			if Floors.gap(a, ladder) <= 0 then
+				local box = body.box or Vector3.new(2, 2, 1)
+				p = Floors.outside(a, ladder, from or a.c, Moves.EDGE, math.max(box.X, box.Z) / 2 + 0.25)
+				if not p then return nil end
+			else
+				p = Floors.nearest(a, ladder.c, Moves.EDGE)
+			end
+			q = Floors.nearest(b, ladder.c, Moves.EDGE)
 		elseif rise < -Moves.STEP_UP and gap <= Moves.fallReach(body, -rise) then
 			kind = "fall"
 		elseif Moves.reach(body, rise) > 0 and gap <= Moves.reach(body, rise) then
@@ -14439,7 +14625,7 @@ __mods["world/auto/moves"] = function(import)
 		else
 			return nil
 		end
-		local step = { kind = kind, from = a, to = b, p = p, q = q, time = 0 }
+		local step = { kind = kind, from = a, to = b, p = p, q = q, time = 0, ladder = ladder }
 		if kind == "walk" then step.time = flat(q - p).Magnitude / math.max(body.walkSpeed or 16, 1e-3) end
 		return step
 	end
@@ -14487,12 +14673,14 @@ __mods["world/auto/route"] = function(import)
 		end
 		return top[1]
 	end
-	function Route.clearWalk(world, body, from, to, short)
+	function Route.clearWalk(world, body, from, to, short, skip)
 		local box = body.box or Vector3.new(2, 2, 1)
-		if short then
-			local fl = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
-			local len = fl.Magnitude
-			to = len > short and from + (to - from) * ((len - short) / len) or from
+		local len = Vector3.new(to.X - from.X, 0, to.Z - from.Z).Magnitude
+		if (short or 0) + (skip or 0) > 0 then
+			if len <= (short or 0) + (skip or 0) then return true end
+			local a, b = from, to
+			if skip then from = a + (b - a) * (skip / len) end
+			if short then to = a + (b - a) * ((len - short) / len) end
 		end
 		local d = to - from
 		local fd = Vector3.new(d.X, 0, d.Z)
@@ -14512,7 +14700,7 @@ __mods["world/auto/route"] = function(import)
 		if not row then row = {}; self.pairs[a] = row end
 		local e = row[b]
 		if e ~= nil then return e end
-		local step = Moves.link(a, b, a.c, self.body)
+		local step = Moves.link(a, b, self.at and self.at[a] or a.c, self.body, b == self.goal and self.goalPos or nil)
 		if step and step.kind == "walk" and not Route.clearWalk(self.world, self.body, step.p, step.q) then step.kind = "jump" end
 		if step and step.kind ~= "walk" then
 			step.noLock = self.opts and self.opts.noLock or nil
@@ -14534,18 +14722,21 @@ __mods["world/auto/route"] = function(import)
 	end
 	function Route:run(slice)
 		self.slice = slice
+		if self.map.findLadders then self.map:findLadders() end
 		local ws = math.max(self.body.walkSpeed or 16, 1e-3)
 		local goal, goalPos = self.goal, self.goalPos
 		local greed = 1
 		self.sims = 0
 		local cost, at, from, closed = { [self.start] = 0 }, {}, {}, {}
+		self.at = at
 		local order = {}
 		local heap = {}
 		local maxGap = Moves.reach(self.body, -50) + 1
 		local function moveCost(a, step, time) return cost[a] + flatDist(at[a], step.p) / ws + time + (Route.PENALTY[step.kind] or 0) end
 		local box = self.body.box or Vector3.new(2, 2, 1)
 		local short = math.max(box.X, box.Z) / 2
-		local function reachable(a, step) return Route.clearWalk(self.world, self.body, at[a], step.p, short) end
+		local width = math.max(box.X, box.Z)
+		local function reachable(a, step) return Route.clearWalk(self.world, self.body, at[a], step.p, short, a ~= self.start and width or nil) end
 		local function offer(b, c, land, fromA, step)
 			if c < (cost[b] or math.huge) then
 				cost[b] = c
@@ -14558,7 +14749,7 @@ __mods["world/auto/route"] = function(import)
 			local item = pop(heap)
 			local b = item[1]
 			if closed[b] then
-			elseif b == goal and not item[5] and b ~= self.start and not Route.clearWalk(self.world, self.body, item[3], goalPos) then
+			elseif b == goal and not item[5] and b ~= self.start and not Route.clearWalk(self.world, self.body, item[3], goalPos, nil, width) then
 				cost[b] = nil
 			elseif item[5] then
 				local a = item[5]
@@ -14583,7 +14774,7 @@ __mods["world/auto/route"] = function(import)
 						if known ~= nil then
 							if known and reachable(a, known) then offer(n, moveCost(a, known, known.time), known.land, a, known) end
 						else
-							local link = Moves.link(a, n, a.c, self.body)
+							local link = Moves.link(a, n, at[a], self.body, n == goal and goalPos or nil)
 							if not link then
 								if not row then row = {}; self.pairs[a] = row end
 								row[n] = false
@@ -14659,6 +14850,8 @@ __mods["world/auto/drive"] = function(import)
 	local Drive = {}
 	Drive.__index = Drive
 	Drive.RUNUP = 2
+	Drive.CORRECT, Drive.CORRECT_DONE = 0.4, 0.1
+	Drive.JOIN = 0.8
 	Drive.ARRIVE = 0.6
 	Drive.WALK_TURN = math.rad(45)
 	Drive.ALIGN = math.rad(8)
@@ -14707,7 +14900,7 @@ __mods["world/auto/drive"] = function(import)
 		self.step = step
 		self.legFrom, self.best, self.bestT, self.offT = nil, math.huge, 0, 0
 		self.settle, self.lineT, self.clock, self.fresh, self.airborne, self.lined = 0, 0, nil, false, false, false
-		self.face, self.rec, self.leg = nil, nil, 1
+		self.face, self.rec, self.leg, self.correcting = nil, nil, 1, false
 		if not step then return end
 		if step.kind == "walk" then
 			self.phase = "walk"
@@ -14769,6 +14962,10 @@ __mods["world/auto/drive"] = function(import)
 		local r, dir, face = self.rec, self.dir, self.face
 		if phase == "approach" and self.leg == 1 then
 			local target = self.runup
+			if r.run and not self.tightNow then
+				local a0 = math.clamp((pos - r.p):Dot(dir), -Drive.RUNUP, -Drive.JOIN)
+				target = Floors.nearest(step.from, r.p + dir * a0, 0)
+			end
 			local d = flat(target - pos)
 			local along = (pos - r.p):Dot(dir)
 			local side = flat((pos - r.p) - dir * along).Magnitude
@@ -14823,7 +15020,15 @@ __mods["world/auto/drive"] = function(import)
 			if why then return self:fail("replan", why, s) end
 			local want = unit(r.p + dir * (along + 1.5) - pos, dir)
 			if face then
-				local w, a, sk, d = Sim.keysFor(want, face)
+				local off = flat((pos - r.p) - dir * along)
+				local e = off.Magnitude
+				if self.correcting then
+					if e < Drive.CORRECT_DONE then self.correcting = false end
+				elseif e > Drive.CORRECT then
+					self.correcting = true
+				end
+				local go = (self.correcting and e > 1e-6) and (dir - off.Unit).Unit or dir
+				local w, a, sk, d = Sim.keysFor(go, face)
 				return cmd(face, w, a, sk, d, false, true)
 			end
 			return cmd(want, angle(s.look, want) <= Drive.WALK_TURN and not s.shiftLocked)
@@ -14837,10 +15042,14 @@ __mods["world/auto/drive"] = function(import)
 				and math.abs(pos.Y - (Floors.heightAt(to, pos.X, pos.Z) + self.ground)) <= Drive.LAND_Y
 		end
 		if onFloor and (self.airborne or (clock > 0 and landed() and not Floors.inside(step.from, pos, 0))) then
-			if not landed() then return self:fail("replan", "missed the landing", s) end
-			if self.index >= #self.steps then return self:fail("arrived", nil, s) end
-			self:enter(self.index + 1)
-			return nil
+			if not landed() and step.ladder and (s.pos.Y - self.ground) >= step.ladder.y - Drive.LAND_Y then
+				self.airborne = false
+			elseif not landed() then return self:fail("replan", "missed the landing", s)
+			elseif self.index >= #self.steps then return self:fail("arrived", nil, s)
+			else
+				self:enter(self.index + 1)
+				return nil
+			end
 		end
 		if clock > (step.time or 1) + Drive.AIR_SLACK then return self:fail("replan", "stuck", s) end
 		local script = r.script or {}
@@ -22122,6 +22331,8 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = "V3.27", bullets = { "Auto Complete: ladders, taller jumps and drops, no zigzag" } },
+		{ heading = "V3.26", bullets = { "Auto Complete: the walk on from a landing beside a wall counts" } },
 		{ heading = "V3.25", bullets = { "Auto Complete: finds shift-lock wraps that take off beside a wall" } },
 		{ heading = "V3.24", bullets = { "Auto Complete: follows the route (real keys, smooth camera, shift-lock wraps)" } },
 		{ heading = "V3.23", bullets = { "Auto Complete: wraps, stickout and cylinder wraps, headhitters, truss climbs",
@@ -22368,7 +22579,7 @@ __mods["ui/win/helptext"] = function(import)
 			.. "Every move on the route is tried first with the trajectory's own rules. A jump may start back, to the side, "
 			.. "late off the edge (to get under a headhitter) or let go of the key in the air. Walls in the way of a walk count.\n\n"
 			.. "When nothing plain works it tries a wrap round the part in the way (a block, a stickout, a cylinder; turned "
-			.. "sideways with shift lock for a tight one), and it climbs trusses. Cylinder tops count as floors.\n\n"
+			.. "sideways with shift lock for a tight one), and it climbs trusses and ladders made of parts. Cylinder tops count as floors.\n\n"
 			.. "Clear removes the target and the route.\n\n"
 			.. "It knows nothing about kill bricks, moving parts or buttons yet. When there is no way, it says how close it "
 			.. "got." },

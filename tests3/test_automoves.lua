@@ -26,7 +26,10 @@ local function clear() for _, c in ipairs(folder:GetChildren()) do c:Destroy() e
 
 section("reach")
 near(Moves.reach(body, 0), 16 * 2 * 53 / 196.2, 0.05, "level: about 8.64 studs")
-eq(Moves.reach(body, 7.5), 0, "above the jump's top (7.27): 0")
+-- (3.27: R6 needs only the torso over a ledge, the hips lift the rest: the feet's top 7.27 + 1.75)
+check(Moves.reach(body, 7.5) > 0, "a 7.5-stud ledge: the torso clears it")
+eq(Moves.reach(body, 9.1), 0, "above the jump's top + the ledge (9.02): 0")
+near(Moves.reach(body, 1), Moves.reach(body, 0), 1e-9, "a low ledge counts as level, no farther")
 check(Moves.reach(body, -10) > Moves.reach(body, 0), "lower lands farther")
 check(Moves.reach(body, 3) < Moves.reach(body, 0), "higher lands nearer")
 
