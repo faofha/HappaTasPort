@@ -4,7 +4,7 @@ TASpectrum (formerly HappaTAS) as **one client-side Luau script** for Roblox exe
 (tool-assisted speedrun) runs frame by frame and saves them as compact `.tas` files in
 `<executor workspace>/TASpectrum/<PlaceId>/`.
 
-**Latest version: TASpectrum V3.29**: two interfaces, HappaTAS (V2's menu, the default) and Tasability, with a
+**Latest version: TASpectrum V3.30**: two interfaces, HappaTAS (V2's menu, the default) and Tasability, with a
 Show Trajectory line that follows Roblox's own character rules at your frame rate, an exact slow-motion speed hack and Glide Manipulation, on top of TASpectrum 3.0 (then called TASpectrum), a rewrite
 from scratch of HappaTAS V2.38.17 with a library for your runs and smaller files that save faster. Every V2
 feature stays, and your old runs and settings carry over.
@@ -311,9 +311,13 @@ of V2's size. Versions 1 - 5 are V2's (v5: kit events and the speed hack factor,
 
 ## Version history (short)
 
-The update log in the script (HappaTAS's More page, Tasability's MORE tab) shows V3.29 ("Auto Complete: a missed landing is rewound and tried again"), V3.28 ("Auto Complete: phones, tap to stop, messages"), V3.27 ("Auto Complete: ladders, taller jumps and drops, no zigzag"), V3.26 ("Auto Complete: the walk on from a landing beside a wall counts"), V3.25 ("Auto Complete: finds shift-lock wraps that take off beside a wall"), V3.24 ("Auto Complete: follows the route (real keys, smooth camera, shift-lock wraps)"), V3.23 ("Auto Complete: wraps, stickout and cylinder wraps, headhitters, truss climbs" and two more lines), V3.22 ("Auto Complete: route preview"), V3.21 ("More physics values"), V3.20 ("Physics tab shows your values"), V3.19 ("Faster trajectory"), V3.18 ("Kit slow motion, physics boxes, trajectory fixes"), V3.17 ("Trajectory: Hip Height and Max Slope"), V3.16 ("Physics tab"), V3.15 ("Client object and kit fixes"), V3.14 ("Optimization fixes")
+The update log in the script (HappaTAS's More page, Tasability's MORE tab) shows V3.30 ("Auto Complete: far targets planned piece by piece"), V3.29 ("Auto Complete: a missed landing is rewound and tried again"), V3.28 ("Auto Complete: phones, tap to stop, messages"), V3.27 ("Auto Complete: ladders, taller jumps and drops, no zigzag"), V3.26 ("Auto Complete: the walk on from a landing beside a wall counts"), V3.25 ("Auto Complete: finds shift-lock wraps that take off beside a wall"), V3.24 ("Auto Complete: follows the route (real keys, smooth camera, shift-lock wraps)"), V3.23 ("Auto Complete: wraps, stickout and cylinder wraps, headhitters, truss climbs" and two more lines), V3.22 ("Auto Complete: route preview"), V3.21 ("More physics values"), V3.20 ("Physics tab shows your values"), V3.19 ("Faster trajectory"), V3.18 ("Kit slow motion, physics boxes, trajectory fixes"), V3.17 ("Trajectory: Hip Height and Max Slope"), V3.16 ("Physics tab"), V3.15 ("Client object and kit fixes"), V3.14 ("Optimization fixes")
 and V3.13 ("Release"); the history is below.
 
+- **HappaTAS V3.30**: Auto Complete reaches far targets: a spot more than 200 studs away is planned a piece at a
+  time (the next 200 studs toward it, scanned and planned, followed, then the next piece from there), so the scan
+  stays small and parts that stream in on the way are found; it stops with "No way found" once a piece gets less
+  than 5 studs closer.
 - **HappaTAS V3.29**: Auto Complete closes the loop: a missed landing or a fall goes back in the TAS to the frame
   the move started on (nothing of the failed try is kept) and tries the move again lined up, then plans again from
   there; more than 8 tries in 30 s stops it ("Stuck: too many tries"). Space is let go as soon as a jump has taken,

@@ -1,4 +1,4 @@
--- TASpectrum V3.29 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.30 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.29",
-		LABEL = "V3.29",
+		VERSION = "3.30",
+		LABEL = "V3.30",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -15217,6 +15217,8 @@ __mods["world/autocomplete"] = function(import)
 	AutoComplete.DOT_TIME = 0.4
 	AutoComplete.TAP_WINDOW = 1
 	AutoComplete.MAX_REPLANS = 5
+	AutoComplete.SEGMENT = 200
+	AutoComplete.PROGRESS = 5
 	AutoComplete.RETRIES = 1
 	AutoComplete.WATCH_TRIES, AutoComplete.WATCH_WINDOW = 8, 30
 	AutoComplete.LOCK_OFF_TIME = 2
@@ -15386,9 +15388,14 @@ __mods["world/autocomplete"] = function(import)
 		local startFloor = map:floorUnder(root, (body.ground or 3) + 4)
 		if not startFloor then self:setStatus("Not standing on a part") return false end
 		local target = self.target
+		local away = target - root
+		local legEnd, final = target, away.Magnitude <= AutoComplete.SEGMENT
+		if not final then legEnd = root + away.Unit * AutoComplete.SEGMENT end
+		self.legFinal, self.legStartDist = final, away.Magnitude
 		local m = AutoComplete.MARGIN
-		local lo = Vector3.new(math.min(root.X, target.X), math.min(root.Y, target.Y), math.min(root.Z, target.Z)) - Vector3.new(m, m, m)
-		local hi = Vector3.new(math.max(root.X, target.X), math.max(root.Y, target.Y), math.max(root.Z, target.Z)) + Vector3.new(m, m, m)
+		local lo = Vector3.new(math.min(root.X, legEnd.X), math.min(root.Y, legEnd.Y), math.min(root.Z, legEnd.Z)) - Vector3.new(m, m, m)
+		local hi = Vector3.new(math.max(root.X, legEnd.X), math.max(root.Y, legEnd.Y), math.max(root.Z, legEnd.Z)) + Vector3.new(m, m, m)
+		self.box = { lo = lo, hi = hi }
 		local startPos = Vector3.new(root.X, Floors.heightAt(startFloor, root.X, root.Z), root.Z)
 		self.startPos = startPos
 		self.planning = true
@@ -15409,7 +15416,8 @@ __mods["world/autocomplete"] = function(import)
 				end
 			end
 			if not goalFloor then return nil end
-			local search = Route.new(map, startFloor, startPos, goalFloor, target, body, E.trajectory:world(), opts)
+			local goalPos = final and target or Floors.nearest(goalFloor, target, 0)
+			local search = Route.new(map, startFloor, startPos, goalFloor, goalPos, body, E.trajectory:world(), opts)
 			search:run(slice)
 			return search.result
 		end)
@@ -15443,6 +15451,8 @@ __mods["world/autocomplete"] = function(import)
 		self.route = res
 		if not res then
 			self:setStatus("No way found")
+		elseif not self.legFinal and self.running then
+			self:setStatus("Route found: " .. #res.steps .. " moves (part of the way)", true)
 		elseif res.reached then
 			self:setStatus("Route found: " .. #res.steps .. " moves", true)
 		else
@@ -15460,7 +15470,17 @@ __mods["world/autocomplete"] = function(import)
 	function AutoComplete:follow()
 		local E = self.E
 		local res = self.route
-		if not (res and res.reached) then self:stopRun(nil) return end
+		if not self.legFinal and res then
+			local last = res.steps[#res.steps]
+			local left = last and last.q and (self.target - last.q).Magnitude or self.legStartDist
+			if self.legStartDist - left < AutoComplete.PROGRESS then
+				self:stopRun(string.format("No way found (closest %d studs)", math.floor(math.min(left, self.legStartDist) + 0.5)))
+				return
+			end
+		elseif not (res and res.reached) then
+			self:stopRun(nil)
+			return
+		end
 		self.drive = Drive.new(res.steps, self.body)
 		self.pilot = self.pilot or Pilot.new(E)
 		self.pilot.phone = Pilot.isPhone()
@@ -15526,6 +15546,7 @@ __mods["world/autocomplete"] = function(import)
 				self.offT = (self.offT or 0) + s.dt
 				if self.offT < AutoComplete.LOCK_OFF_TIME then pilot:apply({}, s.dt) return end
 			end
+			if not self.legFinal then self:nextPiece() return end
 			self:stopRun("Arrived")
 			return
 		end
@@ -15540,6 +15561,14 @@ __mods["world/autocomplete"] = function(import)
 			self:drawRoute(self.drive.index)
 			self:followStatus()
 		end
+	end
+	function AutoComplete:nextPiece()
+		local E = self.E
+		self.pilot:releaseAll()
+		self.following, self.selfPaused = false, true
+		self.replans, self.retries = 0, 0
+		E.modes:request("pause")
+		if not self:plan("Planning the next piece...") then self:stopRun(nil) end
 	end
 	function AutoComplete:recover(reason)
 		local E = self.E
@@ -22396,6 +22425,7 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = "V3.30", bullets = { "Auto Complete: far targets planned piece by piece" } },
 		{ heading = "V3.29", bullets = { "Auto Complete: a missed landing is rewound and tried again" } },
 		{ heading = "V3.28", bullets = { "Auto Complete: phones, tap to stop, messages" } },
 		{ heading = "V3.27", bullets = { "Auto Complete: ladders, taller jumps and drops, no zigzag" } },
@@ -22643,7 +22673,8 @@ __mods["ui/win/helptext"] = function(import)
 			.. "as a normal TAS, at normal speed even with the speed hack on. It stops to line up only before tight jumps.\n\n"
 			.. "Shift-lock wraps turn shift lock on and off by themselves. Knocked off the route or a missed landing: it plans "
 			.. "again from where the character is. A missed landing or a fall first goes back to where that move started "
-			.. "(the TAS keeps no failed try) and tries it again lined up; too many tries in a row and it stops.\n\n"
+			.. "(the TAS keeps no failed try) and tries it again lined up; too many tries in a row and it stops.\n\nA spot more than 200 studs away is "
+			.. "reached a piece at a time: it plans the next 200 studs toward it, follows that, then plans again from there.\n\n"
 			.. "Keep the Roblox window active while it plays (it waits when you switch away). Stop (the Start button), a pause "
 			.. "or any key you press hands control back.\n\n"
 			.. "Every move on the route is tried first with the trajectory's own rules. A jump may start back, to the side, "

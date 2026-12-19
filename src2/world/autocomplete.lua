@@ -26,6 +26,8 @@ AutoComplete.PICK_RANGE = 1000
 AutoComplete.DOT_TIME = 0.4 -- (seconds per step of the "Pathfinding." dots)
 AutoComplete.TAP_WINDOW = 1 -- (seconds: two taps within it cancel on a phone, as Test's quit)
 AutoComplete.MAX_REPLANS = 5
+AutoComplete.SEGMENT = 200 -- (3.30: studs: a target further away is planned a piece this long at a time)
+AutoComplete.PROGRESS = 5 -- (3.30: studs a piece must get closer to the target, or the run stops)
 AutoComplete.RETRIES = 1 -- (3.29: a missed landing or a fall: the move tried again lined up, from its rewound start)
 AutoComplete.WATCH_TRIES, AutoComplete.WATCH_WINDOW = 8, 30 -- (3.29: more tries than this in this many seconds: stop)
 AutoComplete.LOCK_OFF_TIME = 2 -- (seconds an arrival waits for shift lock to switch off) -- (plans in a row from the same move before it gives up)
@@ -232,9 +234,16 @@ function AutoComplete:plan(status)
 	local startFloor = map:floorUnder(root, (body.ground or 3) + 4)
 	if not startFloor then self:setStatus("Not standing on a part") return false end
 	local target = self.target
+	-- (3.30: a far target: only the next SEGMENT studs toward it are scanned and planned, then the next piece from
+	-- there; parts that stream in on the way are found by the next scan)
+	local away = target - root
+	local legEnd, final = target, away.Magnitude <= AutoComplete.SEGMENT
+	if not final then legEnd = root + away.Unit * AutoComplete.SEGMENT end
+	self.legFinal, self.legStartDist = final, away.Magnitude
 	local m = AutoComplete.MARGIN
-	local lo = Vector3.new(math.min(root.X, target.X), math.min(root.Y, target.Y), math.min(root.Z, target.Z)) - Vector3.new(m, m, m)
-	local hi = Vector3.new(math.max(root.X, target.X), math.max(root.Y, target.Y), math.max(root.Z, target.Z)) + Vector3.new(m, m, m)
+	local lo = Vector3.new(math.min(root.X, legEnd.X), math.min(root.Y, legEnd.Y), math.min(root.Z, legEnd.Z)) - Vector3.new(m, m, m)
+	local hi = Vector3.new(math.max(root.X, legEnd.X), math.max(root.Y, legEnd.Y), math.max(root.Z, legEnd.Z)) + Vector3.new(m, m, m)
+	self.box = { lo = lo, hi = hi }
 	local startPos = Vector3.new(root.X, Floors.heightAt(startFloor, root.X, root.Z), root.Z)
 	self.startPos = startPos
 	self.planning = true
@@ -256,7 +265,9 @@ function AutoComplete:plan(status)
 			end
 		end
 		if not goalFloor then return nil end
-		local search = Route.new(map, startFloor, startPos, goalFloor, target, body, E.trajectory:world(), opts)
+		-- (a piece: to the scanned floor's point closest to the target)
+		local goalPos = final and target or Floors.nearest(goalFloor, target, 0)
+		local search = Route.new(map, startFloor, startPos, goalFloor, goalPos, body, E.trajectory:world(), opts)
 		search:run(slice)
 		return search.result
 	end)
@@ -293,6 +304,8 @@ function AutoComplete:step(dt)
 	self.route = res
 	if not res then
 		self:setStatus("No way found")
+	elseif not self.legFinal and self.running then
+		self:setStatus("Route found: " .. #res.steps .. " moves (part of the way)", true)
 	elseif res.reached then
 		self:setStatus("Route found: " .. #res.steps .. " moves", true)
 	else
@@ -315,7 +328,18 @@ end
 function AutoComplete:follow()
 	local E = self.E
 	local res = self.route
-	if not (res and res.reached) then self:stopRun(nil) return end -- (the "No way found" status stays)
+	if not self.legFinal and res then
+		-- (3.30: a piece toward a far target, reached or as close as it gets: followed if it gets PROGRESS closer)
+		local last = res.steps[#res.steps]
+		local left = last and last.q and (self.target - last.q).Magnitude or self.legStartDist
+		if self.legStartDist - left < AutoComplete.PROGRESS then
+			self:stopRun(string.format("No way found (closest %d studs)", math.floor(math.min(left, self.legStartDist) + 0.5)))
+			return
+		end
+	elseif not (res and res.reached) then
+		self:stopRun(nil) -- (the "No way found" status stays)
+		return
+	end
 	self.drive = Drive.new(res.steps, self.body)
 	self.pilot = self.pilot or Pilot.new(E)
 	self.pilot.phone = Pilot.isPhone()
@@ -386,6 +410,7 @@ function AutoComplete:followFrame(dt)
 			self.offT = (self.offT or 0) + s.dt
 			if self.offT < AutoComplete.LOCK_OFF_TIME then pilot:apply({}, s.dt) return end
 		end
+		if not self.legFinal then self:nextPiece() return end
 		self:stopRun("Arrived")
 		return
 	end
@@ -400,6 +425,16 @@ function AutoComplete:followFrame(dt)
 		self:drawRoute(self.drive.index)
 		self:followStatus()
 	end
+end
+
+-- (3.30) the end of a piece toward a far target: pause and plan the next piece from here
+function AutoComplete:nextPiece()
+	local E = self.E
+	self.pilot:releaseAll()
+	self.following, self.selfPaused = false, true
+	self.replans, self.retries = 0, 0
+	E.modes:request("pause")
+	if not self:plan("Planning the next piece...") then self:stopRun(nil) end
 end
 
 -- (3.29) the drive gave up on a move. A missed landing or a fall: back to the frame the move started on (the TAS
