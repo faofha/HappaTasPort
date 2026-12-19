@@ -70,7 +70,7 @@ function Floors.of(part, maxSlope)
 	local a, b = up % 3 + 1, (up + 1) % 3 + 1
 	local c = cf.Position + n * half[up]
 	return { part = part, c = c, u = level(axes[a]), v = level(axes[b]), hu = half[a] * flatLen(axes[a]),
-		hv = half[b] * flatLen(axes[b]), y = c.Y, normal = n, truss = part:IsA("TrussPart") }
+		hv = half[b] * flatLen(axes[b]), y = c.Y, normal = n, truss = part:IsA("TrussPart"), th = half[up] * 2 * n.Y }
 end
 
 -- the top's height at (x, z)
@@ -103,6 +103,47 @@ function Floors.nearest(f, pos, margin)
 	local b = math.clamp(dx * f.v.X + dz * f.v.Z, -rv, rv)
 	local x, z = f.c.X + f.u.X * a + f.v.X * b, f.c.Z + f.u.Z * a + f.v.Z * b
 	return Vector3.new(x, Floors.heightAt(f, x, z), z)
+end
+
+-- the point of f's outline shrunk by margin closest to pos that is outside other's outline grown by clear (3.27: the
+-- floor under a block standing on it is no takeoff, the floor under a tower no landing); nil when other covers all of f
+function Floors.outside(f, other, pos, margin, clear)
+	local o = { c = other.c, u = other.u, v = other.v, hu = other.hu + clear, hv = other.hv + clear,
+		round = other.round and other.round + clear or nil }
+	local cands = {}
+	local dx, dz = pos.X - o.c.X, pos.Z - o.c.Z
+	if o.round then
+		local d = Vector3.new(dx, 0, dz)
+		if d.Magnitude < 1e-6 then d = Vector3.xAxis end
+		local w = o.c + d.Unit * (o.round + 0.01)
+		cands[1] = Vector3.new(w.X, pos.Y, w.Z)
+	else
+		-- (across each side of the grown outline, straight from pos)
+		local a, b = dx * o.u.X + dz * o.u.Z, dx * o.v.X + dz * o.v.Z
+		for _, sgn in ipairs({ 1, -1 }) do
+			local au, bv = sgn * (o.hu + 0.01), sgn * (o.hv + 0.01)
+			cands[#cands + 1] = Vector3.new(o.c.X + o.u.X * au + o.v.X * b, pos.Y, o.c.Z + o.u.Z * au + o.v.Z * b)
+			cands[#cands + 1] = Vector3.new(o.c.X + o.u.X * a + o.v.X * bv, pos.Y, o.c.Z + o.u.Z * a + o.v.Z * bv)
+		end
+	end
+	-- (and a grid over f, for an f that other covers on the side pos is on)
+	local m = margin or 0
+	local ru, rv = math.max(f.hu - m, 0), math.max((f.round or f.hv) - m, 0)
+	if f.round then ru = rv end
+	for i = -4, 4 do
+		for j = -4, 4 do
+			cands[#cands + 1] = f.c + f.u * (ru * i / 4) + f.v * (rv * j / 4)
+		end
+	end
+	local best, bestD = nil, math.huge
+	for _, c in ipairs(cands) do
+		local x = Floors.nearest(f, c, m)
+		if not Floors.inside(o, x, -1e-3) then
+			local d = Vector3.new(x.X - pos.X, 0, x.Z - pos.Z).Magnitude
+			if d < bestD then best, bestD = x, d end
+		end
+	end
+	return best
 end
 
 -- (separating axes of the two outlines: overlapping outlines have none)
@@ -216,6 +257,58 @@ function Map:scan(lo, hi, slice)
 		end
 		x = x + T
 	end
+end
+
+-- (3.27: ladders of plain parts. Rungs = floors stacked over each other with a space between each and the next that
+-- Roblox's ladder rule (world/trajectory/sense, Sense.ladderRule) can see: at least one of its rays (1/7 stud), fewer
+-- than 18. Three or more make a ladder; the sim decides whether it really climbs. A ladder leads to the floors beside
+-- its top (b.ladders): from LEAD_BELOW under its top rung to LEAD_ABOVE over it, within LEAD_GAP studs)
+Map.RUNG_SPACE_MIN, Map.RUNG_SPACE_MAX, Map.LADDER_RUNGS = 1 / 7, 17 / 7, 3
+Map.LEAD_BELOW, Map.LEAD_ABOVE, Map.LEAD_GAP = 3, 1.2, 2
+
+-- the ladders among the floors (worked out once): { c, u, v, hu, hv, y (the top rung's top), lo (the lowest rung's),
+-- normal, ladder = true, rungs }
+function Map:findLadders()
+	if self.ladderList then return self.ladderList end
+	local list, used = {}, {}
+	local cands = {}
+	for _, f in ipairs(self.floors) do
+		if f.th and not f.truss and not f.round then cands[#cands + 1] = f end
+	end
+	table.sort(cands, function(x, y) return x.y < y.y end)
+	for _, f in ipairs(cands) do
+		if not used[f] then
+			local chain, cur = { f }, f
+			while true do
+				local nxt = nil
+				for _, g in ipairs(self:near(cur, 0)) do
+					if g ~= cur and g.th and not g.truss and not g.round and not used[g] and Floors.gap(cur, g) <= 0 then
+						local space = (g.y - g.th) - cur.y
+						if space >= Map.RUNG_SPACE_MIN - 1e-6 and space <= Map.RUNG_SPACE_MAX + 1e-6 and (not nxt or g.y < nxt.y) then nxt = g end
+					end
+				end
+				if not nxt then break end
+				chain[#chain + 1] = nxt
+				cur = nxt
+			end
+			if #chain >= Map.LADDER_RUNGS then
+				local set = {}
+				for _, g in ipairs(chain) do used[g], set[g] = true, true end
+				local t = chain[#chain]
+				local L = { c = t.c, u = t.u, v = t.v, hu = t.hu, hv = t.hv, y = t.y, lo = chain[1].y, normal = Vector3.yAxis,
+					ladder = true, rungs = chain, part = t.part }
+				list[#list + 1] = L
+				for _, b in ipairs(self:near(L, Map.LEAD_GAP)) do
+					if not set[b] and b.y >= L.y - Map.LEAD_BELOW and b.y <= L.y + Map.LEAD_ABOVE and Floors.gap(L, b) <= Map.LEAD_GAP then
+						b.ladders = b.ladders or {}
+						b.ladders[#b.ladders + 1] = L
+					end
+				end
+			end
+		end
+	end
+	self.ladderList = list
+	return list
 end
 
 -- the floor of the part a ray straight down from pos hits within `below` studs (nil: none, or not a floor)

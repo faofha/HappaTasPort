@@ -91,7 +91,8 @@ function Route:edge(a, b)
 	if not row then row = {}; self.pairs[a] = row end
 	local e = row[b]
 	if e ~= nil then return e end
-	local step = Moves.link(a, b, a.c, self.body)
+	-- (from where the character arrived on a, toward the spot when b is the target's floor, 3.27)
+	local step = Moves.link(a, b, self.at and self.at[a] or a.c, self.body, b == self.goal and self.goalPos or nil)
 	-- (a walk with a wall in the way is tried as a jump: its variations and the ways round the wall)
 	if step and step.kind == "walk" and not Route.clearWalk(self.world, self.body, step.p, step.q) then step.kind = "jump" end
 	if step and step.kind ~= "walk" then
@@ -116,6 +117,7 @@ end
 -- runs the search to the end (inside a coroutine, it gives the frame back through slice like Sim.run)
 function Route:run(slice)
 	self.slice = slice
+	if self.map.findLadders then self.map:findLadders() end -- (3.27: ladders of plain parts, b.ladders)
 	local ws = math.max(self.body.walkSpeed or 16, 1e-3)
 	local goal, goalPos = self.goal, self.goalPos
 	-- (heap items: { floor, cost, at, from, nil, nil, pos } checked, or { floor, cost, nil, nil, a, nil, pos } a jump /
@@ -123,6 +125,7 @@ function Route:run(slice)
 	local greed = 1
 	self.sims = 0 -- (sims run by the search's moves: after PATIENCE of them it leans towards the target)
 	local cost, at, from, closed = { [self.start] = 0 }, {}, {}, {}
+	self.at = at
 	local order = {}
 	local heap = {}
 	local maxGap = Moves.reach(self.body, -50) + 1
@@ -174,7 +177,7 @@ function Route:run(slice)
 					if known ~= nil then
 						if known and reachable(a, known) then offer(n, moveCost(a, known, known.time), known.land, a, known) end
 					else
-						local link = Moves.link(a, n, a.c, self.body)
+						local link = Moves.link(a, n, at[a], self.body, n == goal and goalPos or nil)
 						if not link then
 							if not row then row = {}; self.pairs[a] = row end
 							row[n] = false

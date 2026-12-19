@@ -229,7 +229,7 @@ local TOPICS = {
 		.. "Every move on the route is tried first with the trajectory's own rules. A jump may start back, to the side, "
 		.. "late off the edge (to get under a headhitter) or let go of the key in the air. Walls in the way of a walk count.\n\n"
 		.. "When nothing plain works it tries a wrap round the part in the way (a block, a stickout, a cylinder; turned "
-		.. "sideways with shift lock for a tight one), and it climbs trusses. Cylinder tops count as floors.\n\n"
+		.. "sideways with shift lock for a tight one), and it climbs trusses and ladders made of parts. Cylinder tops count as floors.\n\n"
 		.. "Clear removes the target and the route.\n\n"
 		.. "It knows nothing about kill bricks, moving parts or buttons yet. When there is no way, it says how close it "
 		.. "got." },

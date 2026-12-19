@@ -103,4 +103,60 @@ function Sense.ladder(world, p, n, len, t)
 	return nil
 end
 
+-- ------------------------------------------------------------------------------------------------ ladders of plain parts
+-- (3.27: Roblox's ladder rule, as a ray tool for the humanoid shows it: RAYS rays along the facing from the root, LEN
+-- long, every STEP studs from BASE under it. A truss hit by any of them is a ladder; otherwise a ray counts when it hits
+-- within NEAR. With first = the lowest counting ray, space = the first one above it that doesn't count, second = the
+-- next counting one above that: a ladder when first is 4 .. 17 and there is a space fewer than 18 rays up, or first is
+-- 1 .. 3 and a second follows a space fewer than 18 rays up. Not asked while Jumping)
+Sense.RUNG_RAYS, Sense.RUNG_STEP, Sense.RUNG_BASE, Sense.RUNG_LEN, Sense.RUNG_NEAR = 27, 1 / 7, -2.7, 1.05, 0.7
+
+-- a ladder in front of the root along look: { hit (the lowest counting ray's), truss? (a truss was hit: the truss
+-- rules apply) }, nil when the rays see none
+function Sense.ladderRule(world, pos, look, t)
+	local effect = world.effect
+	local d = look * Sense.RUNG_LEN
+	local hits, low = {}, nil
+	for j = 1, Sense.RUNG_RAYS do
+		local r = world.ray(pos + UP * (j * Sense.RUNG_STEP + Sense.RUNG_BASE), d, t)
+		if r and r.part then
+			local e = effect and effect(r.part)
+			if e and e.kind == "truss" then return { hit = r, truss = true, e = e } end
+			if (r.dist or 0) <= Sense.RUNG_NEAR + 1e-6 then
+				hits[j] = true
+				low = low or r
+			end
+		end
+	end
+	local first, space, second = 0, 0, 0
+	for k = 1, Sense.RUNG_RAYS do
+		if first == 0 and hits[k] then first = k end
+		if first ~= 0 and space == 0 and not hits[k] then space = k end
+		if space ~= 0 and second == 0 and hits[k] then second = k end
+	end
+	local ok = (first > 3 and first < 18 and space ~= 0 and space - first < 18)
+		or (first >= 1 and first <= 3 and second ~= 0 and space - first < 18)
+	if not ok then return nil end
+	return { hit = low }
+end
+
+-- the height of a plain ladder's top in front of the root: rays along look every STEP up from the rule's lowest one,
+-- until no counting hit for 18 of them (the rule's longest space); the last counting ray's height
+function Sense.ladderTop(world, pos, look, t)
+	local d = look * Sense.RUNG_LEN
+	local y = pos.Y + Sense.RUNG_BASE + Sense.RUNG_STEP
+	local last, miss = y, 0
+	for _ = 1, 2000 do
+		local r = world.ray(Vector3.new(pos.X, y, pos.Z), d, t)
+		if r and r.part and (r.dist or 0) <= Sense.RUNG_NEAR + 1e-6 then
+			last, miss = y, 0
+		else
+			miss = miss + 1
+			if miss >= 18 then break end
+		end
+		y = y + Sense.RUNG_STEP
+	end
+	return last
+end
+
 return Sense

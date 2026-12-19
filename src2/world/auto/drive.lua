@@ -14,6 +14,9 @@ local Sim = import("world/trajectory/sim")
 local Drive = {}
 Drive.__index = Drive
 Drive.RUNUP = 2 -- (studs of running start before a takeoff)
+Drive.CORRECT, Drive.CORRECT_DONE = 0.4, 0.1 -- (3.27: studs off a shift-lock run-in's line before a diagonal key
+-- steers back, and how close it comes before the straight key again: no key flipping every few frames)
+Drive.JOIN = 0.8 -- (3.27: studs before the takeoff an easy move's run-in may be joined, at the least)
 Drive.ARRIVE = 0.6 -- (studs from a point that count as there)
 Drive.WALK_TURN = math.rad(45) -- (W only while the camera is this close to the way to go)
 Drive.ALIGN = math.rad(8) -- (lined up: the camera this close to the move's direction)
@@ -68,7 +71,7 @@ function Drive:enter(i)
 	self.step = step
 	self.legFrom, self.best, self.bestT, self.offT = nil, math.huge, 0, 0
 	self.settle, self.lineT, self.clock, self.fresh, self.airborne, self.lined = 0, 0, nil, false, false, false
-	self.face, self.rec, self.leg = nil, nil, 1
+	self.face, self.rec, self.leg, self.correcting = nil, nil, 1, false
 	if not step then return end
 	if step.kind == "walk" then
 		self.phase = "walk"
@@ -136,6 +139,12 @@ function Drive:frame(s, dt)
 	local r, dir, face = self.rec, self.dir, self.face
 	if phase == "approach" and self.leg == 1 then
 		local target = self.runup
+		-- (3.27: an easy running move joins its line beside the character, not back at the run-up point: walking back
+		-- and turning round to run at it again was seen live)
+		if r.run and not self.tightNow then
+			local a0 = math.clamp((pos - r.p):Dot(dir), -Drive.RUNUP, -Drive.JOIN)
+			target = Floors.nearest(step.from, r.p + dir * a0, 0)
+		end
 		local d = flat(target - pos)
 		-- (an easy running move already behind its takeoff and facing it: no need to walk back to the run-up point)
 		local along = (pos - r.p):Dot(dir)
@@ -194,7 +203,16 @@ function Drive:frame(s, dt)
 		if why then return self:fail("replan", why, s) end
 		local want = unit(r.p + dir * (along + 1.5) - pos, dir)
 		if face then
-			local w, a, sk, d = Sim.keysFor(want, face)
+			-- (the straight key along the line; a diagonal back toward it only once off by CORRECT)
+			local off = flat((pos - r.p) - dir * along)
+			local e = off.Magnitude
+			if self.correcting then
+				if e < Drive.CORRECT_DONE then self.correcting = false end
+			elseif e > Drive.CORRECT then
+				self.correcting = true
+			end
+			local go = (self.correcting and e > 1e-6) and (dir - off.Unit).Unit or dir
+			local w, a, sk, d = Sim.keysFor(go, face)
 			return cmd(face, w, a, sk, d, false, true)
 		end
 		return cmd(want, angle(s.look, want) <= Drive.WALK_TURN and not s.shiftLocked)
@@ -209,10 +227,16 @@ function Drive:frame(s, dt)
 			and math.abs(pos.Y - (Floors.heightAt(to, pos.X, pos.Z) + self.ground)) <= Drive.LAND_Y
 	end
 	if onFloor and (self.airborne or (clock > 0 and landed() and not Floors.inside(step.from, pos, 0))) then
-		if not landed() then return self:fail("replan", "missed the landing", s) end
-		if self.index >= #self.steps then return self:fail("arrived", nil, s) end
-		self:enter(self.index + 1)
-		return nil
+		-- (3.27: a ladder of parts: over the top the body may touch down on the top rung's edge for a frame, short of
+		-- b, then walk on (live). The move's keys go on; still stuck after its time + AIR_SLACK)
+		if not landed() and step.ladder and (s.pos.Y - self.ground) >= step.ladder.y - Drive.LAND_Y then
+			self.airborne = false
+		elseif not landed() then return self:fail("replan", "missed the landing", s)
+		elseif self.index >= #self.steps then return self:fail("arrived", nil, s)
+		else
+			self:enter(self.index + 1)
+			return nil
+		end
 	end
 	if clock > (step.time or 1) + Drive.AIR_SLACK then return self:fail("replan", "stuck", s) end
 	local script = r.script or {}

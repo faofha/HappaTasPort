@@ -303,6 +303,39 @@ do
 	clear()
 end
 
+section("a tall block standing on the floor, and down from it (3.27)")
+do
+	-- (the floor under a block is no takeoff: before, the takeoff was put inside the block and every jump was skipped.
+	-- R6 only needs the torso over the top, the hips lift the body the rest: about 9 studs, live 8 was jumped onto)
+	for _, h in ipairs({ 6, 8 }) do
+		local s = part("S", Vector3.new(30, 1, 10), Vector3.new(0, Y, 0))
+		local b = part("B", Vector3.new(4, h, 6), Vector3.new(6, top(s) + h / 2, 0))
+		local r = plan(map(), s, Vector3.new(-5, top(s), 0), b, Vector3.new(6, top(b), 0))
+		eq(r and r.reached, true, h .. " studs tall: reached")
+		eq(r and kinds(r), "jump,walk", h .. " studs tall: one jump")
+		local st = r and r.steps[1]
+		check(st and not (math.abs(st.p.X - 6) < 2 + 0.5 and math.abs(st.p.Z) < 3 + 0.5), h .. " studs tall: the takeoff isn't under the block")
+		-- (and back down onto the floor it stands on: the landing isn't under the block either)
+		local r2 = plan(map(), b, Vector3.new(6, top(b), 0), s, Vector3.new(-5, top(s), 0))
+		eq(r2 and r2.reached, true, h .. " studs tall: down again")
+		local land = r2 and r2.steps[1] and r2.steps[1].land
+		check(land and not (math.abs(land.X - 6) < 2 and math.abs(land.Z) < 3), h .. " studs tall: lands beside the block")
+		clear()
+	end
+	-- (too tall for the torso to clear: still no way)
+	local s = part("S", Vector3.new(30, 1, 10), Vector3.new(0, Y, 0))
+	local b = part("B", Vector3.new(4, 10, 6), Vector3.new(6, top(s) + 5, 0))
+	local r = plan(map(), s, Vector3.new(-5, top(s), 0), b, Vector3.new(6, top(b), 0))
+	eq(r and r.reached, false, "10 studs tall: no way")
+	clear()
+	-- (a platform 8 higher across a gap, not standing on anything)
+	s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	b = part("B", Vector3.new(6, 1, 6), Vector3.new(7, Y + 8, 0))
+	r = plan(map(), s, Vector3.new(-1, top(s), 0), b, Vector3.new(7, top(b), 0))
+	eq(r and r.reached, true, "a platform 8 higher across a 1-stud gap: reached")
+	clear()
+end
+
 section("the line")
 do
 	local s = part("S", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))

@@ -54,6 +54,10 @@ Sim.COYOTE = States.JUMP_MAX_OFF_FLOOR
 -- studs above the top it steps over. A jump off it: the jump speed at 45 degrees out and up, half the climbing speed
 -- moved from out to up)
 Sim.CLIMB_DELAY, Sim.CLIMB_K, Sim.CLIMB_OVER = 0, 0.7, 2.4
+-- (3.27, a ladder of plain parts, live 2026-12-15 at 165 FPS: climbed at 11.2 stud/s (0.7 x 16, as a truss), the
+-- climb ended with the root 2.0 over the top rung's top (Roblox's rule no longer sees a ladder), then it stood on the
+-- tower behind. Sense.ladderTop is the last ray that hit, up to a ray's spacing under the rung's top: half of it added)
+Sim.PLAIN_OVER = 2.0
 -- a script's walk the way the follower can make it (Auto Complete): without shift lock the walk direction is the camera's
 -- and the camera turns at most SCRIPT_TURN a second; with shift lock (`face`) the walk is one of the 8 W / A / S / D
 -- directions around the facing, switched at once like keys
@@ -483,7 +487,7 @@ function Sim.run(st, input, world, opts)
 					end
 					vel = Vector3.new(hvC.X, vy, hvC.Z)
 					pos = Vector3.new(np.X, ny, np.Z)
-					if climb and pos.Y >= climb.top + Sim.CLIMB_OVER then
+					if climb and pos.Y >= climb.top + (climb.plain and Sim.PLAIN_OVER or Sim.CLIMB_OVER) then
 						vel, climb = -climb.n * ws, nil
 						hs.state, hs.timer = "Freefall", 0
 					end
@@ -573,6 +577,23 @@ function Sim.run(st, input, world, opts)
 							local rn = r and r.normal and flat(r.normal)
 							if rn and rn.Magnitude > 1e-6 then nn = rn.Unit end
 							if r then grab(nn, e, r.pos - UP * (r.pos.Y - posStart.Y), Sim.CLIMB_K * ws) end
+						end
+					end
+					-- (3.27: a ladder of plain parts, Roblox's ladder rule along the facing, Sense.ladderRule: asked only with
+					-- something in front (a wall touched or seen ahead), walking the way the body faces, not while Jumping;
+					-- its top is the highest rung the rays reach, stepped over like a truss's)
+					if not climb and ladderNow and grabWait <= 1e-9 and hs.state ~= "Jumping" and target.Magnitude > 1e-6
+						and (wallN or (ahead and ahead.part)) then
+						local lk = lookFlat()
+						if target.Unit:Dot(lk) > 0.5 then
+							local L = Sense.ladderRule(world, posStart, lk, t)
+							if L and not L.truss and L.hit then
+								local nn = L.hit.normal and flat(L.hit.normal)
+								nn = (nn and nn.Magnitude > 1e-6) and nn.Unit or -lk
+								local hp = L.hit.pos
+								grab(nn, { top = Sense.ladderTop(world, posStart, lk, t) + Sense.RUNG_STEP / 2 }, Vector3.new(hp.X, posStart.Y, hp.Z), Sim.CLIMB_K * ws)
+								climb.plain = true
+							end
 						end
 					end
 					-- the truss just jumped off is grabbed again when its face is back within reach (live 0.05 s after
