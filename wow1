@@ -1,4 +1,4 @@
--- TASpectrum V3.31 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.32 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.31",
-		LABEL = "V3.31",
+		VERSION = "3.32",
+		LABEL = "V3.32",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -15109,7 +15109,7 @@ __mods["world/auto/pilot"] = function(import)
 		return Touch.wanted(Env.svc("UserInputService")) or Env.keypress == nil
 	end
 	function Pilot.new(E)
-		return setmetatable({ E = E, held = {}, recent = {}, tapT = nil, waitT = 0, wanted = nil, phone = Pilot.isPhone() },
+		return setmetatable({ E = E, held = {}, recent = {}, tapT = nil, pendT = nil, phone = Pilot.isPhone() },
 			Pilot)
 	end
 	function Pilot:moveHeld()
@@ -15159,21 +15159,19 @@ __mods["world/auto/pilot"] = function(import)
 			self.tapT = self.tapT + dt
 			if self.tapT >= Pilot.TAP - 1e-9 then self:send("LeftShift", false); self.held.LeftShift, self.tapT = nil, nil end
 		end
-		local want = c.shiftLock == true
-		if want ~= self.wanted then self.wanted, self.waitT = want, math.huge end
-		if want ~= self:shiftLocked() then
-			self.waitT = self.waitT + dt
-			if self.waitT >= Pilot.RETRY and not self.tapT and on then
-				self:send("LeftShift", true)
-				self.held.LeftShift, self.tapT, self.waitT = true, 0, 0
-			end
-		else
-			self.waitT = 0
+		local now = self:shiftLocked()
+		if self.pendT then
+			self.pendT = self.pendT + dt
+			if now ~= self.pendFrom or self.pendT >= Pilot.RETRY - 1e-9 then self.pendT = nil end
+		end
+		if (c.shiftLock == true) ~= now and not self.pendT and not self.tapT and on then
+			self:send("LeftShift", true)
+			self.held.LeftShift, self.tapT, self.pendT, self.pendFrom = true, 0, 0, now
 		end
 	end
 	function Pilot:releaseAll()
 		for name in pairs(self.held) do self:send(name, false) end
-		self.held, self.tapT, self.wanted = {}, nil, nil
+		self.held, self.tapT = {}, nil
 		if self.phone then self:moveHeld() end
 	end
 	function Pilot:turn(look, dt, pivot)
@@ -15379,6 +15377,7 @@ __mods["world/autocomplete"] = function(import)
 		return true
 	end
 	function AutoComplete:noLock()
+		if Pilot.isPhone() then return true end
 		local ok, v = pcall(function() return Env.svc("Players").LocalPlayer.DevEnableMouseLock end)
 		if ok and v == false then return true end
 		local ok2, mode = pcall(function() return UserSettings():GetService("UserGameSettings").ControlMode end)
@@ -22460,6 +22459,7 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = "V3.32", bullets = { "Auto Complete: shift lock tapped once, none on phones" } },
 		{ heading = "V3.31", bullets = { "Auto Complete: planning dots, a time limit, phones plan lighter" } },
 		{ heading = "V3.30", bullets = { "Auto Complete: far targets planned piece by piece" } },
 		{ heading = "V3.29", bullets = { "Auto Complete: a missed landing is rewound and tried again" } },
@@ -22712,6 +22712,7 @@ __mods["ui/win/helptext"] = function(import)
 			.. "(the TAS keeps no failed try) and tries it again lined up; too many tries in a row and it stops.\n\nA spot more than 200 studs away is "
 			.. "reached a piece at a time: it plans the next 200 studs toward it, follows that, then plans again from there. A search that runs "
 			.. "longer than 2 s of planning follows the best part it found and plans again from there.\n\n"
+			.. "Shift lock is switched with one LeftShift tap at a time; phones plan without shift-lock moves.\n\n"
 			.. "Keep the Roblox window active while it plays (it waits when you switch away). Stop (the Start button), a pause "
 			.. "or any key you press hands control back.\n\n"
 			.. "Every move on the route is tried first with the trajectory's own rules. A jump may start back, to the side, "

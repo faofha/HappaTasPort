@@ -65,6 +65,30 @@ do
 	p:releaseAll()
 end
 
+section("never a second tap while the first one hasn't shown yet (PR 5)")
+do
+	M.inputLog = {}
+	M.mouseIcon = ""
+	local p = Pilot.new(E)
+	p:apply(cmd({ shiftLock = true }), 1 / 60)
+	eq(logOf("keypress", 0xA0), 1, "tapped for on")
+	-- (the route changes its mind and back while the tap is down; the game is slow to show the change)
+	p:apply(cmd({ shiftLock = false }), 1 / 60)
+	p:apply(cmd({ shiftLock = true }), 1 / 60)
+	for _ = 1, 12 do p:apply(cmd({ shiftLock = true }), 1 / 60) end
+	eq(logOf("keyrelease", 0xA0), 1, "the tap was let go")
+	eq(logOf("keypress", 0xA0), 1, "no second tap 0.25 s after the first (it would switch it back)")
+	for _ = 1, 30 do p:apply(cmd({ shiftLock = true }), 1 / 60) end
+	eq(logOf("keypress", 0xA0), 2, "tried again once RETRY passed without a change")
+	-- (a change that shows: the next tap the route wants goes at once)
+	M.mouseIcon = "rbxasset://textures/MouseLockedCursor.png"
+	for _ = 1, 8 do p:apply(cmd({ shiftLock = true }), 1 / 60) end
+	p:apply(cmd({ shiftLock = false }), 1 / 60)
+	eq(logOf("keypress", 0xA0), 3, "once it changed, the next tap isn't held back")
+	M.mouseIcon = ""
+	p:releaseAll()
+end
+
 section("camera turn")
 do
 	local cam = workspace.CurrentCamera

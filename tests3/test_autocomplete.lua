@@ -403,6 +403,15 @@ do
 	M.steps(2)
 end
 
+section("no shift-lock moves planned on a phone (PR 5)")
+do
+	local uis = M.services.UserInputService
+	eq(E.auto:noLock(), false, "a PC may use shift lock")
+	uis.TouchEnabled, uis.KeyboardEnabled, uis.PreferredInput = true, false, Enum.PreferredInput.Touch
+	eq(E.auto:noLock(), true, "a phone has no shift lock")
+	uis.TouchEnabled, uis.KeyboardEnabled, uis.PreferredInput = false, true, nil
+end
+
 section("no target / no floor")
 do
 	E.auto:clear()

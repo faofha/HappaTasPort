@@ -218,6 +218,7 @@ end
 
 -- true when shift lock can't be used in this game (or the player's settings turned it off)
 function AutoComplete:noLock()
+	if Pilot.isPhone() then return true end -- (3.32: phones have no shift lock, and without keypress it can't be switched)
 	local ok, v = pcall(function() return Env.svc("Players").LocalPlayer.DevEnableMouseLock end)
 	if ok and v == false then return true end
 	local ok2, mode = pcall(function() return UserSettings():GetService("UserGameSettings").ControlMode end)

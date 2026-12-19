@@ -229,6 +229,7 @@ local TOPICS = {
 		.. "(the TAS keeps no failed try) and tries it again lined up; too many tries in a row and it stops.\n\nA spot more than 200 studs away is "
 		.. "reached a piece at a time: it plans the next 200 studs toward it, follows that, then plans again from there. A search that runs "
 		.. "longer than 2 s of planning follows the best part it found and plans again from there.\n\n"
+		.. "Shift lock is switched with one LeftShift tap at a time; phones plan without shift-lock moves.\n\n"
 		.. "Keep the Roblox window active while it plays (it waits when you switch away). Stop (the Start button), a pause "
 		.. "or any key you press hands control back.\n\n"
 		.. "Every move on the route is tried first with the trajectory's own rules. A jump may start back, to the side, "
