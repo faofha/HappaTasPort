@@ -22,6 +22,9 @@ Route.PENALTY = { walk = 0, jump = 0.25, fall = 0.1, climb = 0.3, wrap = 3 } -- 
 -- 900 small blocks and 1920 sims of ~5 ms each, 20 s of planning)
 Route.PATIENCE = 200
 Route.GREED = 2
+Route.TIME_LIMIT = 2 -- (3.31: seconds of planning (slice time, not frames); past it the search stops and the route goes to the
+-- explored floor closest to the target, marked timedOut: the follower takes it as a part of the way, like Baritone's
+-- best-so-far path after its 2000 ms timeout)
 
 local function flatDist(a, b) return Vector3.new(b.X - a.X, 0, b.Z - a.Z).Magnitude end
 
@@ -127,6 +130,8 @@ function Route:run(slice)
 	local cost, at, from, closed = { [self.start] = 0 }, {}, {}, {}
 	self.at = at
 	local order = {}
+	self.order = order -- (3.31: the floors finished so far, in order: the planning dots)
+	local timedOut = false
 	local heap = {}
 	local maxGap = Moves.reach(self.body, -50) + 1
 	local function moveCost(a, step, time) return cost[a] + flatDist(at[a], step.p) / ws + time + (Route.PENALTY[step.kind] or 0) end
@@ -145,6 +150,7 @@ function Route:run(slice)
 	push(heap, { self.start, 0, self.startPos, nil, nil, nil, self.startPos }, flatDist(self.startPos, goalPos) / ws)
 	local reached = false
 	while #heap > 0 do
+		if slice and (slice.spent or 0) > Route.TIME_LIMIT then timedOut = true break end
 		local item = pop(heap)
 		local b = item[1]
 		if closed[b] then
@@ -220,7 +226,8 @@ function Route:run(slice)
 	steps[#steps + 1] = { kind = "walk", from = last, to = last, at = at[last], p = at[last], q = endPos,
 		time = flatDist(at[last], endPos) / ws, land = endPos }
 	Recipes.tighten(steps, self.body, self.world, slice) -- (which jumps the follower lines up for)
-	self.result = { reached = reached, steps = steps, closest = reached and 0 or (endPos - goalPos).Magnitude }
+	self.result = { reached = reached, steps = steps, closest = reached and 0 or (endPos - goalPos).Magnitude,
+		timedOut = timedOut or nil }
 	return true
 end
 

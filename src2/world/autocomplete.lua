@@ -21,6 +21,9 @@ local Touch = import("ui/touch")
 local AutoComplete = { name = "autocomplete", order = 71 }
 AutoComplete.__index = AutoComplete
 AutoComplete.BUDGET = 0.003 -- (seconds of planning per frame)
+AutoComplete.BUDGET_PHONE = 0.0015 -- (3.31: on a phone)
+AutoComplete.MAX_DOTS = 64 -- (3.31: planning dots shown at most)
+AutoComplete.DOTS_EVERY = 0.1 -- (3.31: seconds between redraws of the dots)
 AutoComplete.MARGIN = 60 -- (studs the scanned box reaches past the start and the target)
 AutoComplete.PICK_RANGE = 1000
 AutoComplete.DOT_TIME = 0.4 -- (seconds per step of the "Pathfinding." dots)
@@ -250,7 +253,9 @@ function AutoComplete:plan(status)
 	self.model = E.char.model
 	self:setStatus(status or "Planning...", true)
 	local opts = { noLock = self:noLock() }
-	self.slice = { sliceEnd = 0 }
+	self.slice = { sliceEnd = 0, spent = 0 }
+	self.budget = Pilot.isPhone() and AutoComplete.BUDGET_PHONE or AutoComplete.BUDGET
+	self.dotsT = nil
 	local slice = self.slice
 	self.co = coroutine.create(function()
 		map:scan(lo, hi, slice)
@@ -268,6 +273,7 @@ function AutoComplete:plan(status)
 		-- (a piece: to the scanned floor's point closest to the target)
 		local goalPos = final and target or Floors.nearest(goalFloor, target, 0)
 		local search = Route.new(map, startFloor, startPos, goalFloor, goalPos, body, E.trajectory:world(), opts)
+		self.search = search
 		search:run(slice)
 		return search.result
 	end)
@@ -291,17 +297,20 @@ function AutoComplete:step(dt)
 		return
 	end
 	local t0 = os.clock()
-	self.slice.sliceEnd = t0 + AutoComplete.BUDGET
+	self.slice.sliceEnd = t0 + (self.budget or AutoComplete.BUDGET)
 	local ok, res = coroutine.resume(co)
 	self.lastSlice = os.clock() - t0
+	self.slice.spent = (self.slice.spent or 0) + self.lastSlice
 	if not ok then
 		if self.running then self:stopRun("Planning failed") else self:stop(); self:setStatus("Planning failed") end
 		warn("TASpectrum Auto Complete: " .. tostring(res))
 		return
 	end
-	if coroutine.status(co) ~= "dead" then return end
+	if coroutine.status(co) ~= "dead" then self:drawDots() return end
 	self:stop()
 	self.route = res
+	-- (3.31: searched too long: the best part found so far, followed like a piece toward a far target)
+	if res and res.timedOut and self.running then self.legFinal = false end
 	if not res then
 		self:setStatus("No way found")
 	elseif not self.legFinal and self.running then
@@ -500,9 +509,34 @@ function AutoComplete:stopRun(status, noPause)
 end
 
 -- stops planning (the route found so far is not kept)
+-- (3.31) the planning dots: where the character would stand on the floors the search has finished, at most MAX_DOTS
+-- (spread over all of them), redrawn every DOTS_EVERY s, as short upright strokes in the jump colour
+function AutoComplete:drawDots()
+	local s = self.search
+	local t = self.planT or 0
+	if not (s and s.order and s.at) or (self.dotsT and t - self.dotsT < AutoComplete.DOTS_EVERY) then return end
+	local d = self:canvas()
+	if not d then return end
+	self.dotsT = t
+	local order, n = s.order, #s.order
+	local every = math.max(1, math.ceil(n / AutoComplete.MAX_DOTS))
+	local up = Vector3.new(0, (self.body and self.body.ground or 3), 0)
+	local tall = Vector3.new(0, 0.6, 0)
+	local pts = {}
+	for i = n, 1, -every do
+		local p = s.at[order[i]]
+		if p then pts[#pts + 1] = p + up; pts[#pts + 1] = p + up + tall; pts[#pts + 1] = false end
+	end
+	local _, jump, th = self:colors()
+	d:line("autoDots", pts, jump, th, false)
+end
+
 function AutoComplete:stop()
 	self.co = nil
 	self.planning = false
+	self.lastOrder = self.search and self.search.order or nil -- (for the tests: what the dots were drawn from)
+	self.search = nil
+	if self.draw then self.draw:hide("autoDots") end
 	if self.off then self.off(); self.off = nil end
 	self:showOverlay(false)
 	self:publish()

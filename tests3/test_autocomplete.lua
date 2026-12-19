@@ -199,11 +199,11 @@ local AC = __T3("world/autocomplete")
 local function slowPlan()
 	E.auto.target = gridFar
 	putHome()
-	AC.BUDGET = 1e-6
+	AC.BUDGET, AC.BUDGET_PHONE = 1e-6, 1e-6
 	M.clockStep = 1e-4
 	return E.auto:start()
 end
-local function fastAgain() AC.BUDGET = 0.003; M.clockStep = 0 end
+local function fastAgain() AC.BUDGET, AC.BUDGET_PHONE = 0.003, 0.0015; M.clockStep = 0 end
 local function label(name)
 	local g = E.auto.gui
 	local l = g and g:FindFirstChild(name)
@@ -346,6 +346,61 @@ do
 	eq(E.auto.planning, false, "stopped")
 	eq(E.auto.status, "Character changed", "status")
 	E.auto:clear()
+end
+
+section("the planning dots: the floors the search has finished (PR 4)")
+do
+	-- (on the grid of blocks, a spot 30 studs past it: the search finishes every block before it gives up)
+	E.auto.target = gridFar + Vector3.new(30, 0, 0)
+	putHome()
+	E.char.hrp.CFrame = CFrame.new(40, Y + 0.5 + E.trajectory:start(false).ground, 0)
+	local step0 = M.clockStep
+	M.clockStep = 1e-4
+	local cap0 = AC.MAX_DOTS
+	AC.MAX_DOTS = 8 -- (a cap the test map goes past)
+	E.auto:start()
+	local most, frames = 0, 0
+	while E.auto.planning and frames < 2000 do
+		M.step(1 / 60)
+		frames = frames + 1
+		most = math.max(most, shown("autoDots"))
+	end
+	check(most > 0, "dots drawn while planning (" .. most .. ")")
+	check(most <= 8, "at most MAX_DOTS dots (" .. most .. ")")
+	check(#(E.auto.lastOrder or {}) > 8, "more floors finished than dots shown (" .. #(E.auto.lastOrder or {}) .. ")")
+	AC.MAX_DOTS = cap0
+	eq(shown("autoDots"), 0, "gone once the planning ends")
+	M.clockStep = step0
+	E.auto:stopRun("Stopped")
+	E.modes:request("idle")
+	M.steps(2)
+end
+
+section("a phone plans at most 1.5 ms a frame (PR 4)")
+do
+	local uis = M.services.UserInputService
+	uis.TouchEnabled, uis.KeyboardEnabled, uis.PreferredInput = true, false, Enum.PreferredInput.Touch
+	E.auto.target = gridFar
+	putHome()
+	local step0 = M.clockStep
+	M.clockStep = 1e-4
+	E.auto:start()
+	local worst, frames = 0, 0
+	while E.auto.planning and frames < 4000 do
+		M.step(1 / 60)
+		frames = frames + 1
+		worst = math.max(worst, E.auto.lastSlice)
+	end
+	check(worst <= AC.BUDGET_PHONE + 0.0003, "no frame plans longer than the phone budget (worst " .. string.format("%.4f", worst) .. " s)")
+	check(worst > AC.BUDGET_PHONE * 0.5, "and it uses it")
+	eq(E.auto.planning, false, "it finishes")
+	M.clockStep = step0
+	uis.TouchEnabled, uis.KeyboardEnabled, uis.PreferredInput = false, true, nil
+	E.auto:stopRun("Stopped")
+	E.modes:request("idle")
+	M.steps(2)
+	E.modes:setRun({}) -- (an empty run: the next section starts the character where it puts it)
+	M.steps(2)
 end
 
 section("no target / no floor")
