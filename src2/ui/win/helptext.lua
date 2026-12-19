@@ -220,6 +220,8 @@ local TOPICS = {
 		.. "Create mode, reads the parts around you and the spot, finds the easiest way there and draws it in the TAS "
 		.. "path's colours (walks in blue, jumps and falls in the jump colour).\n\nWhile it looks, \"Pathfinding...\" "
 		.. "shows at the bottom of the screen. Any key cancels it (on a phone, tap the screen twice).\n\n"
+		.. "On a phone it walks with the game's own movement instead of keys; tap the screen twice to stop it while it "
+		.. "plays. Its messages (Arrived, Stopped, No way found...) also show on the status line.\n\n"
 		.. "Then it plays the route with real key presses (W, A, S, D, Space), turning the camera smoothly, and records it "
 		.. "as a normal TAS, at normal speed even with the speed hack on. It stops to line up only before tight jumps.\n\n"
 		.. "Shift-lock wraps turn shift lock on and off by themselves. Knocked off the route or a missed landing: it plans "

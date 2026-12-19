@@ -152,4 +152,30 @@ do
 	p:releaseAll()
 end
 
+section("a phone: Humanoid:Move and Jump instead of keys (PR 1)")
+do
+	local uis = M.services.UserInputService
+	uis.PreferredInput = Enum.PreferredInput.Touch
+	M.inputLog = {}
+	local hum = E.char.hum
+	local p = Pilot.new(E)
+	eq(p.phone, true, "a touch device")
+	local calls = M.moveCalls
+	p:apply(cmd({ w = true }), 1 / 60)
+	eq(logOf("keypress", 0x57), 0, "no key press")
+	eq(hum.MoveDirection, Vector3.new(0, 0, -1), "W = forward along the camera")
+	p:apply(cmd({ w = true, d = true }), 1 / 60)
+	eq(M.moveCalls, calls + 2, "Move every frame (the game's controls write it every frame too)")
+	check((hum.MoveDirection - Vector3.new(1, 0, -1).Unit).Magnitude < 1e-6, "W + D")
+	eq(p.held.W, true, "held keys still kept")
+	p:apply(cmd({ space = true }), 1 / 60)
+	eq(hum.Jump, true, "Space = Jump")
+	eq(logOf("keypress", 0x20), 0, "no Space press")
+	p:releaseAll()
+	eq(hum.MoveDirection, Vector3.zero, "released: no move")
+	eq(hum.Jump, false, "released: no jump")
+	uis.PreferredInput = nil
+	eq(Pilot.new(E).phone, false, "a PC keeps keys")
+end
+
 finish()
