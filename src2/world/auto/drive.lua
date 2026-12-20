@@ -90,6 +90,7 @@ function Drive:enter(i)
 	self.dir = unit(r.dir or (r.aim - r.p), Vector3.xAxis)
 	for _, seg in ipairs(r.script or {}) do
 		if seg.face and flat(seg.face).Magnitude > 1e-6 then self.face = flat(seg.face).Unit break end
+		if seg.side and seg.cam then self.face = CamPlan.dir(CamPlan.yaw(seg.cam, 0)) break end -- (3.38: side on)
 	end
 	-- (a line-up first: a tight move, a shift-lock move, a standing jump)
 	self.tightNow = step.tight == true or self.face ~= nil or not r.run
@@ -286,6 +287,7 @@ function Drive:frame(s, dt)
 	-- 5 grabs and drops in 2.5 s)
 	if s.jumped and not seg.hop then space = false end -- (3.35: a wallhop's Space is the second jump)
 	face = (seg.face and flat(seg.face).Magnitude > 1e-6) and flat(seg.face).Unit or face
+	if seg.side and seg.cam then face = CamPlan.dir(CamPlan.yaw(seg.cam, clock)) end -- (3.38: side on, facing the camera)
 	if seg.cam and not face then
 		-- (3.37, a thread: the camera exactly on its plan every frame (the plan is the smooth part), the keys picked
 		-- around it the way the sim picks them)

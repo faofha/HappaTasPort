@@ -349,6 +349,8 @@ function Sim.run(st, input, world, opts)
 				if m and m.Magnitude > 1e-6 then
 					m = m.Unit
 					local fc = seg.face and flat(seg.face)
+					-- (3.38, side on: the body faces the camera on its plan (shift lock), the keys around it: A or D)
+					if seg.side and seg.cam then fc = CamPlan.dir(CamPlan.yaw(seg.cam, t0)) end
 					if seg.cam and not (fc and fc.Magnitude > 1e-6) then
 						-- (3.37, a thread: the camera follows its plan; the keys nearest the way to go around it)
 						local cd = CamPlan.dir(CamPlan.yaw(seg.cam, t0))
@@ -374,10 +376,11 @@ function Sim.run(st, input, world, opts)
 				move = m or Vector3.zero
 				target = (move.Magnitude > 1e-6 and move.Unit or Vector3.zero) * (ws * math.min(1, move.Magnitude))
 				wants = seg.jump or (seg.tap and t0 - seg.t < Sim.TAP_HOLD - 1e-9) or false
-				if seg.face and flat(seg.face).Magnitude > 1e-6 then
+				local segFace = (seg.side and seg.cam) and CamPlan.dir(CamPlan.yaw(seg.cam, t0)) or seg.face
+				if segFace and flat(segFace).Magnitude > 1e-6 then
 					if not climb then
 						local before = rot
-						rot = CFrame.lookAt(Vector3.zero, flat(seg.face).Unit)
+						rot = CFrame.lookAt(Vector3.zero, flat(segFace).Unit)
 						-- (3.35: a turn that widens the box into a wall leaves it there (a wallhop's legs land on the join
 						-- that way, live from turns 1.2 studs over it) but the walk may not take it deeper: the wall check
 						-- skips a part it starts in, so a walk leaning into the wall went through it. The wall: the one

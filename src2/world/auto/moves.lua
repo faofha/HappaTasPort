@@ -82,9 +82,11 @@ function Moves.link(a, b, from, body, toward)
 			if L.lo <= p.Y + (body.ground or 3) + 1 and L.y > p.Y + Moves.STEP_UP and Floors.gap(a, L) <= Moves.reach(body, 0) then ladder = L break end
 		end
 	end
-	if gap <= 0.5 and math.abs(rise) <= Moves.STEP_UP then
+	if b.truss and b.covered then
+		return nil -- (3.38: a block stands on its top: nothing lands there, the climb leads to the block, b.onTruss)
+	elseif gap <= 0.5 and math.abs(rise) <= Moves.STEP_UP then
 		kind = "walk"
-	elseif b.truss and rise > Moves.STEP_UP and gap <= Moves.reach(body, 0) then
+	elseif (b.truss or b.onTruss) and rise > Moves.STEP_UP and Floors.gap(a, b.onTruss or b) <= Moves.reach(body, 0) then
 		kind = "climb" -- (3.23: walk or jump onto the truss and climb it, however high)
 	elseif ladder then
 		kind = "climb"
@@ -108,7 +110,8 @@ function Moves.link(a, b, from, body, toward)
 	else
 		return nil
 	end
-	local step = { kind = kind, from = a, to = b, p = p, q = q, time = 0, ladder = ladder }
+	local step = { kind = kind, from = a, to = b, p = p, q = q, time = 0, ladder = ladder,
+		truss = (kind == "climb" and not ladder and b.onTruss) or nil }
 	if kind == "walk" then step.time = flat(q - p).Magnitude / math.max(body.walkSpeed or 16, 1e-3) end
 	return step
 end

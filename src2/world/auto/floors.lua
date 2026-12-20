@@ -270,6 +270,7 @@ end
 -- its top (b.ladders): from LEAD_BELOW under its top rung to LEAD_ABOVE over it, within LEAD_GAP studs)
 Map.RUNG_SPACE_MIN, Map.RUNG_SPACE_MAX, Map.LADDER_RUNGS = 1 / 7, 17 / 7, 3
 Map.LEAD_BELOW, Map.LEAD_ABOVE, Map.LEAD_GAP = 3, 1.2, 2
+Map.CAP_GAP = 0.1 -- (3.38: studs between a truss's top and the bottom of a block standing on it)
 
 -- the ladders among the floors (worked out once): { c, u, v, hu, hv, y (the top rung's top), lo (the lowest rung's),
 -- normal, ladder = true, rungs }
@@ -308,6 +309,16 @@ function Map:findLadders()
 						b.ladders = b.ladders or {}
 						b.ladders[#b.ladders + 1] = L
 					end
+				end
+			end
+		end
+	end
+	-- (3.38: a block standing on a truss's top: the truss leads to the block (b.onTruss), its own top is covered)
+	for _, t in ipairs(self.floors) do
+		if t.truss then
+			for _, g in ipairs(self:near(t, 0)) do
+				if g ~= t and not g.truss and g.th and math.abs((g.y - g.th) - t.y) <= Map.CAP_GAP and Floors.gap(t, g) <= 0 then
+					g.onTruss, t.covered = t, true
 				end
 			end
 		end
