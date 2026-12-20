@@ -1,4 +1,4 @@
--- TASpectrum V3.33 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.34 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.33",
-		LABEL = "V3.33",
+		VERSION = "3.34",
+		LABEL = "V3.34",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -4770,6 +4770,7 @@ __mods["world/character"] = function(import)
 		if self.hum then
 			local hum = self.hum
 			pcall(function() hum.AutoRotate = allowAutoRotate end)
+			self.ownAutoRotate = allowAutoRotate
 		end
 		self.E.cs:shiftlockRotation(allowAutoRotate)
 	end
@@ -11799,11 +11800,11 @@ __mods["world/physics"] = function(import)
 		for _, k in ipairs(KEYS) do s:set(k[1] .. "On", 0) end
 		self:applyVals(self:values())
 	end
-	local function holdProp(st, obj, f, prop, want)
+	local function holdProp(st, obj, f, prop, want, own)
 		local cur = obj[prop]
 		if not st.has[f] then
 			st.has[f], st.orig[f] = true, cur
-		elseif not same(cur, st.wrote[f]) then
+		elseif not same(cur, st.wrote[f]) and not (own ~= nil and same(cur, own)) then
 			st.orig[f] = cur
 		end
 		if not same(cur, want) then obj[prop] = want end
@@ -11828,7 +11829,9 @@ __mods["world/physics"] = function(import)
 				local want = vals[f]
 				if want ~= nil then
 					if BOOL[f] then want = want ~= 0 end
-					holdProp(st, hum, f, prop, want)
+					local ch, own = self.E.char, nil
+					if f == "ar" and ch and ch.hum == hum then own = ch.ownAutoRotate end
+					holdProp(st, hum, f, prop, want, own)
 				else
 					letGo(st, hum, f, prop)
 				end
@@ -22637,6 +22640,7 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = "V3.34", bullets = { "Auto Rotate stays on after Unload when a Test came first" } },
 		{ heading = "V3.33", bullets = { "Auto Complete: goes back before a death and avoids the part" } },
 		{ heading = "V3.32", bullets = { "Auto Complete: shift lock tapped once, none on phones" } },
 		{ heading = "V3.31", bullets = { "Auto Complete: planning dots, a time limit, phones plan lighter" } },
