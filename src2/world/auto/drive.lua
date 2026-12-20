@@ -10,6 +10,7 @@
 -- ================================================================================================
 local Floors = import("world/auto/floors")
 local Sim = import("world/trajectory/sim")
+local CamPlan = import("world/auto/camplan")
 local Recipes = import("world/auto/recipes")
 
 local Drive = {}
@@ -285,6 +286,15 @@ function Drive:frame(s, dt)
 	-- 5 grabs and drops in 2.5 s)
 	if s.jumped and not seg.hop then space = false end -- (3.35: a wallhop's Space is the second jump)
 	face = (seg.face and flat(seg.face).Magnitude > 1e-6) and flat(seg.face).Unit or face
+	if seg.cam and not face then
+		-- (3.37, a thread: the camera exactly on its plan every frame (the plan is the smooth part), the keys picked
+		-- around it the way the sim picks them)
+		local look = CamPlan.dir(CamPlan.yaw(seg.cam, clock))
+		local w, a, sk, d = Sim.camKeys(want, look)
+		local c = cmd(look, w, a, sk, d, space, false)
+		c.snap = true
+		return c
+	end
 	if face then
 		local w, a, sk, d = false, false, false, false
 		if want then w, a, sk, d = Sim.keysFor(want, face) end

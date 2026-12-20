@@ -168,4 +168,50 @@ do
 	clear()
 end
 
+section("drive and sim agree")
+do
+	local Drive = __T3("world/auto/drive")
+	local a, b = cage()
+	local world = E.trajectory:world()
+	local step = link(a, b)
+	local pts = Moves.check(step, body, world)
+	eq(step.recipe, "thread", "a thread to follow")
+	for _, dt in ipairs({ 1 / 60, 1 / 240 }) do
+		local d = Drive.new({ step }, body)
+		d.phase, d.clock, d.fresh = "script", 0, true
+		local script = step.script
+		local okKeys, okLook, okSnap, frames = true, true, true, 0
+		local look = CamPlan.dir(CamPlan.yaw(script[1].cam, 0))
+		local t = 0
+		while pts and t < pts.t[#pts] - 1e-9 do
+			-- (the body where the sim had it at this time: the nearest earlier point)
+			local k = 1
+			while pts.t[k + 1] and pts.t[k + 1] <= t + 1e-9 do k = k + 1 end
+			local pos = pts[k]
+			local c = d:frame({ pos = pos, look = look, onFloor = k == 1, vy = -1, shiftLocked = false }, dt)
+			if not c or not c.look then break end
+			frames = frames + 1
+			local seg = script[1]
+			for _, sg in ipairs(script) do if sg.t <= t + 1e-9 then seg = sg end end
+			local camDir = CamPlan.dir(CamPlan.yaw(seg.cam, t))
+			local tw = seg.toward - pos
+			local want = Vector3.new(tw.X, 0, tw.Z)
+			want = want.Magnitude > 1e-6 and want.Unit or nil
+			local w, aa, ss, dd = Sim.camKeys(want, camDir)
+			if c.w ~= w or c.a ~= aa or c.s ~= ss or c.d ~= dd then okKeys = false end
+			local cl = Vector3.new(c.look.X, 0, c.look.Z).Unit
+			if cl:Dot(camDir) < 1 - 1e-9 then okLook = false end
+			if c.snap ~= true or c.shiftLock == true then okSnap = false end
+			look = c.look
+			t = t + dt
+		end
+		local tag = dt == 1 / 60 and "60" or "240"
+		check(frames > 10, tag .. " FPS: followed for a while (" .. frames .. ")")
+		check(okKeys, tag .. " FPS: the same keys as the sim's rule")
+		check(okLook, tag .. " FPS: the camera on its plan")
+		check(okSnap, tag .. " FPS: set exactly each frame, no shift lock")
+	end
+	clear()
+end
+
 finish()
