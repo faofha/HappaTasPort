@@ -122,36 +122,50 @@ local function insidePoly(v, poly)
 	end
 	return true
 end
+-- (inside or on the edge: a corner on another outline's edge is where two outlines touch, a pinch with no room)
+local function onOrInside(v, poly)
+	for i = 1, #poly do
+		local a, b = poly[i], poly[i % #poly + 1]
+		local cr = (b.X - a.X) * (v.Z - a.Z) - (b.Z - a.Z) * (v.X - a.X)
+		if cr < -EPS then return false end
+	end
+	return true
+end
 
 -- up to k shortest paths from p to q round the polygons (flat, at p's height), each at most maxLen long
-function Gaps.paths(p, q, polys, k, maxLen)
+-- (slice: the planner's { sliceEnd }: yields once os.clock passes it, inside a coroutine)
+function Gaps.paths(p, q, polys, k, maxLen, slice)
 	local y = p.Y
 	local nodes = { Vector3.new(p.X, y, p.Z), Vector3.new(q.X, y, q.Z) }
 	for pi, poly in ipairs(polys) do
 		for _, c in ipairs(poly) do
 			local keep = true
 			for oi, other in ipairs(polys) do
-				if oi ~= pi and insidePoly(c, other) then keep = false break end
+				if oi ~= pi and onOrInside(c, other) then keep = false break end
 			end
 			if keep then nodes[#nodes + 1] = Vector3.new(c.X, y, c.Z) end
 		end
 	end
 	local n = #nodes
 	local vis = {}
+	local fl = {}
+	for i = 1, n do fl[i] = flat(nodes[i]) end
 	local function seen(i, j)
 		if i > j then i, j = j, i end
 		local key = i * 4096 + j
 		local v = vis[key]
 		if v == nil then
+			if slice and os.clock() > slice.sliceEnd then coroutine.yield() end
 			v = true
+			local a, b = fl[i], fl[j]
 			for _, poly in ipairs(polys) do
-				if crosses(flat(nodes[i]), flat(nodes[j]), poly) then v = false break end
+				if crosses(a, b, poly) then v = false break end
 			end
 			vis[key] = v
 		end
 		return v
 	end
-	local function dist(i, j) return (flat(nodes[i]) - flat(nodes[j])).Magnitude end
+	local function dist(i, j) return (fl[i] - fl[j]).Magnitude end
 	-- (Dijkstra from s to node 2, without the nodes in gone and the edges in cut)
 	local function shortest(s, gone, cut)
 		local d, prev, done = { [s] = 0 }, {}, {}

@@ -265,6 +265,7 @@ end
 Recipes.THREAD_PATHS = 3 -- (paths a takeoff at most)
 Recipes.THREAD_NUDGE = 0.3 -- (studs a corner moves out after a clip)
 Recipes.THREAD_RETRIES = 2 -- (retries a path at most)
+Recipes.WRAP_RESERVE = 8 -- (review: sims the threads leave for the wraps tried after them)
 Recipes.threadHook = nil -- (tests only: called with each path before its recipe is made)
 
 local function yawOf(u, v)
@@ -290,7 +291,7 @@ local function threadRecipe(p, aim, points, body)
 end
 
 -- the thread variations of a jump whose straight line is blocked, shortest first
-function Recipes.threads(step, body, world)
+function Recipes.threads(step, body, world, slice)
 	local a, b = step.from, step.to
 	local base = dirOf(step.p, step.q, flat(b.c - a.c))
 	local side = Vector3.new(-base.Z, 0, base.X)
@@ -304,7 +305,33 @@ function Recipes.threads(step, body, world)
 	if b.part then exclude[#exclude + 1] = b.part end
 	local okP, char = pcall(function() return game:GetService("Players").LocalPlayer.Character end)
 	if okP and char then exclude[#exclude + 1] = char end
-	local blockers = Gaps.blockers(step.p, step.q, feet, top, exclude)
+	local found = Gaps.blockers(step.p, step.q, feet, top, exclude)
+	-- (review: only what the flight passes at or under its feet: the straight jump's feet height over the part's
+	-- stretch of the line (lowest at the stretch's ends, the arc being highest in between) against the part's top)
+	local blockers = {}
+	local d = flat(step.q - step.p)
+	local dl = d.Magnitude
+	local rise = step.q.Y - step.p.Y
+	local disc = v * v - 2 * g * rise
+	local T = disc >= 0 and (v + math.sqrt(disc)) / g or nil
+	for _, part in ipairs(found) do
+		local cf, sz = part.CFrame, part.Size
+		local hy = math.abs(cf.RightVector.Y) * sz.X / 2 + math.abs(cf.UpVector.Y) * sz.Y / 2 + math.abs(cf.LookVector.Y) * sz.Z / 2
+		local keep = true
+		if T and dl > 1e-6 then
+			local u = d / dl
+			local ext = math.abs(cf.RightVector:Dot(u)) * sz.X / 2 + math.abs(cf.UpVector:Dot(u)) * sz.Y / 2
+				+ math.abs(cf.LookVector:Dot(u)) * sz.Z / 2
+			local mid = flat(part.Position - step.p):Dot(u)
+			local function feetAt(x)
+				local t = math.clamp(x / dl, 0, 1) * T
+				return step.p.Y + v * t - g * t * t / 2
+			end
+			local low = math.min(feetAt(mid - ext - Recipes.CLEAR), feetAt(mid + ext + Recipes.CLEAR))
+			keep = part.Position.Y + hy > low - 0.05
+		end
+		if keep then blockers[#blockers + 1] = part end
+	end
 	if #blockers == 0 then return {} end
 	local polys = {}
 	for _, part in ipairs(blockers) do polys[#polys + 1] = Gaps.footprint(part, Recipes.CLEAR) end
@@ -313,7 +340,7 @@ function Recipes.threads(step, body, world)
 		local p = Floors.nearest(a, step.p + side * k, M.EDGE)
 		local aim = step.q
 		local maxLen = M.reach(body, aim.Y - p.Y) + 1
-		for _, path in ipairs(Gaps.paths(p, aim, polys, Recipes.THREAD_PATHS, maxLen)) do
+		for _, path in ipairs(Gaps.paths(p, aim, polys, Recipes.THREAD_PATHS, maxLen, slice)) do
 			if #path.points > 2 then
 				if Recipes.threadHook then Recipes.threadHook(path) end
 				local key = {}
@@ -491,9 +518,10 @@ end
 -- points are returned
 function Recipes.find(step, body, world, slice, list)
 	local sims, miss, blocker = 0, nil, nil
-	local function try(rs)
+	local function try(rs, cap)
+		cap = cap or Recipes.MAX_SIMS
 		for i, r in ipairs(rs) do
-			if sims >= Recipes.MAX_SIMS then return nil end
+			if sims >= cap then return nil end
 			local pts, over, info = nil, false, nil
 			if r.technique or not miss or not r.when or string.find(" " .. r.when .. " ", " " .. miss .. " ", 1, true) then
 				pts, over, info = Recipes.run(step, r, body, world, slice)
@@ -503,7 +531,7 @@ function Recipes.find(step, body, world, slice, list)
 				-- (3.37: a thread that clipped a part: its corner nearest it moved out, run again)
 				if not pts and ran and r.name == "thread" then
 					local tries, cur = 0, r
-					while not pts and tries < Recipes.THREAD_RETRIES and sims < Recipes.MAX_SIMS do
+					while not pts and tries < Recipes.THREAD_RETRIES and sims < cap do
 						local hit = info and (info.wallPart or info.ceilingPart)
 						cur = hit and Recipes.threadRetry(cur, hit, body) or nil
 						if not cur then break end
@@ -534,7 +562,7 @@ function Recipes.find(step, body, world, slice, list)
 	-- (techniques only when nothing plain worked and something was in the way: going round it)
 	if not pts and blocker and step.kind ~= "fall" and step.kind ~= "climb" and step.kind ~= "hop" and blocker ~= step.from.part and blocker ~= step.to.part then
 		-- (3.37: threads between every blocker first, then the wrap round the one that was hit)
-		pts = try(Recipes.threads(step, body, world))
+		pts = try(Recipes.threads(step, body, world, slice), Recipes.MAX_SIMS - Recipes.WRAP_RESERVE)
 		if not pts then pts = try(Recipes.wraps(step, body, blocker, step.noLock)) end
 	end
 	step.sims = sims

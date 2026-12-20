@@ -155,4 +155,50 @@ do
 	clear()
 end
 
+section("footprints exactly touching close the gap (review)")
+do
+	-- (poles at z +-1.6, 1 wide, grown 1.1: the outlines meet on z = 0)
+	local a = part("PoleA", Vector3.new(1, 20, 1), Vector3.new(5, Y + 10, 1.6))
+	local b = part("PoleB", Vector3.new(1, 20, 1), Vector3.new(5, Y + 10, -1.6))
+	local polys = { Gaps.footprint(a, GROW), Gaps.footprint(b, GROW) }
+	local ps = Gaps.paths(p0, q0, polys, 3, 100)
+	local between, zeroLeg = false, false
+	for _, pa in ipairs(ps) do
+		for i = 1, #pa.points - 1 do
+			local u, v = pa.points[i], pa.points[i + 1]
+			if flat(v - u).Magnitude < 1e-6 then zeroLeg = true end
+			if math.abs(u.Z) < 1e-3 and u.X > 3 and u.X < 7 then between = true end
+		end
+	end
+	check(#ps > 0, "ways round the outside (" .. #ps .. ")")
+	check(not between, "none through the touching point")
+	check(not zeroLeg, "no zero-length legs")
+	clear()
+end
+
+section("spread over frames: yields when the slice is used up (review)")
+do
+	local polys = {}
+	for k = 1, 12 do
+		local pp = part("Pole", Vector3.new(0.5, 20, 0.5), Vector3.new(1 + k * 0.7, Y + 10, (k % 3 - 1) * 1.5))
+		polys[#polys + 1] = Gaps.footprint(pp, GROW)
+	end
+	local whole = Gaps.paths(p0, q0, polys, 3, 100)
+	local slice = { sliceEnd = -math.huge }
+	local yields, res = 0, nil
+	local co = coroutine.create(function() return Gaps.paths(p0, q0, polys, 3, 100, slice) end)
+	while true do
+		local ok, r = coroutine.resume(co)
+		check(ok, "runs (" .. tostring(r) .. ")")
+		if not ok or coroutine.status(co) == "dead" then res = r break end
+		yields = yields + 1
+		if yields > 100000 then break end
+	end
+	check(yields > 0, "yielded (" .. yields .. ")")
+	local same = res and #res == #whole
+	if same then for i = 1, #whole do if math.abs(res[i].len - whole[i].len) > 1e-9 then same = false end end end
+	check(same, "the same paths as in one go")
+	clear()
+end
+
 finish()

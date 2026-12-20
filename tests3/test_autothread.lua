@@ -168,6 +168,42 @@ do
 	clear()
 end
 
+section("a low bump the jump clears is no blocker (review)")
+do
+	local a = part("A", Vector3.new(4, 1, 4), Vector3.new(-1, Y - 0.5, 0))
+	local b = part("B", Vector3.new(4, 1, 4), Vector3.new(8, Y - 0.5, 0))
+	-- (1 stud high, mid-flight: the feet pass several studs above it)
+	part("Bump", Vector3.new(1, 1, 1), Vector3.new(3.5, Y + 0.5, 0))
+	local world = E.trajectory:world()
+	local step = link(a, b)
+	eq(#Recipes.threads(step, body, world), 0, "no detour round it")
+	clear()
+end
+
+section("threads leave the wraps some sims (review)")
+do
+	-- (one block in the way that a wrap goes round; every thread misses: the wraps still get their turn)
+	local a = part("A", Vector3.new(6, 1, 6), Vector3.new(-3, Y - 0.5, 0))
+	local b = part("B", Vector3.new(6, 1, 6), Vector3.new(4.5, Y - 0.5, 0))
+	part("Block", Vector3.new(1, 12, 2), Vector3.new(0.75, Y + 6, 0))
+	local world = E.trajectory:world()
+	local step = link(a, b)
+	local real = Recipes.threads
+	Recipes.threads = function(st, bd, w, lock)
+		local list = {}
+		for i = 1, 30 do
+			-- (straight back off the takeoff: lands nowhere)
+			list[i] = { name = "thread", p = st.p, aim = st.p - Vector3.xAxis * 20, dir = -Vector3.xAxis, run = true, technique = true,
+				script = { { t = 0, move = -Vector3.xAxis, tap = true } } }
+		end
+		return list
+	end
+	local pts = Moves.check(step, body, world)
+	Recipes.threads = real
+	check(pts ~= nil and step.recipe and step.recipe:sub(1, 4) == "wrap", "a wrap after the threads (" .. tostring(step.recipe) .. ", sims " .. tostring(step.sims) .. ")")
+	clear()
+end
+
 section("drive and sim agree")
 do
 	local Drive = __T3("world/auto/drive")
