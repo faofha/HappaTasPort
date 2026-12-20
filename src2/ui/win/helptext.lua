@@ -238,6 +238,8 @@ local TOPICS = {
 		.. "Space stays held, so the body lands on the hidden top and jumps again. Not on phones.\n\n"
 		.. "A gap too long for a jump beside such a wall is crossed with a few wallhops in a row along it (sideways "
 		.. "wallhops).\n\n"
+		.. "A jump blocked by several thin parts (poles) curves between them: the camera turns in smooth sweeps the "
+		.. "way a person turns it and the keys follow it, any of W, A, S and D. It is drawn like a wrap.\n\n"
 		.. "The plan is drawn in the world: walks and jumps in the TAS path's colours, falls orange, climbs purple, "
 		.. "wallhops pink, wraps teal. The move it is doing is thicker; a cross marks the goal.\n\n"
 		.. "While it plans, small marks show where it has looked. A red cross marks where a move failed or the "

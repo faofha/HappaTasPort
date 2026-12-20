@@ -140,7 +140,7 @@ do
 		return nil
 	end
 	-- (V3.1: the log is ui/updatelog, test_updatelog; the version 3.1)
-	eq(__T3("config").VERSION, "3.36", "version 3.36")
+	eq(__T3("config").VERSION, "3.37", "version 3.37")
 	eq(HelpText.WHATS_NEW, nil, "no What's new list in Help any more")
 	local start = topicById("start")
 	local u = start and start.body:find("unload TASpectrum first", 1, true)
