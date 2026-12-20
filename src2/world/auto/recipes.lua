@@ -11,6 +11,8 @@
 -- ================================================================================================
 local Floors = import("world/auto/floors")
 local Sim = import("world/trajectory/sim")
+local Gaps = import("world/auto/gaps")
+local CamPlan = import("world/auto/camplan")
 
 local Recipes = {}
 Recipes.MAX_SIMS = 24 -- (sims per move at most, every tier together)
@@ -255,6 +257,97 @@ function Recipes.wraps(step, body, blocker, noLock)
 	return list
 end
 
+-- ---------------------------------------------------------------- 3.37: threads
+-- (a jump curved between several blockers: Gaps finds the shortest ways between their footprints grown by CLEAR seen
+-- from above; the script walks toward each corner in turn while the camera turns the way a person turns it (CamPlan),
+-- the keys picked around the camera (the sim's `cam`). A run that clips a part moves the corner nearest it
+-- THREAD_NUDGE further out and runs again, THREAD_RETRIES times at most)
+Recipes.THREAD_PATHS = 3 -- (paths a takeoff at most)
+Recipes.THREAD_NUDGE = 0.3 -- (studs a corner moves out after a clip)
+Recipes.THREAD_RETRIES = 2 -- (retries a path at most)
+Recipes.threadHook = nil -- (tests only: called with each path before its recipe is made)
+
+local function yawOf(u, v)
+	local d = flat(v - u)
+	return math.atan2(d.X, d.Z)
+end
+
+-- the recipe that walks p .. points[2] .. points[#points] (aim) with the camera plan of those legs
+local function threadRecipe(p, aim, points, body)
+	local ws = math.max(body.walkSpeed or 16, 1e-3)
+	local script, corners, len = {}, {}, 0
+	for i = 1, #points - 1 do
+		local t = len / ws
+		if i > 1 then corners[#corners + 1] = { t = t, yaw = yawOf(points[i], points[i + 1]) } end
+		local to = i == #points - 1 and aim or points[i + 1]
+		script[i] = { t = t, toward = Vector3.new(to.X, p.Y, to.Z), tap = i == 1 or nil }
+		len = len + flat(points[i + 1] - points[i]).Magnitude
+	end
+	local cam = CamPlan.new(yawOf(points[1], points[2]), corners)
+	for _, sg in ipairs(script) do sg.cam = cam end
+	return { name = "thread", p = p, aim = aim, dir = dirOf(p, points[2], Vector3.zAxis), run = true, script = script,
+		technique = true, len = len, points = points }
+end
+
+-- the thread variations of a jump whose straight line is blocked, shortest first
+function Recipes.threads(step, body, world)
+	local a, b = step.from, step.to
+	local base = dirOf(step.p, step.q, flat(b.c - a.c))
+	local side = Vector3.new(-base.Z, 0, base.X)
+	local v = (body.jumpSpeed or 50) * Sim.JUMP_SCALE
+	local g = body.gravity or 196.2
+	local box = body.box or Vector3.new(2, 2, 1)
+	local feet = math.min(step.p.Y, step.q.Y) + 0.05
+	local top = math.max(step.p.Y, step.q.Y) + v * v / (2 * g) + (body.ground or 3) + box.Y / 2 + 0.5
+	local exclude = { workspace.CurrentCamera }
+	if a.part then exclude[#exclude + 1] = a.part end
+	if b.part then exclude[#exclude + 1] = b.part end
+	local okP, char = pcall(function() return game:GetService("Players").LocalPlayer.Character end)
+	if okP and char then exclude[#exclude + 1] = char end
+	local blockers = Gaps.blockers(step.p, step.q, feet, top, exclude)
+	if #blockers == 0 then return {} end
+	local polys = {}
+	for _, part in ipairs(blockers) do polys[#polys + 1] = Gaps.footprint(part, Recipes.CLEAR) end
+	local list, seen = {}, {}
+	for _, k in ipairs(Recipes.WRAP_SIDES) do
+		local p = Floors.nearest(a, step.p + side * k, M.EDGE)
+		local aim = step.q
+		local maxLen = M.reach(body, aim.Y - p.Y) + 1
+		for _, path in ipairs(Gaps.paths(p, aim, polys, Recipes.THREAD_PATHS, maxLen)) do
+			if #path.points > 2 then
+				if Recipes.threadHook then Recipes.threadHook(path) end
+				local key = {}
+				for _, pt in ipairs(path.points) do key[#key + 1] = string.format("%.2f,%.2f", pt.X, pt.Z) end
+				key = table.concat(key, ";")
+				if not seen[key] then
+					seen[key] = true
+					list[#list + 1] = threadRecipe(p, aim, path.points, body)
+				end
+			end
+		end
+	end
+	table.sort(list, function(x, y) return x.len < y.len end)
+	return list
+end
+
+-- the thread r with its corner nearest part moved THREAD_NUDGE further from it (nil: no corner to move)
+function Recipes.threadRetry(r, part, body)
+	local pts = r.points
+	if not pts or #pts < 3 then return nil end
+	local c = flat(part.Position)
+	local bi, bd = nil, math.huge
+	for i = 2, #pts - 1 do
+		local d = (flat(pts[i]) - c).Magnitude
+		if d < bd then bi, bd = i, d end
+	end
+	if not bi then return nil end
+	local out = flat(pts[bi]) - c
+	out = out.Magnitude > 1e-6 and out.Unit or Vector3.xAxis
+	local moved = table.clone(pts)
+	moved[bi] = pts[bi] + out * Recipes.THREAD_NUDGE
+	return threadRecipe(r.p, r.aim, moved, body)
+end
+
 -- ---------------------------------------------------------------- 3.35: the wallhop
 -- (measured live, R6, shift lock: walking into a wall made of two parts, one on top of the other (or one inside
 -- another), jumping, and turning the camera ~90 degrees while falling with the legs at the join: the turned torso's
@@ -407,6 +500,23 @@ function Recipes.find(step, body, world, slice, list)
 				-- (a takeoff inside something isn't run: it costs no sim and says nothing about the miss)
 				local ran = not (info and info.blocked)
 				if ran then sims = sims + 1 end
+				-- (3.37: a thread that clipped a part: its corner nearest it moved out, run again)
+				if not pts and ran and r.name == "thread" then
+					local tries, cur = 0, r
+					while not pts and tries < Recipes.THREAD_RETRIES and sims < Recipes.MAX_SIMS do
+						local hit = info and (info.wallPart or info.ceilingPart)
+						cur = hit and Recipes.threadRetry(cur, hit, body) or nil
+						if not cur then break end
+						tries = tries + 1
+						pts, over, info = Recipes.run(step, cur, body, world, slice)
+						sims = sims + 1
+					end
+					if pts then
+						rs = table.clone(rs)
+						rs[i], r = cur, cur
+						step.retries = tries
+					end
+				end
 				if ran and not miss and not pts then miss = missOf(over, info) end
 				if not pts and not blocker and info then blocker = info.wallPart or info.ceilingPart end
 			end
@@ -423,7 +533,9 @@ function Recipes.find(step, body, world, slice, list)
 	local pts = try(list)
 	-- (techniques only when nothing plain worked and something was in the way: going round it)
 	if not pts and blocker and step.kind ~= "fall" and step.kind ~= "climb" and step.kind ~= "hop" and blocker ~= step.from.part and blocker ~= step.to.part then
-		pts = try(Recipes.wraps(step, body, blocker, step.noLock))
+		-- (3.37: threads between every blocker first, then the wrap round the one that was hit)
+		pts = try(Recipes.threads(step, body, world))
+		if not pts then pts = try(Recipes.wraps(step, body, blocker, step.noLock)) end
 	end
 	step.sims = sims
 	return pts

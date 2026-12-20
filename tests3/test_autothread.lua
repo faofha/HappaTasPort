@@ -77,4 +77,95 @@ do
 	clear()
 end
 
+local Floors = __T3("world/auto/floors")
+local Moves = __T3("world/auto/moves")
+local Recipes = __T3("world/auto/recipes")
+local function link(pa, pb)
+	local a, b = Floors.of(pa, 89), Floors.of(pb, 89)
+	local step = Moves.link(a, b, a.c, body)
+	if step then step.kind = "jump" end
+	return step
+end
+-- (the cage: pads A and B, a pole on the straight line, then two poles with a narrow gap off the line: a wrap round
+-- the first pole alone hits the second either way; the way is round the first on +Z, then through the gap)
+local POLES = { { 2.5, 0 }, { 5.5, -0.6 }, { 5.5, 2.8 } }
+local function cage(extra)
+	local a = part("A", Vector3.new(4, 1, 4), Vector3.new(-1, Y - 0.5, 0))
+	local b = part("B", Vector3.new(4, 1, 4), Vector3.new(10, Y - 0.5, 0))
+	local poles = {}
+	for _, xz in ipairs(POLES) do poles[#poles + 1] = part("Pole", Vector3.new(0.5, 22, 0.5), Vector3.new(xz[1], Y + 11, xz[2])) end
+	for _, xz in ipairs(extra or {}) do poles[#poles + 1] = part("Pole", Vector3.new(0.5, 22, 0.5), Vector3.new(xz[1], Y + 11, xz[2])) end
+	return a, b, poles
+end
+local function clearOfPoles(pts, poles, label)
+	for i, pt in ipairs(pts or {}) do
+		for _, pole in ipairs(poles) do
+			local d = Vector3.new(pt.X - pole.Position.X, 0, pt.Z - pole.Position.Z).Magnitude
+			if d < 0.25 + 0.5 and pt.Y < pole.Position.Y + 11 then
+				check(false, label .. ": point " .. i .. " inside a pole (" .. d .. ")")
+				return
+			end
+		end
+	end
+	check(pts ~= nil, label .. ": found")
+end
+
+section("a cage of poles")
+do
+	local a, b, poles = cage()
+	local world = E.trajectory:world()
+	local step = link(a, b)
+	check(step ~= nil, "a link")
+	local pts = Moves.check(step, body, world)
+	eq(step.recipe, "thread", "a thread")
+	eq(step.technique, true, "a technique")
+	clearOfPoles(pts, poles, "cage")
+	if pts then
+		local last = pts[#pts]
+		check(Floors.inside(Floors.of(b, 89), last, 0), "lands on B")
+	end
+	local hasCam = false
+	for _, sg in ipairs(step.script or {}) do if sg.cam then hasCam = true end end
+	check(hasCam, "the script carries the camera plan")
+	clear()
+end
+
+section("a closed cage")
+do
+	-- (a fence of poles 1.4 apart: gaps of 0.9 studs, too narrow even for the body turned sideways)
+	local extra = {}
+	for k = 1, 8 do extra[#extra + 1] = { 2.5, 1.4 * k }; extra[#extra + 1] = { 2.5, -1.4 * k } end
+	local a, b, poles = cage(extra)
+	local world = E.trajectory:world()
+	local step = link(a, b)
+	local pts = Moves.check(step, body, world)
+	eq(pts, nil, "no way through (" .. tostring(step.recipe) .. ")")
+	check((step.sims or 0) <= Recipes.MAX_SIMS, "within MAX_SIMS (" .. tostring(step.sims) .. ")")
+	clear()
+end
+
+section("a clip retry")
+do
+	local a, b, poles = cage()
+	local world = E.trajectory:world()
+	local step = link(a, b)
+	local hooked = 0
+	-- (the first path taken is pulled 0.6 studs toward the first pole: its first run clips it, a retry moves it out)
+	Recipes.threadHook = function(path)
+		hooked = hooked + 1
+		if hooked == 1 and path.points[2] then
+			local c = Vector3.new(poles[1].Position.X, path.points[2].Y, poles[1].Position.Z)
+			path.points[2] = path.points[2] + (c - path.points[2]).Unit * 0.6
+		end
+	end
+	local real, n = Sim.run, 0
+	Sim.run = function(...) n = n + 1; return real(...) end
+	local pts = Moves.check(step, body, world)
+	Sim.run, Recipes.threadHook = real, nil
+	clearOfPoles(pts, poles, "retry")
+	check((step.retries or 0) >= 1, "landed after a retry (" .. tostring(step.retries) .. ")")
+	check(n <= Recipes.MAX_SIMS, "sims counted (" .. n .. ")")
+	clear()
+end
+
 finish()

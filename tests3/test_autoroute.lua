@@ -372,4 +372,19 @@ do
 	clear()
 end
 
+section("a route through a cage of poles: a thread (3.37)")
+do
+	local s = part("S", Vector3.new(4, 1, 4), Vector3.new(-1, Y - 0.5, 0))
+	local g = part("G", Vector3.new(4, 1, 4), Vector3.new(10, Y - 0.5, 0))
+	for _, xz in ipairs({ { 2.5, 0 }, { 5.5, -0.6 }, { 5.5, 2.8 } }) do
+		part("Pole", Vector3.new(0.5, 22, 0.5), Vector3.new(xz[1], Y + 11, xz[2]))
+	end
+	local r = plan(map(), s, Vector3.new(-1, top(s), 0), g, Vector3.new(10, top(g), 0))
+	eq(r.reached, true, "reached")
+	local thread = false
+	for _, st in ipairs(r.steps) do if st.recipe == "thread" then thread = true end end
+	check(thread, "a thread on the way (" .. kinds(r) .. ")")
+	clear()
+end
+
 finish()
