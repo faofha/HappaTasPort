@@ -240,6 +240,8 @@ local TOPICS = {
 		.. "wallhops).\n\n"
 		.. "A jump blocked by several thin parts (poles) curves between them: the camera turns in smooth sweeps the "
 		.. "way a person turns it and the keys follow it, any of W, A, S and D. It is drawn like a wrap.\n\n"
+		.. "A truss behind poles or a wall is reached the same way, round them to any of its sides (also side on, "
+		.. "A or D held), and a block on a truss's top is where its climb ends.\n\n"
 		.. "The plan is drawn in the world: walks and jumps in the TAS path's colours, falls orange, climbs purple, "
 		.. "wallhops pink, wraps teal. The move it is doing is thicker; a cross marks the goal.\n\n"
 		.. "While it plans, small marks show where it has looked. A red cross marks where a move failed or the "
