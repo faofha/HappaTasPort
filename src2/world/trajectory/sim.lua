@@ -39,6 +39,7 @@ local States = import("world/trajectory/states")
 local Sense = import("world/trajectory/sense")
 local Control = import("world/trajectory/control")
 local Force = import("world/trajectory/force")
+local CamPlan = import("world/auto/camplan")
 
 local Sim = {}
 
@@ -75,6 +76,12 @@ function Sim.keyDir(w, a, s, d, face)
 	local r = f:Cross(Vector3.yAxis)
 	local v = f * ((w and 1 or 0) - (s and 1 or 0)) + r * ((d and 1 or 0) - (a and 1 or 0))
 	return v.Magnitude > 1e-6 and v.Unit or Vector3.zero
+end
+-- (3.37) the keys a person holds to walk along want with the camera looking camDir: the nearest of the 8 directions
+-- around the camera (nothing held without a way to go). The sim and the follower both call this
+function Sim.camKeys(want, camDir)
+	if not want or Vector3.new(want.X, 0, want.Z).Magnitude < 1e-6 then return false, false, false, false end
+	return Sim.keysFor(want, camDir)
 end
 Sim.LAUNCH_TIME = 0.125
 Sim.LAUNCH_DELAY = 0.05 -- (the kit polls for the launch once a frame, its push starts the frame after: live ~0.05 s)
@@ -342,7 +349,12 @@ function Sim.run(st, input, world, opts)
 				if m and m.Magnitude > 1e-6 then
 					m = m.Unit
 					local fc = seg.face and flat(seg.face)
-					if fc and fc.Magnitude > 1e-6 then
+					if seg.cam and not (fc and fc.Magnitude > 1e-6) then
+						-- (3.37, a thread: the camera follows its plan; the keys nearest the way to go around it)
+						local cd = CamPlan.dir(CamPlan.yaw(seg.cam, t0))
+						local w, a, s, d = Sim.camKeys(m, cd)
+						m = Sim.keyDir(w, a, s, d, cd)
+					elseif fc and fc.Magnitude > 1e-6 then
 						-- (shift lock: the key directions around the facing)
 						local w, a, s, d = Sim.keysFor(m, fc)
 						m = Sim.keyDir(w, a, s, d, fc)
