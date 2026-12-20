@@ -435,7 +435,7 @@ function AutoComplete:followFrame(dt)
 	local onFloor = not Trajectory.airborne(state, hum.FloorMaterial, hrp.AssemblyLinearVelocity.Y)
 	local s = { pos = hrp.Position, onFloor = onFloor, climbing = state == CLIMBING,
 		jumped = state == CLIMBING or (not onFloor and (state == JUMPING or state == FREEFALL)), look = cam and cam.CFrame.LookVector or hrp.CFrame.LookVector,
-		shiftLocked = pilot:shiftLocked(), dt = dt or 1 / 60 }
+		shiftLocked = pilot:shiftLocked(), dt = dt or 1 / 60, vy = hrp.AssemblyLinearVelocity.Y }
 	local c = self.drive:update(s)
 	if c.event == "arrived" then
 		-- (a shift-lock move last: keys let go and shift lock tapped off first, so the run ends with it off; 2 s at most)
@@ -451,7 +451,7 @@ function AutoComplete:followFrame(dt)
 	if c.event == "replan" then self:recover(tostring(c.reason)) return end
 	if c.shiftLock then self.lockedByRun = true end
 	pilot:apply(c, s.dt)
-	pilot:turn(c.look, s.dt, hrp.Position + Vector3.new(0, 1.5, 0))
+	pilot:turn(c.look, s.dt, hrp.Position + Vector3.new(0, 1.5, 0), c.snap)
 	if self.drive.index ~= self.lastIndex then
 		self.lastIndex, self.replans, self.retries = self.drive.index, 0, 0
 		self.stepFrame = E.tl:count()

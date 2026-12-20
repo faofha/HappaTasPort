@@ -10,6 +10,7 @@
 -- ================================================================================================
 local Floors = import("world/auto/floors")
 local Sim = import("world/trajectory/sim")
+local Recipes = import("world/auto/recipes")
 
 local Drive = {}
 Drive.__index = Drive
@@ -30,6 +31,11 @@ Drive.LAND_EDGE = 0.5 -- (studs past a floor's outline a landing still counts: t
 Drive.FALL_TIME = 0.5 -- (seconds off the floor while walking: fell)
 Drive.LINEUP_TIME = 3 -- (seconds to line up at most)
 Drive.AIR_SLACK = 3 -- (seconds past the move's planned time: stuck)
+-- (3.35, the wallhop: the camera turns when the falling legs reach the join, Recipes.HOP_ABOVE over it; at the latest
+-- HOP_LATE s after the planned time. A touch-down in the wall's join HOP_GRACE s after the turn is the hop, no landing)
+Drive.HOP_LATE = Sim.HOP_LATE
+Drive.HOP_GRACE = 0.35
+Drive.SNAP = math.rad(30) -- (a facing that jumps this much between frames turns the camera at once: a flick)
 
 local function flat(v) return Vector3.new(v.X, 0, v.Z) end
 local function unit(v, fallback)
@@ -72,6 +78,7 @@ function Drive:enter(i)
 	self.legFrom, self.best, self.bestT, self.offT = nil, math.huge, 0, 0
 	self.settle, self.lineT, self.clock, self.fresh, self.airborne, self.lined = 0, 0, nil, false, false, false
 	self.face, self.rec, self.leg, self.correcting = nil, nil, 1, false
+	self.hopAt, self.lastFace, self.hops = nil, nil, {}
 	if not step then return end
 	if step.kind == "walk" then
 		self.phase = "walk"
@@ -226,7 +233,8 @@ function Drive:frame(s, dt)
 		return Floors.inside(to, pos, -Drive.LAND_EDGE)
 			and math.abs(pos.Y - (Floors.heightAt(to, pos.X, pos.Z) + self.ground)) <= Drive.LAND_Y
 	end
-	if onFloor and (self.airborne or (clock > 0 and landed() and not Floors.inside(step.from, pos, 0))) then
+	local hopping = self.hopAt ~= nil and clock - self.hopAt < Drive.HOP_GRACE
+	if onFloor and not hopping and (self.airborne or (clock > 0 and landed() and not Floors.inside(step.from, pos, 0))) then
 		-- (3.27: a ladder of parts: over the top the body may touch down on the top rung's edge for a frame, short of
 		-- b, then walk on (live). The move's keys go on; still stuck after its time + AIR_SLACK)
 		if not landed() and step.ladder and (s.pos.Y - self.ground) >= step.ladder.y - Drive.LAND_Y then
@@ -241,8 +249,30 @@ function Drive:frame(s, dt)
 	if clock > (step.time or 1) + Drive.AIR_SLACK then return self:fail("replan", "stuck", s) end
 	local script = r.script or {}
 	local seg = script[1] or { t = 0 }
-	for _, sg in ipairs(script) do
-		if sg.t <= clock + 1e-9 then seg = sg end
+	local shift = 0 -- (3.35: the segments after a wallhop's turn follow it when the legs made it early or late)
+	for i, sg in ipairs(script) do
+		local t = sg.t + shift
+		local trig = (sg.hop and sg.hop + Recipes.HOP_ABOVE) or sg.drop
+		if trig then
+			-- (the turn: when the falling legs are at the join, not by the clock; each hop of a chain on its own fall. A
+			-- `drop` segment (pressing into the wall before a sideways hop) starts the same way at its height)
+			local at = self.hops[i]
+			if not at then
+				local feet = pos.Y - self.ground
+				if (self.airborne and (s.vy or 0) < 0 and feet <= trig) or clock >= t + Drive.HOP_LATE - 1e-9 then
+					at = clock
+					self.hops[i] = at
+					if sg.hop then self.hopAt = at end
+				end
+			end
+			if at then
+				if sg.hop then shift = at - sg.t end
+				t = at
+			else
+				t = math.huge
+			end
+		end
+		if t <= clock + 1e-9 then seg = sg else break end
 	end
 	local want = nil
 	if seg.move then
@@ -253,11 +283,16 @@ function Drive:frame(s, dt)
 	local space = seg.jump == true or (seg.tap == true and clock - seg.t < Drive.TAP - 1e-9)
 	-- (3.29: let go once the jump took (Jumping, Freefall, Climbing): Space still held on a truss jumps off it, live
 	-- 5 grabs and drops in 2.5 s)
-	if s.jumped then space = false end
+	if s.jumped and not seg.hop then space = false end -- (3.35: a wallhop's Space is the second jump)
+	face = (seg.face and flat(seg.face).Magnitude > 1e-6) and flat(seg.face).Unit or face
 	if face then
 		local w, a, sk, d = false, false, false, false
 		if want then w, a, sk, d = Sim.keysFor(want, face) end
-		return cmd(face, w, a, sk, d, space, true)
+		local c = cmd(face, w, a, sk, d, space, true)
+		-- (a flick: the camera turns all the way this frame, as the mouse did live)
+		c.snap = self.lastFace ~= nil and angle(self.lastFace, face) > Drive.SNAP
+		self.lastFace = face
+		return c
 	end
 	return cmd(want or s.look, want ~= nil, false, false, false, space)
 end

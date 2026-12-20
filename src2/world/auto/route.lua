@@ -17,7 +17,7 @@ local Danger = import("world/auto/danger")
 
 local Route = {}
 Route.__index = Route
-Route.PENALTY = { walk = 0, jump = 0.25, fall = 0.1, climb = 0.3, wrap = 3 } -- (wrap: any technique, 3.23: only when nothing plain works)
+Route.PENALTY = { walk = 0, jump = 0.25, fall = 0.1, climb = 0.3, wrap = 3, hop = 3 } -- (wrap: any technique, 3.23: only when nothing plain works)
 -- (after PATIENCE sims the search leans towards the target: the straight line's time counts GREED times. Until then
 -- it finds the cheapest route, but on a big map that opens every floor as close as the target first: live, 554 of
 -- 900 small blocks and 1920 sims of ~5 ms each, 20 s of planning)
@@ -111,7 +111,7 @@ function Route:edge(a, b)
 			step.points = pts
 			local last = pts[#pts]
 			step.land = Vector3.new(last.X, Floors.heightAt(b, last.X, last.Z), last.Z)
-			if step.technique then step.kind = "wrap" end
+			if step.technique and step.kind ~= "hop" then step.kind = "wrap" end
 		else
 			step = nil
 		end
@@ -138,7 +138,7 @@ function Route:run(slice)
 	self.order = order -- (3.31: the floors finished so far, in order: the planning dots)
 	local timedOut = false
 	local heap = {}
-	local maxGap = Moves.reach(self.body, -50) + 1
+	local maxGap = Moves.reach(self.body, -50) + 1 + Moves.HOP_CHAIN * Moves.HOP_ALONG -- (3.35: sideways wallhops reach further)
 	local function moveCost(a, step, time) return cost[a] + flatDist(at[a], step.p) / ws + time + (Route.PENALTY[step.kind] or 0) end
 	-- (the walk from where the character arrived on a to the move's takeoff must be clear too)
 	local box = self.body.box or Vector3.new(2, 2, 1)

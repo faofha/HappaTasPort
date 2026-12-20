@@ -118,6 +118,9 @@ do
 	p:turn(look, 1 / 60, pivot)
 	near(yaw(), 4, 1e-3, "no overshoot: stops on the look")
 	eq(Pilot.TURN_RATE, Sim.SCRIPT_TURN, "the same rate the planner checked with")
+	setCam(0)
+	p:turn(Vector3.new(-1, 0, 0), 1 / 60, pivot, true)
+	near(yaw(), 90, 1e-3, "3.35, a wallhop's flick: all 90 degrees in one frame")
 end
 
 section("the user's keys")
