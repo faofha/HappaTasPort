@@ -412,6 +412,36 @@ do
 	uis.TouchEnabled, uis.KeyboardEnabled, uis.PreferredInput = false, true, nil
 end
 
+section("parts that look dangerous (PR 6)")
+do
+	local Danger = __T3("world/auto/danger")
+	local function mk(name, attr)
+		local p = Instance.new("Part"); p.Name = name
+		if attr then p:SetAttribute(attr, true) end
+		return p
+	end
+	eq(Danger.suspect(mk("KillBrick")), true, "kill in the name")
+	eq(Danger.suspect(mk("lava_floor")), true, "lava, any case")
+	eq(Danger.suspect(mk("Spikes")), true, "spike")
+	eq(Danger.suspect(mk("Part", "Kill")), true, "a Kill attribute")
+	eq(Danger.suspect(mk("Part")), false, "a plain part")
+	eq(Danger.suspect(mk("Skill")), false, "not inside another word")
+	eq(Danger.suspect(mk("RedKillPart")), true, "a word inside CamelCase")
+	local h = Instance.new("Part"); h.Anchored = true; h.Size = Vector3.new(4, 1, 4); h.Position = Vector3.new(500, 0, 500); h.Parent = workspace
+	eq(Danger.hits({ h }, { Vector3.new(500, 3.5, 500) }, 3), true, "standing on it")
+	eq(Danger.hits({ h }, { Vector3.new(502.8, 3.5, 500) }, 3), true, "half a body over its edge")
+	eq(Danger.hits({ h }, { Vector3.new(504, 3.5, 500) }, 3), false, "beside it")
+	eq(Danger.hits({ h }, { Vector3.new(500, 10, 500) }, 3), false, "high over it")
+	eq(Danger.hits({ h }, Danger.walkPoints(Vector3.new(490, 0.5, 500), Vector3.new(510, 0.5, 500), 3), 3), true, "a walk across it")
+	eq(Danger.hits({ h }, Danger.walkPoints(Vector3.new(490, 0.5, 510), Vector3.new(510, 0.5, 510), 3), 3), false, "a walk past it")
+	h:Destroy()
+	local d = Danger.new()
+	local p = mk("Pad")
+	eq(d:isKiller(p), false, "not a killer yet")
+	d:mark(p)
+	eq(d:isKiller(p), true, "marked")
+end
+
 section("no target / no floor")
 do
 	E.auto:clear()

@@ -13,6 +13,7 @@
 local Floors = import("world/auto/floors")
 local Moves = import("world/auto/moves")
 local Recipes = import("world/auto/recipes")
+local Danger = import("world/auto/danger")
 
 local Route = {}
 Route.__index = Route
@@ -98,10 +99,14 @@ function Route:edge(a, b)
 	local step = Moves.link(a, b, self.at and self.at[a] or a.c, self.body, b == self.goal and self.goalPos or nil)
 	-- (a walk with a wall in the way is tried as a jump: its variations and the ways round the wall)
 	if step and step.kind == "walk" and not Route.clearWalk(self.world, self.body, step.p, step.q) then step.kind = "jump" end
+	-- (3.33: a walk through a part that kills, or the map avoids)
+	local hz, g = self.map.hazards, self.body.ground or 3
+	if step and step.kind == "walk" and Danger.hits(hz, Danger.walkPoints(step.p, step.q, g), g) then step = nil end
 	if step and step.kind ~= "walk" then
 		step.noLock = self.opts and self.opts.noLock or nil -- (planning for a game without shift lock)
 		local pts = Moves.check(step, self.body, self.world, self.slice)
 		self.sims = (self.sims or 0) + (step.sims or 0)
+		if pts and Danger.hits(hz, pts, g) then pts = nil end -- (3.33: a jump / fall through one)
 		if pts then
 			step.points = pts
 			local last = pts[#pts]
@@ -140,7 +145,11 @@ function Route:run(slice)
 	local short = math.max(box.X, box.Z) / 2
 	local width = math.max(box.X, box.Z)
 	-- (from a landing the first body width is the sim's: see Route.clearWalk's skip)
-	local function reachable(a, step) return Route.clearWalk(self.world, self.body, at[a], step.p, short, a ~= self.start and width or nil) end
+	local hz, g = self.map.hazards, self.body.ground or 3
+	local function reachable(a, step)
+		if #hz > 0 and Danger.hits(hz, Danger.walkPoints(at[a], step.p, g), g) then return false end
+		return Route.clearWalk(self.world, self.body, at[a], step.p, short, a ~= self.start and width or nil)
+	end
 	local function offer(b, c, land, fromA, step)
 		if c < (cost[b] or math.huge) then
 			cost[b] = c

@@ -1,4 +1,4 @@
--- TASpectrum V3.32 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.33 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.32",
-		LABEL = "V3.32",
+		VERSION = "3.33",
+		LABEL = "V3.33",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -4798,6 +4798,7 @@ __mods["world/character"] = function(import)
 		self.rootJoint = root:FindFirstChild("RootJoint")
 		self.charLife:connect(hum.Died, function()
 			if E.settings:on("recordDeath") then return end
+			if E.autoDriving then return end
 			if E.mode == 2 and not E.paused and E.tl:count() > 0 then E.tl:removeLast() end
 			if E.mode ~= 1 then E.modes:idle() end
 		end)
@@ -14024,6 +14025,89 @@ __mods["world/trajectory"] = function(import)
 	end
 	return Trajectory
 end
+__mods["world/auto/danger"] = function(import)
+	local Danger = {}
+	Danger.__index = Danger
+	Danger.WORDS = { "kill", "lava", "death", "deadly", "damage", "spike", "laser", "void", "acid", "toxic", "hurt",
+		"poison", "hazard" }
+	Danger.ATTRS = { "Kill", "Hazard", "DamageType", "Damage", "Deadly" }
+	local function hasWord(name)
+		if type(name) ~= "string" or name == "" then return false end
+		local low = string.lower(name)
+		for _, w in ipairs(Danger.WORDS) do
+			local s = 1
+			while true do
+				local i = string.find(low, w, s, true)
+				if not i then break end
+				local before = i > 1 and string.sub(name, i - 1, i - 1) or ""
+				if before == "" or not string.match(before, "%a") or string.match(string.sub(name, i, i), "%u") then return true end
+				s = i + 1
+			end
+		end
+		return false
+	end
+	Danger.hasWord = hasWord
+	function Danger.suspect(part)
+		if hasWord(part.Name) then return true end
+		local parent = part.Parent
+		if parent and parent ~= workspace and hasWord(parent.Name) then return true end
+		for _, a in ipairs(Danger.ATTRS) do
+			local ok, v = pcall(part.GetAttribute, part, a)
+			if ok and v ~= nil and v ~= false and v ~= 0 then return true end
+		end
+		return false
+	end
+	function Danger.new()
+		return setmetatable({ killers = setmetatable({}, { __mode = "k" }) }, Danger)
+	end
+	function Danger:mark(part) self.killers[part] = true end
+	function Danger:isKiller(part) return self.killers[part] == true end
+	function Danger.touching(model, hrp, ground)
+		local pos = hrp.Position
+		local lo, hi = pos.Y - (ground or 3) - 1, pos.Y + 2
+		local o = OverlapParams.new()
+		o.FilterType = Enum.RaycastFilterType.Exclude
+		local ex = { model }
+		if workspace.CurrentCamera then ex[#ex + 1] = workspace.CurrentCamera end
+		o.FilterDescendantsInstances = ex
+		local ok, parts = pcall(function()
+			return workspace:GetPartBoundsInBox(CFrame.new(pos.X, (lo + hi) / 2, pos.Z), Vector3.new(3, hi - lo, 3), o)
+		end)
+		local out = {}
+		if ok and parts then
+			for _, p in ipairs(parts) do
+				if p:IsA("BasePart") and not p:IsA("Terrain") and p.Name ~= "HappaTASIgnore" then out[#out + 1] = p end
+			end
+		end
+		return out
+	end
+	function Danger.hits(hazards, pts, ground)
+		if not hazards or #hazards == 0 then return false end
+		local g = ground or 3
+		for _, h in ipairs(hazards) do
+			if h.Parent then
+				local cf, half = h.CFrame, h.Size / 2
+				for _, pt in ipairs(pts) do
+					if pt then
+						local l = cf:PointToObjectSpace(pt)
+						if math.abs(l.X) <= half.X + 1 and math.abs(l.Z) <= half.Z + 1 and l.Y >= -half.Y - 2 and l.Y <= half.Y + g + 0.1 then
+							return true
+						end
+					end
+				end
+			end
+		end
+		return false
+	end
+	function Danger.walkPoints(a, b, ground)
+		local up = Vector3.new(0, ground or 3, 0)
+		local n = math.max(1, math.ceil((b - a).Magnitude))
+		local pts = {}
+		for i = 0, n do pts[#pts + 1] = a + (b - a) * (i / n) + up end
+		return pts
+	end
+	return Danger
+end
 __mods["world/auto/floors"] = function(import)
 	local Floors = {}
 	local function level(vec)
@@ -14163,7 +14247,7 @@ __mods["world/auto/floors"] = function(import)
 	local Map = {}
 	Map.__index = Map
 	Floors.Map = Map
-	function Map.new(exclude, maxSlope)
+	function Map.new(exclude, maxSlope, avoid)
 		local ex = {}
 		for _, i in ipairs(exclude or {}) do ex[#ex + 1] = i end
 		if workspace.CurrentCamera then ex[#ex + 1] = workspace.CurrentCamera end
@@ -14174,7 +14258,8 @@ __mods["world/auto/floors"] = function(import)
 		p.FilterType = Enum.RaycastFilterType.Exclude
 		p.FilterDescendantsInstances = ex
 		p.RespectCanCollide = true
-		return setmetatable({ floors = {}, byPart = {}, grid = {}, overlap = o, ray = p, maxSlope = maxSlope or 89 }, Map)
+		return setmetatable({ floors = {}, byPart = {}, grid = {}, overlap = o, ray = p, maxSlope = maxSlope or 89, avoid = avoid,
+			hazards = {} }, Map)
 	end
 	Map.CELL = 16
 	Map.TILE = 256
@@ -14223,7 +14308,10 @@ __mods["world/auto/floors"] = function(import)
 				local thi = Vector3.new(math.min(x + T, x1), y1, math.min(z + T, z1))
 				local parts = workspace:GetPartBoundsInBox(CFrame.new((tlo + thi) / 2), thi - tlo, self.overlap)
 				for _, part in ipairs(parts) do
-					if self.byPart[part] == nil and part.Name ~= "HappaTASIgnore" then
+					if self.byPart[part] == nil and part.Name ~= "HappaTASIgnore" and self.avoid and self.avoid(part) then
+						self.byPart[part] = false
+						self.hazards[#self.hazards + 1] = part
+					elseif self.byPart[part] == nil and part.Name ~= "HappaTASIgnore" then
 						local f = Floors.of(part, self.maxSlope)
 						self.byPart[part] = f or false
 						if f then self:add(f) end
@@ -14640,6 +14728,7 @@ __mods["world/auto/route"] = function(import)
 	local Floors = import("world/auto/floors")
 	local Moves = import("world/auto/moves")
 	local Recipes = import("world/auto/recipes")
+	local Danger = import("world/auto/danger")
 	local Route = {}
 	Route.__index = Route
 	Route.PENALTY = { walk = 0, jump = 0.25, fall = 0.1, climb = 0.3, wrap = 3 }
@@ -14703,10 +14792,13 @@ __mods["world/auto/route"] = function(import)
 		if e ~= nil then return e end
 		local step = Moves.link(a, b, self.at and self.at[a] or a.c, self.body, b == self.goal and self.goalPos or nil)
 		if step and step.kind == "walk" and not Route.clearWalk(self.world, self.body, step.p, step.q) then step.kind = "jump" end
+		local hz, g = self.map.hazards, self.body.ground or 3
+		if step and step.kind == "walk" and Danger.hits(hz, Danger.walkPoints(step.p, step.q, g), g) then step = nil end
 		if step and step.kind ~= "walk" then
 			step.noLock = self.opts and self.opts.noLock or nil
 			local pts = Moves.check(step, self.body, self.world, self.slice)
 			self.sims = (self.sims or 0) + (step.sims or 0)
+			if pts and Danger.hits(hz, pts, g) then pts = nil end
 			if pts then
 				step.points = pts
 				local last = pts[#pts]
@@ -14739,7 +14831,11 @@ __mods["world/auto/route"] = function(import)
 		local box = self.body.box or Vector3.new(2, 2, 1)
 		local short = math.max(box.X, box.Z) / 2
 		local width = math.max(box.X, box.Z)
-		local function reachable(a, step) return Route.clearWalk(self.world, self.body, at[a], step.p, short, a ~= self.start and width or nil) end
+		local hz, g = self.map.hazards, self.body.ground or 3
+		local function reachable(a, step)
+			if #hz > 0 and Danger.hits(hz, Danger.walkPoints(at[a], step.p, g), g) then return false end
+			return Route.clearWalk(self.world, self.body, at[a], step.p, short, a ~= self.start and width or nil)
+		end
 		local function offer(b, c, land, fromA, step)
 			if c < (cost[b] or math.huge) then
 				cost[b] = c
@@ -15212,9 +15308,13 @@ __mods["world/autocomplete"] = function(import)
 	local Drive = import("world/auto/drive")
 	local Pilot = import("world/auto/pilot")
 	local Touch = import("ui/touch")
+	local Danger = import("world/auto/danger")
 	local AutoComplete = { name = "autocomplete", order = 71 }
 	AutoComplete.__index = AutoComplete
 	AutoComplete.BUDGET = 0.003
+	AutoComplete.MAX_DEATHS = 5
+	AutoComplete.RESPAWN_WAIT = 20
+	AutoComplete.TOUCH_AGE = 1
 	AutoComplete.BUDGET_PHONE = 0.0015
 	AutoComplete.MAX_DOTS = 64
 	AutoComplete.DOTS_EVERY = 0.1
@@ -15372,6 +15472,7 @@ __mods["world/autocomplete"] = function(import)
 		if E.mode == 1 then E.modes:request("create") elseif not E.paused then E.modes:request("pause") end
 		if E.mode ~= 2 or not E.paused then self:setStatus("Couldn't enter Create") return false end
 		self.running, self.replans, self.retries, self.tries = true, 0, 0, {}
+		self.deaths, self.allowSuspects, self.dead = 0, false, false
 		E.autoDriving = true
 		if not self:plan("Planning...") then self:stopRun(nil, true) return false end
 		return true
@@ -15390,7 +15491,14 @@ __mods["world/autocomplete"] = function(import)
 		local body = E.trajectory:start(false)
 		if not body then self:setStatus("Not standing on a part") return false end
 		self.body = body
-		local map = Floors.Map.new({ E.char.model }, body.maxSlope)
+		self.danger = self.danger or Danger.new()
+		local danger, allow = self.danger, self.allowSuspects
+		self.suspectsAvoided = 0
+		local map = Floors.Map.new({ E.char.model }, body.maxSlope, function(part)
+			if danger:isKiller(part) then return true end
+			if not allow and Danger.suspect(part) then self.suspectsAvoided = self.suspectsAvoided + 1 return true end
+			return false
+		end)
 		local root = hrp.Position
 		local startFloor = map:floorUnder(root, (body.ground or 3) + 4)
 		if not startFloor then self:setStatus("Not standing on a part") return false end
@@ -15459,6 +15567,12 @@ __mods["world/autocomplete"] = function(import)
 		end
 		if coroutine.status(co) ~= "dead" then self:drawDots() return end
 		self:stop()
+		if self.running and res and not res.reached and not res.timedOut and self.legFinal and not self.allowSuspects
+			and (self.suspectsAvoided or 0) > 0 then
+			self.allowSuspects = true
+			if not self:plan("Planning again: using parts that look dangerous") then self:stopRun(nil) end
+			return
+		end
 		self.route = res
 		if res and res.timedOut and self.running then self.legFinal = false end
 		if not res then
@@ -15501,6 +15615,7 @@ __mods["world/autocomplete"] = function(import)
 		end
 		self.following, self.selfPaused, self.waitWindow, self.lastIndex, self.offT = true, false, false, 1, 0
 		self.model = E.char.model
+		self:followTouch()
 		self.stepFrame = math.max(E.frame or 0, 1)
 		if not self.followOff then
 			self.followOff = E.pipe:add("PreRender", 238, "auto.follow", function(dt) self:followStep(dt) end, "autocomplete")
@@ -15520,6 +15635,7 @@ __mods["world/autocomplete"] = function(import)
 	function AutoComplete:followFrame(dt)
 		local E = self.E
 		if E.mode ~= 2 then self:stopRun("Stopped", true) return end
+		if self.dead then self:afterDeath(dt) return end
 		if E.char.model ~= self.model then self:stopRun("Character changed") return end
 		local pilot = self.pilot
 		if E.paused then
@@ -15545,7 +15661,7 @@ __mods["world/autocomplete"] = function(import)
 		if E.deferred then return end
 		local hrp, hum = E.char.hrp, E.char.hum
 		if not (hrp and hum) then self:stopRun("Character changed") return end
-		if hum.Health <= 0 then self:stopRun("Character died") return end
+		if hum.Health <= 0 or hum:GetState() == Enum.HumanoidStateType.Dead then self:died(hrp) return end
 		local cam = workspace.CurrentCamera
 		local state = hum:GetState()
 		local onFloor = not Trajectory.airborne(state, hum.FloorMaterial, hrp.AssemblyLinearVelocity.Y)
@@ -15621,6 +15737,8 @@ __mods["world/autocomplete"] = function(import)
 		local E = self.E
 		local was = self.running
 		self.running, self.following, self.waitWindow, self.selfPaused = false, false, false, false
+		self.dead = false
+		if self.touchConn then self.touchConn:Disconnect(); self.touchConn, self.touchHum = nil, nil end
 		E.autoDriving = false
 		if self.followOff then self.followOff(); self.followOff = nil end
 		if self.unwatch then self.unwatch(); self.unwatch = nil end
@@ -15634,6 +15752,66 @@ __mods["world/autocomplete"] = function(import)
 		if was and not noPause and E.mode == 2 and not E.paused then E.modes:request("pause") end
 		if status then self:setStatus(status) end
 		self:publish()
+	end
+	function AutoComplete:followTouch()
+		local hum = self.E.char.hum
+		if not hum or self.touchHum == hum then return end
+		if self.touchConn then self.touchConn:Disconnect() end
+		self.touchHum, self.recentTouch = hum, {}
+		local ok, c = pcall(function()
+			return hum.Touched:Connect(function(part) if self.following then self.recentTouch[part] = os.clock() end end)
+		end)
+		self.touchConn = ok and c or nil
+	end
+	function AutoComplete:died(hrp)
+		local E = self.E
+		self.pilot:releaseAll()
+		self.deaths = (self.deaths or 0) + 1
+		local safe = {}
+		local steps = self.drive and self.drive.steps or {}
+		for i = 1, math.min(self.drive and self.drive.index or 0, #steps) do
+			local f = steps[i].from
+			if f and f.part then safe[f.part] = true end
+		end
+		local touched = Danger.touching(self.model, hrp, self.body and self.body.ground)
+		local seen = {}
+		for _, p in ipairs(touched) do seen[p] = true end
+		local now = os.clock()
+		for p, t in pairs(self.recentTouch or {}) do
+			if now - t <= AutoComplete.TOUCH_AGE and not seen[p] and p.Parent and not p:IsDescendantOf(self.model) then
+				seen[p] = true
+				touched[#touched + 1] = p
+			end
+		end
+		local killers, sus = {}, {}
+		for _, p in ipairs(touched) do
+			if Danger.suspect(p) then sus[#sus + 1] = p elseif not safe[p] then killers[#killers + 1] = p end
+		end
+		if #sus > 0 then killers = sus end
+		self.danger = self.danger or Danger.new()
+		for _, p in ipairs(killers) do self.danger:mark(p) end
+		local name = killers[1] and killers[1].Name or nil
+		self.deathReason = name and ("died on " .. name) or "died"
+		E.modes:request("pause")
+		if self.deaths > AutoComplete.MAX_DEATHS then self:stopRun("Stuck: died " .. self.deaths .. " times") return end
+		self.dead, self.deadT, self.selfPaused = true, 0, true
+		self:setStatus((name and ("Died on " .. name) or "Died") .. ": going back")
+	end
+	function AutoComplete:afterDeath(dt)
+		local E = self.E
+		self.deadT = (self.deadT or 0) + (dt or 0)
+		local hum = E.char.hum
+		if E.char.model ~= self.model and E.char:loaded() and hum and hum.Health > 0 then
+			self.dead = false
+			self.model = E.char.model
+			self:followTouch()
+			if not E.paused then E.modes:request("pause") end
+			local f = self.stepFrame
+			if f and f >= 1 and f <= E.tl:count() then E.modes:seek(f) end
+			self:replan(self.deathReason or "died")
+			return
+		end
+		if self.deadT > AutoComplete.RESPAWN_WAIT then self:stopRun("Character died") end
 	end
 	function AutoComplete:drawDots()
 		local s = self.search
@@ -22459,6 +22637,7 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = "V3.33", bullets = { "Auto Complete: goes back before a death and avoids the part" } },
 		{ heading = "V3.32", bullets = { "Auto Complete: shift lock tapped once, none on phones" } },
 		{ heading = "V3.31", bullets = { "Auto Complete: planning dots, a time limit, phones plan lighter" } },
 		{ heading = "V3.30", bullets = { "Auto Complete: far targets planned piece by piece" } },
@@ -22713,6 +22892,9 @@ __mods["ui/win/helptext"] = function(import)
 			.. "reached a piece at a time: it plans the next 200 studs toward it, follows that, then plans again from there. A search that runs "
 			.. "longer than 2 s of planning follows the best part it found and plans again from there.\n\n"
 			.. "Shift lock is switched with one LeftShift tap at a time; phones plan without shift-lock moves.\n\n"
+			.. "A death while following: it waits for the respawn, goes back in the TAS to where that move started (the TAS "
+			.. "keeps no death) and plans around the part it died on. Parts named like kill bricks (kill, lava, spike...) are "
+			.. "avoided while another way exists.\n\n"
 			.. "Keep the Roblox window active while it plays (it waits when you switch away). Stop (the Start button), a pause "
 			.. "or any key you press hands control back.\n\n"
 			.. "Every move on the route is tried first with the trajectory's own rules. A jump may start back, to the side, "

@@ -17,10 +17,14 @@ local Route = import("world/auto/route")
 local Drive = import("world/auto/drive")
 local Pilot = import("world/auto/pilot")
 local Touch = import("ui/touch")
+local Danger = import("world/auto/danger")
 
 local AutoComplete = { name = "autocomplete", order = 71 }
 AutoComplete.__index = AutoComplete
 AutoComplete.BUDGET = 0.003 -- (seconds of planning per frame)
+AutoComplete.MAX_DEATHS = 5 -- (3.33: deaths in one run before it stops)
+AutoComplete.RESPAWN_WAIT = 20 -- (3.33: seconds to wait for Roblox's respawn after a death)
+AutoComplete.TOUCH_AGE = 1 -- (3.33: seconds a part the body touched counts as a cause of a death)
 AutoComplete.BUDGET_PHONE = 0.0015 -- (3.31: on a phone)
 AutoComplete.MAX_DOTS = 64 -- (3.31: planning dots shown at most)
 AutoComplete.DOTS_EVERY = 0.1 -- (3.31: seconds between redraws of the dots)
@@ -211,6 +215,7 @@ function AutoComplete:start()
 	if E.mode == 1 then E.modes:request("create") elseif not E.paused then E.modes:request("pause") end
 	if E.mode ~= 2 or not E.paused then self:setStatus("Couldn't enter Create") return false end
 	self.running, self.replans, self.retries, self.tries = true, 0, 0, {}
+	self.deaths, self.allowSuspects, self.dead = 0, false, false
 	E.autoDriving = true
 	if not self:plan("Planning...") then self:stopRun(nil, true) return false end
 	return true
@@ -233,7 +238,16 @@ function AutoComplete:plan(status)
 	local body = E.trajectory:start(false)
 	if not body then self:setStatus("Not standing on a part") return false end
 	self.body = body
-	local map = Floors.Map.new({ E.char.model }, body.maxSlope)
+	-- (3.33: parts the character died on are never floors nor walked through; parts that look deadly neither, until a
+	-- plan without them finds no way: then a plan with them, and a death on one marks it)
+	self.danger = self.danger or Danger.new()
+	local danger, allow = self.danger, self.allowSuspects
+	self.suspectsAvoided = 0
+	local map = Floors.Map.new({ E.char.model }, body.maxSlope, function(part)
+		if danger:isKiller(part) then return true end
+		if not allow and Danger.suspect(part) then self.suspectsAvoided = self.suspectsAvoided + 1 return true end
+		return false
+	end)
 	local root = hrp.Position
 	local startFloor = map:floorUnder(root, (body.ground or 3) + 4)
 	if not startFloor then self:setStatus("Not standing on a part") return false end
@@ -309,6 +323,13 @@ function AutoComplete:step(dt)
 	end
 	if coroutine.status(co) ~= "dead" then self:drawDots() return end
 	self:stop()
+	-- (3.33: no way without the parts that look deadly: plan again with them)
+	if self.running and res and not res.reached and not res.timedOut and self.legFinal and not self.allowSuspects
+		and (self.suspectsAvoided or 0) > 0 then
+		self.allowSuspects = true
+		if not self:plan("Planning again: using parts that look dangerous") then self:stopRun(nil) end
+		return
+	end
 	self.route = res
 	-- (3.31: searched too long: the best part found so far, followed like a piece toward a far target)
 	if res and res.timedOut and self.running then self.legFinal = false end
@@ -358,6 +379,7 @@ function AutoComplete:follow()
 	end
 	self.following, self.selfPaused, self.waitWindow, self.lastIndex, self.offT = true, false, false, 1, 0
 	self.model = E.char.model
+	self:followTouch()
 	self.stepFrame = math.max(E.frame or 0, 1) -- (where the current move starts in the TAS (an empty run: its first frame): a failed try goes back there)
 	if not self.followOff then
 		self.followOff = E.pipe:add("PreRender", 238, "auto.follow", function(dt) self:followStep(dt) end, "autocomplete")
@@ -381,6 +403,7 @@ end
 function AutoComplete:followFrame(dt)
 	local E = self.E
 	if E.mode ~= 2 then self:stopRun("Stopped", true) return end
+	if self.dead then self:afterDeath(dt) return end
 	if E.char.model ~= self.model then self:stopRun("Character changed") return end
 	local pilot = self.pilot
 	if E.paused then
@@ -406,7 +429,7 @@ function AutoComplete:followFrame(dt)
 	if E.deferred then return end -- (the unpause finishes after the next Heartbeat)
 	local hrp, hum = E.char.hrp, E.char.hum
 	if not (hrp and hum) then self:stopRun("Character changed") return end
-	if hum.Health <= 0 then self:stopRun("Character died") return end
+	if hum.Health <= 0 or hum:GetState() == Enum.HumanoidStateType.Dead then self:died(hrp) return end
 	local cam = workspace.CurrentCamera
 	local state = hum:GetState()
 	local onFloor = not Trajectory.airborne(state, hum.FloorMaterial, hrp.AssemblyLinearVelocity.Y)
@@ -493,6 +516,8 @@ function AutoComplete:stopRun(status, noPause)
 	local E = self.E
 	local was = self.running
 	self.running, self.following, self.waitWindow, self.selfPaused = false, false, false, false
+	self.dead = false
+	if self.touchConn then self.touchConn:Disconnect(); self.touchConn, self.touchHum = nil, nil end
 	E.autoDriving = false
 	if self.followOff then self.followOff(); self.followOff = nil end
 	if self.unwatch then self.unwatch(); self.unwatch = nil end
@@ -510,6 +535,76 @@ function AutoComplete:stopRun(status, noPause)
 end
 
 -- stops planning (the route found so far is not kept)
+-- (3.33) what the character's body touches while following, with when (kill parts often kill on the first touch,
+-- before the body stands on them)
+function AutoComplete:followTouch()
+	local hum = self.E.char.hum
+	if not hum or self.touchHum == hum then return end
+	if self.touchConn then self.touchConn:Disconnect() end
+	self.touchHum, self.recentTouch = hum, {}
+	local ok, c = pcall(function()
+		return hum.Touched:Connect(function(part) if self.following then self.recentTouch[part] = os.clock() end end)
+	end)
+	self.touchConn = ok and c or nil
+end
+
+-- (3.33) the character died while following: the parts it touched are marked (those that look deadly, else every one
+-- but the floors the route stood on), keys let go, Create paused; afterDeath waits for the respawn
+function AutoComplete:died(hrp)
+	local E = self.E
+	self.pilot:releaseAll()
+	self.deaths = (self.deaths or 0) + 1
+	local safe = {}
+	local steps = self.drive and self.drive.steps or {}
+	for i = 1, math.min(self.drive and self.drive.index or 0, #steps) do
+		local f = steps[i].from
+		if f and f.part then safe[f.part] = true end
+	end
+	local touched = Danger.touching(self.model, hrp, self.body and self.body.ground)
+	-- (and what the body touched in the last TOUCH_AGE s: Humanoid.Touched, followTouch)
+	local seen = {}
+	for _, p in ipairs(touched) do seen[p] = true end
+	local now = os.clock()
+	for p, t in pairs(self.recentTouch or {}) do
+		if now - t <= AutoComplete.TOUCH_AGE and not seen[p] and p.Parent and not p:IsDescendantOf(self.model) then
+			seen[p] = true
+			touched[#touched + 1] = p
+		end
+	end
+	local killers, sus = {}, {}
+	for _, p in ipairs(touched) do
+		if Danger.suspect(p) then sus[#sus + 1] = p elseif not safe[p] then killers[#killers + 1] = p end
+	end
+	if #sus > 0 then killers = sus end
+	self.danger = self.danger or Danger.new()
+	for _, p in ipairs(killers) do self.danger:mark(p) end
+	local name = killers[1] and killers[1].Name or nil
+	self.deathReason = name and ("died on " .. name) or "died"
+	E.modes:request("pause")
+	if self.deaths > AutoComplete.MAX_DEATHS then self:stopRun("Stuck: died " .. self.deaths .. " times") return end
+	self.dead, self.deadT, self.selfPaused = true, 0, true
+	self:setStatus((name and ("Died on " .. name) or "Died") .. ": going back")
+end
+
+-- (3.33) waiting for the respawn: then back to where the move started in the TAS (the frames after it, the death
+-- with them, are cut when it goes on) and a plan around the part
+function AutoComplete:afterDeath(dt)
+	local E = self.E
+	self.deadT = (self.deadT or 0) + (dt or 0)
+	local hum = E.char.hum
+	if E.char.model ~= self.model and E.char:loaded() and hum and hum.Health > 0 then
+		self.dead = false
+		self.model = E.char.model
+		self:followTouch()
+		if not E.paused then E.modes:request("pause") end
+		local f = self.stepFrame
+		if f and f >= 1 and f <= E.tl:count() then E.modes:seek(f) end
+		self:replan(self.deathReason or "died")
+		return
+	end
+	if self.deadT > AutoComplete.RESPAWN_WAIT then self:stopRun("Character died") end
+end
+
 -- (3.31) the planning dots: where the character would stand on the floors the search has finished, at most MAX_DOTS
 -- (spread over all of them), redrawn every DOTS_EVERY s, as short upright strokes in the jump colour
 function AutoComplete:drawDots()

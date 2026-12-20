@@ -129,6 +129,7 @@ function Character:load(model)
 	self.rootJoint = root:FindFirstChild("RootJoint")
 	self.charLife:connect(hum.Died, function()
 		if E.settings:on("recordDeath") then return end -- the recording / replay keeps going
+		if E.autoDriving then return end -- (3.33: Auto Complete pauses and goes back before the death itself)
 		if E.mode == 2 and not E.paused and E.tl:count() > 0 then E.tl:removeLast() end
 		if E.mode ~= 1 then E.modes:idle() end
 	end)

@@ -74,6 +74,36 @@ M.physics = function(dt)
 		mdl.vy, mdl.onFloor = 0, true
 		hum:ChangeState(Enum.HumanoidStateType.Running)
 	end
+	-- (PR 6: a part with TestKillAir kills on the first touch, the root still 1.2 - 2 studs over it, as live; the body's
+	-- Touched event names it)
+	if not mdl.onFloor and mdl.vy < 0 then
+		for _, p in ipairs(folder:GetChildren()) do
+			if p:IsA("BasePart") and p:GetAttribute("TestKillAir") and np.Y - G - top(p) > 1.2 and np.Y - G - top(p) < 2
+				and math.abs(np.X - p.Position.X) <= p.Size.X / 2 and math.abs(np.Z - p.Position.Z) <= p.Size.Z / 2 then
+				hrp.CFrame = CFrame.new(np)
+				hum.Touched:Fire(p, hrp)
+				hum.Health = 0
+				hum:ChangeState(Enum.HumanoidStateType.Dead)
+				hum.Died:Fire()
+				mdl.off = true
+				return
+			end
+		end
+	end
+	-- (PR 6: landing on a part with the TestKill attribute kills, like a kill brick)
+	if mdl.onFloor then
+		for _, p in ipairs(folder:GetChildren()) do
+			if p:IsA("BasePart") and p:GetAttribute("TestKill") and math.abs(np.Y - G - top(p)) < 0.1
+				and math.abs(np.X - p.Position.X) <= p.Size.X / 2 + 0.5 and math.abs(np.Z - p.Position.Z) <= p.Size.Z / 2 + 0.5 then
+				hrp.CFrame = CFrame.new(np)
+				hum.Health = 0
+				hum:ChangeState(Enum.HumanoidStateType.Dead)
+				hum.Died:Fire()
+				mdl.off = true
+				return
+			end
+		end
+	end
 	hum.FloorMaterial = mdl.onFloor and Enum.Material.Plastic or Enum.Material.Air
 	local face = move.Magnitude > 0 and move or Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z)
 	if face.Magnitude < 1e-6 then face = Vector3.new(0, 0, -1) end
@@ -491,6 +521,11 @@ do
 	longWalk()
 	E.char.hum.Health = 0
 	M.step(1 / 60)
+	-- (3.33: it waits for the respawn to go back before the death; none within RESPAWN_WAIT s: it stops)
+	eq(E.auto.running, true, "waits for the respawn")
+	check(E.auto.status:find("going back") ~= nil, "status: " .. E.auto.status)
+	eq(held(), false, "keys let go")
+	for _ = 1, 60 * 21 do M.step(1 / 60) end
 	eq(E.auto.running, false, "stopped")
 	eq(E.auto.status, "Character died", "status")
 	eq(held(), false, "keys released")
@@ -513,6 +548,109 @@ do
 	cs.shiftlockSwitch = orig
 	eq(n, 1, "switched off through the camera script")
 	eq(M.mouseIcon, "", "shift lock off")
+	toIdleEmpty()
+	clear()
+end
+
+-- (PR 6) a start floor, a goal 30 studs on, a stepping stone straight between them (cheapest) and one off to the side
+local function deathCourse(stoneName, kills, withSide)
+	local a = part("A", Vector3.new(10, 1, 10), Vector3.new(0, Y, 0))
+	local stone = part(stoneName, Vector3.new(6, 1, 6), Vector3.new(15, Y, 0))
+	if kills then stone:SetAttribute("TestKill", true) end
+	local side = withSide and part("Side", Vector3.new(6, 1, 6), Vector3.new(15, Y, 9)) or nil
+	local g = part("Goal", Vector3.new(10, 1, 10), Vector3.new(30, Y, 0))
+	place(Vector3.new(0, top(a) + G, 0))
+	E.auto.target = Vector3.new(30, top(g), 0)
+	return a, stone, side, g
+end
+-- runs the route; 20 frames after a death Roblox respawns the character at the start floor
+local function runWithRespawns(n, spawnAt)
+	local dead, deaths = 0, 0
+	run(n, function()
+		local hum = E.char.hum
+		if hum and hum.Health <= 0 then
+			dead = dead + 1
+			if dead == 20 then
+				deaths = deaths + 1
+				local old = M.player.Character
+				local ch = M.makeCharacter(spawnAt)
+				ch.Parent = workspace
+				M.player.Character = ch
+				if old then old:Destroy() end
+				M.player.CharacterAdded:Fire(ch)
+				mdl.off, mdl.vy, mdl.onFloor, mdl.space = false, 0, true, false
+				dead = 0
+			end
+		end
+	end)
+	return deaths
+end
+local function tasDeaths()
+	local n = 0
+	for i = 1, E.tl:count() do if E.tl:getList("Died", i) then n = n + 1 end end
+	return n
+end
+
+for _, rd in ipairs({ 1, 0 }) do
+	section("a death on a part: back before it, the part remembered, a way round it; the TAS keeps no death (PR 6, Record Death " .. rd .. ")")
+	do
+		E.settings:set("recordDeath", rd)
+		local a, stone = deathCourse("Pad", true, true)
+		statuses = {}
+		E.auto:start()
+		local deaths = runWithRespawns(4000, Vector3.new(0, top(a) + G, 0))
+		eq(deaths, 1, "died once")
+		check(saw("^Died on Pad"), "said where it died (" .. table.concat(statuses, " | ") .. ")")
+		eq(E.auto.status, "Arrived", "arrives")
+		eq(E.auto.danger and E.auto.danger:isKiller(stone), true, "the part is remembered as a killer")
+		eq(tasDeaths(), 0, "no death in the TAS")
+		local pos = E.char.hrp.Position
+		check(math.abs(pos.X - 30) < 1.5, "at the target (" .. tostring(pos) .. ")")
+		E.settings:set("recordDeath", 1)
+		toIdleEmpty()
+		clear()
+	end
+end
+
+section("a part that kills on the first touch, before the body stands on it: named by the touch (PR 6, live)")
+do
+	local a, stone = deathCourse("Pad", false, true)
+	stone:SetAttribute("TestKillAir", true)
+	statuses = {}
+	E.auto:start()
+	local deaths = runWithRespawns(4000, Vector3.new(0, top(a) + G, 0))
+	eq(deaths, 1, "died once")
+	check(saw("^Died on Pad"), "named the part (" .. table.concat(statuses, " | ") .. ")")
+	eq(E.auto.status, "Arrived", "arrives")
+	eq(tasDeaths(), 0, "no death in the TAS")
+	toIdleEmpty()
+	clear()
+end
+
+section("a part named like a kill brick is avoided while there is another way (PR 6)")
+do
+	local _, stone = deathCourse("KillBrick", false, true)
+	statuses = {}
+	local onStone = 0
+	E.auto:start()
+	run(3000, function()
+		local p = E.char.hrp.Position
+		if math.abs(p.X - 15) <= 3.5 and math.abs(p.Z) <= 3.5 and math.abs(p.Y - G - top(stone)) < 0.1 then onStone = onStone + 1 end
+	end)
+	eq(E.auto.status, "Arrived", "arrives")
+	eq(onStone, 0, "never stood on it")
+	toIdleEmpty()
+	clear()
+end
+
+section("... and used when it is the only way (PR 6)")
+do
+	deathCourse("KillBrick", false, false)
+	statuses = {}
+	E.auto:start()
+	run(3000)
+	check(saw("look dangerous"), "said so (" .. table.concat(statuses, " | ") .. ")")
+	eq(E.auto.status, "Arrived", "arrives over it")
 	toIdleEmpty()
 	clear()
 end

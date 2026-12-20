@@ -175,8 +175,9 @@ local Map = {}
 Map.__index = Map
 Floors.Map = Map
 
--- exclude: instances whose parts never count (the character); maxSlope: degrees (default 89)
-function Map.new(exclude, maxSlope)
+-- exclude: instances whose parts never count (the character); maxSlope: degrees (default 89); avoid(part): true for a
+-- part that is never a floor and that the route keeps away from (3.33: world/auto/danger), listed in map.hazards
+function Map.new(exclude, maxSlope, avoid)
 	local ex = {}
 	for _, i in ipairs(exclude or {}) do ex[#ex + 1] = i end
 	if workspace.CurrentCamera then ex[#ex + 1] = workspace.CurrentCamera end
@@ -187,7 +188,8 @@ function Map.new(exclude, maxSlope)
 	p.FilterType = Enum.RaycastFilterType.Exclude
 	p.FilterDescendantsInstances = ex
 	p.RespectCanCollide = true
-	return setmetatable({ floors = {}, byPart = {}, grid = {}, overlap = o, ray = p, maxSlope = maxSlope or 89 }, Map)
+	return setmetatable({ floors = {}, byPart = {}, grid = {}, overlap = o, ray = p, maxSlope = maxSlope or 89, avoid = avoid,
+		hazards = {} }, Map)
 end
 
 Map.CELL = 16 -- (studs: the grid the floors are filed in, so a floor's neighbours are found without a pass over all)
@@ -245,7 +247,10 @@ function Map:scan(lo, hi, slice)
 			local thi = Vector3.new(math.min(x + T, x1), y1, math.min(z + T, z1))
 			local parts = workspace:GetPartBoundsInBox(CFrame.new((tlo + thi) / 2), thi - tlo, self.overlap)
 			for _, part in ipairs(parts) do
-				if self.byPart[part] == nil and part.Name ~= "HappaTASIgnore" then
+				if self.byPart[part] == nil and part.Name ~= "HappaTASIgnore" and self.avoid and self.avoid(part) then
+					self.byPart[part] = false
+					self.hazards[#self.hazards + 1] = part
+				elseif self.byPart[part] == nil and part.Name ~= "HappaTASIgnore" then
 					local f = Floors.of(part, self.maxSlope)
 					self.byPart[part] = f or false
 					if f then self:add(f) end
