@@ -26,7 +26,21 @@ AutoComplete.MAX_DEATHS = 5 -- (3.33: deaths in one run before it stops)
 AutoComplete.RESPAWN_WAIT = 20 -- (3.33: seconds to wait for Roblox's respawn after a death)
 AutoComplete.TOUCH_AGE = 1 -- (3.33: seconds a part the body touched counts as a cause of a death)
 AutoComplete.BUDGET_PHONE = 0.0015 -- (3.31: on a phone)
-AutoComplete.MAX_DOTS = 64 -- (3.31: planning dots shown at most)
+AutoComplete.MAX_DOTS = 300 -- (3.31: planning dots shown at most; 3.36: 300, was 64)
+AutoComplete.MAX_FAILS = 50 -- (3.36: red crosses where moves failed, the oldest go first)
+AutoComplete.FAIL_COLOR = Color3.fromRGB(255, 40, 40)
+AutoComplete.NOW_THICK = 2 -- (3.36: the current move's line, times Trajectory Thickness)
+AutoComplete.PHONE_THICK = 1.5 -- (3.36: every line on a phone, times Trajectory Thickness)
+-- (3.36) the colours of the move types that have no setting (walk and jump use the TAS path's colours)
+AutoComplete.KIND_COLORS = {
+	fall = Color3.fromRGB(255, 140, 0),
+	climb = Color3.fromRGB(180, 90, 255),
+	hop = Color3.fromRGB(255, 80, 200),
+	wrap = Color3.fromRGB(60, 255, 180),
+}
+-- (3.36) the line id of each move type
+local KIND_IDS = { walk = "autoWalk", jump = "autoJump", fall = "autoFall", climb = "autoClimb", hop = "autoHop", wrap = "autoWrap" }
+local ROUTE_IDS = { "autoWalk", "autoJump", "autoFall", "autoClimb", "autoHop", "autoWrap", "autoNow" }
 AutoComplete.DOTS_EVERY = 0.1 -- (3.31: seconds between redraws of the dots)
 AutoComplete.MARGIN = 60 -- (studs the scanned box reaches past the start and the target)
 AutoComplete.PICK_RANGE = 1000
@@ -45,6 +59,10 @@ function AutoComplete.new(E)
 	local self = setmetatable({ E = E, uis = Env.svc("UserInputService"), target = nil, status = "", route = nil,
 		picking = false, planning = false, co = nil, off = nil, gui = nil, draw = nil, lastSlice = 0 }, AutoComplete)
 	E.life:own(function() self:stopRun(nil, true); self:stop(); self:undraw(true) end)
+	-- (3.36: Show Auto Complete Path switched: everything hidden, or drawn again)
+	if E.settings and E.settings.changed then
+		E.life:own(E.settings:changed("showAutoPath", function() self:redraw() end))
+	end
 	if self.uis then
 		E.life:connect(self.uis.TouchTap, function(_, proc) self:tap(proc) end)
 	end
@@ -216,6 +234,8 @@ function AutoComplete:start()
 	if E.mode ~= 2 or not E.paused then self:setStatus("Couldn't enter Create") return false end
 	self.running, self.replans, self.retries, self.tries = true, 0, 0, {}
 	self.deaths, self.allowSuspects, self.dead = 0, false, false
+	self.fails = {}
+	if self.draw then self.draw:hide("autoFail") end
 	E.autoDriving = true
 	if not self:plan("Planning...") then self:stopRun(nil, true) return false end
 	return true
@@ -378,6 +398,7 @@ function AutoComplete:follow()
 		self.unwatch = self.pilot:watch(function() if self.running then self:stopRun("Stopped: you pressed a key") end end)
 	end
 	self.following, self.selfPaused, self.waitWindow, self.lastIndex, self.offT = true, false, false, 1, 0
+	self:drawRoute(1) -- (3.36: the first move thicker from the start)
 	self.model = E.char.model
 	self:followTouch()
 	self.stepFrame = math.max(E.frame or 0, 1) -- (where the current move starts in the TAS (an empty run: its first frame): a failed try goes back there)
@@ -475,6 +496,9 @@ end
 -- here. More than WATCH_TRIES of these in WATCH_WINDOW s: stop
 function AutoComplete:recover(reason)
 	local E = self.E
+	-- (3.36: a red cross where the move started)
+	local st = self.drive and self.drive.steps and self.drive.steps[self.drive.index]
+	if st and st.p then self:markFail(st.p + Vector3.new(0, self.body and self.body.ground or 3, 0)) end
 	local now = os.clock()
 	local kept = {}
 	for _, t in ipairs(self.tries or {}) do if now - t <= AutoComplete.WATCH_WINDOW then kept[#kept + 1] = t end end
@@ -578,6 +602,7 @@ function AutoComplete:died(hrp)
 	if #sus > 0 then killers = sus end
 	self.danger = self.danger or Danger.new()
 	for _, p in ipairs(killers) do self.danger:mark(p) end
+	if hrp then self:markFail(hrp.Position) end -- (3.36: a red cross where it died)
 	local name = killers[1] and killers[1].Name or nil
 	self.deathReason = name and ("died on " .. name) or "died"
 	E.modes:request("pause")
@@ -608,6 +633,7 @@ end
 -- (3.31) the planning dots: where the character would stand on the floors the search has finished, at most MAX_DOTS
 -- (spread over all of them), redrawn every DOTS_EVERY s, as short upright strokes in the jump colour
 function AutoComplete:drawDots()
+	if not self:showing() then return end
 	local s = self.search
 	local t = self.planT or 0
 	if not (s and s.order and s.at) or (self.dotsT and t - self.dotsT < AutoComplete.DOTS_EVERY) then return end
@@ -623,8 +649,7 @@ function AutoComplete:drawDots()
 		local p = s.at[order[i]]
 		if p then pts[#pts + 1] = p + up; pts[#pts + 1] = p + up + tall; pts[#pts + 1] = false end
 	end
-	local _, jump, th = self:colors()
-	d:line("autoDots", pts, jump, th, false)
+	d:line("autoDots", pts, self:kindColor("jump"), self:thickness(), false)
 end
 
 function AutoComplete:stop()
@@ -643,6 +668,7 @@ function AutoComplete:clear()
 	self:stop()
 	self.picking = false
 	self.target, self.route = nil, nil
+	self.fails = {}
 	self:undraw(false)
 	self:setStatus("")
 end
@@ -674,31 +700,111 @@ function AutoComplete:colors()
 		s:get("trajectoryThickness")
 end
 
+-- (3.36) whether Show Auto Complete Path is on
+function AutoComplete:showing()
+	local s = self.E.settings
+	return not s or s:on("showAutoPath")
+end
+
+-- (3.36) a move type's colour: walk and jump the TAS path's, the rest their own (KIND_COLORS)
+function AutoComplete:kindColor(kind)
+	local walk, jump = self:colors()
+	if kind == "walk" then return walk end
+	return AutoComplete.KIND_COLORS[kind] or jump
+end
+
+-- (3.36) Trajectory Thickness, PHONE_THICK times on a phone (where the lines are boxes)
+function AutoComplete:thickness()
+	local _, _, th = self:colors()
+	th = tonumber(th) or 6
+	if self.E.trajectory and self.E.trajectory.touchOnly then th = th * AutoComplete.PHONE_THICK end
+	return th
+end
+
 function AutoComplete:drawTarget()
+	if not self:showing() then return end
 	local d = self:canvas()
 	if not (d and self.target) then return end
 	local t = self.target
-	local _, jump, th = self:colors()
-	d:line("autoTarget", { t - Vector3.xAxis, t + Vector3.xAxis, false, t - Vector3.yAxis, t + Vector3.yAxis, false,
-		t - Vector3.zAxis, t + Vector3.zAxis }, jump, th, false)
+	local r = 1.5 -- (3.36: 3 studs across, was 2)
+	d:line("autoTarget", { t - Vector3.xAxis * r, t + Vector3.xAxis * r, false, t - Vector3.yAxis * r, t + Vector3.yAxis * r,
+		false, t - Vector3.zAxis * r, t + Vector3.zAxis * r }, self:kindColor("jump"), self:thickness(), false)
 end
 
--- (from: the first step drawn, while following: the moves already done aren't)
+-- (from: the first step drawn, while following: the moves already done aren't, and step `from` is drawn again on
+-- top, NOW_THICK times as thick)
 function AutoComplete:drawRoute(from)
+	if not self:showing() then return end
 	local d = self:canvas()
 	if not d then return end
-	if not (self.route and self.route.steps) then d:hide("autoWalk"); d:hide("autoJump") return end
+	if not (self.route and self.route.steps) then
+		for _, id in ipairs(ROUTE_IDS) do d:hide(id) end
+		return
+	end
 	local steps = self.route.steps
 	if from and from > 1 then
 		local rest = {}
 		for i = from, #steps do rest[#rest + 1] = steps[i] end
 		steps = rest
 	end
-	local walks, jumps = Route.points(steps, self.body or { ground = 3 })
-	local walk, jump, th = self:colors()
-	d:line("autoWalk", walks, walk, th, false)
-	d:line("autoJump", jumps, jump, th, false)
+	local body = self.body or { ground = 3 }
+	local lines = Route.lines(steps, body)
+	local th = self:thickness()
+	local drawn = {}
+	for kind, pts in pairs(lines) do
+		local id = KIND_IDS[kind] or ("auto_" .. kind)
+		drawn[id] = true
+		d:line(id, pts, self:kindColor(kind), th, false)
+	end
+	for _, id in ipairs(ROUTE_IDS) do if not drawn[id] and id ~= "autoNow" then d:hide(id) end end
+	-- (the current move: its own line again, thicker)
+	local now = from and steps[1]
+	if now then
+		local one = Route.lines({ now }, body)
+		d:line("autoNow", one[now.kind] or one.walk, self:kindColor(now.kind), math.min(16, th * AutoComplete.NOW_THICK), false)
+	else
+		d:hide("autoNow")
+	end
 	self:drawTarget()
+	self:drawFails()
+end
+
+-- (3.36) a red cross at pos (a move that failed, a death); MAX_FAILS at most, the oldest go
+function AutoComplete:markFail(pos)
+	self.fails = self.fails or {}
+	self.fails[#self.fails + 1] = pos
+	while #self.fails > AutoComplete.MAX_FAILS do table.remove(self.fails, 1) end
+	self:drawFails()
+end
+
+function AutoComplete:drawFails()
+	if not self:showing() then return end
+	local fails = self.fails or {}
+	if #fails == 0 then
+		if self.draw then self.draw:hide("autoFail") end
+		return
+	end
+	local d = self:canvas()
+	if not d then return end
+	local a, b = Vector3.new(0.7, 0.7, 0.7), Vector3.new(-0.7, 0.7, 0.7)
+	local pts = {}
+	for _, p in ipairs(fails) do
+		pts[#pts + 1] = p - a; pts[#pts + 1] = p + a; pts[#pts + 1] = false
+		pts[#pts + 1] = p - b; pts[#pts + 1] = p + b; pts[#pts + 1] = false
+	end
+	d:line("autoFail", pts, AutoComplete.FAIL_COLOR, self:thickness(), false)
+end
+
+-- (3.36) after Show Auto Complete Path changed: everything drawn again, or hidden
+function AutoComplete:redraw()
+	if not self:showing() then
+		if self.draw then self.draw:hide() end
+		return
+	end
+	if not self.draw and not self.target and not self.route and #(self.fails or {}) == 0 then return end
+	self:drawRoute(self.following and self.drive and self.drive.index or nil)
+	self:drawTarget()
+	self:drawFails()
 end
 
 function AutoComplete:undraw(destroy)
