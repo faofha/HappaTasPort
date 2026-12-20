@@ -116,11 +116,13 @@ function Physics:reset()
 end
 
 -- ------------------------------------------------------------------------------------------------ hold
-local function holdProp(st, obj, f, prop, want)
+-- own: a value TASpectrum itself wrote (Test's AutoRotate off, world/character): never taken for the game's (3.34: live,
+-- Unload after a Test put it back and the character couldn't turn until a rejoin)
+local function holdProp(st, obj, f, prop, want, own)
 	local cur = obj[prop]
 	if not st.has[f] then
 		st.has[f], st.orig[f] = true, cur
-	elseif not same(cur, st.wrote[f]) then
+	elseif not same(cur, st.wrote[f]) and not (own ~= nil and same(cur, own)) then
 		st.orig[f] = cur -- (the game wrote it while held: that is the value to put back)
 	end
 	if not same(cur, want) then obj[prop] = want end
@@ -146,7 +148,9 @@ function Physics:applyHumanoid(hum, vals)
 			local want = vals[f]
 			if want ~= nil then
 				if BOOL[f] then want = want ~= 0 end
-				holdProp(st, hum, f, prop, want)
+				local ch, own = self.E.char, nil
+				if f == "ar" and ch and ch.hum == hum then own = ch.ownAutoRotate end -- (false is a value: no `and / or`)
+				holdProp(st, hum, f, prop, want, own)
 			else
 				letGo(st, hum, f, prop)
 			end

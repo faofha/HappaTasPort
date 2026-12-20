@@ -5,6 +5,7 @@
 local UpdateLog = {}
 
 UpdateLog.ENTRIES = {
+	{ heading = "V3.34", bullets = { "Auto Rotate stays on after Unload when a Test came first" } },
 	{ heading = "V3.33", bullets = { "Auto Complete: goes back before a death and avoids the part" } },
 	{ heading = "V3.32", bullets = { "Auto Complete: shift lock tapped once, none on phones" } },
 	{ heading = "V3.31", bullets = { "Auto Complete: planning dots, a time limit, phones plan lighter" } },

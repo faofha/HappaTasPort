@@ -96,6 +96,7 @@ function Character:anchor(value)
 	if self.hum then
 		local hum = self.hum
 		pcall(function() hum.AutoRotate = allowAutoRotate end)
+		self.ownAutoRotate = allowAutoRotate -- (3.34: world/physics doesn't take TASpectrum's own write for the game's)
 	end
 	self.E.cs:shiftlockRotation(allowAutoRotate)
 end
