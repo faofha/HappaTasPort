@@ -90,6 +90,17 @@ local SKIN_TOP = 0.05 -- (the wall box stops this far under the head's top, like
 -- degrees were walked up, 68 stalled part way, 69 and 70 stopped at the foot; tilted blocks the same)
 local WALL_UP = math.cos(math.rad(67.5))
 Sim.TAP_HOLD = 0.1 -- (how long the red line's "jump now" holds the key: a quick tap, 0.05 - 0.1 s)
+-- (3.35, a wallhop's turn: a script segment with `hop` (the join's height) starts when the body is in the air, falling,
+-- with the feet at most HOP_ABOVE over the join, at the latest HOP_LATE s after its time; the segments after it move
+-- with it. world/auto/drive does the same with the real legs. A segment with `drop` (a height) starts the same way when the
+-- feet fall to it, without moving the rest)
+Sim.HOP_ABOVE = 0.4
+Sim.HOP_LATE = 0.12
+-- (a wallhop's landing: only the legs' rays touch the join (the torso is beside the lower part), so nothing stops the fall:
+-- live the body kept its speed and jumped from there, 8 hops at 15 - 50 stud/s: sink under the join 0.72 - 2.45 = speed
+-- x 0.048 - 0.051, the jump 0.053 - 0.062 s after the legs passed HOP_ABOVE over it. So from the turn the fall goes on at
+-- that speed, no floor, no jump, for HOP_SINK s)
+Sim.HOP_SINK = 0.055
 -- (kept for the start state: off a slope's edge Roblox keeps the floor sensor's slope a while; the sensor rules now
 -- produce it, trajectory.lua still reads this)
 Sim.SLOPE_HOLD = 26 / 240
@@ -215,6 +226,7 @@ function Sim.run(st, input, world, opts)
 	local turning = st.autoRotate ~= false and st.cf ~= nil
 	local spin, turnE = turning and (st.spin or 0) or 0, 0
 	local script, segI = input.script, 1
+	local segShift = 0 -- (3.35: how much later than planned the last wallhop turn came)
 	local lastDir = nil -- (the script's walk direction last frame, for the turn rate)
 	local firstMove = input.move
 	if script and script[1] then firstMove = script[1].face or script[1].move end
@@ -224,6 +236,8 @@ function Sim.run(st, input, world, opts)
 	local turnBox = Vector3.new(math.max(0.1, box.X - WALL_SHRINK), box.Y, math.max(0.1, box.Z - WALL_SHRINK))
 	local pressN = nil -- (the wall the body pressed on during the last frame's steps: its face's normal, flat)
 	local turnHit = false -- (the last turn check overlapped something)
+	local hopV, hopEnd = nil, nil -- (3.35: a wallhop's sink: the fall speed at the turn and when the jump may go)
+	local insideN = nil -- (3.35: the wall a shift-lock turn widened the body into: its face's normal; the body may not go deeper)
 	-- (how far the body box reaches along a flat direction n with the rotation r: the whole box, as the contact pushes it,
 	-- live: turning on a truss the root stayed sin x 1 + cos x 0.5 from the face)
 	local function reach(r, n)
@@ -302,7 +316,22 @@ function Sim.run(st, input, world, opts)
 			local seg = nil
 			if script then
 				-- (the frame's segment of the script: its keys, its facing)
-				while script[segI + 1] and script[segI + 1].t <= t0 + 1e-9 do segI = segI + 1 end
+				while script[segI + 1] do
+					local nx = script[segI + 1]
+					local due = nx.t + segShift
+					local at = (nx.hop and nx.hop + Sim.HOP_ABOVE) or nx.drop -- (3.35: `drop`: a segment that starts the same way at that height)
+					if at then
+						local air = hs.state == "Freefall" or hs.state == "Jumping"
+						if not (air and vel.Y < 0 and pos.Y - ground <= at) and t0 < due + Sim.HOP_LATE - 1e-9 then break end
+						if nx.hop then
+							segShift = t0 - nx.t
+							if air and vel.Y < 0 then hopV, hopEnd = vel.Y, t0 + Sim.HOP_SINK end
+						end
+					elseif due > t0 + 1e-9 then
+						break
+					end
+					segI = segI + 1
+				end
 				seg = script[segI]
 				local m = seg.move
 				if seg.toward then
@@ -334,7 +363,17 @@ function Sim.run(st, input, world, opts)
 				target = (move.Magnitude > 1e-6 and move.Unit or Vector3.zero) * (ws * math.min(1, move.Magnitude))
 				wants = seg.jump or (seg.tap and t0 - seg.t < Sim.TAP_HOLD - 1e-9) or false
 				if seg.face and flat(seg.face).Magnitude > 1e-6 then
-					if not climb then rot = CFrame.lookAt(Vector3.zero, flat(seg.face).Unit) end
+					if not climb then
+						local before = rot
+						rot = CFrame.lookAt(Vector3.zero, flat(seg.face).Unit)
+						-- (3.35: a turn that widens the box into a wall leaves it there (a wallhop's legs land on the join
+						-- that way, live from turns 1.2 studs over it) but the walk may not take it deeper: the wall check
+						-- skips a part it starts in, so a walk leaning into the wall went through it. The wall: the one
+						-- pressed on, else the one faced before the turn)
+						if world.overlap and before.LookVector:Dot(rot.LookVector) < 0.9999 then
+							insideN = world.overlap(rot + pos, turnBox) and (pressN or flat(-before.LookVector).Unit) or nil
+						end
+					end
 					turning, spin = false, 0
 				else
 					turning = st.autoRotate ~= false
@@ -345,17 +384,20 @@ function Sim.run(st, input, world, opts)
 				f = Sense.floor(world, pos, rot, box, f.found and f.normal.Y or 1, f.found, vel.Y, t0, WALL_UP, legs, ground)
 				if f.found then lastFloorN = f.normal end
 			end
+			if insideN and not world.overlap(rot + pos, turnBox) then insideN = nil end
 			local due
 			due, ladderCountdown = Sense.ladderDue(hs.state, ladderCountdown)
 			-- (the ladder sensor first: a truss out of the probe's reach is no ladder, so no jump off it, it lets go;
 			-- live: a grab whose step carried the root to 1.13 out was let go the next step)
 			if climb and climb.p and (pos - climb.p):Dot(climb.n) > LADDER_REACH + 1e-6 then climb = nil end
 			local floorVy = (f.found and f.vel) and f.vel.Y or 0
-			local ev = { floor = f.found, ladder = climb ~= nil, jump = wants and (climb and cjv or jv) > 0,
+			if hopEnd and t0 >= hopEnd - 1e-9 then hopV, hopEnd = nil, nil end
+			local ev = { floor = f.found, ladder = climb ~= nil, jump = wants and not hopEnd and (climb and cjv or jv) > 0,
 				jumpFinished = pushDone, movingUp = vel.Y - floorVy > 1e-6, steep = f.found and f.normal.Y < minUp }
 			local was = hs.state
 			local event = launchLeft > 1e-9 and nil or States.frame(hs, n * h, ev)
 			if event == "TouchedFloor" then denseLeft = 0.2 end -- (the landing's sink and settle: a point every step)
+
 			if event == "Jumped" then
 				info.jumped, airJumped, pushDone = true, true, false
 				if climb then
@@ -522,8 +564,15 @@ function Sim.run(st, input, world, opts)
 						local fin
 						vel, fin = Force.step(hs.state, ctrl, vel, pos, h, g, pushDone and -math.huge or curJv, jumpDir)
 						if hs.state == "Jumping" and fin then pushDone = true end
+						if hopEnd and t < hopEnd then vel = Vector3.new(vel.X, hopV, vel.Z) end
 					end
 					local hv = flat(vel)
+					if insideN then
+						-- (3.35: inside a wall after a turn: no deeper, the walk slides along it)
+						local into = hv:Dot(insideN)
+						if into < 0 then hv = hv - insideN * into; vel = Vector3.new(hv.X, vel.Y, hv.Z) end
+						pressN = insideN
+					end
 					local wallPart, wallN
 					pos, hv, wallPart, wallN = moveFlat(world, pos, hv * h, hv, rot, box, math.max(minUp, WALL_UP), clear, t, top)
 					if wallN and flat(wallN).Magnitude > 1e-6 then pressN = flat(wallN).Unit end
@@ -645,7 +694,7 @@ function Sim.run(st, input, world, opts)
 						local newY = pos.Y + dy
 						-- the floor under the body: the torso stops on it (the hip spring holds the root above it), a floor
 						-- too steep to stand on is slid along, a bounce pad bounces, Landed points are drawn every step
-						if vy <= 0 then
+						if vy <= 0 and not (hopEnd and t < hopEnd) then
 							local hit = world.ray(pos + UP, -UP * (ground + 1 + math.max(0, -dy)), t)
 							if hit and hit.pos.Y + ground >= newY - 1e-6 and hit.normal.Y >= WALL_UP then
 								local e = hit.part and effect(hit.part)

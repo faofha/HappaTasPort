@@ -107,9 +107,9 @@ function Pilot:releaseAll()
 	if self.phone then self:moveHeld() end
 end
 
--- turns the camera about pivot (the character's head) towards the flat direction look, at most TURN_RATE * dt;
--- the pitch, distance and roll are kept
-function Pilot:turn(look, dt, pivot)
+-- turns the camera about pivot (the character's head) towards the flat direction look, at most TURN_RATE * dt (snap:
+-- all the way, 3.35's wallhop flick); the pitch, distance and roll are kept
+function Pilot:turn(look, dt, pivot, snap)
 	local cam = workspace.CurrentCamera
 	if not (cam and look) then return end
 	local want = Vector3.new(look.X, 0, look.Z)
@@ -118,7 +118,7 @@ function Pilot:turn(look, dt, pivot)
 	if want.Magnitude < 1e-6 or cur.Magnitude < 1e-6 then return end
 	want, cur = want.Unit, cur.Unit
 	local ang = math.atan2(cur:Cross(want).Y, cur:Dot(want))
-	local cap = Pilot.TURN_RATE * dt
+	local cap = snap and math.huge or Pilot.TURN_RATE * dt
 	if math.abs(ang) > cap then ang = ang > 0 and cap or -cap end
 	if math.abs(ang) < 1e-9 then return end
 	local p = pivot or cam.Focus.Position

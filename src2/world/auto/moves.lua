@@ -4,7 +4,7 @@
 --  apart; a fall walks off an edge onto a lower floor; a jump is a running jump from 1 stud inside the edge. The
 --  outlines only say a move might work: Moves.check runs it in the trajectory sim (world/trajectory/sim), so walls,
 --  ceilings and the real jump arc decide.
---  step = { kind = "walk" | "jump" | "fall" | "climb" | "wrap", from, to (floors), p (takeoff on from), q (landing on
+--  step = { kind = "walk" | "jump" | "fall" | "climb" | "wrap" | "hop" (3.35: a wallhop), from, to (floors), p (takeoff on from), q (landing on
 --  to), time }
 -- ================================================================================================
 local Floors = import("world/auto/floors")
@@ -37,6 +37,15 @@ function Moves.reach(body, rise)
 	if d < 0 then return 0 end
 	return (body.walkSpeed or 16) * (v + math.sqrt(d)) / g
 end
+
+-- (3.35) the highest rise a wallhop can reach: two jumps (the second from a join at most the jump's top) and the ledge
+function Moves.hopRise(body)
+	local v = (body.jumpSpeed or 50) * Sim.JUMP_SCALE
+	return 2 * v * v / (2 * (body.gravity or 196.2)) + Moves.ledge(body)
+end
+Moves.HOP_GAP = 1.5 -- (studs between the two outlines at most for a wallhop: the wall is b's side)
+Moves.HOP_ALONG = 6 -- (studs along a wall one sideways wallhop adds, about: live ~5.7)
+Moves.HOP_CHAIN = Recipes.HOP_CHAIN
 
 -- horizontal studs a walk off an edge covers while falling `drop` studs
 function Moves.fallReach(body, drop)
@@ -92,6 +101,10 @@ function Moves.link(a, b, from, body, toward)
 		kind = "fall"
 	elseif Moves.reach(body, rise) > 0 and gap <= Moves.reach(body, rise) then
 		kind = "jump"
+	elseif rise > Moves.STEP_UP and rise <= Moves.hopRise(body) and gap <= Moves.HOP_GAP then
+		kind = "hop" -- (3.35: up the wall under b, if it has a join: world/auto/recipes Recipes.wallhops)
+	elseif rise <= Moves.ledge(body) + Moves.STEP_UP and gap <= Moves.reach(body, math.max(rise, 0)) + Moves.HOP_CHAIN * Moves.HOP_ALONG then
+		kind = "hop" -- (3.35: too far for a jump: sideways wallhops along a wall beside the way, if it has a join)
 	else
 		return nil
 	end
@@ -105,6 +118,7 @@ end
 -- (inside a coroutine, gives the frame back)
 function Moves.check(step, body, world, slice)
 	if step.kind == "climb" then return Recipes.find(step, body, world, slice, Recipes.climb(step, body)) end
+	if step.kind == "hop" then return Recipes.find(step, body, world, slice, Recipes.wallhops(step, body, world)) end
 	return Recipes.find(step, body, world, slice, Recipes.plain(step, body))
 end
 

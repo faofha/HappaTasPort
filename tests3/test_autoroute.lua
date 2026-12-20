@@ -113,7 +113,8 @@ do
 	search:run()
 	Floors.gap = real
 	eq(search.result.reached, false, "not reached")
-	check(calls < 3000, "the nearby floors' gap checks, not every pair (" .. calls .. ")")
+	-- (3.35: floors within a jump + HOP_CHAIN sideways wallhops are compared, ~4400 here; every pair would be ~22600)
+	check(calls < 6000, "the nearby floors' gap checks, not every pair (" .. calls .. ")")
 	clear()
 end
 
