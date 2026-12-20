@@ -106,6 +106,8 @@ function Recipes.run(step, r, body, world, slice)
 			-- (only the landing can be there: the body can't rise through b's top while over b)
 			local rest = Floors.heightAt(b, pt.X, pt.Z) + ground
 			if math.abs(pt.Y - rest) <= M.LAND_TOLERANCE then
+				-- (touched down nearer the edge than the recipe allows: walking on in afterwards doesn't count)
+				if r.landIn and not Floors.inside(b, pt, r.landIn) then return nil, false, info end
 				local out = table.create(i)
 				out.t = {}
 				for k = 1, i do out[k] = pts[k]; out.t[k] = pts.t[k] end
@@ -253,6 +255,143 @@ function Recipes.wraps(step, body, blocker, noLock)
 	return list
 end
 
+-- ---------------------------------------------------------------- 3.35: the wallhop
+-- (measured live, R6, shift lock: walking into a wall made of two parts, one on top of the other (or one inside
+-- another), jumping, and turning the camera ~90 degrees while falling with the legs at the join: the turned torso's
+-- long side goes into the wall, the floor rays start inside the upper part, they don't hit the part they start in and
+-- meet the lower part's top, Roblox lands the body there and the held Space jumps again: a second full jump. A wall
+-- of one part never hopped. Join 6 studs over the floor: 3 of 3 at every flick time 0.25 - 0.40 s, 60 and 240 FPS)
+Recipes.HOP_ABOVE = Sim.HOP_ABOVE -- (studs over the join the falling feet are when the camera turns)
+Recipes.HOP_LOW = 4 -- (the lowest join tried, studs over the floor: live 5 hopped 1 in 4, 3 never)
+Recipes.HOP_HOLD = 0.2 -- (seconds Space stays held after the turn)
+Recipes.HOP_FLICK = { 90, -90 } -- (degrees the camera turns, either way: both hopped live)
+Recipes.HOP_PROBE = 0.25 -- (studs between the probes looking for a join)
+Recipes.HOP_LOOK = 4 -- (studs past the takeoff the wall is looked for, at least)
+-- (sideways wallhops, measured live: along a long wall with a join running along it, each turn gives ONE hop (keeping
+-- the turned facing doesn't hop again: Roblox pushes the body out of the wall); facing the wall again while rising and
+-- turning at the next fall chains them: 3 hops in a row in 3 of 3 runs, ~5.7 studs along the wall each)
+Recipes.HOP_SIDE = 2 -- (studs to the side of the takeoff a wall alongside the way is looked for)
+Recipes.HOP_CHAIN = 4 -- (hops in a row at most)
+Recipes.HOP_PERIOD = 0.6 -- (seconds from one turn to the next in a chain, planned; the legs decide)
+Recipes.HOP_BACK = 0.2 -- (seconds after a turn the body faces the wall again)
+-- (pressing into the wall costs height: live jumps beside a wall peaked at 7.27 - 7.49 walking along it, 6.34 - 6.66 pressing
+-- into it (W + D / W + A: friction). So the chain walks along only (D facing the wall, W facing along) and presses (45 degrees,
+-- W + D) only from HOP_PRESS studs over the join while falling, to be flush at the turn; a smaller lean is one key only (the
+-- keys snap to 8 directions) and the body stays off the wall: no hop, live)
+Recipes.HOP_IN = 1
+Recipes.HOP_PRESS = 4
+Recipes.HOP_PRESS_LEAD = 0.12 -- (seconds before the planned turn the press starts at the latest)
+-- (a sideways chain's landing must be this far inside the far floor: live the plan ran 0.5 - 0.8 studs ahead along the
+-- wall by the landing (the wall takes a little more speed than the sim's), and 2 of 6 runs landed 0.7 short of the edge)
+Recipes.HOP_LAND = 0.5
+
+-- the join in a wall: f is on the wall's face at floor height y0, n points into the wall. The highest top of a part
+-- hidden in the wall (under another part, or inside one) between lo and hi studs over y0: its height and part, nil if
+-- none. A probe just inside the face casts down: a ray doesn't hit the part it starts in (Roblox's, and the sim's), so
+-- it meets the top underneath, as the floor rays do in the hop
+function Recipes.joinOf(world, f, n, y0, lo, hi)
+	if not (world.overlap and world.ray) then return nil end
+	local x = f + n * 0.25
+	local tiny = Vector3.new(0.05, 0.05, 0.05)
+	local y = y0 + hi
+	while y >= y0 + lo - 1e-9 do
+		local o = Vector3.new(x.X, y, x.Z)
+		if world.overlap(CFrame.new(o), tiny) then
+			local h = world.ray(o, Vector3.new(0, -(y - y0 - lo) - 1e-3, 0), 0)
+			if h and h.normal.Y > 0.7 and h.pos.Y >= y0 + lo - 1e-6 then return h.pos.Y, h.part end
+		end
+		y = y - Recipes.HOP_PROBE
+	end
+	return nil
+end
+
+-- the wallhops up the wall ahead of step.p toward step.q: flush against the wall facing it (shift lock), jump, turn
+-- the camera when the falling feet reach HOP_ABOVE over the join (Auto Complete times it by the legs, world/auto/drive;
+-- the sim by the jump's arc), hold Space, then walk on to the landing. None on a phone (no shift lock) or without a join
+function Recipes.wallhops(step, body, world)
+	local list = {}
+	if step.noLock or not (world.ray and world.overlap) then return list end
+	local a = step.from
+	local ground = body.ground or 3
+	local box = body.box or Vector3.new(2, 2, 1)
+	local dir = dirOf(step.p, step.q, flat(step.to.c - a.c))
+	-- (the wall: between the takeoff and the landing, or up to HOP_LOOK past the takeoff)
+	local look = math.max(Recipes.HOP_LOOK, flat(step.q - step.p).Magnitude + 1)
+	local hit = world.ray(step.p + Vector3.new(0, ground, 0), dir * look, 0)
+	if not hit or math.abs(hit.normal.Y) > 0.3 or flat(hit.normal).Magnitude < 1e-3 then return Recipes.sidehops(step, body, world) end
+	local n = -flat(hit.normal).Unit
+	local f = Vector3.new(hit.pos.X, step.p.Y, hit.pos.Z)
+	local jv = (body.jumpSpeed or 50) * Sim.JUMP_SCALE
+	local g = body.gravity or 196.2
+	local join = Recipes.joinOf(world, f, n, step.p.Y, Recipes.HOP_LOW, jv * jv / (2 * g) + Recipes.HOP_ABOVE)
+	if not join then return Recipes.sidehops(step, body, world) end
+	local p = Floors.nearest(a, f - n * (box.Z / 2 + 0.05), 0)
+	-- (when the falling feet pass HOP_ABOVE over the join; over the jump's top: at the top)
+	local h = join + Recipes.HOP_ABOVE - p.Y
+	local d = jv * jv - 2 * g * h
+	local tf = (d >= 0) and (jv + math.sqrt(d)) / g or jv / g
+	local into = Vector3.new(f.X, p.Y, f.Z) + n * 2
+	for _, deg in ipairs(Recipes.HOP_FLICK) do
+		local flick = CFrame.Angles(0, math.rad(deg), 0):VectorToWorldSpace(n)
+		local script = {
+			{ t = 0, toward = into, tap = true, face = n },
+			{ t = tf, toward = into, jump = true, face = flick, hop = join },
+			{ t = tf + Recipes.HOP_HOLD, toward = step.q, face = flick },
+		}
+		list[#list + 1] = { name = "wallhop" .. deg, p = p, aim = step.q, dir = n, run = false, script = script,
+			technique = true, hop = join, span = math.min(M.SIM_TIME, tf + 2 * jv / g + M.SIM_SLACK) }
+	end
+	return list
+end
+
+-- (3.35) the sideways wallhops: a wall alongside the way from step.p to step.q with a join running along it. Flush
+-- against it facing it (shift lock), jump, walk along it; at each fall with the legs at the join the camera
+-- turns to face along the wall (one hop), and HOP_BACK s later back to the wall; 1 .. HOP_CHAIN hops, then on to q.
+-- It presses into the wall only on each fall, from HOP_PRESS over the join (see HOP_IN)
+function Recipes.sidehops(step, body, world)
+	local list = {}
+	local a = step.from
+	local ground = body.ground or 3
+	local box = body.box or Vector3.new(2, 2, 1)
+	local dir = dirOf(step.p, step.q, flat(step.to.c - a.c))
+	local side = Vector3.new(-dir.Z, 0, dir.X)
+	local jv = (body.jumpSpeed or 50) * Sim.JUMP_SCALE
+	local g = body.gravity or 196.2
+	for _, sgn in ipairs({ 1, -1 }) do
+		local hit = world.ray(step.p + Vector3.new(0, ground, 0), side * sgn * Recipes.HOP_SIDE, 0)
+		local nn = hit and flat(hit.normal)
+		if hit and math.abs(hit.normal.Y) <= 0.3 and nn.Magnitude > 1e-3 and math.abs(nn.Unit:Dot(dir)) < 0.2 then
+			local n = -nn.Unit
+			local f = Vector3.new(hit.pos.X, step.p.Y, hit.pos.Z)
+			local join = Recipes.joinOf(world, f, n, step.p.Y, Recipes.HOP_LOW, jv * jv / (2 * g) + Recipes.HOP_ABOVE)
+			if join then
+				local p = Floors.nearest(a, f - n * (box.Z / 2 + 0.05), 0)
+				local along = flat(dir - n * dir:Dot(n))
+				along = along.Magnitude > 1e-3 and along.Unit or dir
+				local move = (along + n * Recipes.HOP_IN).Unit
+				local h = join + Recipes.HOP_ABOVE - p.Y
+				local d = jv * jv - 2 * g * h
+				local tf = (d >= 0) and (jv + math.sqrt(d)) / g or jv / g
+				for k = 1, Recipes.HOP_CHAIN do
+					local script = { { t = 0, move = along, tap = true, face = n } }
+					for i = 1, k do
+						local t = tf + (i - 1) * Recipes.HOP_PERIOD
+						script[#script + 1] = { t = t - Recipes.HOP_PRESS_LEAD, move = move, face = n, drop = join + Recipes.HOP_PRESS }
+						script[#script + 1] = { t = t, move = along, jump = true, face = along, hop = join }
+						script[#script + 1] = { t = t + Recipes.HOP_BACK, move = along, face = n }
+					end
+					script[#script].move, script[#script].toward = nil, step.q
+					local last = tf + (k - 1) * Recipes.HOP_PERIOD
+					list[#list + 1] = { name = "sidehop" .. k, p = p, aim = step.q, dir = along, run = false, script = script,
+						technique = true, hop = join, landIn = Recipes.HOP_LAND, span = math.min(M.SIM_TIME + k * Recipes.HOP_PERIOD, last + 2 * jv / g + M.SIM_SLACK) }
+				end
+				return list
+			end
+		end
+	end
+	return list
+end
+
 -- tries the recipes in order until one lands on step.to (at most MAX_SIMS); the first one's miss picks which of the
 -- rest can help (a recipe's `when`: a farther-back takeoff only after flying over b, a late jump after falling short or
 -- hitting the head...). On success step gets p, script, time, recipe (its name), recipes (the list) and index, and the
@@ -283,7 +422,7 @@ function Recipes.find(step, body, world, slice, list)
 	end
 	local pts = try(list)
 	-- (techniques only when nothing plain worked and something was in the way: going round it)
-	if not pts and blocker and step.kind ~= "fall" and step.kind ~= "climb" and blocker ~= step.from.part and blocker ~= step.to.part then
+	if not pts and blocker and step.kind ~= "fall" and step.kind ~= "climb" and step.kind ~= "hop" and blocker ~= step.from.part and blocker ~= step.to.part then
 		pts = try(Recipes.wraps(step, body, blocker, step.noLock))
 	end
 	step.sims = sims

@@ -67,7 +67,10 @@ do
 	clear()
 	a = floorOf(part("A", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0)))
 	b = floorOf(part("B", Vector3.new(6, 1, 6), Vector3.new(18, Y, 0)))
-	eq(Moves.link(a, b, a.c, body), nil, "a 12-stud gap: no move")
+	-- (3.35: past a jump it is a sideways wallhop's to try; with no wall beside the way the sim finds none)
+	local s12 = Moves.link(a, b, a.c, body)
+	eq(s12 and s12.kind, "hop", "a 12-stud gap: only a wallhop could")
+	eq(s12 and Moves.check(s12, body, E.trajectory:world()), nil, "no wall beside it: no move")
 	clear()
 end
 
