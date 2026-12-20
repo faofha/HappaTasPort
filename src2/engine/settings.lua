@@ -99,6 +99,8 @@ Settings.SCHEMA = {
 	row("showTasPath", nil, "Trajectory", 1, { classicToo = true, desc = "Draws the whole run's path while testing or paused, a tick where each jump starts" }),
 	row("tasPathColor", nil, "Trajectory", "#00AAFF", { kind = "color", classicToo = true, desc = "The colour of the TAS path" }),
 	row("tasPathJumpColor", nil, "Trajectory", "#FFDC00", { kind = "color", classicToo = true, desc = "The colour of the ticks where the TAS path's jumps start" }),
+	-- (3.36, no V2 name: Auto Complete's path display, world/autocomplete.lua)
+	row("showAutoPath", nil, "Trajectory", 1, { classicToo = true, desc = "Draws Auto Complete's plan by move type, with red crosses where moves failed" }),
 
 	row("replayKeyboard", "Replay Keyboard", "Inputs", 1, { desc = "Presses the recorded keys while testing" }),
 	row("replayMouseClicks", "Replay Mouse Clicks", "Inputs", 1, { desc = "Presses the recorded mouse buttons while testing" }),
@@ -229,7 +231,7 @@ local NAMES = {
 	pausedMouse = "Keep Mouse Position (Paused)", replayChat = "Replay Chat", showTrajectory = "Show Trajectory", trajectoryTime = "Trajectory Time", trajectoryThickness = "Trajectory Thickness", trajectoryColor = "Trajectory Colour", trajectoryJumpColor = "Jump Line Colour", showTrajectoryIn = "Show Trajectory In", showTasPath = "Show TAS Path", tasPathColor = "TAS Path Colour", tasPathJumpColor = "TAS Path Jump Colour", smoothSlowMotion = "Smooth Slow Motion", invisibleMouseSpeed = "NohBoard Mouse Speed",
 	showNohBoard = "Show NohBoard", nohboardLayout = "NohBoard Layout", nohboardStyle = "NohBoard Style", nohboardFont = "NohBoard Font", nohboardAllKeys = "NohBoard Show All Keys", nohboardMouseSmoothing = "NohBoard Mouse Smoothing (ms)", nohboardMove = "Move NohBoard",
 	nohboardX = "NohBoard X (%)", nohboardY = "NohBoard Y (%)", nohboardSize = "NohBoard Size (%)", nohboardBackgroundTransparency = "NohBoard Background Transparency (%)", nohboardKeyTransparency = "NohBoard Key Transparency (%)", nohboardRemoveGreen = "NohBoard Remove Green Screen", nohboardOwnColors = "NohBoard Own Colours", nohboardBackgroundColor = "NohBoard Background Colour", nohboardKeyColor = "NohBoard Key Colour", nohboardPressedColor = "NohBoard Pressed Key Colour", nohboardTextColor = "NohBoard Text Colour", nohboardPressedTextColor = "NohBoard Pressed Text Colour",
-	glideManipulation = "Glide Manipulation", glideChance = "Glide Chance (%)",
+	glideManipulation = "Glide Manipulation", glideChance = "Glide Chance (%)", showAutoPath = "Show Auto Complete Path",
 	physWalkSpeedOn = "Walk Speed", physWalkSpeed = "Walk Speed", physJumpPowerOn = "Jump Power", physJumpPower = "Jump Power",
 	physGravityOn = "Gravity", physGravity = "Gravity", physHipHeightOn = "Hip Height", physHipHeight = "Hip Height",
 	physMaxSlopeOn = "Max Slope Angle", physMaxSlope = "Max Slope Angle", physAutoRotateOn = "Auto Rotate", physAutoRotate = "Auto Rotate",

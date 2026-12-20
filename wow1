@@ -1,4 +1,4 @@
--- TASpectrum V3.35 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.36 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.35",
-		LABEL = "V3.35",
+		VERSION = "3.36",
+		LABEL = "V3.36",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -1512,6 +1512,7 @@ __mods["engine/settings"] = function(import)
 		row("showTasPath", nil, "Trajectory", 1, { classicToo = true, desc = "Draws the whole run's path while testing or paused, a tick where each jump starts" }),
 		row("tasPathColor", nil, "Trajectory", "#00AAFF", { kind = "color", classicToo = true, desc = "The colour of the TAS path" }),
 		row("tasPathJumpColor", nil, "Trajectory", "#FFDC00", { kind = "color", classicToo = true, desc = "The colour of the ticks where the TAS path's jumps start" }),
+		row("showAutoPath", nil, "Trajectory", 1, { classicToo = true, desc = "Draws Auto Complete's plan by move type, with red crosses where moves failed" }),
 		row("replayKeyboard", "Replay Keyboard", "Inputs", 1, { desc = "Presses the recorded keys while testing" }),
 		row("replayMouseClicks", "Replay Mouse Clicks", "Inputs", 1, { desc = "Presses the recorded mouse buttons while testing" }),
 		row("replayMouseMovement", "Replay Mouse Movement", "Inputs", 1, { desc = "Moves the real mouse to the recorded spots while testing" }),
@@ -1623,7 +1624,7 @@ __mods["engine/settings"] = function(import)
 		pausedMouse = "Keep Mouse Position (Paused)", replayChat = "Replay Chat", showTrajectory = "Show Trajectory", trajectoryTime = "Trajectory Time", trajectoryThickness = "Trajectory Thickness", trajectoryColor = "Trajectory Colour", trajectoryJumpColor = "Jump Line Colour", showTrajectoryIn = "Show Trajectory In", showTasPath = "Show TAS Path", tasPathColor = "TAS Path Colour", tasPathJumpColor = "TAS Path Jump Colour", smoothSlowMotion = "Smooth Slow Motion", invisibleMouseSpeed = "NohBoard Mouse Speed",
 		showNohBoard = "Show NohBoard", nohboardLayout = "NohBoard Layout", nohboardStyle = "NohBoard Style", nohboardFont = "NohBoard Font", nohboardAllKeys = "NohBoard Show All Keys", nohboardMouseSmoothing = "NohBoard Mouse Smoothing (ms)", nohboardMove = "Move NohBoard",
 		nohboardX = "NohBoard X (%)", nohboardY = "NohBoard Y (%)", nohboardSize = "NohBoard Size (%)", nohboardBackgroundTransparency = "NohBoard Background Transparency (%)", nohboardKeyTransparency = "NohBoard Key Transparency (%)", nohboardRemoveGreen = "NohBoard Remove Green Screen", nohboardOwnColors = "NohBoard Own Colours", nohboardBackgroundColor = "NohBoard Background Colour", nohboardKeyColor = "NohBoard Key Colour", nohboardPressedColor = "NohBoard Pressed Key Colour", nohboardTextColor = "NohBoard Text Colour", nohboardPressedTextColor = "NohBoard Pressed Text Colour",
-		glideManipulation = "Glide Manipulation", glideChance = "Glide Chance (%)",
+		glideManipulation = "Glide Manipulation", glideChance = "Glide Chance (%)", showAutoPath = "Show Auto Complete Path",
 		physWalkSpeedOn = "Walk Speed", physWalkSpeed = "Walk Speed", physJumpPowerOn = "Jump Power", physJumpPower = "Jump Power",
 		physGravityOn = "Gravity", physGravity = "Gravity", physHipHeightOn = "Hip Height", physHipHeight = "Hip Height",
 		physMaxSlopeOn = "Max Slope Angle", physMaxSlope = "Max Slope Angle", physAutoRotateOn = "Auto Rotate", physAutoRotate = "Auto Rotate",
@@ -15076,6 +15077,32 @@ __mods["world/auto/route"] = function(import)
 			timedOut = timedOut or nil }
 		return true
 	end
+	function Route.lines(steps, body)
+		local up = Vector3.new(0, body.ground or 3, 0)
+		local out = { walk = {} }
+		local walks = out.walk
+		local inWalk = false
+		local function walkTo(a, b)
+			if not inWalk then walks[#walks + 1] = a + up; inWalk = true end
+			walks[#walks + 1] = b + up
+		end
+		for _, s in ipairs(steps) do
+			walkTo(s.at or s.p, s.p)
+			if s.kind == "walk" then
+				walkTo(s.p, s.q)
+			else
+				walks[#walks + 1] = false
+				inWalk = false
+				local line = out[s.kind]
+				if not line then line = {}; out[s.kind] = line end
+				for _, pt in ipairs(s.points or {}) do line[#line + 1] = pt end
+				line[#line + 1] = false
+				walks[#walks + 1] = (s.land or s.q) + up
+				inWalk = true
+			end
+		end
+		return out
+	end
 	function Route.points(steps, body)
 		local up = Vector3.new(0, body.ground or 3, 0)
 		local walks, jumps = {}, {}
@@ -15502,7 +15529,19 @@ __mods["world/autocomplete"] = function(import)
 	AutoComplete.RESPAWN_WAIT = 20
 	AutoComplete.TOUCH_AGE = 1
 	AutoComplete.BUDGET_PHONE = 0.0015
-	AutoComplete.MAX_DOTS = 64
+	AutoComplete.MAX_DOTS = 300
+	AutoComplete.MAX_FAILS = 50
+	AutoComplete.FAIL_COLOR = Color3.fromRGB(255, 40, 40)
+	AutoComplete.NOW_THICK = 2
+	AutoComplete.PHONE_THICK = 1.5
+	AutoComplete.KIND_COLORS = {
+		fall = Color3.fromRGB(255, 140, 0),
+		climb = Color3.fromRGB(180, 90, 255),
+		hop = Color3.fromRGB(255, 80, 200),
+		wrap = Color3.fromRGB(60, 255, 180),
+	}
+	local KIND_IDS = { walk = "autoWalk", jump = "autoJump", fall = "autoFall", climb = "autoClimb", hop = "autoHop", wrap = "autoWrap" }
+	local ROUTE_IDS = { "autoWalk", "autoJump", "autoFall", "autoClimb", "autoHop", "autoWrap", "autoNow" }
 	AutoComplete.DOTS_EVERY = 0.1
 	AutoComplete.MARGIN = 60
 	AutoComplete.PICK_RANGE = 1000
@@ -15519,6 +15558,9 @@ __mods["world/autocomplete"] = function(import)
 		local self = setmetatable({ E = E, uis = Env.svc("UserInputService"), target = nil, status = "", route = nil,
 			picking = false, planning = false, co = nil, off = nil, gui = nil, draw = nil, lastSlice = 0 }, AutoComplete)
 		E.life:own(function() self:stopRun(nil, true); self:stop(); self:undraw(true) end)
+		if E.settings and E.settings.changed then
+			E.life:own(E.settings:changed("showAutoPath", function() self:redraw() end))
+		end
 		if self.uis then
 			E.life:connect(self.uis.TouchTap, function(_, proc) self:tap(proc) end)
 		end
@@ -15659,6 +15701,8 @@ __mods["world/autocomplete"] = function(import)
 		if E.mode ~= 2 or not E.paused then self:setStatus("Couldn't enter Create") return false end
 		self.running, self.replans, self.retries, self.tries = true, 0, 0, {}
 		self.deaths, self.allowSuspects, self.dead = 0, false, false
+		self.fails = {}
+		if self.draw then self.draw:hide("autoFail") end
 		E.autoDriving = true
 		if not self:plan("Planning...") then self:stopRun(nil, true) return false end
 		return true
@@ -15800,6 +15844,7 @@ __mods["world/autocomplete"] = function(import)
 			self.unwatch = self.pilot:watch(function() if self.running then self:stopRun("Stopped: you pressed a key") end end)
 		end
 		self.following, self.selfPaused, self.waitWindow, self.lastIndex, self.offT = true, false, false, 1, 0
+		self:drawRoute(1)
 		self.model = E.char.model
 		self:followTouch()
 		self.stepFrame = math.max(E.frame or 0, 1)
@@ -15886,6 +15931,8 @@ __mods["world/autocomplete"] = function(import)
 	end
 	function AutoComplete:recover(reason)
 		local E = self.E
+		local st = self.drive and self.drive.steps and self.drive.steps[self.drive.index]
+		if st and st.p then self:markFail(st.p + Vector3.new(0, self.body and self.body.ground or 3, 0)) end
 		local now = os.clock()
 		local kept = {}
 		for _, t in ipairs(self.tries or {}) do if now - t <= AutoComplete.WATCH_WINDOW then kept[#kept + 1] = t end end
@@ -15976,6 +16023,7 @@ __mods["world/autocomplete"] = function(import)
 		if #sus > 0 then killers = sus end
 		self.danger = self.danger or Danger.new()
 		for _, p in ipairs(killers) do self.danger:mark(p) end
+		if hrp then self:markFail(hrp.Position) end
 		local name = killers[1] and killers[1].Name or nil
 		self.deathReason = name and ("died on " .. name) or "died"
 		E.modes:request("pause")
@@ -16000,6 +16048,7 @@ __mods["world/autocomplete"] = function(import)
 		if self.deadT > AutoComplete.RESPAWN_WAIT then self:stopRun("Character died") end
 	end
 	function AutoComplete:drawDots()
+		if not self:showing() then return end
 		local s = self.search
 		local t = self.planT or 0
 		if not (s and s.order and s.at) or (self.dotsT and t - self.dotsT < AutoComplete.DOTS_EVERY) then return end
@@ -16015,8 +16064,7 @@ __mods["world/autocomplete"] = function(import)
 			local p = s.at[order[i]]
 			if p then pts[#pts + 1] = p + up; pts[#pts + 1] = p + up + tall; pts[#pts + 1] = false end
 		end
-		local _, jump, th = self:colors()
-		d:line("autoDots", pts, jump, th, false)
+		d:line("autoDots", pts, self:kindColor("jump"), self:thickness(), false)
 	end
 	function AutoComplete:stop()
 		self.co = nil
@@ -16033,6 +16081,7 @@ __mods["world/autocomplete"] = function(import)
 		self:stop()
 		self.picking = false
 		self.target, self.route = nil, nil
+		self.fails = {}
 		self:undraw(false)
 		self:setStatus("")
 	end
@@ -16059,29 +16108,96 @@ __mods["world/autocomplete"] = function(import)
 		return Trajectory.colorOf(s, "tasPathColor", PATH_COLOR), Trajectory.colorOf(s, "tasPathJumpColor", PATH_JUMP),
 			s:get("trajectoryThickness")
 	end
+	function AutoComplete:showing()
+		local s = self.E.settings
+		return not s or s:on("showAutoPath")
+	end
+	function AutoComplete:kindColor(kind)
+		local walk, jump = self:colors()
+		if kind == "walk" then return walk end
+		return AutoComplete.KIND_COLORS[kind] or jump
+	end
+	function AutoComplete:thickness()
+		local _, _, th = self:colors()
+		th = tonumber(th) or 6
+		if self.E.trajectory and self.E.trajectory.touchOnly then th = th * AutoComplete.PHONE_THICK end
+		return th
+	end
 	function AutoComplete:drawTarget()
+		if not self:showing() then return end
 		local d = self:canvas()
 		if not (d and self.target) then return end
 		local t = self.target
-		local _, jump, th = self:colors()
-		d:line("autoTarget", { t - Vector3.xAxis, t + Vector3.xAxis, false, t - Vector3.yAxis, t + Vector3.yAxis, false,
-			t - Vector3.zAxis, t + Vector3.zAxis }, jump, th, false)
+		local r = 1.5
+		d:line("autoTarget", { t - Vector3.xAxis * r, t + Vector3.xAxis * r, false, t - Vector3.yAxis * r, t + Vector3.yAxis * r,
+			false, t - Vector3.zAxis * r, t + Vector3.zAxis * r }, self:kindColor("jump"), self:thickness(), false)
 	end
 	function AutoComplete:drawRoute(from)
+		if not self:showing() then return end
 		local d = self:canvas()
 		if not d then return end
-		if not (self.route and self.route.steps) then d:hide("autoWalk"); d:hide("autoJump") return end
+		if not (self.route and self.route.steps) then
+			for _, id in ipairs(ROUTE_IDS) do d:hide(id) end
+			return
+		end
 		local steps = self.route.steps
 		if from and from > 1 then
 			local rest = {}
 			for i = from, #steps do rest[#rest + 1] = steps[i] end
 			steps = rest
 		end
-		local walks, jumps = Route.points(steps, self.body or { ground = 3 })
-		local walk, jump, th = self:colors()
-		d:line("autoWalk", walks, walk, th, false)
-		d:line("autoJump", jumps, jump, th, false)
+		local body = self.body or { ground = 3 }
+		local lines = Route.lines(steps, body)
+		local th = self:thickness()
+		local drawn = {}
+		for kind, pts in pairs(lines) do
+			local id = KIND_IDS[kind] or ("auto_" .. kind)
+			drawn[id] = true
+			d:line(id, pts, self:kindColor(kind), th, false)
+		end
+		for _, id in ipairs(ROUTE_IDS) do if not drawn[id] and id ~= "autoNow" then d:hide(id) end end
+		local now = from and steps[1]
+		if now then
+			local one = Route.lines({ now }, body)
+			d:line("autoNow", one[now.kind] or one.walk, self:kindColor(now.kind), math.min(16, th * AutoComplete.NOW_THICK), false)
+		else
+			d:hide("autoNow")
+		end
 		self:drawTarget()
+		self:drawFails()
+	end
+	function AutoComplete:markFail(pos)
+		self.fails = self.fails or {}
+		self.fails[#self.fails + 1] = pos
+		while #self.fails > AutoComplete.MAX_FAILS do table.remove(self.fails, 1) end
+		self:drawFails()
+	end
+	function AutoComplete:drawFails()
+		if not self:showing() then return end
+		local fails = self.fails or {}
+		if #fails == 0 then
+			if self.draw then self.draw:hide("autoFail") end
+			return
+		end
+		local d = self:canvas()
+		if not d then return end
+		local a, b = Vector3.new(0.7, 0.7, 0.7), Vector3.new(-0.7, 0.7, 0.7)
+		local pts = {}
+		for _, p in ipairs(fails) do
+			pts[#pts + 1] = p - a; pts[#pts + 1] = p + a; pts[#pts + 1] = false
+			pts[#pts + 1] = p - b; pts[#pts + 1] = p + b; pts[#pts + 1] = false
+		end
+		d:line("autoFail", pts, AutoComplete.FAIL_COLOR, self:thickness(), false)
+	end
+	function AutoComplete:redraw()
+		if not self:showing() then
+			if self.draw then self.draw:hide() end
+			return
+		end
+		if not self.draw and not self.target and not self.route and #(self.fails or {}) == 0 then return end
+		self:drawRoute(self.following and self.drive and self.drive.index or nil)
+		self:drawTarget()
+		self:drawFails()
 	end
 	function AutoComplete:undraw(destroy)
 		if self.draw then
@@ -22823,6 +22939,7 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = "V3.36", bullets = { "Auto Complete: the path drawn by move type, failed moves marked" } },
 		{ heading = "V3.35", bullets = { "Auto Complete: wallhops up and along a wall of two parts" } },
 		{ heading = "V3.34", bullets = { "Auto Rotate stays on after Unload when a Test came first" } },
 		{ heading = "V3.33", bullets = { "Auto Complete: goes back before a death and avoids the part" } },
@@ -23088,6 +23205,10 @@ __mods["ui/win/helptext"] = function(import)
 			.. "Space stays held, so the body lands on the hidden top and jumps again. Not on phones.\n\n"
 			.. "A gap too long for a jump beside such a wall is crossed with a few wallhops in a row along it (sideways "
 			.. "wallhops).\n\n"
+			.. "The plan is drawn in the world: walks and jumps in the TAS path's colours, falls orange, climbs purple, "
+			.. "wallhops pink, wraps teal. The move it is doing is thicker; a cross marks the goal.\n\n"
+			.. "While it plans, small marks show where it has looked. A red cross marks where a move failed or the "
+			.. "character died. Show Auto Complete Path (Trajectory settings) turns the drawing off.\n\n"
 			.. "Keep the Roblox window active while it plays (it waits when you switch away). Stop (the Start button), a pause "
 			.. "or any key you press hands control back.\n\n"
 			.. "Every move on the route is tried first with the trajectory's own rules. A jump may start back, to the side, "

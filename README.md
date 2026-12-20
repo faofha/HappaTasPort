@@ -4,7 +4,7 @@ TASpectrum (formerly HappaTAS) as **one client-side Luau script** for Roblox exe
 (tool-assisted speedrun) runs frame by frame and saves them as compact `.tas` files in
 `<executor workspace>/TASpectrum/<PlaceId>/`.
 
-**Latest version: TASpectrum V3.35**: two interfaces, HappaTAS (V2's menu, the default) and Tasability, with a
+**Latest version: TASpectrum V3.36**: two interfaces, HappaTAS (V2's menu, the default) and Tasability, with a
 Show Trajectory line that follows Roblox's own character rules at your frame rate, an exact slow-motion speed hack and Glide Manipulation, on top of TASpectrum 3.0 (then called TASpectrum), a rewrite
 from scratch of HappaTAS V2.38.17 with a library for your runs and smaller files that save faster. Every V2
 feature stays, and your old runs and settings carry over.
@@ -311,9 +311,14 @@ of V2's size. Versions 1 - 5 are V2's (v5: kit events and the speed hack factor,
 
 ## Version history (short)
 
-The update log in the script (HappaTAS's More page, Tasability's MORE tab) shows V3.35 ("Auto Complete: wallhops up and along a wall of two parts"), V3.34 ("Auto Rotate stays on after Unload when a Test came first"), V3.33 ("Auto Complete: goes back before a death and avoids the part"), V3.32 ("Auto Complete: shift lock tapped once, none on phones"), V3.31 ("Auto Complete: planning dots, a time limit, phones plan lighter"), V3.30 ("Auto Complete: far targets planned piece by piece"), V3.29 ("Auto Complete: a missed landing is rewound and tried again"), V3.28 ("Auto Complete: phones, tap to stop, messages"), V3.27 ("Auto Complete: ladders, taller jumps and drops, no zigzag"), V3.26 ("Auto Complete: the walk on from a landing beside a wall counts"), V3.25 ("Auto Complete: finds shift-lock wraps that take off beside a wall"), V3.24 ("Auto Complete: follows the route (real keys, smooth camera, shift-lock wraps)"), V3.23 ("Auto Complete: wraps, stickout and cylinder wraps, headhitters, truss climbs" and two more lines), V3.22 ("Auto Complete: route preview"), V3.21 ("More physics values"), V3.20 ("Physics tab shows your values"), V3.19 ("Faster trajectory"), V3.18 ("Kit slow motion, physics boxes, trajectory fixes"), V3.17 ("Trajectory: Hip Height and Max Slope"), V3.16 ("Physics tab"), V3.15 ("Client object and kit fixes"), V3.14 ("Optimization fixes")
+The update log in the script (HappaTAS's More page, Tasability's MORE tab) shows V3.36 ("Auto Complete: the path drawn by move type, failed moves marked"), V3.35 ("Auto Complete: wallhops up and along a wall of two parts"), V3.34 ("Auto Rotate stays on after Unload when a Test came first"), V3.33 ("Auto Complete: goes back before a death and avoids the part"), V3.32 ("Auto Complete: shift lock tapped once, none on phones"), V3.31 ("Auto Complete: planning dots, a time limit, phones plan lighter"), V3.30 ("Auto Complete: far targets planned piece by piece"), V3.29 ("Auto Complete: a missed landing is rewound and tried again"), V3.28 ("Auto Complete: phones, tap to stop, messages"), V3.27 ("Auto Complete: ladders, taller jumps and drops, no zigzag"), V3.26 ("Auto Complete: the walk on from a landing beside a wall counts"), V3.25 ("Auto Complete: finds shift-lock wraps that take off beside a wall"), V3.24 ("Auto Complete: follows the route (real keys, smooth camera, shift-lock wraps)"), V3.23 ("Auto Complete: wraps, stickout and cylinder wraps, headhitters, truss climbs" and two more lines), V3.22 ("Auto Complete: route preview"), V3.21 ("More physics values"), V3.20 ("Physics tab shows your values"), V3.19 ("Faster trajectory"), V3.18 ("Kit slow motion, physics boxes, trajectory fixes"), V3.17 ("Trajectory: Hip Height and Max Slope"), V3.16 ("Physics tab"), V3.15 ("Client object and kit fixes"), V3.14 ("Optimization fixes")
 and V3.13 ("Release"); the history is below.
 
+- **HappaTAS V3.36**: Auto Complete's path display: the planned path is drawn with a colour per move type (walks and
+  jumps in the TAS path's colours, falls orange, climbs purple, wallhops pink, wraps teal), the move it is doing twice
+  as thick, a bigger goal cross, up to 300 planning marks (was 64) and a red cross where a move failed or the character
+  died (50 at most). New setting Show Auto Complete Path (Trajectory, on) turns it all off. Lines are 1.5 times as thick
+  on phones and are redrawn only when the plan or the current move changes.
 - **HappaTAS V3.35**: Auto Complete wallhops: a ledge too high for a jump, over a wall made of two parts (one on top
   of the other, or one inside another), is climbed with a wallhop: flush against the wall in shift lock, jump, and when
   the falling legs reach the join the camera turns 90 degrees at once while Space stays held; Roblox lands the body on

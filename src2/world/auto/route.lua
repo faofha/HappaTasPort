@@ -240,6 +240,37 @@ function Route:run(slice)
 	return true
 end
 
+-- (3.36) the lines to draw, one per move type: { walk = ..., jump = ..., fall = ..., climb = ..., hop = ..., wrap = ... }.
+-- The run-up to each takeoff and every walk on the walk line (straight, at root height), each other move's sim points
+-- on its own kind's line; false between legs
+function Route.lines(steps, body)
+	local up = Vector3.new(0, body.ground or 3, 0)
+	local out = { walk = {} }
+	local walks = out.walk
+	local inWalk = false
+	local function walkTo(a, b)
+		if not inWalk then walks[#walks + 1] = a + up; inWalk = true end
+		walks[#walks + 1] = b + up
+	end
+	for _, s in ipairs(steps) do
+		-- (a step can come without `at` (a shift-lock wrap's line-up): its line starts at the takeoff)
+		walkTo(s.at or s.p, s.p)
+		if s.kind == "walk" then
+			walkTo(s.p, s.q)
+		else
+			walks[#walks + 1] = false
+			inWalk = false
+			local line = out[s.kind]
+			if not line then line = {}; out[s.kind] = line end
+			for _, pt in ipairs(s.points or {}) do line[#line + 1] = pt end
+			line[#line + 1] = false
+			walks[#walks + 1] = (s.land or s.q) + up -- (a step made outside the search may have no land: its q)
+			inWalk = true
+		end
+	end
+	return out
+end
+
 -- the line to draw: walks (straight, at root height) and jumps / falls (their sim points), false between legs
 function Route.points(steps, body)
 	local up = Vector3.new(0, body.ground or 3, 0)
