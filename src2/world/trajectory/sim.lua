@@ -115,6 +115,7 @@ local LADDER_REACH = Sense.LADDER_REACH
 -- (Jumping grabs nothing: live the 2 steps after a truss jump's step start in Jumping; at a lower frame rate longer)
 local JUMP_GRAB_WAIT = 3 / 240
 local HEAD_FRICTION = 0.73 -- (sideways speed lost per (1 + elasticity) x vertical speed, per unit of friction: live)
+Sim.PUSH_OUT = 0.3 -- (3.39: studs a turn's overlap is pushed out at most: deeper it stays, as before)
 Sim.CLEAR = nil -- (how far one wall check looks ahead, studs: 1 + AHEAD_LEAD when nil; 0 = a check every step, for tests)
 -- (the closest a grab's speed carries the root to the truss face: in the air live 0.11 - 0.12 after grabs at 15 - 31
 -- stud/s; grabbed from the ground the body meets the truss's bars, live 0.39 - 0.50 at WalkSpeed 32)
@@ -249,6 +250,29 @@ function Sim.run(st, input, world, opts)
 	-- live: turning on a truss the root stayed sin x 1 + cos x 0.5 from the face)
 	local function reach(r, n)
 		return math.abs(r.RightVector:Dot(n)) * box.X / 2 + math.abs(r.LookVector:Dot(n)) * box.Z / 2
+	end
+	-- (3.39) the shortest flat way out of what the body overlaps, at most Sim.PUSH_OUT: along the wall pressed on, the
+	-- box's sides or its corners' directions; nil when none gets out that soon
+	local function pushOut(p)
+		local dirs = {}
+		if pressN then dirs[#dirs + 1] = pressN end
+		local r, l = flat(rot.RightVector), flat(rot.LookVector)
+		if r.Magnitude > 1e-6 and l.Magnitude > 1e-6 then
+			r, l = r.Unit, l.Unit
+			for _, d in ipairs({ r, -r, l, -l, (r + l).Unit, (r - l).Unit, (-r + l).Unit, (-r - l).Unit }) do dirs[#dirs + 1] = d end
+		end
+		local best, bestD = nil, math.huge
+		for _, d in ipairs(dirs) do
+			if not world.overlap(rot + (p + d * Sim.PUSH_OUT), turnBox) then
+				local lo, hi = 0, Sim.PUSH_OUT
+				for _ = 1, 7 do
+					local m = (lo + hi) / 2
+					if world.overlap(rot + (p + d * m), turnBox) then lo = m else hi = m end
+				end
+				if hi < bestD then best, bestD = d, hi end
+			end
+		end
+		return best and (p + best * (bestD + 1e-3)) or nil
 	end
 	local function lookFlat()
 		local l = flat(rot.LookVector)
@@ -385,8 +409,13 @@ function Sim.run(st, input, world, opts)
 						-- that way, live from turns 1.2 studs over it) but the walk may not take it deeper: the wall check
 						-- skips a part it starts in, so a walk leaning into the wall went through it. The wall: the one
 						-- pressed on, else the one faced before the turn)
-						if world.overlap and before.LookVector:Dot(rot.LookVector) < 0.9999 then
-							insideN = world.overlap(rot + pos, turnBox) and (pressN or flat(-before.LookVector).Unit) or nil
+						if world.overlap and before.LookVector:Dot(rot.LookVector) < 0.9999 and world.overlap(rot + pos, turnBox) then
+							-- (3.39: a turn that leaves the body a little inside something: the contact pushes it straight out,
+							-- live within a frame or two, the turning body at most ~0.08 in. Deeper, it stays, 3.35's rule)
+							local out = pushOut(pos)
+							if out then pos, insideN = out, nil else insideN = pressN or flat(-before.LookVector).Unit end
+						else
+							insideN = nil
 						end
 					end
 					turning, spin = false, 0
