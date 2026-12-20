@@ -1,4 +1,4 @@
--- TASpectrum V3.36 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.37 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.36",
-		LABEL = "V3.36",
+		VERSION = "3.37",
+		LABEL = "V3.37",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -11974,6 +11974,38 @@ __mods["world/physics"] = function(import)
 	function Physics:onDataChanged() self.idx, self.recFrame = nil, nil end
 	return Physics
 end
+__mods["world/auto/camplan"] = function(import)
+	local CamPlan = {}
+	CamPlan.LEAD = 0.1
+	CamPlan.BASE = 0.15
+	CamPlan.PER_DEG = 0.0055
+	local function wrap(a) return (a + math.pi) % (2 * math.pi) - math.pi end
+	local function shape(u) return u * u * u * (10 - 15 * u + 6 * u * u) end
+	function CamPlan.new(startYaw, corners)
+		local sweeps, yaw = {}, startYaw
+		for i, c in ipairs(corners) do
+			local delta = wrap(c.yaw - yaw)
+			local t0 = c.t - CamPlan.LEAD
+			local len = CamPlan.BASE + CamPlan.PER_DEG * math.deg(math.abs(delta))
+			local nx = corners[i + 1]
+			if nx then len = math.min(len, math.max(1e-3, nx.t - CamPlan.LEAD - t0)) end
+			sweeps[#sweeps + 1] = { t0 = t0, len = len, from = yaw, delta = delta }
+			yaw = yaw + delta
+		end
+		return { start = startYaw, sweeps = sweeps }
+	end
+	function CamPlan.yaw(plan, t)
+		local yaw = plan.start
+		for _, s in ipairs(plan.sweeps) do
+			if t <= s.t0 then return yaw end
+			if t < s.t0 + s.len then return s.from + s.delta * shape((t - s.t0) / s.len) end
+			yaw = s.from + s.delta
+		end
+		return yaw
+	end
+	function CamPlan.dir(yaw) return Vector3.new(math.sin(yaw), 0, math.cos(yaw)) end
+	return CamPlan
+end
 __mods["world/trajectory/states"] = function(import)
 	local States = {}
 	States.RUNNING, States.JUMPING, States.FREEFALL = "Running", "Jumping", "Freefall"
@@ -12265,6 +12297,7 @@ __mods["world/trajectory/sim"] = function(import)
 	local Sense = import("world/trajectory/sense")
 	local Control = import("world/trajectory/control")
 	local Force = import("world/trajectory/force")
+	local CamPlan = import("world/auto/camplan")
 	local Sim = {}
 	Sim.STEP = 1 / 240
 	Sim.JUMP_SCALE = 1.06
@@ -12284,6 +12317,10 @@ __mods["world/trajectory/sim"] = function(import)
 		local r = f:Cross(Vector3.yAxis)
 		local v = f * ((w and 1 or 0) - (s and 1 or 0)) + r * ((d and 1 or 0) - (a and 1 or 0))
 		return v.Magnitude > 1e-6 and v.Unit or Vector3.zero
+	end
+	function Sim.camKeys(want, camDir)
+		if not want or Vector3.new(want.X, 0, want.Z).Magnitude < 1e-6 then return false, false, false, false end
+		return Sim.keysFor(want, camDir)
 	end
 	Sim.LAUNCH_TIME = 0.125
 	Sim.LAUNCH_DELAY = 0.05
@@ -12492,7 +12529,11 @@ __mods["world/trajectory/sim"] = function(import)
 					if m and m.Magnitude > 1e-6 then
 						m = m.Unit
 						local fc = seg.face and flat(seg.face)
-						if fc and fc.Magnitude > 1e-6 then
+						if seg.cam and not (fc and fc.Magnitude > 1e-6) then
+							local cd = CamPlan.dir(CamPlan.yaw(seg.cam, t0))
+							local w, a, s, d = Sim.camKeys(m, cd)
+							m = Sim.keyDir(w, a, s, d, cd)
+						elseif fc and fc.Magnitude > 1e-6 then
 							local w, a, s, d = Sim.keysFor(m, fc)
 							m = Sim.keyDir(w, a, s, d, fc)
 						elseif lastDir then
@@ -14420,9 +14461,213 @@ __mods["world/auto/floors"] = function(import)
 	end
 	return Floors
 end
+__mods["world/auto/gaps"] = function(import)
+	local Gaps = {}
+	Gaps.SLACK = 4
+	local EPS = 1e-6
+	local function flat(v) return Vector3.new(v.X, 0, v.Z) end
+	local function halfBox(part)
+		local cf, h = part.CFrame, part.Size / 2
+		local r, u, l = cf.RightVector, cf.UpVector, cf.LookVector
+		return Vector3.new(math.abs(r.X) * h.X + math.abs(u.X) * h.Y + math.abs(l.X) * h.Z,
+			math.abs(r.Y) * h.X + math.abs(u.Y) * h.Y + math.abs(l.Y) * h.Z,
+			math.abs(r.Z) * h.X + math.abs(u.Z) * h.Y + math.abs(l.Z) * h.Z)
+	end
+	function Gaps.footprint(part, grow)
+		local cf, size = part.CFrame, part.Size
+		local c = flat(cf.Position)
+		local U, V, hu, hv
+		local round = nil
+		if part:IsA("Part") and part.Shape == Enum.PartType.Ball then round = math.min(size.X, size.Y, size.Z) / 2 end
+		if part:IsA("Part") and part.Shape == Enum.PartType.Cylinder and math.abs(cf.RightVector.Y) > 0.98 then
+			round = math.min(size.Y, size.Z) / 2
+		end
+		if round then
+			U, V, hu, hv = Vector3.xAxis, Vector3.zAxis, round, round
+		else
+			local axes, half = { cf.RightVector, cf.UpVector, cf.LookVector }, { size.X / 2, size.Y / 2, size.Z / 2 }
+			local up = 1
+			for i = 2, 3 do if math.abs(axes[i].Y) > math.abs(axes[up].Y) then up = i end end
+			local ia, ib = up % 3 + 1, (up + 1) % 3 + 1
+			U, V = flat(axes[ia]), flat(axes[ib])
+			hu, hv = half[ia] * U.Magnitude, half[ib] * V.Magnitude
+			U = U.Magnitude > EPS and U.Unit or Vector3.xAxis
+			V = V.Magnitude > EPS and V.Unit or Vector3.zAxis
+		end
+		hu, hv = hu + grow, hv + grow
+		local pts = { c + U * hu + V * hv, c - U * hu + V * hv, c - U * hu - V * hv, c + U * hu - V * hv }
+		local area = 0
+		for i = 1, 4 do
+			local a, b = pts[i], pts[i % 4 + 1]
+			area = area + (a.X * b.Z - b.X * a.Z)
+		end
+		if area < 0 then pts = { pts[4], pts[3], pts[2], pts[1] } end
+		return pts
+	end
+	function Gaps.blockers(p, q, feetY, topY, exclude)
+		local mid = (p + q) / 2
+		local size = Vector3.new(math.abs(q.X - p.X) + 2 * Gaps.SLACK, math.max(topY - feetY, 0.1), math.abs(q.Z - p.Z) + 2 * Gaps.SLACK)
+		local params = OverlapParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = exclude or {}
+		local ok, found = pcall(function()
+			return workspace:GetPartBoundsInBox(CFrame.new(mid.X, (feetY + topY) / 2, mid.Z), size, params)
+		end)
+		local out = {}
+		if not ok or not found then return out end
+		for _, part in ipairs(found) do
+			if part.CanCollide then
+				local h = halfBox(part)
+				local y = part.Position.Y
+				if y + h.Y > feetY + EPS and y - h.Y < topY - EPS then out[#out + 1] = part end
+			end
+		end
+		return out
+	end
+	local function project(pts, ax)
+		local lo, hi = math.huge, -math.huge
+		for _, v in ipairs(pts) do
+			local d = v.X * ax.X + v.Z * ax.Z
+			if d < lo then lo = d end
+			if d > hi then hi = d end
+		end
+		return lo, hi
+	end
+	local function crosses(a, b, poly)
+		local seg = { a, b }
+		local axes = {}
+		local e = b - a
+		if e.Magnitude > EPS then
+			local nn = Vector3.new(-e.Z, 0, e.X).Unit
+			local s = a.X * nn.X + a.Z * nn.Z
+			local l2, h2 = project(poly, nn)
+			if s <= l2 + EPS or s >= h2 - EPS then return false end
+		end
+		for i = 1, #poly do
+			local d = poly[i % #poly + 1] - poly[i]
+			axes[#axes + 1] = Vector3.new(-d.Z, 0, d.X)
+		end
+		for _, ax in ipairs(axes) do
+			local m = ax.Magnitude
+			if m > EPS then
+				local n = ax / m
+				local l1, h1 = project(seg, n)
+				local l2, h2 = project(poly, n)
+				if h1 <= l2 + EPS or l1 >= h2 - EPS then return false end
+			end
+		end
+		return true
+	end
+	local function insidePoly(v, poly)
+		for i = 1, #poly do
+			local a, b = poly[i], poly[i % #poly + 1]
+			local cr = (b.X - a.X) * (v.Z - a.Z) - (b.Z - a.Z) * (v.X - a.X)
+			if cr <= EPS then return false end
+		end
+		return true
+	end
+	function Gaps.paths(p, q, polys, k, maxLen)
+		local y = p.Y
+		local nodes = { Vector3.new(p.X, y, p.Z), Vector3.new(q.X, y, q.Z) }
+		for pi, poly in ipairs(polys) do
+			for _, c in ipairs(poly) do
+				local keep = true
+				for oi, other in ipairs(polys) do
+					if oi ~= pi and insidePoly(c, other) then keep = false break end
+				end
+				if keep then nodes[#nodes + 1] = Vector3.new(c.X, y, c.Z) end
+			end
+		end
+		local n = #nodes
+		local vis = {}
+		local function seen(i, j)
+			if i > j then i, j = j, i end
+			local key = i * 4096 + j
+			local v = vis[key]
+			if v == nil then
+				v = true
+				for _, poly in ipairs(polys) do
+					if crosses(flat(nodes[i]), flat(nodes[j]), poly) then v = false break end
+				end
+				vis[key] = v
+			end
+			return v
+		end
+		local function dist(i, j) return (flat(nodes[i]) - flat(nodes[j])).Magnitude end
+		local function shortest(s, gone, cut)
+			local d, prev, done = { [s] = 0 }, {}, {}
+			while true do
+				local u, best = nil, math.huge
+				for i, v in pairs(d) do if not done[i] and v < best then u, best = i, v end end
+				if not u then return nil end
+				if u == 2 then break end
+				done[u] = true
+				for j = 1, n do
+					if j ~= u and not done[j] and not gone[j] and not (cut[u] and cut[u][j]) and seen(u, j) then
+						local nd = best + dist(u, j)
+						if nd < (d[j] or math.huge) - EPS then d[j], prev[j] = nd, u end
+					end
+				end
+			end
+			local path, at = {}, 2
+			while at do table.insert(path, 1, at); at = prev[at] end
+			return path, d[2]
+		end
+		local function lenOf(path)
+			local l = 0
+			for i = 1, #path - 1 do l = l + dist(path[i], path[i + 1]) end
+			return l
+		end
+		local function key(path) return table.concat(path, ",") end
+		local first = shortest(1, {}, {})
+		if not first then return {} end
+		local A, B, known = { first }, {}, { [key(first)] = true }
+		while #A < k do
+			local last = A[#A]
+			for i = 1, #last - 1 do
+				local spur = last[i]
+				local root = table.move(last, 1, i, 1, {})
+				local cut, gone = {}, {}
+				for _, pa in ipairs(A) do
+					local same = #pa > i
+					for r = 1, i do if pa[r] ~= root[r] then same = false break end end
+					if same then
+						cut[spur] = cut[spur] or {}
+						cut[spur][pa[i + 1]] = true
+					end
+				end
+				for r = 1, i - 1 do gone[root[r]] = true end
+				local tail = shortest(spur, gone, cut)
+				if tail then
+					local full = table.move(root, 1, i - 1, 1, {})
+					for _, v in ipairs(tail) do full[#full + 1] = v end
+					local kk = key(full)
+					if not known[kk] then known[kk] = true; B[#B + 1] = { full, lenOf(full) } end
+				end
+			end
+			if #B == 0 then break end
+			local bi = 1
+			for i = 2, #B do if B[i][2] < B[bi][2] then bi = i end end
+			A[#A + 1] = table.remove(B, bi)[1]
+		end
+		local out = {}
+		for _, path in ipairs(A) do
+			local l = lenOf(path)
+			if l <= maxLen + EPS then
+				local pts = {}
+				for _, i in ipairs(path) do pts[#pts + 1] = nodes[i] end
+				out[#out + 1] = { points = pts, len = l }
+			end
+		end
+		return out
+	end
+	return Gaps
+end
 __mods["world/auto/recipes"] = function(import)
 	local Floors = import("world/auto/floors")
 	local Sim = import("world/trajectory/sim")
+	local Gaps = import("world/auto/gaps")
+	local CamPlan = import("world/auto/camplan")
 	local Recipes = {}
 	Recipes.MAX_SIMS = 24
 	Recipes.SLOP = 0.5
@@ -14634,6 +14879,84 @@ __mods["world/auto/recipes"] = function(import)
 		end)
 		return list
 	end
+	Recipes.THREAD_PATHS = 3
+	Recipes.THREAD_NUDGE = 0.3
+	Recipes.THREAD_RETRIES = 2
+	Recipes.threadHook = nil
+	local function yawOf(u, v)
+		local d = flat(v - u)
+		return math.atan2(d.X, d.Z)
+	end
+	local function threadRecipe(p, aim, points, body)
+		local ws = math.max(body.walkSpeed or 16, 1e-3)
+		local script, corners, len = {}, {}, 0
+		for i = 1, #points - 1 do
+			local t = len / ws
+			if i > 1 then corners[#corners + 1] = { t = t, yaw = yawOf(points[i], points[i + 1]) } end
+			local to = i == #points - 1 and aim or points[i + 1]
+			script[i] = { t = t, toward = Vector3.new(to.X, p.Y, to.Z), tap = i == 1 or nil }
+			len = len + flat(points[i + 1] - points[i]).Magnitude
+		end
+		local cam = CamPlan.new(yawOf(points[1], points[2]), corners)
+		for _, sg in ipairs(script) do sg.cam = cam end
+		return { name = "thread", p = p, aim = aim, dir = dirOf(p, points[2], Vector3.zAxis), run = true, script = script,
+			technique = true, len = len, points = points }
+	end
+	function Recipes.threads(step, body, world)
+		local a, b = step.from, step.to
+		local base = dirOf(step.p, step.q, flat(b.c - a.c))
+		local side = Vector3.new(-base.Z, 0, base.X)
+		local v = (body.jumpSpeed or 50) * Sim.JUMP_SCALE
+		local g = body.gravity or 196.2
+		local box = body.box or Vector3.new(2, 2, 1)
+		local feet = math.min(step.p.Y, step.q.Y) + 0.05
+		local top = math.max(step.p.Y, step.q.Y) + v * v / (2 * g) + (body.ground or 3) + box.Y / 2 + 0.5
+		local exclude = { workspace.CurrentCamera }
+		if a.part then exclude[#exclude + 1] = a.part end
+		if b.part then exclude[#exclude + 1] = b.part end
+		local okP, char = pcall(function() return game:GetService("Players").LocalPlayer.Character end)
+		if okP and char then exclude[#exclude + 1] = char end
+		local blockers = Gaps.blockers(step.p, step.q, feet, top, exclude)
+		if #blockers == 0 then return {} end
+		local polys = {}
+		for _, part in ipairs(blockers) do polys[#polys + 1] = Gaps.footprint(part, Recipes.CLEAR) end
+		local list, seen = {}, {}
+		for _, k in ipairs(Recipes.WRAP_SIDES) do
+			local p = Floors.nearest(a, step.p + side * k, M.EDGE)
+			local aim = step.q
+			local maxLen = M.reach(body, aim.Y - p.Y) + 1
+			for _, path in ipairs(Gaps.paths(p, aim, polys, Recipes.THREAD_PATHS, maxLen)) do
+				if #path.points > 2 then
+					if Recipes.threadHook then Recipes.threadHook(path) end
+					local key = {}
+					for _, pt in ipairs(path.points) do key[#key + 1] = string.format("%.2f,%.2f", pt.X, pt.Z) end
+					key = table.concat(key, ";")
+					if not seen[key] then
+						seen[key] = true
+						list[#list + 1] = threadRecipe(p, aim, path.points, body)
+					end
+				end
+			end
+		end
+		table.sort(list, function(x, y) return x.len < y.len end)
+		return list
+	end
+	function Recipes.threadRetry(r, part, body)
+		local pts = r.points
+		if not pts or #pts < 3 then return nil end
+		local c = flat(part.Position)
+		local bi, bd = nil, math.huge
+		for i = 2, #pts - 1 do
+			local d = (flat(pts[i]) - c).Magnitude
+			if d < bd then bi, bd = i, d end
+		end
+		if not bi then return nil end
+		local out = flat(pts[bi]) - c
+		out = out.Magnitude > 1e-6 and out.Unit or Vector3.xAxis
+		local moved = table.clone(pts)
+		moved[bi] = pts[bi] + out * Recipes.THREAD_NUDGE
+		return threadRecipe(r.p, r.aim, moved, body)
+	end
 	Recipes.HOP_ABOVE = Sim.HOP_ABOVE
 	Recipes.HOP_LOW = 4
 	Recipes.HOP_HOLD = 0.2
@@ -14749,6 +15072,22 @@ __mods["world/auto/recipes"] = function(import)
 					pts, over, info = Recipes.run(step, r, body, world, slice)
 					local ran = not (info and info.blocked)
 					if ran then sims = sims + 1 end
+					if not pts and ran and r.name == "thread" then
+						local tries, cur = 0, r
+						while not pts and tries < Recipes.THREAD_RETRIES and sims < Recipes.MAX_SIMS do
+							local hit = info and (info.wallPart or info.ceilingPart)
+							cur = hit and Recipes.threadRetry(cur, hit, body) or nil
+							if not cur then break end
+							tries = tries + 1
+							pts, over, info = Recipes.run(step, cur, body, world, slice)
+							sims = sims + 1
+						end
+						if pts then
+							rs = table.clone(rs)
+							rs[i], r = cur, cur
+							step.retries = tries
+						end
+					end
 					if ran and not miss and not pts then miss = missOf(over, info) end
 					if not pts and not blocker and info then blocker = info.wallPart or info.ceilingPart end
 				end
@@ -14763,7 +15102,8 @@ __mods["world/auto/recipes"] = function(import)
 		end
 		local pts = try(list)
 		if not pts and blocker and step.kind ~= "fall" and step.kind ~= "climb" and step.kind ~= "hop" and blocker ~= step.from.part and blocker ~= step.to.part then
-			pts = try(Recipes.wraps(step, body, blocker, step.noLock))
+			pts = try(Recipes.threads(step, body, world))
+			if not pts then pts = try(Recipes.wraps(step, body, blocker, step.noLock)) end
 		end
 		step.sims = sims
 		return pts
@@ -15131,6 +15471,7 @@ end
 __mods["world/auto/drive"] = function(import)
 	local Floors = import("world/auto/floors")
 	local Sim = import("world/trajectory/sim")
+	local CamPlan = import("world/auto/camplan")
 	local Recipes = import("world/auto/recipes")
 	local Drive = {}
 	Drive.__index = Drive
@@ -15376,6 +15717,13 @@ __mods["world/auto/drive"] = function(import)
 		local space = seg.jump == true or (seg.tap == true and clock - seg.t < Drive.TAP - 1e-9)
 		if s.jumped and not seg.hop then space = false end
 		face = (seg.face and flat(seg.face).Magnitude > 1e-6) and flat(seg.face).Unit or face
+		if seg.cam and not face then
+			local look = CamPlan.dir(CamPlan.yaw(seg.cam, clock))
+			local w, a, sk, d = Sim.camKeys(want, look)
+			local c = cmd(look, w, a, sk, d, space, false)
+			c.snap = true
+			return c
+		end
 		if face then
 			local w, a, sk, d = false, false, false, false
 			if want then w, a, sk, d = Sim.keysFor(want, face) end
@@ -22939,6 +23287,7 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = "V3.37", bullets = { "Auto Complete: curved jumps between poles, human camera sweeps" } },
 		{ heading = "V3.36", bullets = { "Auto Complete: the path drawn by move type, failed moves marked" } },
 		{ heading = "V3.35", bullets = { "Auto Complete: wallhops up and along a wall of two parts" } },
 		{ heading = "V3.34", bullets = { "Auto Rotate stays on after Unload when a Test came first" } },
@@ -23205,6 +23554,8 @@ __mods["ui/win/helptext"] = function(import)
 			.. "Space stays held, so the body lands on the hidden top and jumps again. Not on phones.\n\n"
 			.. "A gap too long for a jump beside such a wall is crossed with a few wallhops in a row along it (sideways "
 			.. "wallhops).\n\n"
+			.. "A jump blocked by several thin parts (poles) curves between them: the camera turns in smooth sweeps the "
+			.. "way a person turns it and the keys follow it, any of W, A, S and D. It is drawn like a wrap.\n\n"
 			.. "The plan is drawn in the world: walks and jumps in the TAS path's colours, falls orange, climbs purple, "
 			.. "wallhops pink, wraps teal. The move it is doing is thicker; a cross marks the goal.\n\n"
 			.. "While it plans, small marks show where it has looked. A red cross marks where a move failed or the "

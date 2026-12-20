@@ -5,6 +5,7 @@
 local UpdateLog = {}
 
 UpdateLog.ENTRIES = {
+	{ heading = "V3.37", bullets = { "Auto Complete: curved jumps between poles, human camera sweeps" } },
 	{ heading = "V3.36", bullets = { "Auto Complete: the path drawn by move type, failed moves marked" } },
 	{ heading = "V3.35", bullets = { "Auto Complete: wallhops up and along a wall of two parts" } },
 	{ heading = "V3.34", bullets = { "Auto Rotate stays on after Unload when a Test came first" } },
