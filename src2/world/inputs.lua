@@ -148,8 +148,10 @@ function Inputs:pushEvent(e)
 end
 
 -- the mouse is over a visible TASpectrum window (the interface sets ownWindows / mouseOverOwn)
-function Inputs:overOwnUI()
-	local okM, m = pcall(self.uis.GetMouseLocation, self.uis)
+-- (3.42: at screen point at, a touch's position, instead of the mouse)
+function Inputs:overOwnUI(at)
+	local okM, m = true, at
+	if not m then okM, m = pcall(self.uis.GetMouseLocation, self.uis) end
 	if not okM then return false end
 	local inset = Vector2.zero
 	if self.gui then pcall(function() inset = self.gui:GetGuiInset() end) end

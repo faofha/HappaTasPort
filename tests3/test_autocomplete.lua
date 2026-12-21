@@ -204,10 +204,18 @@ local function slowPlan()
 	return E.auto:start()
 end
 local function fastAgain() AC.BUDGET, AC.BUDGET_PHONE = 0.003, 0.0015; M.clockStep = 0 end
-local function label(name)
-	local g = E.auto.gui
-	local l = g and g:FindFirstChild(name)
-	return (l and l.Visible) and l.Text or nil
+-- (3.42: the Pathfinding line and the hint are kept bottom messages: the bus's "status" with a key)
+local kept = {}
+E.bus:on("status", function(t, _, key) if key then kept[key] = tostring(t) end end)
+E.bus:on("statusClear", function(key) kept[key] = nil end)
+local KEYS = { AutoPathfinding = "auto.plan", AutoCancelHint = "auto.hint" }
+local function label(name) return kept[KEYS[name]] end
+local function toastText(key)
+	local toast = E.ui and E.ui.toast
+	for _, item in ipairs(toast and toast.items or {}) do
+		if item.key == key then return item.text end
+	end
+	return nil
 end
 
 section("the Pathfinding text (3.23)")
@@ -222,13 +230,60 @@ do
 	eq(E.auto.planning, true, "still planning")
 	eq(table.concat(seen, "|", 1, math.min(#seen, 4)), "Pathfinding.|Pathfinding..|Pathfinding...|Pathfinding.", "the dots go round")
 	eq(label("AutoCancelHint"), "Press any key to cancel", "the hint above it")
-	local a, b = E.auto.gui:FindFirstChild("AutoPathfinding"), E.auto.gui:FindFirstChild("AutoCancelHint")
-	check(a and b and b.Position.Y.Offset < a.Position.Y.Offset, "the hint is above")
-	check(a and a.Position.Y.Offset <= -100, "above the game's hotbar (live 3.23: it sat on the tool buttons)")
+	check(toastText("auto.plan") ~= nil and toastText("auto.plan"):sub(1, 11) == "Pathfinding", "shown as a bottom message (3.42)")
+	eq(toastText("auto.hint"), "Press any key to cancel", "the hint too")
+	eq(E.auto.gui and E.auto.gui:FindFirstChild("AutoPathfinding"), nil, "no label of its own any more")
+	local rows = E.auto:debugRows()
+	eq(rows[1][1], "Doing", "debug rows: Doing first")
+	check(rows[1][2]:sub(1, 21) == "Calculating the route", "calculating (" .. tostring(rows[1][2]) .. ")")
+	check(rows[7][1] == "Plan" and rows[7][2]:find("so far") ~= nil, "the plan's time so far (" .. tostring(rows[7][2]) .. ")")
 	E.auto:clear()
 	fastAgain()
 	eq(label("AutoPathfinding"), nil, "gone when planning stops")
 	eq(label("AutoCancelHint"), nil, "the hint too")
+	M.steps(30, 1 / 60) -- (the fade)
+	eq(toastText("auto.plan"), nil, "the bottom message goes")
+	eq(E.auto:debugRows()[1][2], "Idle", "debug rows: Idle")
+end
+
+section("the menu key and TASpectrum's buttons never cancel (3.42)")
+do
+	slowPlan()
+	M.step(1 / 60)
+	local key = Enum.KeyCode[E.controls:get("menu")] or Enum.KeyCode.M
+	M.pressKey(key); M.releaseKey(key)
+	M.step(1 / 60)
+	eq(E.auto.planning, true, "the menu key: still planning")
+	E.auto:cancel()
+	fastAgain()
+	E.modes:request("idle")
+	M.steps(2)
+	local uis = M.services.UserInputService
+	uis.TouchEnabled, uis.KeyboardEnabled = true, false
+	slowPlan()
+	M.step(1 / 60)
+	local own = E.inputs.overOwnUI
+	E.inputs.overOwnUI = function(_, at) return at ~= nil end
+	uis.TouchTap:Fire({ Vector2.new(30, 30) }, false)
+	uis.TouchTap:Fire({ Vector2.new(30, 30) }, false)
+	M.step(1 / 60)
+	E.inputs.overOwnUI = own
+	eq(E.auto.planning, true, "two taps on TASpectrum's buttons: still planning")
+	E.auto:cancel()
+	uis.TouchEnabled, uis.KeyboardEnabled = false, true
+	fastAgain()
+	E.modes:request("idle")
+	M.steps(2)
+	local last = uis.GetLastInputType
+	uis.GetLastInputType = function() return Enum.UserInputType.Touch end
+	slowPlan()
+	M.step(1 / 60)
+	eq(label("AutoCancelHint"), "Tap the screen twice to cancel", "the last input a touch: the tap hint")
+	uis.GetLastInputType = last
+	E.auto:cancel()
+	fastAgain()
+	E.modes:request("idle")
+	M.steps(2)
 end
 
 section("any key cancels; the key still does its own job")

@@ -147,6 +147,18 @@ function Classic:wire()
 	life:connect(b["MainMenu.AutoFrame.Clear"].MouseButton1Click, function() if E.auto then E.auto:clear() end end)
 	b["MainMenu.AutoFrame.Status"].Text = E.auto and E.auto.status or ""
 	self.offs[#self.offs + 1] = E.bus:on("autoStatus", function(text) b["MainMenu.AutoFrame.Status"].Text = tostring(text or "") end)
+	-- (3.42) the pathfinder's debug rows under its status: copies of the status label, 5 times a second while shown
+	self.autoRows = {}
+	local rs = Env.svc("RunService")
+	if rs then
+		local acc = 0
+		life:connect(rs.Heartbeat, function(dt)
+			acc = acc + (dt or 0)
+			if acc < 0.2 then return end
+			acc = 0
+			if b["MainMenu.AutoFrame"].Visible and self.shown then self:autoDebug() end
+		end)
+	end
 	life:connect(b["MainMenu.MoreFrame.List.1Model"].MouseButton1Click, function()
 		local h = Env.genv.__TASpectrum
 		if h and h.Unload then task.spawn(h.Unload) end
@@ -157,7 +169,8 @@ function Classic:wire()
 	end)
 	life:connect(b["JoinMessage.Close"].MouseButton1Click, function() b.JoinMessage.Visible = false end)
 	-- the status line (V2's SetStatus): a message for a few seconds
-	self.offs[#self.offs + 1] = E.bus:on("status", function(text) self:status(text) end)
+	self.offs[#self.offs + 1] = E.bus:on("status", function(text, _, key) self:status(text, key) end)
+	self.offs[#self.offs + 1] = E.bus:on("statusClear", function(key) self:statusClear(key) end)
 	-- dragging the menu by its title
 	local title = b["MainMenu.Title"]
 	local from, start = nil, nil
@@ -186,13 +199,104 @@ function Classic:wire()
 	end)
 end
 
-function Classic:status(text)
+-- (3.42) the Pathfinder tab's debug rows (AutoComplete:debugRows), left aligned under its status
+function Classic:autoDebug()
+	local E, b = self.E, self.byPath
+	local rows = E.auto and E.auto.debugRows and E.auto:debugRows() or {}
+	local status, frame = b["MainMenu.AutoFrame.Status"], b["MainMenu.AutoFrame"]
+	for i, r in ipairs(rows) do
+		local l = self.autoRows[i]
+		if not l then
+			l = status:Clone()
+			l.Name = "Debug" .. i
+			l.TextXAlignment = Enum.TextXAlignment.Left
+			l.TextSize = 13
+			l.Size = UDim2.new(0, 360, 0, 18)
+			l.Position = UDim2.new(0, 20, 0, 166 + (i - 1) * 19)
+			l.Parent = frame
+			self.autoRows[i] = l
+			frame.CanvasSize = UDim2.new(0, 0, 0, 176 + i * 19)
+		end
+		l.Text = tostring(r[1]) .. ": " .. tostring(r[2])
+	end
+	for i = #rows + 1, #self.autoRows do self.autoRows[i].Text = "" end
+end
+
+-- 3.42: it fades in and out; a message with a key stays (joined with the other kept ones) until statusClear(key),
+-- a message without one shows over them for STATUS_TIME s
+local STATUS_FADE_IN, STATUS_FADE_OUT = 0.25, 0.35
+function Classic:statusFade(label, to, time)
+	local ts = self.ts
+	if not ts then label.TextTransparency = to return end
+	pcall(function()
+		ts:Create(label, TweenInfo.new(time, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { TextTransparency = to }):Play()
+	end)
+end
+
+function Classic:keptStatus()
+	local parts = {}
+	for _, k in ipairs(self.keptOrder or {}) do
+		local t = self.kept[k]
+		if t and t ~= "" then parts[#parts + 1] = t end
+	end
+	return table.concat(parts, "  -  ")
+end
+
+function Classic:status(text, key)
 	local label = self.byPath.Status
-	label.Text = tostring(text or "")
+	text = tostring(text or "")
+	if key then
+		self.kept = self.kept or {}
+		self.keptOrder = self.keptOrder or {}
+		if self.kept[key] == nil then table.insert(self.keptOrder, key) end
+		local fresh = self.kept[key] == nil and not self.tempShown
+		self.kept[key] = text
+		if self.tempShown then return end -- (shown when the message over it goes)
+		label.Text = self:keptStatus()
+		if fresh then label.TextTransparency = 1; self:statusFade(label, 0, STATUS_FADE_IN) end
+		return
+	end
+	label.Text = text
+	label.TextTransparency = 1
+	self:statusFade(label, 0, STATUS_FADE_IN)
+	self.tempShown = true
 	self.statusSeq = (self.statusSeq or 0) + 1
 	local seq = self.statusSeq
 	task.delay(STATUS_TIME, function()
-		if self.statusSeq == seq and not self.dead then label.Text = "" end
+		if self.statusSeq ~= seq or self.dead then return end
+		local kept = self:keptStatus()
+		if kept ~= "" then
+			self.tempShown = false
+			label.Text = kept
+			label.TextTransparency = 0
+			return
+		end
+		self:statusFade(label, 1, STATUS_FADE_OUT)
+		task.delay(STATUS_FADE_OUT, function()
+			if self.statusSeq ~= seq or self.dead then return end
+			self.tempShown = false
+			label.Text = self:keptStatus()
+			label.TextTransparency = 0
+		end)
+	end)
+end
+
+function Classic:statusClear(key)
+	if not (self.kept and self.kept[key] ~= nil) then return end
+	self.kept[key] = nil
+	local i = table.find(self.keptOrder, key)
+	if i then table.remove(self.keptOrder, i) end
+	if self.tempShown then return end
+	local label = self.byPath.Status
+	local kept = self:keptStatus()
+	if kept ~= "" then label.Text = kept return end
+	self:statusFade(label, 1, STATUS_FADE_OUT)
+	local seq = (self.statusSeq or 0) + 1
+	self.statusSeq = seq
+	task.delay(STATUS_FADE_OUT, function()
+		if self.statusSeq ~= seq or self.dead then return end
+		label.Text = self:keptStatus()
+		label.TextTransparency = 0
 	end)
 end
 

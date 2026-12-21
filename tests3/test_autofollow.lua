@@ -377,6 +377,16 @@ end
 section("a key the user pressed")
 do
 	longWalk()
+	-- (3.42: the menu key opens the menu, the run goes on)
+	local menu = Enum.KeyCode[E.controls:get("menu")] or Enum.KeyCode.M
+	M.pressKey(menu); M.releaseKey(menu)
+	M.step(1 / 60)
+	eq(E.auto.running, true, "the menu key: still running")
+	local rows = E.auto:debugRows()
+	check(rows[2][2]:find("walk") ~= nil, "debug: the move (" .. tostring(rows[2][2]) .. ")")
+	check(rows[3][2]:find("W") ~= nil or rows[3][2]:find("A") ~= nil or rows[3][2]:find("S") ~= nil or rows[3][2]:find("D") ~= nil,
+		"debug: the keys held (" .. tostring(rows[3][2]) .. ")")
+	check(rows[1][2]:find("Walk") ~= nil or rows[1][2]:find("Travel") ~= nil, "debug: doing (" .. tostring(rows[1][2]) .. ")")
 	M.pressKey(Enum.KeyCode.K); M.releaseKey(Enum.KeyCode.K)
 	M.step(1 / 60)
 	eq(E.auto.running, false, "stopped")

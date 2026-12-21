@@ -15,6 +15,7 @@ while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 e
 section("Tasability: an AUTO tab after PHYSICS")
 do
 	eq(Compact.TABS[4], "auto", "the fourth tab")
+	eq(Compact.LABELS.auto, "pathfinder", "reads PATHFINDER (3.42)")
 	eq(Compact.TABS[3], "physics", "after PHYSICS")
 	eq(#Compact.TABS, 6, "six tabs")
 	s:set("interface", "Tasability")
@@ -37,6 +38,15 @@ do
 	eq(page.status.Text, "", "and empties the status")
 	page.start.onClick()
 	eq(page.status.Text, "Pick a target first", "Start without a target says so")
+	eq(cp.tabs.auto.label.Text, "PATHFINDER", "the tab reads PATHFINDER (3.42)")
+	check(page.debug ~= nil and page.debug.title.Text == "DEBUG", "a Debug section beside it")
+	M.steps(20, 1 / 60)
+	eq(page.rows[1] and page.rows[1].Text, "Doing: Idle", "its first row")
+	eq(#page.rows, #E.auto:debugRows(), "a row each")
+	E.auto:pick()
+	M.steps(20, 1 / 60)
+	eq(page.rows[1].Text, "Doing: Picking a target", "rows follow")
+	E.auto:clear()
 	-- (the tabs fit the narrowest window)
 	local last = cp.tabs[Compact.TABS[#Compact.TABS]].gui
 	check(last.Position.X.Offset + last.Size.X.Offset <= Compact.MIN_W - 14 - 7, "the last tab fits the narrowest window ("
@@ -58,7 +68,7 @@ do
 			near(tb.Position.X.Scale, (i - 1) / 7, 1e-9, t .. " is number " .. i)
 		end
 	end
-	eq(b["MainMenu.AutoToggle"].Text, "Auto", "labelled Auto")
+	eq(b["MainMenu.AutoToggle"].Text, "Pathfinder", "labelled Pathfinder (3.42)")
 	c.menu.Visible = true
 	b["MainMenu.AutoToggle"].MouseButton1Click:Fire()
 	M.steps(1)
@@ -75,6 +85,43 @@ do
 	eq(b["MainMenu.AutoFrame.Status"].Text, "", "status emptied")
 	b["MainMenu.AutoFrame.Start"].MouseButton1Click:Fire()
 	eq(b["MainMenu.AutoFrame.Status"].Text, "Pick a target first", "Start without a target")
+	-- (3.42: the debug rows under the status, while the tab is shown)
+	c:show(true)
+	M.steps(20, 1 / 60)
+	local d1 = b["MainMenu.AutoFrame"]:FindFirstChild("Debug1")
+	check(d1 ~= nil, "debug rows")
+	eq(d1 and d1.Text, "Doing: Idle", "the first: Doing")
+	local last = b["MainMenu.AutoFrame"]:FindFirstChild("Debug" .. #E.auto:debugRows())
+	check(last ~= nil and last.Text:sub(1, 7) == "Status:", "the last: Status (" .. tostring(last and last.Text) .. ")")
+	check(b["MainMenu.AutoFrame"].CanvasSize.Y.Offset > 300, "the frame scrolls to them")
+	E.auto:pick()
+	M.steps(20, 1 / 60)
+	eq(d1 and d1.Text, "Doing: Picking a target", "they follow")
+	E.auto:clear()
+	c:show(false)
+end
+
+section("HappaTAS's status line: kept lines and fades (3.42)")
+do
+	local c = ui.classic
+	local label = c.byPath.Status
+	M.steps(240, 1 / 60) -- (the last message gone)
+	eq(label.Text, "", "nothing shown")
+	E.bus:emit("status", "Pathfinding.", false, "auto.plan")
+	E.bus:emit("status", "Press any key to cancel", false, "auto.hint")
+	eq(label.Text, "Pathfinding.  -  Press any key to cancel", "kept lines joined")
+	E.bus:emit("status", "Pathfinding..", false, "auto.plan")
+	eq(label.Text, "Pathfinding..  -  Press any key to cancel", "the same key only changes its text")
+	E.bus:emit("status", "TAS saved")
+	eq(label.Text, "TAS saved", "a message shows over them")
+	M.steps(200, 1 / 60)
+	eq(label.Text, "Pathfinding..  -  Press any key to cancel", "then the kept lines come back")
+	E.bus:emit("statusClear", "auto.hint")
+	eq(label.Text, "Pathfinding..", "one cleared")
+	E.bus:emit("statusClear", "auto.plan")
+	M.steps(40, 1 / 60)
+	eq(label.Text, "", "both cleared: empty after the fade")
+	eq(label.TextTransparency, 0, "and visible for the next one")
 end
 
 section("Start reads Stop while it plans or follows; a click stops it (3.24)")

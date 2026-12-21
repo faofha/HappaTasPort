@@ -135,6 +135,12 @@ function Pilot:watch(onUserKey)
 		local name = inp.KeyCode.Name
 		if self.held[name] or (self.recent[name] and os.clock() - self.recent[name] < Pilot.OWN) then return end
 		if self.E.typing and self.E.typing:active(inp) then return end
+		-- (3.42: the menu key opens the menu, the run goes on)
+		local controls = self.E.controls
+		if controls and controls.matches then
+			local ok, menu = pcall(function() return controls:matches(inp, "menu") end)
+			if ok and menu then return end
+		end
 		onUserKey(inp.KeyCode)
 	end)
 	return function() conn:Disconnect() end

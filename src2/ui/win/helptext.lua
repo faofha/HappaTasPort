@@ -215,11 +215,13 @@ local TOPICS = {
 		.. "TASpectrum only moves you by a few tenths of a stud at most. It works in Idle and while recording, with R6 "
 		.. "characters." },
 	{ "auto", "Auto Complete",
-		"Auto Complete takes your character to a spot you pick (the Auto tab).\n\n"
+		"Auto Complete takes your character to a spot you pick (the Pathfinder tab).\n\n"
 		.. "Press Pick target and click the spot in the world (Esc cancels). Then press Start: TASpectrum goes into "
 		.. "Create mode, reads the parts around you and the spot, finds the easiest way there and draws it in the TAS "
 		.. "path's colours (walks in blue, jumps and falls in the jump colour).\n\nWhile it looks, \"Pathfinding...\" "
-		.. "shows at the bottom of the screen. Any key cancels it (on a phone, tap the screen twice).\n\n"
+		.. "shows at the bottom of the screen with the other messages. Any key but the menu key cancels it (on a phone, tap "
+		.. "the screen twice, not on TASpectrum's buttons). The tab's Debug rows show what it is doing: the move, the "
+		.. "keys held, where you are, how far the target is, the plan and its tries.\n\n"
 		.. "On a phone it walks with the game's own movement instead of keys; tap the screen twice to stop it while it "
 		.. "plays. Its messages (Arrived, Stopped, No way found...) also show on the status line.\n\n"
 		.. "Then it plays the route with real key presses (W, A, S, D, Space), turning the camera smoothly, and records it "
