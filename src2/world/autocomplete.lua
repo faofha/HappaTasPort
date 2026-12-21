@@ -18,6 +18,7 @@ local Drive = import("world/auto/drive")
 local Pilot = import("world/auto/pilot")
 local Touch = import("ui/touch")
 local Danger = import("world/auto/danger")
+local Squeeze = import("world/auto/squeeze")
 
 local AutoComplete = { name = "autocomplete", order = 71 }
 AutoComplete.__index = AutoComplete
@@ -50,6 +51,8 @@ AutoComplete.MAX_REPLANS = 5
 AutoComplete.SEGMENT = 200 -- (3.30: studs: a target further away is planned a piece this long at a time)
 AutoComplete.PROGRESS = 5 -- (3.30: studs a piece must get closer to the target, or the run stops)
 AutoComplete.RETRIES = 1 -- (3.29: a missed landing or a fall: the move tried again lined up, from its rewound start)
+AutoComplete.SQUEEZE_TRIES = 120 -- (3.41: a squeeze (world/auto/squeeze) missed in the game: rewound and its next script
+-- tried, round the list, this many times at most before a new plan)
 AutoComplete.WATCH_TRIES, AutoComplete.WATCH_WINDOW = 8, 30 -- (3.29: more tries than this in this many seconds: stop)
 AutoComplete.LOCK_OFF_TIME = 2 -- (seconds an arrival waits for shift lock to switch off) -- (plans in a row from the same move before it gives up)
 
@@ -310,6 +313,18 @@ function AutoComplete:plan(status)
 		local search = Route.new(map, startFloor, startPos, goalFloor, goalPos, body, E.trajectory:world(), opts)
 		self.search = search
 		search:run(slice)
+		-- (3.41: no way: the blocked moves that would get closest, tried as squeezes past the poles, then the search again)
+		local tries = 0
+		while search.result and not search.result.reached and tries < Route.SQUEEZES do
+			tries = tries + 1
+			self:setStatus("Planning a squeeze past the poles...", true)
+			local ok, c = search:squeeze(slice)
+			if c == nil then break end
+			if ok then
+				slice.spent = 0
+				search:run(slice)
+			end
+		end
 		return search.result
 	end)
 	self.planT, self.lastTap = 0, nil
@@ -398,6 +413,8 @@ function AutoComplete:follow()
 		self.unwatch = self.pilot:watch(function() if self.running then self:stopRun("Stopped: you pressed a key") end end)
 	end
 	self.following, self.selfPaused, self.waitWindow, self.lastIndex, self.offT = true, false, false, 1, 0
+	-- (3.41: a new plan, new tries: the counts and the best live try go with the old one)
+	self.squeezeTries, self.squeezeBest, self.squeezeListed, self.squeezeSize = 0, nil, nil, nil
 	self:drawRoute(1) -- (3.36: the first move thicker from the start)
 	self.model = E.char.model
 	self:followTouch()
@@ -470,11 +487,13 @@ function AutoComplete:followFrame(dt)
 	end
 	if c.event == "stuck" then self:stopRun("Stuck: " .. tostring(c.reason)) return end
 	if c.event == "replan" then self:recover(tostring(c.reason)) return end
+	if c.event == "correct" then self:correct(c) return end
 	if c.shiftLock then self.lockedByRun = true end
 	pilot:apply(c, s.dt)
 	pilot:turn(c.look, s.dt, hrp.Position + Vector3.new(0, 1.5, 0), c.snap)
 	if self.drive.index ~= self.lastIndex then
-		self.lastIndex, self.replans, self.retries = self.drive.index, 0, 0
+		self.lastIndex, self.replans, self.retries, self.squeezeTries = self.drive.index, 0, 0, 0
+		self.squeezeBest, self.squeezeListed, self.squeezeSize = nil, nil, nil
 		self.stepFrame = E.tl:count()
 		self:drawRoute(self.drive.index)
 		self:followStatus()
@@ -505,12 +524,45 @@ function AutoComplete:recover(reason)
 	kept[#kept + 1] = now
 	self.tries = kept
 	local f = self.stepFrame
-	local rewind = (reason == "missed the landing" or reason == "fell") and f ~= nil and f >= 1
+	local rec = st and st.recipes and st.recipes[st.index or 1]
+	-- (3.41: a squeeze's try is always taken back, stuck too: the next one starts where it did)
+	local rewind = (reason == "missed the landing" or reason == "fell" or (rec and rec.squeeze))
+		and f ~= nil and f >= 1
 	if rewind then
 		self.pilot:releaseAll()
 		self.following, self.selfPaused = false, true
 		E.modes:request("pause")
 		if f <= E.tl:count() then E.modes:seek(f) end
+	end
+	-- (3.41: a squeeze: try, take back, adjust, in the game. Each try's score is its best point (Squeeze.score); the
+	-- planned scripts are tried first, then nudges of the best try so far (Squeeze.nudge), smaller while none beats it)
+	if rewind and rec and rec.squeeze and #st.recipes > 0 and (self.squeezeTries or 0) < AutoComplete.SQUEEZE_TRIES then
+		self.squeezeTries = (self.squeezeTries or 0) + 1
+		local sc = self.drive.tryScore or math.huge
+		local best = self.squeezeBest
+		if not best or sc < best.score then
+			self.squeezeBest = { rec = rec, score = sc, at = self.drive.tryAt }
+			self.squeezeSize = 1
+		else
+			self.squeezeSize = math.max(0.35, (self.squeezeSize or 1) * 0.95)
+		end
+		best = self.squeezeBest
+		local listed = (self.squeezeListed or 1) + 1
+		if listed <= #st.recipes and st.recipes[listed].squeeze and not st.recipes[listed].nudged then
+			self.squeezeListed = listed
+			st.index = listed
+		else
+			self.squeezeListed = math.huge
+			local nr = table.clone(best.rec)
+			nr.script, nr.pts, nr.nudged = Squeeze.nudge(best.rec.script, self.squeezeSize), nil, true
+			st.recipes[st.index or 1] = nr
+		end
+		self.drive:retry(self.drive.index)
+		self:setStatus(string.format("Trying the squeeze in the game (%d / %d, best %.2f): %s", self.squeezeTries,
+			AutoComplete.SQUEEZE_TRIES, best.score, reason), true)
+		self.following = true
+		E.modes:request("unpause")
+		return
 	end
 	if #kept > AutoComplete.WATCH_TRIES then self:stopRun("Stuck: too many tries (" .. reason .. ")") return end
 	if rewind and (self.retries or 0) < AutoComplete.RETRIES then
@@ -522,6 +574,58 @@ function AutoComplete:recover(reason)
 		return
 	end
 	self:replan(reason)
+end
+
+-- (3.41) a squeeze off the sim's line: pause, search the rest of its script again from where the character is (the
+-- paused frame: Squeeze.refine, a few frames of planning slices), take it when it gets there or closer than the line
+-- left would, unpause. The TAS keeps nothing of the pause
+function AutoComplete:correct(c)
+	local E = self.E
+	local drive = self.drive
+	local step, rec = drive and drive.step, drive and drive.rec
+	if not (step and rec and rec.squeeze) then return end
+	self.following, self.selfPaused = false, true
+	E.modes:request("pause")
+	self:setStatus(string.format("Correcting the squeeze (%.2f studs off)", c.off or 0), true)
+	self.slice = { sliceEnd = 0, spent = 0 }
+	local slice = self.slice
+	self.co = coroutine.create(function()
+		coroutine.yield() -- (the pause lands first: the start is the paused frame)
+		local st = E.trajectory:start(true)
+		if not st then return nil end
+		local span = math.max(0.3, (rec.span or Squeeze.SPAN) - c.clock)
+		local script, score, best, pts = Squeeze.refine(rec, st, c.clock, step, self.body or st, E.trajectory:world(), slice, span)
+		return { script = script, score = score, best = best, pts = pts }
+	end)
+	self.fixing = { clock = c.clock }
+	self.planT = 0
+	self.off = E.pipe:add("PreRender", 239, "auto.plan", function(dt) self:fixStep(dt) end, "autocomplete")
+end
+
+-- one frame's slice of a correction
+function AutoComplete:fixStep(dt)
+	local co = self.co
+	if not co then return end
+	local t0 = os.clock()
+	self.slice.sliceEnd = t0 + (self.budget or AutoComplete.BUDGET)
+	local ok, res = coroutine.resume(co)
+	if not ok then
+		warn("TASpectrum Auto Complete: " .. tostring(res))
+		res = nil
+	elseif coroutine.status(co) ~= "dead" then
+		return
+	end
+	self:stop()
+	local fix = self.fixing
+	self.fixing = nil
+	if not self.running then return end
+	if res and res.script and res.score and res.score < (self.drive.rec.score or math.huge) + 0.25 then
+		self.drive:correct(res.script, res.pts, res.best, fix.clock)
+		self.drive.rec.score = res.score
+	end
+	self.following = true
+	self:followStatus()
+	self.E.modes:request("unpause")
 end
 
 -- drifted / missed / stuck: pause, plan again from here, follow that

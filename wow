@@ -1,4 +1,4 @@
--- TASpectrum V3.40 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.41 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.40",
-		LABEL = "V3.40",
+		VERSION = "3.41",
+		LABEL = "V3.41",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -12544,6 +12544,7 @@ __mods["world/trajectory/sim"] = function(import)
 			if fi > 4 * steps + 16 then break end
 			if n > 0 then
 				if opts.deadline and os.clock() > opts.deadline then info.cut = true break end
+				if opts.below and pos.Y < opts.below and vel.Y < 0 and not climb then info.cut = true break end
 				if opts.slice and os.clock() > opts.slice.sliceEnd then coroutine.yield() end
 				local t0 = i * h
 				local wants = input.jump or (input.tap and t0 < Sim.TAP_HOLD - 1e-9)
@@ -12811,6 +12812,7 @@ __mods["world/trajectory/sim"] = function(import)
 						local function grab(nrm, e, p, k)
 							climb, climbContact, launchLeft, launchNext = { n = nrm, top = e.top, p = p, fromFloor = f.found == true }, 0, 0, nil
 							info.climbed = true
+							if not info.climbAt then info.climbAt = p end
 							hs.state, hs.timer, pushDone = "Climbing", 0, false
 							rot, spin, turnE = CFrame.lookAt(Vector3.zero, -climb.n), 0, 0
 							vel = Vector3.new(vel.X, vStart.Y + (k - vStart.Y) * GAIN, vel.Z)
@@ -14748,13 +14750,329 @@ __mods["world/auto/gaps"] = function(import)
 	end
 	return Gaps
 end
+__mods["world/auto/squeeze"] = function(import)
+	local Sim = import("world/trajectory/sim")
+	local Floors = import("world/auto/floors")
+	local Squeeze = {}
+	Squeeze.DT = 0.1
+	Squeeze.ROLL = 0.5
+	Squeeze.WIDTH = 8
+	Squeeze.DEPTH = 14
+	Squeeze.KEEP = 4
+	Squeeze.SPAN = 2.2
+	Squeeze.GUIDES = 4
+	Squeeze.OFFS = { -40, -20, 0, 20, 40 }
+	Squeeze.SWEEP = 1 / 60
+	Squeeze.TAP = 0.03
+	Squeeze.SAME = 0.15
+	Squeeze.LATERAL = 0.3
+	Squeeze.TRY_NEAR = 3
+	Squeeze.GRAB_NEAR = 2
+	Squeeze.TAIL = 0.25
+	Squeeze.REFINE_WIDTH, Squeeze.REFINE_DEPTH = 4, 10
+	Squeeze.KEYS = { W = { 1, 0 }, WA = { 1, -1 }, WD = { 1, 1 }, A = { 0, -1 }, D = { 0, 1 }, SA = { -1, -1 }, SD = { -1, 1 } }
+	Squeeze.ORDER = { "W", "WA", "WD", "A", "D", "SA", "SD" }
+	local function flat(v) return Vector3.new(v.X, 0, v.Z) end
+	function Squeeze.guide(points)
+		local g = {}
+		for _, p in ipairs(points) do
+			local q = flat(p)
+			if #g == 0 or (q - g[#g]).Magnitude > 1e-3 then g[#g + 1] = q end
+		end
+		local len = 0
+		for i = 1, #g - 1 do len = len + (g[i + 1] - g[i]).Magnitude end
+		g.len = len
+		return g
+	end
+	function Squeeze.cost(p, g)
+		local best, acc = math.huge, 0
+		if #g == 1 then return (flat(p) - g[1]).Magnitude end
+		for i = 1, #g - 1 do
+			local a, b = g[i], g[i + 1]
+			local ab = b - a
+			local L = ab.Magnitude
+			local ap = Vector3.new(p.X - a.X, 0, p.Z - a.Z)
+			local u = L > 1e-6 and math.clamp(ap:Dot(ab) / (L * L), 0, 1) or 0
+			local c = (g.len - (acc + u * L)) + Squeeze.LATERAL * (ap - ab * u).Magnitude
+			if c < best then best = c end
+			acc = acc + L
+		end
+		return best
+	end
+	function Squeeze.score(p, q, climbing)
+		local goal = q.goal
+		local d = (flat(p) - goal.at).Magnitude
+		if climbing and goal.climb and d < Squeeze.GRAB_NEAR then
+			return -1 - math.max(0, p.Y - goal.y) / 10
+		end
+		return d + 2 * math.max(0, goal.y - p.Y)
+	end
+	Squeeze.NUDGE_DEG, Squeeze.NUDGE_JUMP = 10, 2
+	function Squeeze.nudge(script, size, rand)
+		rand = rand or math.random
+		local knots = {}
+		local function knot(i)
+			if knots[i] == nil then knots[i] = (rand() * 2 - 1) * Squeeze.NUDGE_DEG * size end
+			return knots[i]
+		end
+		local jt
+		for _, sg in ipairs(script) do if sg.jump then jt = sg.t break end end
+		local shift = jt and math.floor((rand() * 2 - 1) * Squeeze.NUDGE_JUMP * size + 0.5) / 60 or 0
+		local out = {}
+		for _, sg in ipairs(script) do
+			local c = table.clone(sg)
+			local x = sg.t / Squeeze.DT
+			local i = math.floor(x)
+			local a = math.rad(knot(i) + (knot(i + 1) - knot(i)) * (x - i))
+			local rot = CFrame.Angles(0, a, 0)
+			if c.face then c.face = rot:VectorToWorldSpace(c.face) end
+			if c.move and c.move.Magnitude > 1e-6 then c.move = rot:VectorToWorldSpace(c.move) end
+			if jt and sg.t >= jt - 1e-9 then c.t = math.max(0, sg.t + shift)
+			elseif jt and sg.t >= jt + shift - 1e-9 then c = nil end
+			if c then out[#out + 1] = c end
+		end
+		return out
+	end
+	function Squeeze.trussGoal(step, body, world, slice)
+		local tb = step.truss or (step.to.truss and step.to) or nil
+		local part = tb and tb.part
+		if not part then return nil end
+		local ground = body.ground or 3
+		local top = step.to.y + ground - 0.5
+		local cf, size = part.CFrame, part.Size
+		local mid = Vector3.new(cf.Position.X, 0, cf.Position.Z)
+		local best, bestD
+		for _, ax in ipairs({ { cf.RightVector, size.X }, { -cf.RightVector, size.X }, { cf.LookVector, size.Z }, { -cf.LookVector, size.Z } }) do
+			local n = flat(ax[1])
+			if n.Magnitude > 1e-6 then
+				n = n.Unit
+				local at = mid + n * (ax[2] / 2 + 0.55)
+				local st = table.clone(body)
+				st.pos = Vector3.new(at.X, part.Position.Y - size.Y / 2 + ground + 0.5, at.Z)
+				st.vel = Vector3.zero
+				st.cf = CFrame.lookAt(Vector3.zero, -n)
+				st.onFloor, st.offTime, st.jumping, st.airJumped = false, 0, false, false
+				st.state, st.timer, st.climb, st.slopeHold, st.spin = "Freefall", nil, nil, nil, 0
+				st.autoRotate = false
+				local pts = Sim.run(st, { script = { { t = 0, toward = Vector3.new(mid.X, st.pos.Y, mid.Z), face = -n } } }, world,
+					{ time = size.Y / 8 + 1.5, every = 1 / 30, slice = slice })
+				local up = false
+				for i = 1, #pts do if pts[i].Y >= top then up = true break end end
+				local d = (at - flat(step.p)).Magnitude
+				if up and (not bestD or d < bestD) then best, bestD = { at = at, n = n }, d end
+			end
+		end
+		if not best then return nil end
+		return { at = best.at, n = best.n, mid = mid, y = part.Position.Y - size.Y / 2 + 1, top = top, climb = true }
+	end
+	function Squeeze.goal(step, body, world, slice)
+		if step.kind == "climb" then return Squeeze.trussGoal(step, body, world, slice) end
+		return { at = flat(step.q), y = step.to.y + (body.ground or 3) - 0.5, climb = false }
+	end
+	local function seg(t, face, k, jump)
+		local right = Vector3.new(-face.Z, 0, face.X)
+		local kk = Squeeze.KEYS[k]
+		local m = face * kk[1] + right * kk[2]
+		return { t = t, face = face, move = m.Magnitude > 1e-6 and m.Unit or nil, jump = jump or nil, key = k, squeeze = true }
+	end
+	function Squeeze.finish(script, goal)
+		local sc = table.clone(script)
+		local last = sc[#sc]
+		if goal.climb then
+			local tt = (last and last.t or 0) + Squeeze.DT / 2
+			local f0 = last and last.face or -goal.n
+			local a0, a1 = math.atan2(f0.Z, f0.X), math.atan2(-goal.n.Z, -goal.n.X)
+			local da = (a1 - a0 + math.pi) % (2 * math.pi) - math.pi
+			local n = math.max(1, math.ceil(math.abs(da) / math.rad(10)))
+			for i = 1, n do
+				local ai = a0 + da * i / n
+				sc[#sc + 1] = { t = tt + (i - 1) * Squeeze.SWEEP, toward = goal.mid, face = Vector3.new(math.cos(ai), 0, math.sin(ai)), squeeze = true }
+			end
+		end
+		return sc
+	end
+	Squeeze.CORE = Vector3.new(0.4, 0.4, 0.4)
+	function Squeeze.through(pts, world, i0)
+		if not world.overlap then return false end
+		for i = i0 or 1, #pts, 2 do
+			if world.overlap(CFrame.new(pts[i]), Squeeze.CORE) then return true end
+		end
+		return #pts > 0 and world.overlap(CFrame.new(pts[#pts]), Squeeze.CORE) == true
+	end
+	local function arrived(pts, info, goal, step, final)
+		if goal.climb then
+			if not (info and info.climbAt and (flat(info.climbAt) - goal.at).Magnitude < Squeeze.GRAB_NEAR) then return false end
+			if not final then return true end
+			for i = 1, #pts do if pts[i].Y >= goal.top then return true end end
+			return false
+		end
+		for i = 2, #pts do
+			local p = pts[i]
+			if Floors.inside(step.to, p, 0) and p.Y >= goal.y and p.Y <= goal.y + 1 then return true end
+		end
+		return false
+	end
+	local function beam(st, goal, g, step, world, slice, width, depth, span, face0)
+		local nodes = { { script = {}, face = face0, jumped = st.jumping or not st.onFloor, cost = math.huge } }
+		local found, sims, t = {}, 0, 0
+		local best
+		local below = goal.y - 4
+		for _ = 1, depth do
+			local cand = {}
+			for _, node in ipairs(nodes) do
+				local a0 = math.atan2(node.face.Z, node.face.X)
+				for _, off in ipairs(Squeeze.OFFS) do
+					local a = a0 + math.rad(off)
+					local f = Vector3.new(math.cos(a), 0, math.sin(a))
+					for _, k in ipairs(Squeeze.ORDER) do
+						for _, j in ipairs(node.jumped and { false } or { false, true }) do
+							local sc = table.clone(node.script)
+							local n = math.max(1, math.floor(Squeeze.DT / Squeeze.SWEEP + 0.5))
+							for i = 1, n do
+								local ai = a0 + math.rad(off) * i / n
+								local tt = t + (i - 1) * Squeeze.SWEEP
+								sc[#sc + 1] = seg(tt, Vector3.new(math.cos(ai), 0, math.sin(ai)), k, j and tt < t + Squeeze.TAP - 1e-9)
+							end
+							local te = t + Squeeze.DT
+							local roll = table.clone(sc)
+							local fr = goal.climb and -goal.n or nil
+							roll[#roll + 1] = { t = te, toward = goal.climb and goal.mid or goal.at, face = fr, squeeze = true,
+								jump = (not (node.jumped or j)) or nil }
+							local pts, info = Sim.run(table.clone(st), { script = roll }, world,
+								{ time = te + Squeeze.ROLL, every = 1 / 60, slice = slice, below = below })
+							sims = sims + 1
+							if Squeeze.through(pts, world) then info = { cut = true } end
+							local p = pts[#pts]
+							local c = math.huge
+							for i = 1, #pts do
+								if pts.t[i] >= te - 1e-9 then
+									local q = pts[i]
+									local ci = Squeeze.cost(q, g) + 2 * math.max(0, goal.y - q.Y)
+									if ci < c then c = ci end
+									if pts.t[i] <= te + 1 / 120 then p = q end
+								end
+							end
+							if c == math.huge then c = Squeeze.cost(p, g) + 2 * math.max(0, goal.y - p.Y) end
+							if arrived(pts, info, goal, step, false) or (goal.climb and (flat(p) - goal.at).Magnitude < Squeeze.TRY_NEAR) then
+								for _, whole in ipairs({ Squeeze.finish(sc, goal), roll }) do
+									local wp, wi = Sim.run(table.clone(st), { script = whole }, world, { time = span, every = 1 / 60, slice = slice })
+									sims = sims + 1
+									if arrived(wp, wi, goal, step, true) and not Squeeze.through(wp, world) then
+										found[#found + 1] = { script = whole, pts = wp, score = -2 }
+										if #found >= Squeeze.KEEP then return found, best, sims end
+										break
+									end
+								end
+								c = c - 1
+							end
+							if not info.cut or pts.t[#pts] >= te then
+								cand[#cand + 1] = { script = sc, face = f, jumped = node.jumped or j, cost = c, p = p }
+							end
+						end
+					end
+				end
+			end
+			table.sort(cand, function(x, y) return x.cost < y.cost end)
+			nodes = {}
+			for _, c in ipairs(cand) do
+				local dup = false
+				for _, n in ipairs(nodes) do
+					if n.jumped == c.jumped and (n.p - c.p).Magnitude < Squeeze.SAME then dup = true break end
+				end
+				if not dup then nodes[#nodes + 1] = c end
+				if #nodes >= width then break end
+			end
+			if nodes[1] and (not best or nodes[1].cost < best.cost) then best = nodes[1] end
+			if #found > 0 or #nodes == 0 then break end
+			t = t + Squeeze.DT
+		end
+		return found, best, sims
+	end
+	local function start(step, body, dir)
+		local st = table.clone(body)
+		st.pos = step.p + Vector3.new(0, body.ground or 3, 0)
+		st.vel = Vector3.zero
+		st.cf = CFrame.lookAt(Vector3.zero, dir)
+		st.onFloor, st.offTime, st.jumping, st.airJumped = true, 0, false, false
+		st.state, st.timer, st.climb, st.slopeHold, st.spin = "Running", nil, nil, nil, 0
+		st.floorNormal = step.from.normal
+		st.autoRotate = false
+		return st
+	end
+	function Squeeze.search(step, body, world, slice, span, guides)
+		if step.kind ~= "jump" and step.kind ~= "climb" then return nil end
+		local goal = Squeeze.goal(step, body, world, slice)
+		if not goal then return nil, 0 end
+		local gs, seen = { Squeeze.guide({ step.p, goal.at }) }, {}
+		local more = {}
+		for _, r in ipairs(guides or {}) do
+			if r.points and #r.points >= 1 then
+				local pts, key = { step.p }, {}
+				for _, q in ipairs(r.points) do
+					pts[#pts + 1] = q
+					key[#key + 1] = string.format("%.1f,%.1f", q.X, q.Z)
+				end
+				key = table.concat(key, " ")
+				if not seen[key] then
+					seen[key] = true
+					pts[#pts + 1] = goal.at
+					more[#more + 1] = Squeeze.guide(pts)
+				end
+			end
+		end
+		table.sort(more, function(x, y) return x.len < y.len end)
+		for i = 1, math.min(#more, Squeeze.GUIDES - 1) do gs[#gs + 1] = more[i] end
+		local found, best, sims, st, dir, g = {}, nil, 0, nil, nil, nil
+		for _, gi in ipairs(gs) do
+			local d = (gi[2] and (gi[2] - gi[1]).Magnitude > 1e-6) and (gi[2] - gi[1]).Unit or Vector3.xAxis
+			local sti = start(step, body, d)
+			local f, b, n = beam(sti, goal, gi, step, world, slice, Squeeze.WIDTH, Squeeze.DEPTH, span, d)
+			sims = sims + n
+			if not best or (b and b.cost < best.cost) then best, st, dir, g = b, sti, d, gi end
+			if #f > 0 then found, st, dir, g = f, sti, d, gi break end
+		end
+		if not st then return {}, sims end
+		local out = {}
+		local function recipe(script, pts, score)
+			return { name = "squeeze", p = step.p, aim = Vector3.new(goal.at.X, step.to.y, goal.at.Z), dir = dir, run = false,
+				technique = true, climb = goal.climb or nil, span = span, script = script, score = score, pts = pts, t0 = 0,
+				squeeze = { goal = goal, guide = g } }
+		end
+		for _, f in ipairs(found) do out[#out + 1] = recipe(f.script, f.pts, f.score) end
+		if #out == 0 and best then
+			local whole = Squeeze.finish(best.script, goal)
+			local pts = Sim.run(table.clone(st), { script = whole }, world, { time = span, every = 1 / 60, slice = slice })
+			out[1] = recipe(whole, pts, best.cost)
+		end
+		return out, sims
+	end
+	function Squeeze.refine(r, st, t, step, body, world, slice, span)
+		local q = r.squeeze
+		if not (q and q.goal and q.guide) then return nil end
+		st = table.clone(st)
+		st.autoRotate = false
+		local face = st.cf and flat(st.cf.LookVector) or Vector3.xAxis
+		face = face.Magnitude > 1e-6 and face.Unit or Vector3.xAxis
+		local found, best = beam(st, q.goal, q.guide, step, world, slice, Squeeze.REFINE_WIDTH, Squeeze.REFINE_DEPTH, span, face)
+		local f = found[1]
+		if f then return f.script, f.score, q, f.pts end
+		if not best then return nil end
+		local whole = Squeeze.finish(best.script, q.goal)
+		local pts = Sim.run(table.clone(st), { script = whole }, world, { time = span, every = 1 / 60, slice = slice })
+		return whole, best.cost, q, pts
+	end
+	return Squeeze
+end
 __mods["world/auto/recipes"] = function(import)
 	local Floors = import("world/auto/floors")
 	local Sim = import("world/trajectory/sim")
 	local Gaps = import("world/auto/gaps")
 	local CamPlan = import("world/auto/camplan")
+	local Squeeze = import("world/auto/squeeze")
 	local Recipes = {}
 	Recipes.MAX_SIMS = 24
+	Recipes.SQUEEZE = true
+	Recipes.SQUEEZE_NEAR = 0.6
 	Recipes.SLOP = 0.5
 	Recipes.SIDES = { 1.5, -1.5, 3, -3 }
 	Recipes.LATE = { 0.1, 0.18 }
@@ -14815,7 +15133,7 @@ __mods["world/auto/recipes"] = function(import)
 		st.onFloor, st.offTime, st.jumping, st.airJumped = true, 0, false, false
 		st.state, st.timer, st.climb, st.slopeHold, st.spin = "Running", nil, nil, nil, 0
 		st.floorNormal = a.normal
-		st.autoRotate = true
+		st.autoRotate = r.name ~= "squeeze"
 		if world.overlap then
 			local box = body.box or Vector3.new(2, 2, 1)
 			local face = (r.script[1] and r.script[1].face) and flat(r.script[1].face).Unit or r.dir
@@ -15265,7 +15583,7 @@ __mods["world/auto/recipes"] = function(import)
 					if ran and not miss and not pts then miss = missOf(over, info) end
 					if not pts and not blocker and info then blocker = info.wallPart or info.ceilingPart end
 				end
-				if not pts and r.climb and not r.points and not step.truss and info and info.climbed then return nil end
+				if not pts and r.climb and not r.points and not r.squeeze and not step.truss and info and info.climbed then return nil end
 				if pts then
 					step.p, step.script, step.time, step.recipe = r.p, r.script, pts.t[#pts], r.name
 					step.recipes, step.index, step.technique = rs, i, r.technique == true
@@ -15277,8 +15595,26 @@ __mods["world/auto/recipes"] = function(import)
 		local pts = try(list)
 		if not pts and blocker and step.kind ~= "fall" and not (step.kind == "climb" and step.ladder) and step.kind ~= "hop"
 			and blocker ~= step.from.part and blocker ~= step.to.part and not (step.truss and blocker == step.truss.part) then
-			pts = try(Recipes.threads(step, body, world, slice), Recipes.MAX_SIMS - Recipes.WRAP_RESERVE)
+			local threads = Recipes.threads(step, body, world, slice)
+			pts = try(threads, Recipes.MAX_SIMS - Recipes.WRAP_RESERVE)
 			if not pts and step.kind ~= "climb" then pts = try(Recipes.wraps(step, body, blocker, step.noLock)) end
+			local squeezy = not pts and Recipes.SQUEEZE and (step.kind == "jump" or step.kind == "climb") and not step.noLock
+			if squeezy and not step.squeeze then
+				step.squeezable = true
+			elseif squeezy then
+				local span = step.kind == "climb" and Recipes.climbSpan(step, body) or (Squeeze.SPAN + 0.6)
+				local list, n = Squeeze.search(step, body, world, slice, span, threads)
+				sims = sims + (n or 0)
+				if list and #list > 0 then
+					pts = try(list, sims + #list)
+					if not pts and list[1].score <= Recipes.SQUEEZE_NEAR and list[1].pts then
+						local r = list[1]
+						pts = list[1].pts
+						step.p, step.script, step.time, step.recipe = r.p, r.script, pts.t[#pts], r.name
+						step.recipes, step.index, step.technique, step.risky = list, 1, true, true
+					end
+				end
+			end
 		end
 		step.sims = sims
 		return pts
@@ -15409,6 +15745,7 @@ __mods["world/auto/route"] = function(import)
 	Route.PENALTY = { walk = 0, jump = 0.25, fall = 0.1, climb = 0.3, wrap = 3, hop = 3 }
 	Route.PATIENCE = 200
 	Route.GREED = 2
+	Route.SQUEEZES = 3
 	Route.TIME_LIMIT = 2
 	local function flatDist(a, b) return Vector3.new(b.X - a.X, 0, b.Z - a.Z).Magnitude end
 	local function push(h, node, key)
@@ -15471,6 +15808,7 @@ __mods["world/auto/route"] = function(import)
 		if step and step.kind == "walk" and Danger.hits(hz, Danger.walkPoints(step.p, step.q, g), g) then step = nil end
 		if step and step.kind ~= "walk" then
 			step.noLock = self.opts and self.opts.noLock or nil
+			step.squeeze = self.squeezeNow or nil
 			local pts = Moves.check(step, self.body, self.world, self.slice)
 			self.sims = (self.sims or 0) + (step.sims or 0)
 			if pts and Danger.hits(hz, pts, g) then pts = nil end
@@ -15480,6 +15818,10 @@ __mods["world/auto/route"] = function(import)
 				step.land = Vector3.new(last.X, Floors.heightAt(b, last.X, last.Z), last.Z)
 				if step.technique and step.kind ~= "hop" then step.kind = "wrap" end
 			else
+				if step.squeezable then
+					self.squeezables = self.squeezables or {}
+					self.squeezables[#self.squeezables + 1] = { a = a, b = b }
+				end
 				step = nil
 			end
 		elseif step then
@@ -15487,6 +15829,29 @@ __mods["world/auto/route"] = function(import)
 		end
 		row[b] = step or false
 		return row[b]
+	end
+	function Route:squeeze(slice)
+		local r = self.result
+		local list = self.squeezables or {}
+		self.squeezed = self.squeezed or {}
+		local best, bestD
+		for _, c in ipairs(list) do
+			local key = c.a
+			local done = self.squeezed[key] and self.squeezed[key][c.b]
+			if not done then
+				local d = (Floors.nearest(c.b, self.goalPos, 0) - self.goalPos).Magnitude
+				if (not r or d < (r.closest or math.huge) - 1) and (not bestD or d < bestD) then best, bestD = c, d end
+			end
+		end
+		if not best then return false end
+		self.squeezed[best.a] = self.squeezed[best.a] or {}
+		self.squeezed[best.a][best.b] = true
+		local row = self.pairs[best.a]
+		if row then row[best.b] = nil end
+		self.squeezeNow = true
+		local step = self:edge(best.a, best.b)
+		self.squeezeNow = false
+		return step and true or false, best
 	end
 	function Route:run(slice)
 		self.slice = slice
@@ -15651,6 +16016,7 @@ __mods["world/auto/drive"] = function(import)
 	local Sim = import("world/trajectory/sim")
 	local CamPlan = import("world/auto/camplan")
 	local Recipes = import("world/auto/recipes")
+	local Squeeze = import("world/auto/squeeze")
 	local Drive = {}
 	Drive.__index = Drive
 	Drive.RUNUP = 2
@@ -15672,6 +16038,7 @@ __mods["world/auto/drive"] = function(import)
 	Drive.HOP_LATE = Sim.HOP_LATE
 	Drive.HOP_GRACE = 0.35
 	Drive.SNAP = math.rad(30)
+	Drive.SQUEEZE_DRIFT, Drive.SQUEEZE_FIXES, Drive.SQUEEZE_FIX_GAP = 0.1, 1, 0.1
 	local function flat(v) return Vector3.new(v.X, 0, v.Z) end
 	local function unit(v, fallback)
 		local f = flat(v)
@@ -15709,6 +16076,7 @@ __mods["world/auto/drive"] = function(import)
 		self.settle, self.lineT, self.clock, self.fresh, self.airborne, self.lined = 0, 0, nil, false, false, false
 		self.face, self.rec, self.leg, self.correcting = nil, nil, 1, false
 		self.hopAt, self.lastFace, self.hops = nil, nil, {}
+		self.fixes, self.fixT, self.tryScore, self.tryAt = 0, nil, nil, nil
 		if not step then return end
 		if step.kind == "walk" then
 			self.phase = "walk"
@@ -15862,6 +16230,18 @@ __mods["world/auto/drive"] = function(import)
 			end
 		end
 		if clock > (step.time or 1) + Drive.AIR_SLACK then return self:fail("replan", "stuck", s) end
+		if r.squeeze and r.squeeze.goal then
+			local sc = Squeeze.score(pos, r.squeeze, s.climbing)
+			if sc < (self.tryScore or math.huge) then self.tryScore, self.tryAt = sc, pos end
+		end
+		if r.squeeze and r.pts and self.fixes < Drive.SQUEEZE_FIXES and (not self.fixT or clock - self.fixT >= Drive.SQUEEZE_FIX_GAP) then
+			local pred = Drive.lineAt(r.pts, clock)
+			if pred and (pred - pos).Magnitude > Drive.SQUEEZE_DRIFT then
+				self.fixes, self.fixT = self.fixes + 1, clock
+				return { w = false, a = false, s = false, d = false, space = false, shiftLock = true, look = s.look,
+					event = "correct", clock = clock, off = (pred - pos).Magnitude }
+			end
+		end
 		local script = r.script or {}
 		local seg = script[1] or { t = 0 }
 		local shift = 0
@@ -15908,11 +16288,41 @@ __mods["world/auto/drive"] = function(import)
 			local w, a, sk, d = false, false, false, false
 			if want then w, a, sk, d = Sim.keysFor(want, face) end
 			local c = cmd(face, w, a, sk, d, space, true)
-			c.snap = self.lastFace ~= nil and angle(self.lastFace, face) > Drive.SNAP
+			c.snap = seg.squeeze == true or (self.lastFace ~= nil and angle(self.lastFace, face) > Drive.SNAP)
 			self.lastFace = face
 			return c
 		end
 		return cmd(want or s.look, want ~= nil, false, false, false, space)
+	end
+	function Drive.lineAt(pts, t)
+		local tt = pts.t
+		if not tt or #pts == 0 or t > tt[#tt] then return nil end
+		if t <= tt[1] then return pts[1] end
+		local lo, hi = 1, #pts
+		while hi - lo > 1 do
+			local m = math.floor((lo + hi) / 2)
+			if tt[m] <= t then lo = m else hi = m end
+		end
+		local w = (t - tt[lo]) / math.max(tt[hi] - tt[lo], 1e-9)
+		return pts[lo]:Lerp(pts[hi], w)
+	end
+	function Drive:correct(script, pts, best, clock)
+		local r = self.rec
+		if not r then return end
+		local keep = {}
+		for _, sg in ipairs(r.script or {}) do if sg.t < clock then keep[#keep + 1] = sg end end
+		for _, sg in ipairs(script) do
+			local c = table.clone(sg)
+			c.t = sg.t + clock
+			keep[#keep + 1] = c
+		end
+		local line = { t = {} }
+		for i, p in ipairs(pts or {}) do line[i] = p; line.t[i] = pts.t[i] + clock end
+		local nr = table.clone(r)
+		nr.script, nr.squeeze, nr.t0, nr.pts = keep, best, clock, (#line > 0) and line or nil
+		self.rec = nr
+		local step = self.step
+		if step and step.recipes and step.recipes[step.index or 1] == r then step.recipes[step.index or 1] = nr end
 	end
 	function Drive:retry(i)
 		self.event = nil
@@ -16050,6 +16460,7 @@ __mods["world/autocomplete"] = function(import)
 	local Pilot = import("world/auto/pilot")
 	local Touch = import("ui/touch")
 	local Danger = import("world/auto/danger")
+	local Squeeze = import("world/auto/squeeze")
 	local AutoComplete = { name = "autocomplete", order = 71 }
 	AutoComplete.__index = AutoComplete
 	AutoComplete.BUDGET = 0.003
@@ -16079,6 +16490,7 @@ __mods["world/autocomplete"] = function(import)
 	AutoComplete.SEGMENT = 200
 	AutoComplete.PROGRESS = 5
 	AutoComplete.RETRIES = 1
+	AutoComplete.SQUEEZE_TRIES = 120
 	AutoComplete.WATCH_TRIES, AutoComplete.WATCH_WINDOW = 8, 30
 	AutoComplete.LOCK_OFF_TIME = 2
 	local PATH_COLOR, PATH_JUMP = Color3.fromRGB(0, 170, 255), Color3.fromRGB(255, 220, 0)
@@ -16295,6 +16707,17 @@ __mods["world/autocomplete"] = function(import)
 			local search = Route.new(map, startFloor, startPos, goalFloor, goalPos, body, E.trajectory:world(), opts)
 			self.search = search
 			search:run(slice)
+			local tries = 0
+			while search.result and not search.result.reached and tries < Route.SQUEEZES do
+				tries = tries + 1
+				self:setStatus("Planning a squeeze past the poles...", true)
+				local ok, c = search:squeeze(slice)
+				if c == nil then break end
+				if ok then
+					slice.spent = 0
+					search:run(slice)
+				end
+			end
 			return search.result
 		end)
 		self.planT, self.lastTap = 0, nil
@@ -16372,6 +16795,7 @@ __mods["world/autocomplete"] = function(import)
 			self.unwatch = self.pilot:watch(function() if self.running then self:stopRun("Stopped: you pressed a key") end end)
 		end
 		self.following, self.selfPaused, self.waitWindow, self.lastIndex, self.offT = true, false, false, 1, 0
+		self.squeezeTries, self.squeezeBest, self.squeezeListed, self.squeezeSize = 0, nil, nil, nil
 		self:drawRoute(1)
 		self.model = E.char.model
 		self:followTouch()
@@ -16439,11 +16863,13 @@ __mods["world/autocomplete"] = function(import)
 		end
 		if c.event == "stuck" then self:stopRun("Stuck: " .. tostring(c.reason)) return end
 		if c.event == "replan" then self:recover(tostring(c.reason)) return end
+		if c.event == "correct" then self:correct(c) return end
 		if c.shiftLock then self.lockedByRun = true end
 		pilot:apply(c, s.dt)
 		pilot:turn(c.look, s.dt, hrp.Position + Vector3.new(0, 1.5, 0), c.snap)
 		if self.drive.index ~= self.lastIndex then
-			self.lastIndex, self.replans, self.retries = self.drive.index, 0, 0
+			self.lastIndex, self.replans, self.retries, self.squeezeTries = self.drive.index, 0, 0, 0
+			self.squeezeBest, self.squeezeListed, self.squeezeSize = nil, nil, nil
 			self.stepFrame = E.tl:count()
 			self:drawRoute(self.drive.index)
 			self:followStatus()
@@ -16467,12 +16893,42 @@ __mods["world/autocomplete"] = function(import)
 		kept[#kept + 1] = now
 		self.tries = kept
 		local f = self.stepFrame
-		local rewind = (reason == "missed the landing" or reason == "fell") and f ~= nil and f >= 1
+		local rec = st and st.recipes and st.recipes[st.index or 1]
+		local rewind = (reason == "missed the landing" or reason == "fell" or (rec and rec.squeeze))
+			and f ~= nil and f >= 1
 		if rewind then
 			self.pilot:releaseAll()
 			self.following, self.selfPaused = false, true
 			E.modes:request("pause")
 			if f <= E.tl:count() then E.modes:seek(f) end
+		end
+		if rewind and rec and rec.squeeze and #st.recipes > 0 and (self.squeezeTries or 0) < AutoComplete.SQUEEZE_TRIES then
+			self.squeezeTries = (self.squeezeTries or 0) + 1
+			local sc = self.drive.tryScore or math.huge
+			local best = self.squeezeBest
+			if not best or sc < best.score then
+				self.squeezeBest = { rec = rec, score = sc, at = self.drive.tryAt }
+				self.squeezeSize = 1
+			else
+				self.squeezeSize = math.max(0.35, (self.squeezeSize or 1) * 0.95)
+			end
+			best = self.squeezeBest
+			local listed = (self.squeezeListed or 1) + 1
+			if listed <= #st.recipes and st.recipes[listed].squeeze and not st.recipes[listed].nudged then
+				self.squeezeListed = listed
+				st.index = listed
+			else
+				self.squeezeListed = math.huge
+				local nr = table.clone(best.rec)
+				nr.script, nr.pts, nr.nudged = Squeeze.nudge(best.rec.script, self.squeezeSize), nil, true
+				st.recipes[st.index or 1] = nr
+			end
+			self.drive:retry(self.drive.index)
+			self:setStatus(string.format("Trying the squeeze in the game (%d / %d, best %.2f): %s", self.squeezeTries,
+				AutoComplete.SQUEEZE_TRIES, best.score, reason), true)
+			self.following = true
+			E.modes:request("unpause")
+			return
 		end
 		if #kept > AutoComplete.WATCH_TRIES then self:stopRun("Stuck: too many tries (" .. reason .. ")") return end
 		if rewind and (self.retries or 0) < AutoComplete.RETRIES then
@@ -16484,6 +16940,52 @@ __mods["world/autocomplete"] = function(import)
 			return
 		end
 		self:replan(reason)
+	end
+	function AutoComplete:correct(c)
+		local E = self.E
+		local drive = self.drive
+		local step, rec = drive and drive.step, drive and drive.rec
+		if not (step and rec and rec.squeeze) then return end
+		self.following, self.selfPaused = false, true
+		E.modes:request("pause")
+		self:setStatus(string.format("Correcting the squeeze (%.2f studs off)", c.off or 0), true)
+		self.slice = { sliceEnd = 0, spent = 0 }
+		local slice = self.slice
+		self.co = coroutine.create(function()
+			coroutine.yield()
+			local st = E.trajectory:start(true)
+			if not st then return nil end
+			local span = math.max(0.3, (rec.span or Squeeze.SPAN) - c.clock)
+			local script, score, best, pts = Squeeze.refine(rec, st, c.clock, step, self.body or st, E.trajectory:world(), slice, span)
+			return { script = script, score = score, best = best, pts = pts }
+		end)
+		self.fixing = { clock = c.clock }
+		self.planT = 0
+		self.off = E.pipe:add("PreRender", 239, "auto.plan", function(dt) self:fixStep(dt) end, "autocomplete")
+	end
+	function AutoComplete:fixStep(dt)
+		local co = self.co
+		if not co then return end
+		local t0 = os.clock()
+		self.slice.sliceEnd = t0 + (self.budget or AutoComplete.BUDGET)
+		local ok, res = coroutine.resume(co)
+		if not ok then
+			warn("TASpectrum Auto Complete: " .. tostring(res))
+			res = nil
+		elseif coroutine.status(co) ~= "dead" then
+			return
+		end
+		self:stop()
+		local fix = self.fixing
+		self.fixing = nil
+		if not self.running then return end
+		if res and res.script and res.score and res.score < (self.drive.rec.score or math.huge) + 0.25 then
+			self.drive:correct(res.script, res.pts, res.best, fix.clock)
+			self.drive.rec.score = res.score
+		end
+		self.following = true
+		self:followStatus()
+		self.E.modes:request("unpause")
 	end
 	function AutoComplete:replan(reason)
 		local E = self.E
@@ -23467,6 +23969,7 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = "V3.41", bullets = { "Auto Complete: squeezes past poles, tried and adjusted in the game" } },
 		{ heading = "V3.40", bullets = { "Auto Complete: the sim squeezes past poles like Roblox" } },
 		{ heading = "V3.39", bullets = { "Auto Complete: the sim pushes a turned body out of a wall it barely overlaps" } },
 		{ heading = "V3.38", bullets = { "Auto Complete: curved truss grabs, a block on a truss's top" } },

@@ -23,6 +23,7 @@ Route.PENALTY = { walk = 0, jump = 0.25, fall = 0.1, climb = 0.3, wrap = 3, hop 
 -- 900 small blocks and 1920 sims of ~5 ms each, 20 s of planning)
 Route.PATIENCE = 200
 Route.GREED = 2
+Route.SQUEEZES = 3 -- (3.41: squeezes tried at most a plan, after a search that didn't get there: see Route:squeeze)
 Route.TIME_LIMIT = 2 -- (3.31: seconds of planning (slice time, not frames); past it the search stops and the route goes to the
 -- explored floor closest to the target, marked timedOut: the follower takes it as a part of the way, like Baritone's
 -- best-so-far path after its 2000 ms timeout)
@@ -104,6 +105,8 @@ function Route:edge(a, b)
 	if step and step.kind == "walk" and Danger.hits(hz, Danger.walkPoints(step.p, step.q, g), g) then step = nil end
 	if step and step.kind ~= "walk" then
 		step.noLock = self.opts and self.opts.noLock or nil -- (planning for a game without shift lock)
+		-- (3.41: a squeeze costs thousands of sims: not during the search; a move that would need one is noted)
+		step.squeeze = self.squeezeNow or nil
 		local pts = Moves.check(step, self.body, self.world, self.slice)
 		self.sims = (self.sims or 0) + (step.sims or 0)
 		if pts and Danger.hits(hz, pts, g) then pts = nil end -- (3.33: a jump / fall through one)
@@ -113,6 +116,10 @@ function Route:edge(a, b)
 			step.land = Vector3.new(last.X, Floors.heightAt(b, last.X, last.Z), last.Z)
 			if step.technique and step.kind ~= "hop" then step.kind = "wrap" end
 		else
+			if step.squeezable then
+				self.squeezables = self.squeezables or {}
+				self.squeezables[#self.squeezables + 1] = { a = a, b = b }
+			end
 			step = nil
 		end
 	elseif step then
@@ -120,6 +127,33 @@ function Route:edge(a, b)
 	end
 	row[b] = step or false
 	return row[b]
+end
+
+-- (3.41) after a search that didn't get there: the noted move that would get closest (its floor nearer the spot than
+-- the route got, by more than a stud) is worked out again with a squeeze (world/auto/squeeze); true when it made it
+-- (the search is then run again: it keeps the moves it worked out). false when there was nothing (left) to try
+function Route:squeeze(slice)
+	local r = self.result
+	local list = self.squeezables or {}
+	self.squeezed = self.squeezed or {}
+	local best, bestD
+	for _, c in ipairs(list) do
+		local key = c.a
+		local done = self.squeezed[key] and self.squeezed[key][c.b]
+		if not done then
+			local d = (Floors.nearest(c.b, self.goalPos, 0) - self.goalPos).Magnitude
+			if (not r or d < (r.closest or math.huge) - 1) and (not bestD or d < bestD) then best, bestD = c, d end
+		end
+	end
+	if not best then return false end
+	self.squeezed[best.a] = self.squeezed[best.a] or {}
+	self.squeezed[best.a][best.b] = true
+	local row = self.pairs[best.a]
+	if row then row[best.b] = nil end
+	self.squeezeNow = true
+	local step = self:edge(best.a, best.b)
+	self.squeezeNow = false
+	return step and true or false, best
 end
 
 -- runs the search to the end (inside a coroutine, it gives the frame back through slice like Sim.run)
