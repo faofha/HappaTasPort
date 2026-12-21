@@ -1,4 +1,4 @@
--- TASpectrum V3.41 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.42 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.41",
-		LABEL = "V3.41",
+		VERSION = "3.42",
+		LABEL = "V3.42",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -5111,8 +5111,9 @@ __mods["world/inputs"] = function(import)
 		q[#q + 1] = e
 		if #q > 256 then table.remove(q, 1) end
 	end
-	function Inputs:overOwnUI()
-		local okM, m = pcall(self.uis.GetMouseLocation, self.uis)
+	function Inputs:overOwnUI(at)
+		local okM, m = true, at
+		if not m then okM, m = pcall(self.uis.GetMouseLocation, self.uis) end
 		if not okM then return false end
 		local inset = Vector2.zero
 		if self.gui then pcall(function() inset = self.gui:GetGuiInset() end) end
@@ -16444,6 +16445,11 @@ __mods["world/auto/pilot"] = function(import)
 			local name = inp.KeyCode.Name
 			if self.held[name] or (self.recent[name] and os.clock() - self.recent[name] < Pilot.OWN) then return end
 			if self.E.typing and self.E.typing:active(inp) then return end
+			local controls = self.E.controls
+			if controls and controls.matches then
+				local ok, menu = pcall(function() return controls:matches(inp, "menu") end)
+				if ok and menu then return end
+			end
 			onUserKey(inp.KeyCode)
 		end)
 		return function() conn:Disconnect() end
@@ -16502,7 +16508,7 @@ __mods["world/autocomplete"] = function(import)
 			E.life:own(E.settings:changed("showAutoPath", function() self:redraw() end))
 		end
 		if self.uis then
-			E.life:connect(self.uis.TouchTap, function(_, proc) self:tap(proc) end)
+			E.life:connect(self.uis.TouchTap, function(positions, proc) self:tap(proc, positions) end)
 		end
 		return self
 	end
@@ -16574,12 +16580,29 @@ __mods["world/autocomplete"] = function(import)
 		end
 		return false
 	end
-	function AutoComplete:cancelInput(inp)
-		if self.planning and inp.UserInputType == Enum.UserInputType.Keyboard then self:cancel() end
+	function AutoComplete:ownInput(inp)
+		local E = self.E
+		if E.controls and inp.UserInputType == Enum.UserInputType.Keyboard then
+			local ok, menu = pcall(function() return E.controls:matches(inp, "menu") end)
+			if ok and menu then return true end
+		end
+		if E.inputs and E.inputs.isOverOwnUI then
+			local ok, over = pcall(function() return E.inputs:isOverOwnUI(inp) end)
+			if ok and over then return true end
+		end
+		return false
 	end
-	function AutoComplete:tap(proc)
+	function AutoComplete:cancelInput(inp)
+		if self.planning and inp.UserInputType == Enum.UserInputType.Keyboard and not self:ownInput(inp) then self:cancel() end
+	end
+	function AutoComplete:tap(proc, positions)
 		if proc == true then return end
-		if not self:busy() or not Touch.wanted(self.uis) then self.lastTap = nil return end
+		if not self:busy() or not Touch.active(self.uis) then self.lastTap = nil return end
+		local p = positions and positions[1]
+		if p and self.E.inputs and self.E.inputs.overOwnUI then
+			local ok, over = pcall(function() return self.E.inputs:overOwnUI(Vector2.new(p.X, p.Y)) end)
+			if ok and over then return end
+		end
 		local now = os.clock()
 		if self.lastTap and now - self.lastTap <= AutoComplete.TAP_WINDOW then
 			self.lastTap = nil
@@ -16594,42 +16617,24 @@ __mods["world/autocomplete"] = function(import)
 		self:stop()
 		self:setStatus("Cancelled")
 	end
-	local function label(gui, name, y, size)
-		local l = gui:FindFirstChild(name)
-		if not l then
-			l = Instance.new("TextLabel")
-			l.Name = name
-			l.AnchorPoint = Vector2.new(0.5, 1)
-			l.Size = UDim2.new(0, 400, 0, size + 6)
-			l.BackgroundTransparency = 1
-			l.TextColor3 = Color3.new(1, 1, 1)
-			l.TextStrokeTransparency = 0.3
-			l.Font = Enum.Font.GothamBold
-			l.TextSize = size
-			l.Parent = gui
-		end
-		l.Position = UDim2.new(0.5, 0, 1, y)
-		return l
-	end
 	function AutoComplete:showOverlay(on)
+		local bus = self.E.bus
+		if not bus then return end
 		if not on then
-			local g = self.gui
-			if g then
-				for _, n in ipairs({ "AutoPathfinding", "AutoCancelHint" }) do
-					local l = g:FindFirstChild(n)
-					if l then l.Visible = false end
-				end
-			end
+			if self.overlayDots then bus:emit("statusClear", "auto.plan"); bus:emit("statusClear", "auto.hint") end
+			self.overlayDots, self.overlayHint = nil, nil
 			return
 		end
-		if not self:canvas() then return end
 		local dots = math.floor((self.planT or 0) / AutoComplete.DOT_TIME) % 3 + 1
-		local main = label(self.gui, "AutoPathfinding", -110, 22)
-		main.Text = "Pathfinding" .. string.rep(".", dots)
-		main.Visible = true
-		local hint = label(self.gui, "AutoCancelHint", -142, 16)
-		hint.Text = Touch.wanted(self.uis) and "Tap the screen twice to cancel" or "Press any key to cancel"
-		hint.Visible = true
+		if dots ~= self.overlayDots then
+			self.overlayDots = dots
+			bus:emit("status", "Pathfinding" .. string.rep(".", dots), false, "auto.plan")
+		end
+		local hint = Touch.active(self.uis) and "Tap the screen twice to cancel" or "Press any key to cancel"
+		if hint ~= self.overlayHint then
+			self.overlayHint = hint
+			bus:emit("status", hint, false, "auto.hint")
+		end
 	end
 	function AutoComplete:start()
 		local E = self.E
@@ -16804,7 +16809,7 @@ __mods["world/autocomplete"] = function(import)
 			self.followOff = E.pipe:add("PreRender", 238, "auto.follow", function(dt) self:followStep(dt) end, "autocomplete")
 		end
 		E.modes:request("unpause")
-		if Touch.wanted(self.uis) and E.bus then E.bus:emit("status", "Tap the screen twice to stop") end
+		if Touch.active(self.uis) and E.bus then E.bus:emit("status", "Tap the screen twice to stop") end
 		self:followStatus()
 	end
 	function AutoComplete:followStep(dt)
@@ -16852,6 +16857,7 @@ __mods["world/autocomplete"] = function(import)
 			jumped = state == CLIMBING or (not onFloor and (state == JUMPING or state == FREEFALL)), look = cam and cam.CFrame.LookVector or hrp.CFrame.LookVector,
 			shiftLocked = pilot:shiftLocked(), dt = dt or 1 / 60, vy = hrp.AssemblyLinearVelocity.Y }
 		local c = self.drive:update(s)
+		self.lastS, self.lastCmd = s, c
 		if c.event == "arrived" then
 			if self.lockedByRun and (pilot:shiftLocked() or pilot.tapT) then
 				self.offT = (self.offT or 0) + s.dt
@@ -17100,6 +17106,7 @@ __mods["world/autocomplete"] = function(import)
 		self.co = nil
 		self.planning = false
 		self.lastOrder = self.search and self.search.order or nil
+		if self.search then self.lastSims, self.lastPlanT = self.search.sims or 0, self.planT or 0 end
 		self.search = nil
 		if self.draw then self.draw:hide("autoDots") end
 		if self.off then self.off(); self.off = nil end
@@ -17114,6 +17121,84 @@ __mods["world/autocomplete"] = function(import)
 		self.fails = {}
 		self:undraw(false)
 		self:setStatus("")
+	end
+	AutoComplete.DEBUG_ROWS = { "Doing", "Move", "Keys", "Position", "Speed", "Target", "Plan", "Searched", "Replans",
+		"Squeeze tries", "Deaths", "Status" }
+	local KIND_DOING = { walk = "Walking", jump = "Jumping", fall = "Dropping down", climb = "Climbing", hop = "Wallhopping",
+		wrap = "Wrapping round a part" }
+	local function fmt1(x) return string.format("%.1f", x) end
+	function AutoComplete:doing()
+		if self.picking then return "Picking a target" end
+		if self.fixing then return "Calculating a correction" end
+		if self.planning then return "Calculating the route" end
+		if not self.running then return "Idle" end
+		if self.dead then return "Waiting for the respawn" end
+		if self.waitWindow then return "Waiting for the Roblox window" end
+		local d = self.drive
+		if not (d and d.step) then return "Starting" end
+		local st, ph = d.step, d.phase
+		local s = self.lastS
+		if ph == "approach" then return "Travelling to the takeoff point" end
+		if ph == "lineup" then return "Lining up the camera" end
+		if ph == "walk" then return "Walking to the point" end
+		if st.recipe == "squeeze" then return "Squeezing past the poles" end
+		local what = KIND_DOING[st.kind] or "Moving"
+		if st.kind == "jump" and s and s.onFloor and ph == "script" then what = "Running to the jump" end
+		if st.kind == "climb" and s and not s.climbing and s.onFloor then what = "Walking to the truss" end
+		if ph == "air" and st.kind ~= "climb" then what = what .. " (in the air)" end
+		return what
+	end
+	function AutoComplete:debugRows()
+		local E = self.E
+		local rows = {}
+		local function add(name, value) rows[#rows + 1] = { name, value } end
+		local dots = self.planning and string.rep(".", math.floor((self.planT or 0) / AutoComplete.DOT_TIME) % 3 + 1) or ""
+		add("Doing", self:doing() .. dots)
+		local d, n = self.drive, self.route and #self.route.steps or 0
+		if self.running and d and d.step then
+			local st = d.step
+			local how = st.recipe and (" (" .. tostring(st.recipe) .. ")") or ""
+			add("Move", string.format("%d / %d: %s%s", d.index or 1, n, tostring(st.kind), how))
+		elseif n > 0 then
+			add("Move", string.format("%d moves planned", n))
+		else
+			add("Move", "-")
+		end
+		local c = self.following and self.lastCmd
+		if c then
+			local keys = {}
+			for _, k in ipairs({ { "w", "W" }, { "a", "A" }, { "s", "S" }, { "d", "D" }, { "space", "Space" }, { "shiftLock", "Shift lock" } }) do
+				if c[k[1]] then keys[#keys + 1] = k[2] end
+			end
+			add("Keys", #keys > 0 and table.concat(keys, " ") or "none")
+		else
+			add("Keys", "-")
+		end
+		local hrp = E.char and E.char.hrp
+		if hrp then
+			local p, v = hrp.Position, hrp.AssemblyLinearVelocity
+			add("Position", string.format("%s, %s, %s", fmt1(p.X), fmt1(p.Y), fmt1(p.Z)))
+			add("Speed", string.format("%s studs/s across, %s up", fmt1(Vector3.new(v.X, 0, v.Z).Magnitude), fmt1(v.Y)))
+			add("Target", self.target and (fmt1((self.target - p).Magnitude) .. " studs away") or "none (Pick target)")
+		else
+			add("Position", "-"); add("Speed", "-")
+			add("Target", self.target and "set" or "none (Pick target)")
+		end
+		if self.planning then
+			add("Plan", string.format("%s s so far, %d sims", fmt1(self.planT or 0), self.search and self.search.sims or 0))
+		elseif self.route then
+			add("Plan", string.format("%d moves in %s s, %d sims", n, fmt1(self.lastPlanT or 0), self.lastSims or 0))
+		else
+			add("Plan", "-")
+		end
+		local s = self.search
+		add("Searched", s and s.order and (#s.order .. " floors") or (self.lastOrder and (#self.lastOrder .. " floors") or "-"))
+		add("Replans", string.format("%d in a row, %d retries", self.replans or 0, self.retries or 0))
+		local best = self.squeezeBest and (", best " .. fmt1(self.squeezeBest.score) .. " studs") or ""
+		add("Squeeze tries", (self.squeezeTries or 0) > 0 and string.format("%d / %d%s", self.squeezeTries, AutoComplete.SQUEEZE_TRIES or 0, best) or "-")
+		add("Deaths", string.format("%d (%d parts avoided)", self.deaths or 0, self.suspectsAvoided or 0))
+		add("Status", self.status ~= "" and self.status or "-")
+		return rows
 	end
 	function AutoComplete:canvas()
 		local ui = self.E.ui
@@ -22562,19 +22647,42 @@ __mods["ui/toast"] = function(import)
 	local Toast = {}
 	Toast.__index = Toast
 	local MAX, H, GAP, BOTTOM, ZINDEX = 3, 32, 6, 96, 400000
+	local FADE_END = 0.35
+	local function captureFade(item)
+		local g = item.glass
+		local list = { { g.panel, "BackgroundTransparency", g.panel.BackgroundTransparency },
+			{ item.label, "TextTransparency", item.label.TextTransparency } }
+		if g.rim then list[#list + 1] = { g.rim, "Transparency", g.rim.Transparency } end
+		if g.shadow then
+			for _, c in ipairs(g.shadow:GetChildren()) do
+				if c:IsA("Frame") then list[#list + 1] = { c, "BackgroundTransparency", c.BackgroundTransparency } end
+			end
+		end
+		return list
+	end
 	function Toast.new(ui)
 		local self = setmetatable({ ui = ui, items = {}, offs = {} }, Toast)
 		local bus = ui.E.bus
-		self.offs[#self.offs + 1] = bus:on("status", function(text, isError) self:add(tostring(text), isError == true) end)
+		self.offs[#self.offs + 1] = bus:on("status", function(text, isError, key) self:add(tostring(text), isError == true, key) end)
+		self.offs[#self.offs + 1] = bus:on("statusClear", function(key) self:clear(key) end)
 		self.offs[#self.offs + 1] = bus:on("moduleDisabled", function(module)
 			self:add(tostring(module) .. " was switched off after errors", true)
 		end)
 		ui.life:own(function() self:destroy() end)
 		return self
 	end
-	function Toast:add(text, isError)
-		if self.ui.sounds then self.ui.sounds:play("status") end
-		if #self.items >= MAX then self:remove(self.items[1]) end
+	function Toast:add(text, isError, key)
+		if key then
+			for _, item in ipairs(self.items) do
+				if item.key == key then self:setText(item, text) return item end
+			end
+		end
+		if self.ui.sounds and not key then self.ui.sounds:play("status") end
+		if #self.items >= MAX then
+			local old = self.items[1]
+			for _, item in ipairs(self.items) do if not item.key then old = item break end end
+			self:remove(old, true)
+		end
 		local th = self.ui.theme
 		local gui = K.frame("Toast", self.ui.root.layer)
 		gui.AnchorPoint = Vector2.new(0.5, 0)
@@ -22589,19 +22697,46 @@ __mods["ui/toast"] = function(import)
 		label.Size = UDim2.new(1, 0, 1, 0)
 		local w = Layout.textWidth(text, th.font("text"), th.size(12.5), gui) + 36
 		gui.Size = UDim2.new(0, w, 0, H)
-		local item = { text = text, gui = gui, glass = glass }
+		local item = { text = text, gui = gui, glass = glass, key = key, label = label, isError = isError }
+		item.fade = captureFade(item)
 		self.items[#self.items + 1] = item
 		self:layout()
-		task.delay(isError and 6 or 3, function() self:remove(item) end)
+		self:fadeIn(item)
+		if not key then task.delay(isError and 6 or 3, function() self:remove(item) end) end
 		return item
 	end
-	function Toast:remove(item)
+	function Toast:setText(item, text)
+		if item.text == text then return end
+		item.text = text
+		W.set(item.label, "Text", text)
+		local th = self.ui.theme
+		local w = Layout.textWidth(text, th.font("text"), th.size(12.5), item.gui) + 36
+		W.set(item.gui, "Size", UDim2.new(0, w, 0, H))
+	end
+	function Toast:clear(key)
+		for _, item in ipairs(table.clone(self.items)) do
+			if item.key == key then self:remove(item) end
+		end
+	end
+	function Toast:fadeIn(item)
+		local tw = self.ui.tween
+		if not tw then return end
+		for _, f in ipairs(item.fade) do W.set(f[1], f[2], 1) end
+		for _, f in ipairs(item.fade) do tw:play(f[1], { [f[2]] = f[3] }) end
+	end
+	local function finish(item)
+		item.glass:destroy()
+		pcall(function() item.gui:Destroy() end)
+	end
+	function Toast:remove(item, instant)
 		local i = table.find(self.items, item)
 		if not i then return end
 		table.remove(self.items, i)
-		item.glass:destroy()
-		pcall(function() item.gui:Destroy() end)
 		self:layout()
+		local tw = self.ui.tween
+		if instant or not tw then finish(item) return end
+		for _, f in ipairs(item.fade) do tw:play(f[1], { [f[2]] = 1 }) end
+		task.delay(FADE_END, function() finish(item) end)
 	end
 	function Toast:layout()
 		local _, sh = self.ui.wm:screen()
@@ -22614,7 +22749,7 @@ __mods["ui/toast"] = function(import)
 	function Toast:destroy()
 		for _, off in ipairs(self.offs) do off() end
 		self.offs = {}
-		for _, item in ipairs(table.clone(self.items)) do self:remove(item) end
+		for _, item in ipairs(table.clone(self.items)) do self:remove(item, true) end
 	end
 	return Toast
 end
@@ -23969,6 +24104,7 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = "V3.42", bullets = { "Pathfinder tab with debug rows, its messages at the bottom like the others" } },
 		{ heading = "V3.41", bullets = { "Auto Complete: squeezes past poles, tried and adjusted in the game" } },
 		{ heading = "V3.40", bullets = { "Auto Complete: the sim squeezes past poles like Roblox" } },
 		{ heading = "V3.39", bullets = { "Auto Complete: the sim pushes a turned body out of a wall it barely overlaps" } },
@@ -24217,11 +24353,13 @@ __mods["ui/win/helptext"] = function(import)
 			.. "TASpectrum only moves you by a few tenths of a stud at most. It works in Idle and while recording, with R6 "
 			.. "characters." },
 		{ "auto", "Auto Complete",
-			"Auto Complete takes your character to a spot you pick (the Auto tab).\n\n"
+			"Auto Complete takes your character to a spot you pick (the Pathfinder tab).\n\n"
 			.. "Press Pick target and click the spot in the world (Esc cancels). Then press Start: TASpectrum goes into "
 			.. "Create mode, reads the parts around you and the spot, finds the easiest way there and draws it in the TAS "
 			.. "path's colours (walks in blue, jumps and falls in the jump colour).\n\nWhile it looks, \"Pathfinding...\" "
-			.. "shows at the bottom of the screen. Any key cancels it (on a phone, tap the screen twice).\n\n"
+			.. "shows at the bottom of the screen with the other messages. Any key but the menu key cancels it (on a phone, tap "
+			.. "the screen twice, not on TASpectrum's buttons). The tab's Debug rows show what it is doing: the move, the "
+			.. "keys held, where you are, how far the target is, the plan and its tries.\n\n"
 			.. "On a phone it walks with the game's own movement instead of keys; tap the screen twice to stop it while it "
 			.. "plays. Its messages (Arrived, Stopped, No way found...) also show on the status line.\n\n"
 			.. "Then it plays the route with real key presses (W, A, S, D, Space), turning the camera smoothly, and records it "
@@ -24346,6 +24484,12 @@ __mods["ui/touch"] = function(import)
 		local ok, pref = pcall(function() return uis.PreferredInput end)
 		if ok and pref ~= nil then return pref == Enum.PreferredInput.Touch end
 		return uis.TouchEnabled == true and uis.KeyboardEnabled ~= true
+	end
+	function Touch.active(uis)
+		if Touch.wanted(uis) then return true end
+		if uis == nil then return false end
+		local ok, last = pcall(function() return uis:GetLastInputType() end)
+		return ok and last == Enum.UserInputType.Touch
 	end
 	function Touch.new(ui)
 		local self = setmetatable({ ui = ui, E = ui.E, lastTap = nil }, Touch)
@@ -24597,7 +24741,7 @@ __mods["ui/classic/tree"] = function(import)
 				{"TextButton","ControlsToggle",27,{Position=u(0,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="Controls",TextSize=15}},
 				{"TextButton","SettingsToggle",28,{Position=u(1/7,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="Settings",TextSize=15}},
 				{"TextButton","PhysicsToggle",28,{Position=u(2/7,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="Physics",TextSize=15}},
-				{"TextButton","AutoToggle",28,{Position=u(3/7,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="Auto",TextSize=15}},
+				{"TextButton","AutoToggle",28,{Position=u(3/7,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="Pathfinder",TextSize=15,TextScaled=true},{ {"UITextSizeConstraint","UITextSizeConstraint",61,{MaxTextSize=15}} }},
 				{"TextButton","SavesToggle",28,{Position=u(4/7,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="Saves",TextSize=15}},
 				{"ScrollingFrame","ControlsFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),CanvasSize=u(0,0,0,0)},{
 					HD("Instruct", "Click on any control to change the keybind.", 14),
@@ -26469,6 +26613,17 @@ __mods["ui/classic/classic"] = function(import)
 		life:connect(b["MainMenu.AutoFrame.Clear"].MouseButton1Click, function() if E.auto then E.auto:clear() end end)
 		b["MainMenu.AutoFrame.Status"].Text = E.auto and E.auto.status or ""
 		self.offs[#self.offs + 1] = E.bus:on("autoStatus", function(text) b["MainMenu.AutoFrame.Status"].Text = tostring(text or "") end)
+		self.autoRows = {}
+		local rs = Env.svc("RunService")
+		if rs then
+			local acc = 0
+			life:connect(rs.Heartbeat, function(dt)
+				acc = acc + (dt or 0)
+				if acc < 0.2 then return end
+				acc = 0
+				if b["MainMenu.AutoFrame"].Visible and self.shown then self:autoDebug() end
+			end)
+		end
 		life:connect(b["MainMenu.MoreFrame.List.1Model"].MouseButton1Click, function()
 			local h = Env.genv.__TASpectrum
 			if h and h.Unload then task.spawn(h.Unload) end
@@ -26478,7 +26633,8 @@ __mods["ui/classic/classic"] = function(import)
 			E.settings:set("showMicroProfiler", E.settings:on("showMicroProfiler") and 0 or 1)
 		end)
 		life:connect(b["JoinMessage.Close"].MouseButton1Click, function() b.JoinMessage.Visible = false end)
-		self.offs[#self.offs + 1] = E.bus:on("status", function(text) self:status(text) end)
+		self.offs[#self.offs + 1] = E.bus:on("status", function(text, _, key) self:status(text, key) end)
+		self.offs[#self.offs + 1] = E.bus:on("statusClear", function(key) self:statusClear(key) end)
 		local title = b["MainMenu.Title"]
 		local from, start = nil, nil
 		life:connect(self.uis.InputBegan, function(inp)
@@ -26505,13 +26661,97 @@ __mods["ui/classic/classic"] = function(import)
 			self:saveMenu()
 		end)
 	end
-	function Classic:status(text)
+	function Classic:autoDebug()
+		local E, b = self.E, self.byPath
+		local rows = E.auto and E.auto.debugRows and E.auto:debugRows() or {}
+		local status, frame = b["MainMenu.AutoFrame.Status"], b["MainMenu.AutoFrame"]
+		for i, r in ipairs(rows) do
+			local l = self.autoRows[i]
+			if not l then
+				l = status:Clone()
+				l.Name = "Debug" .. i
+				l.TextXAlignment = Enum.TextXAlignment.Left
+				l.TextSize = 13
+				l.Size = UDim2.new(0, 360, 0, 18)
+				l.Position = UDim2.new(0, 20, 0, 166 + (i - 1) * 19)
+				l.Parent = frame
+				self.autoRows[i] = l
+				frame.CanvasSize = UDim2.new(0, 0, 0, 176 + i * 19)
+			end
+			l.Text = tostring(r[1]) .. ": " .. tostring(r[2])
+		end
+		for i = #rows + 1, #self.autoRows do self.autoRows[i].Text = "" end
+	end
+	local STATUS_FADE_IN, STATUS_FADE_OUT = 0.25, 0.35
+	function Classic:statusFade(label, to, time)
+		local ts = self.ts
+		if not ts then label.TextTransparency = to return end
+		pcall(function()
+			ts:Create(label, TweenInfo.new(time, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { TextTransparency = to }):Play()
+		end)
+	end
+	function Classic:keptStatus()
+		local parts = {}
+		for _, k in ipairs(self.keptOrder or {}) do
+			local t = self.kept[k]
+			if t and t ~= "" then parts[#parts + 1] = t end
+		end
+		return table.concat(parts, "  -  ")
+	end
+	function Classic:status(text, key)
 		local label = self.byPath.Status
-		label.Text = tostring(text or "")
+		text = tostring(text or "")
+		if key then
+			self.kept = self.kept or {}
+			self.keptOrder = self.keptOrder or {}
+			if self.kept[key] == nil then table.insert(self.keptOrder, key) end
+			local fresh = self.kept[key] == nil and not self.tempShown
+			self.kept[key] = text
+			if self.tempShown then return end
+			label.Text = self:keptStatus()
+			if fresh then label.TextTransparency = 1; self:statusFade(label, 0, STATUS_FADE_IN) end
+			return
+		end
+		label.Text = text
+		label.TextTransparency = 1
+		self:statusFade(label, 0, STATUS_FADE_IN)
+		self.tempShown = true
 		self.statusSeq = (self.statusSeq or 0) + 1
 		local seq = self.statusSeq
 		task.delay(STATUS_TIME, function()
-			if self.statusSeq == seq and not self.dead then label.Text = "" end
+			if self.statusSeq ~= seq or self.dead then return end
+			local kept = self:keptStatus()
+			if kept ~= "" then
+				self.tempShown = false
+				label.Text = kept
+				label.TextTransparency = 0
+				return
+			end
+			self:statusFade(label, 1, STATUS_FADE_OUT)
+			task.delay(STATUS_FADE_OUT, function()
+				if self.statusSeq ~= seq or self.dead then return end
+				self.tempShown = false
+				label.Text = self:keptStatus()
+				label.TextTransparency = 0
+			end)
+		end)
+	end
+	function Classic:statusClear(key)
+		if not (self.kept and self.kept[key] ~= nil) then return end
+		self.kept[key] = nil
+		local i = table.find(self.keptOrder, key)
+		if i then table.remove(self.keptOrder, i) end
+		if self.tempShown then return end
+		local label = self.byPath.Status
+		local kept = self:keptStatus()
+		if kept ~= "" then label.Text = kept return end
+		self:statusFade(label, 1, STATUS_FADE_OUT)
+		local seq = (self.statusSeq or 0) + 1
+		self.statusSeq = seq
+		task.delay(STATUS_FADE_OUT, function()
+			if self.statusSeq ~= seq or self.dead then return end
+			label.Text = self:keptStatus()
+			label.TextTransparency = 0
 		end)
 	end
 	function Classic:joinMessage()
@@ -29750,6 +29990,7 @@ __mods["ui/compact/auto"] = function(import)
 	local K = import("ui/kit/base")
 	local CK = import("ui/compact/kit")
 	local P = import("ui/compact/parts")
+	local Env = import("platform/env")
 	local TAuto = {}
 	TAuto.__index = TAuto
 	local PAD, BTN = 6, 22
@@ -29757,7 +29998,7 @@ __mods["ui/compact/auto"] = function(import)
 		local ui, E = cp.ui, cp.E
 		local th = ui.theme
 		local self = setmetatable({ cp = cp, ui = ui, E = E, offs = {}, parts = {} }, TAuto)
-		local sec = CK.section(cp.ctx, cp.pages.auto, "Auto Complete")
+		local sec = CK.section(cp.ctx, cp.pages.auto, "Pathfinder")
 		cp.pieces[#cp.pieces + 1] = sec
 		sec.gui.Position = UDim2.new(0, PAD, 0, PAD)
 		sec.gui.Size = UDim2.new(0.5, -PAD, 0, 0)
@@ -29784,15 +30025,58 @@ __mods["ui/compact/auto"] = function(import)
 		K.stroke(status, Color3.new(0, 0, 0), 0, 1)
 		self.status = status
 		self.offs[#self.offs + 1] = E.bus:on("autoStatus", function(text) W.set(status, "Text", tostring(text or "")) end)
+		local dbg = CK.section(cp.ctx, cp.pages.auto, "Debug")
+		cp.pieces[#cp.pieces + 1] = dbg
+		dbg.gui.Position = UDim2.new(0.5, PAD, 0, PAD)
+		dbg.gui.Size = UDim2.new(0.5, -2 * PAD, 0, 0)
+		self.debug, self.rows = dbg, {}
+		self:refresh()
+		local rs = Env.svc("RunService")
+		if rs then
+			local acc = 0
+			local conn = rs.Heartbeat:Connect(function(dt)
+				acc = acc + (dt or 0)
+				if acc < 0.2 then return end
+				acc = 0
+				if cp.pages.auto.Visible then self:refresh() end
+			end)
+			self.offs[#self.offs + 1] = function() conn:Disconnect() end
+		end
 		self.offs[#self.offs + 1] = th:changed(function() self:paint() end)
 		self:paint()
 		return self
+	end
+	function TAuto:refresh()
+		local a = self.E.auto
+		local rows = a and a.debugRows and a:debugRows() or {}
+		for i, r in ipairs(rows) do
+			local l = self.rows[i]
+			if not l then
+				l = K.text("TextLabel", "Row" .. i, self.debug.body)
+				l.LayoutOrder = i
+				l.Size = UDim2.new(1, 0, 0, 14)
+				l.TextXAlignment = Enum.TextXAlignment.Left
+				l.TextTruncate = Enum.TextTruncate.AtEnd
+				K.stroke(l, Color3.new(0, 0, 0), 0, 1)
+				self.rows[i] = l
+				self:paintRow(l)
+			end
+			W.set(l, "Text", tostring(r[1]) .. ": " .. tostring(r[2]))
+		end
+		for i = #rows + 1, #self.rows do W.set(self.rows[i], "Text", "") end
+	end
+	function TAuto:paintRow(l)
+		local th = self.ui.theme
+		W.set(l, "FontFace", th.font("text"))
+		W.set(l, "TextSize", th.size(10.5))
+		W.set(l, "TextColor3", th.c.text2)
 	end
 	function TAuto:paint()
 		local th = self.ui.theme
 		W.set(self.status, "FontFace", th.font("text"))
 		W.set(self.status, "TextSize", th.size(11))
 		W.set(self.status, "TextColor3", th.c.text2)
+		for _, l in ipairs(self.rows or {}) do self:paintRow(l) end
 	end
 	function TAuto:destroy()
 		for _, off in ipairs(self.offs) do pcall(off) end
@@ -29824,6 +30108,7 @@ __mods["ui/compact/compact"] = function(import)
 	Compact.SEARCH_W, Compact.SEARCH_MIN, Compact.STATUS_W, Compact.STATUS_MIN = 160, 90, 118, 70
 	Compact.LIB_W, Compact.INS_W, Compact.GAP = 320, 260, 8
 	Compact.TABS = { "controls", "settings", "physics", "auto", "help", "more" }
+	Compact.LABELS = { auto = "pathfinder" }
 	local Z = 20
 	function Compact.new(ui)
 		local self = setmetatable({ ui = ui, E = ui.E, live = false, folded = false, tab = "controls", rects = {}, offs = {},
@@ -29955,7 +30240,7 @@ __mods["ui/compact/compact"] = function(import)
 		self.inline = inline
 		self.inlineStroke = CK.border(inline)
 		for i, id in ipairs(Compact.TABS) do
-			local t = CK.tab(ctx, inline, id, function() self:showTab(id) end)
+			local t = CK.tab(ctx, inline, Compact.LABELS[id] or id, function() self:showTab(id) end)
 			t.gui.Position = UDim2.new(0, 7 + (i - 1) * 86, 0, 7)
 			t.gui.Size = UDim2.new(0, 82, 0, 22)
 			t.gui.ZIndex = 2

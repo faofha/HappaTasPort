@@ -67,7 +67,7 @@ function AutoComplete.new(E)
 		E.life:own(E.settings:changed("showAutoPath", function() self:redraw() end))
 	end
 	if self.uis then
-		E.life:connect(self.uis.TouchTap, function(_, proc) self:tap(proc) end)
+		E.life:connect(self.uis.TouchTap, function(positions, proc) self:tap(proc, positions) end)
 	end
 	return self
 end
@@ -156,17 +156,37 @@ function AutoComplete:takesClick(inp, proc)
 end
 
 -- ------------------------------------------------------------------------------------------------ cancelling
+-- (3.42) TASpectrum's own keys and taps that never cancel or stop a run: the menu key, a press on its interface
+function AutoComplete:ownInput(inp)
+	local E = self.E
+	if E.controls and inp.UserInputType == Enum.UserInputType.Keyboard then
+		local ok, menu = pcall(function() return E.controls:matches(inp, "menu") end)
+		if ok and menu then return true end
+	end
+	if E.inputs and E.inputs.isOverOwnUI then
+		local ok, over = pcall(function() return E.inputs:isOverOwnUI(inp) end)
+		if ok and over then return true end
+	end
+	return false
+end
+
 -- a key pressed while planning cancels it (frame.lua calls this before the key's own control, which still runs; not
--- while typing). Returns nothing: the key isn't eaten
+-- while typing; 3.42: not the menu key). Returns nothing: the key isn't eaten
 function AutoComplete:cancelInput(inp)
-	if self.planning and inp.UserInputType == Enum.UserInputType.Keyboard then self:cancel() end
+	if self.planning and inp.UserInputType == Enum.UserInputType.Keyboard and not self:ownInput(inp) then self:cancel() end
 end
 
 -- a tap on a phone while planning or following (not one the game took: thumbstick, jump button): the first asks, the
 -- second within TAP_WINDOW s cancels
-function AutoComplete:tap(proc)
+function AutoComplete:tap(proc, positions)
 	if proc == true then return end
-	if not self:busy() or not Touch.wanted(self.uis) then self.lastTap = nil return end
+	if not self:busy() or not Touch.active(self.uis) then self.lastTap = nil return end
+	-- (3.42: a tap on TASpectrum's buttons, the menu button too, is the button's)
+	local p = positions and positions[1]
+	if p and self.E.inputs and self.E.inputs.overOwnUI then
+		local ok, over = pcall(function() return self.E.inputs:overOwnUI(Vector2.new(p.X, p.Y)) end)
+		if ok and over then return end
+	end
 	local now = os.clock()
 	if self.lastTap and now - self.lastTap <= AutoComplete.TAP_WINDOW then
 		self.lastTap = nil
@@ -184,44 +204,26 @@ function AutoComplete:cancel()
 end
 
 -- ------------------------------------------------------------------------------------------------ the Pathfinding text
-local function label(gui, name, y, size)
-	local l = gui:FindFirstChild(name)
-	if not l then
-		l = Instance.new("TextLabel")
-		l.Name = name
-		l.AnchorPoint = Vector2.new(0.5, 1)
-		l.Size = UDim2.new(0, 400, 0, size + 6)
-		l.BackgroundTransparency = 1
-		l.TextColor3 = Color3.new(1, 1, 1)
-		l.TextStrokeTransparency = 0.3
-		l.Font = Enum.Font.GothamBold
-		l.TextSize = size
-		l.Parent = gui
-	end
-	l.Position = UDim2.new(0.5, 0, 1, y)
-	return l
-end
-
--- shows (or with on false hides) the looping "Pathfinding." text at the bottom and the cancel hint above it
+-- (3.42) the looping "Pathfinding." line and the cancel hint are the interface's own bottom messages (the toasts, or
+-- HappaTAS's status line), kept until planning ends: the bus's "status" with a key, then "statusClear"
 function AutoComplete:showOverlay(on)
+	local bus = self.E.bus
+	if not bus then return end
 	if not on then
-		local g = self.gui
-		if g then
-			for _, n in ipairs({ "AutoPathfinding", "AutoCancelHint" }) do
-				local l = g:FindFirstChild(n)
-				if l then l.Visible = false end
-			end
-		end
+		if self.overlayDots then bus:emit("statusClear", "auto.plan"); bus:emit("statusClear", "auto.hint") end
+		self.overlayDots, self.overlayHint = nil, nil
 		return
 	end
-	if not self:canvas() then return end
 	local dots = math.floor((self.planT or 0) / AutoComplete.DOT_TIME) % 3 + 1
-	local main = label(self.gui, "AutoPathfinding", -110, 22) -- (above the game's hotbar)
-	main.Text = "Pathfinding" .. string.rep(".", dots)
-	main.Visible = true
-	local hint = label(self.gui, "AutoCancelHint", -142, 16)
-	hint.Text = Touch.wanted(self.uis) and "Tap the screen twice to cancel" or "Press any key to cancel"
-	hint.Visible = true
+	if dots ~= self.overlayDots then
+		self.overlayDots = dots
+		bus:emit("status", "Pathfinding" .. string.rep(".", dots), false, "auto.plan")
+	end
+	local hint = Touch.active(self.uis) and "Tap the screen twice to cancel" or "Press any key to cancel"
+	if hint ~= self.overlayHint then
+		self.overlayHint = hint
+		bus:emit("status", hint, false, "auto.hint")
+	end
 end
 
 -- ------------------------------------------------------------------------------------------------ planning
@@ -423,7 +425,7 @@ function AutoComplete:follow()
 		self.followOff = E.pipe:add("PreRender", 238, "auto.follow", function(dt) self:followStep(dt) end, "autocomplete")
 	end
 	E.modes:request("unpause")
-	if Touch.wanted(self.uis) and E.bus then E.bus:emit("status", "Tap the screen twice to stop") end
+	if Touch.active(self.uis) and E.bus then E.bus:emit("status", "Tap the screen twice to stop") end
 	self:followStatus()
 end
 
@@ -475,6 +477,7 @@ function AutoComplete:followFrame(dt)
 		jumped = state == CLIMBING or (not onFloor and (state == JUMPING or state == FREEFALL)), look = cam and cam.CFrame.LookVector or hrp.CFrame.LookVector,
 		shiftLocked = pilot:shiftLocked(), dt = dt or 1 / 60, vy = hrp.AssemblyLinearVelocity.Y }
 	local c = self.drive:update(s)
+	self.lastS, self.lastCmd = s, c -- (3.42: for the Pathfinder tab's debug rows)
 	if c.event == "arrived" then
 		-- (a shift-lock move last: keys let go and shift lock tapped off first, so the run ends with it off; 2 s at most)
 		if self.lockedByRun and (pilot:shiftLocked() or pilot.tapT) then
@@ -760,6 +763,7 @@ function AutoComplete:stop()
 	self.co = nil
 	self.planning = false
 	self.lastOrder = self.search and self.search.order or nil -- (for the tests: what the dots were drawn from)
+	if self.search then self.lastSims, self.lastPlanT = self.search.sims or 0, self.planT or 0 end -- (3.42: debug rows)
 	self.search = nil
 	if self.draw then self.draw:hide("autoDots") end
 	if self.off then self.off(); self.off = nil end
@@ -775,6 +779,92 @@ function AutoComplete:clear()
 	self.fails = {}
 	self:undraw(false)
 	self:setStatus("")
+end
+
+-- ------------------------------------------------------------------------------------------------ debug rows
+-- (3.42) what the Pathfinder tab shows under its buttons: { { name, value }, ... }, read a few times a second
+AutoComplete.DEBUG_ROWS = { "Doing", "Move", "Keys", "Position", "Speed", "Target", "Plan", "Searched", "Replans",
+	"Squeeze tries", "Deaths", "Status" }
+
+local KIND_DOING = { walk = "Walking", jump = "Jumping", fall = "Dropping down", climb = "Climbing", hop = "Wallhopping",
+	wrap = "Wrapping round a part" }
+
+local function fmt1(x) return string.format("%.1f", x) end
+
+-- what the run does right now, in words
+function AutoComplete:doing()
+	if self.picking then return "Picking a target" end
+	if self.fixing then return "Calculating a correction" end
+	if self.planning then return "Calculating the route" end
+	if not self.running then return "Idle" end
+	if self.dead then return "Waiting for the respawn" end
+	if self.waitWindow then return "Waiting for the Roblox window" end
+	local d = self.drive
+	if not (d and d.step) then return "Starting" end
+	local st, ph = d.step, d.phase
+	local s = self.lastS
+	if ph == "approach" then return "Travelling to the takeoff point" end
+	if ph == "lineup" then return "Lining up the camera" end
+	if ph == "walk" then return "Walking to the point" end
+	if st.recipe == "squeeze" then return "Squeezing past the poles" end
+	local what = KIND_DOING[st.kind] or "Moving"
+	if st.kind == "jump" and s and s.onFloor and ph == "script" then what = "Running to the jump" end
+	if st.kind == "climb" and s and not s.climbing and s.onFloor then what = "Walking to the truss" end
+	if ph == "air" and st.kind ~= "climb" then what = what .. " (in the air)" end
+	return what
+end
+
+function AutoComplete:debugRows()
+	local E = self.E
+	local rows = {}
+	local function add(name, value) rows[#rows + 1] = { name, value } end
+	local dots = self.planning and string.rep(".", math.floor((self.planT or 0) / AutoComplete.DOT_TIME) % 3 + 1) or ""
+	add("Doing", self:doing() .. dots)
+	local d, n = self.drive, self.route and #self.route.steps or 0
+	if self.running and d and d.step then
+		local st = d.step
+		local how = st.recipe and (" (" .. tostring(st.recipe) .. ")") or ""
+		add("Move", string.format("%d / %d: %s%s", d.index or 1, n, tostring(st.kind), how))
+	elseif n > 0 then
+		add("Move", string.format("%d moves planned", n))
+	else
+		add("Move", "-")
+	end
+	local c = self.following and self.lastCmd
+	if c then
+		local keys = {}
+		for _, k in ipairs({ { "w", "W" }, { "a", "A" }, { "s", "S" }, { "d", "D" }, { "space", "Space" }, { "shiftLock", "Shift lock" } }) do
+			if c[k[1]] then keys[#keys + 1] = k[2] end
+		end
+		add("Keys", #keys > 0 and table.concat(keys, " ") or "none")
+	else
+		add("Keys", "-")
+	end
+	local hrp = E.char and E.char.hrp
+	if hrp then
+		local p, v = hrp.Position, hrp.AssemblyLinearVelocity
+		add("Position", string.format("%s, %s, %s", fmt1(p.X), fmt1(p.Y), fmt1(p.Z)))
+		add("Speed", string.format("%s studs/s across, %s up", fmt1(Vector3.new(v.X, 0, v.Z).Magnitude), fmt1(v.Y)))
+		add("Target", self.target and (fmt1((self.target - p).Magnitude) .. " studs away") or "none (Pick target)")
+	else
+		add("Position", "-"); add("Speed", "-")
+		add("Target", self.target and "set" or "none (Pick target)")
+	end
+	if self.planning then
+		add("Plan", string.format("%s s so far, %d sims", fmt1(self.planT or 0), self.search and self.search.sims or 0))
+	elseif self.route then
+		add("Plan", string.format("%d moves in %s s, %d sims", n, fmt1(self.lastPlanT or 0), self.lastSims or 0))
+	else
+		add("Plan", "-")
+	end
+	local s = self.search
+	add("Searched", s and s.order and (#s.order .. " floors") or (self.lastOrder and (#self.lastOrder .. " floors") or "-"))
+	add("Replans", string.format("%d in a row, %d retries", self.replans or 0, self.retries or 0))
+	local best = self.squeezeBest and (", best " .. fmt1(self.squeezeBest.score) .. " studs") or ""
+	add("Squeeze tries", (self.squeezeTries or 0) > 0 and string.format("%d / %d%s", self.squeezeTries, AutoComplete.SQUEEZE_TRIES or 0, best) or "-")
+	add("Deaths", string.format("%d (%d parts avoided)", self.deaths or 0, self.suspectsAvoided or 0))
+	add("Status", self.status ~= "" and self.status or "-")
+	return rows
 end
 
 -- ------------------------------------------------------------------------------------------------ drawing

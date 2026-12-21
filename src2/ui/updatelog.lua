@@ -5,6 +5,7 @@
 local UpdateLog = {}
 
 UpdateLog.ENTRIES = {
+	{ heading = "V3.42", bullets = { "Pathfinder tab with debug rows, its messages at the bottom like the others" } },
 	{ heading = "V3.41", bullets = { "Auto Complete: squeezes past poles, tried and adjusted in the game" } },
 	{ heading = "V3.40", bullets = { "Auto Complete: the sim squeezes past poles like Roblox" } },
 	{ heading = "V3.39", bullets = { "Auto Complete: the sim pushes a turned body out of a wall it barely overlaps" } },

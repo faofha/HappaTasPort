@@ -3,8 +3,8 @@
 -- ================================================================================================
 -- (VERSION is the number saved in .tas headers and the handle; LABEL is how it is shown: "V3.12")
 return {
-	VERSION = "3.41",
-	LABEL = "V3.41",
+	VERSION = "3.42",
+	LABEL = "V3.42",
 	Debug = false, -- (tests turn this on)
 	MaxFileBytes = 512 * 1024 * 1024, -- (V2's limit: anything bigger is refused, damaged or not)
 	MaxFrames = 16777216,

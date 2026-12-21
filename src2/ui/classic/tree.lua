@@ -242,7 +242,7 @@ do -- (the style / tree helpers are locals of this block, as in V2)
 			{"TextButton","ControlsToggle",27,{Position=u(0,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="Controls",TextSize=15}},
 			{"TextButton","SettingsToggle",28,{Position=u(1/7,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="Settings",TextSize=15}},
 			{"TextButton","PhysicsToggle",28,{Position=u(2/7,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="Physics",TextSize=15}},
-			{"TextButton","AutoToggle",28,{Position=u(3/7,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="Auto",TextSize=15}},
+			{"TextButton","AutoToggle",28,{Position=u(3/7,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="Pathfinder",TextSize=15,TextScaled=true},{ {"UITextSizeConstraint","UITextSizeConstraint",61,{MaxTextSize=15}} }},
 			{"TextButton","SavesToggle",28,{Position=u(4/7,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="Saves",TextSize=15}},
 			{"ScrollingFrame","ControlsFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),CanvasSize=u(0,0,0,0)},{
 				HD("Instruct", "Click on any control to change the keybind.", 14),

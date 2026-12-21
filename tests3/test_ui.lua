@@ -170,6 +170,34 @@ M.steps(1)
 ui.toast:add("hello")
 eq(ui.toast.items[#ui.toast.items].glass.panel.Active, false, "a toast lets clicks through")
 
+section("toasts fade in and out; a kept one stays until cleared (3.42)")
+do
+	local t = ui.toast
+	for _, item in ipairs(table.clone(t.items)) do t:remove(item, true) end
+	local item = t:add("faded")
+	near(item.label.TextTransparency, 1, 0.05, "starts see-through")
+	M.steps(30, 1 / 60)
+	near(item.label.TextTransparency, 0, 0.01, "fades in")
+	M.steps(200, 1 / 60)
+	eq(table.find(t.items, item), nil, "gone after 3 s")
+	ui.E.bus:emit("status", "Pathfinding.", false, "auto.plan")
+	local kept = t.items[#t.items]
+	eq(kept.key, "auto.plan", "a kept message")
+	ui.E.bus:emit("status", "Pathfinding..", false, "auto.plan")
+	eq(#t.items, 1, "the same key: no second toast")
+	eq(kept.label.Text, "Pathfinding..", "its text changes")
+	M.steps(400, 1 / 60)
+	eq(t.items[1], kept, "still there after 6 s")
+	for i = 1, 4 do t:add("m" .. i) end
+	check(table.find(t.items, kept) ~= nil, "more messages push out the others, not it")
+	ui.E.bus:emit("statusClear", "auto.plan")
+	eq(table.find(t.items, kept), nil, "cleared")
+	near(kept.label.TextTransparency, 0, 0.01, "fading out from shown")
+	M.steps(30, 1 / 60)
+	eq(kept.gui.Parent, nil, "destroyed after the fade")
+	for _, it in ipairs(table.clone(t.items)) do t:remove(it, true) end
+end
+
 section("an accent change restyles Tasability in one frame")
 E.settings:set("accentColor", "#00C080")
 local acc = Color3.fromHex("00C080")

@@ -21,6 +21,15 @@ function Touch.wanted(uis)
 	return uis.TouchEnabled == true and uis.KeyboardEnabled ~= true
 end
 
+-- (3.42) the player is using the touch screen now: Touch.wanted, or the last input was a touch (a phone that
+-- reports a keyboard, a touch laptop used by touch)
+function Touch.active(uis)
+	if Touch.wanted(uis) then return true end
+	if uis == nil then return false end
+	local ok, last = pcall(function() return uis:GetLastInputType() end)
+	return ok and last == Enum.UserInputType.Touch
+end
+
 function Touch.new(ui)
 	local self = setmetatable({ ui = ui, E = ui.E, lastTap = nil }, Touch)
 	ui.life:connect(Env.svc("UserInputService").TouchTap, function() self:tap() end)

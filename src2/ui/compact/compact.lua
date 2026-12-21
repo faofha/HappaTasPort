@@ -32,6 +32,7 @@ Compact.SEARCH_W, Compact.SEARCH_MIN, Compact.STATUS_W, Compact.STATUS_MIN = 160
 -- (the Library's narrow layout needs ~320; 260 is the Inspector's own minimum)
 Compact.LIB_W, Compact.INS_W, Compact.GAP = 320, 260, 8
 Compact.TABS = { "controls", "settings", "physics", "auto", "help", "more" }
+Compact.LABELS = { auto = "pathfinder" } -- (3.42: the AUTO tab reads PATHFINDER; its id stays "auto", saved in settings)
 local Z = 20 -- (pointer z: under every New window, so the shared Merge window is above it)
 
 function Compact.new(ui)
@@ -182,7 +183,7 @@ function Compact:buildBody()
 	self.inline = inline
 	self.inlineStroke = CK.border(inline)
 	for i, id in ipairs(Compact.TABS) do
-		local t = CK.tab(ctx, inline, id, function() self:showTab(id) end)
+		local t = CK.tab(ctx, inline, Compact.LABELS[id] or id, function() self:showTab(id) end)
 		-- (3.22: six tabs, 86 apart and 82 wide, fit the narrowest window)
 		t.gui.Position = UDim2.new(0, 7 + (i - 1) * 86, 0, 7)
 		t.gui.Size = UDim2.new(0, 82, 0, 22)
