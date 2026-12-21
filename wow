@@ -14891,6 +14891,14 @@ __mods["world/auto/squeeze"] = function(import)
 		end
 		return sc
 	end
+	Squeeze.CORE = Vector3.new(0.4, 0.4, 0.4)
+	function Squeeze.through(pts, world, i0)
+		if not world.overlap then return false end
+		for i = i0 or 1, #pts, 2 do
+			if world.overlap(CFrame.new(pts[i]), Squeeze.CORE) then return true end
+		end
+		return #pts > 0 and world.overlap(CFrame.new(pts[#pts]), Squeeze.CORE) == true
+	end
 	local function arrived(pts, info, goal, step, final)
 		if goal.climb then
 			if not (info and info.climbAt and (flat(info.climbAt) - goal.at).Magnitude < Squeeze.GRAB_NEAR) then return false end
@@ -14933,6 +14941,7 @@ __mods["world/auto/squeeze"] = function(import)
 							local pts, info = Sim.run(table.clone(st), { script = roll }, world,
 								{ time = te + Squeeze.ROLL, every = 1 / 60, slice = slice, below = below })
 							sims = sims + 1
+							if Squeeze.through(pts, world) then info = { cut = true } end
 							local p = pts[#pts]
 							local c = math.huge
 							for i = 1, #pts do
@@ -14948,7 +14957,7 @@ __mods["world/auto/squeeze"] = function(import)
 								for _, whole in ipairs({ Squeeze.finish(sc, goal), roll }) do
 									local wp, wi = Sim.run(table.clone(st), { script = whole }, world, { time = span, every = 1 / 60, slice = slice })
 									sims = sims + 1
-									if arrived(wp, wi, goal, step, true) then
+									if arrived(wp, wi, goal, step, true) and not Squeeze.through(wp, world) then
 										found[#found + 1] = { script = whole, pts = wp, score = -2 }
 										if #found >= Squeeze.KEEP then return found, best, sims end
 										break
@@ -15589,9 +15598,10 @@ __mods["world/auto/recipes"] = function(import)
 			local threads = Recipes.threads(step, body, world, slice)
 			pts = try(threads, Recipes.MAX_SIMS - Recipes.WRAP_RESERVE)
 			if not pts and step.kind ~= "climb" then pts = try(Recipes.wraps(step, body, blocker, step.noLock)) end
-			if not pts and Recipes.SQUEEZE and (step.kind == "jump" or step.kind == "climb") and step.noSqueeze then
+			local squeezy = not pts and Recipes.SQUEEZE and (step.kind == "jump" or step.kind == "climb") and not step.noLock
+			if squeezy and not step.squeeze then
 				step.squeezable = true
-			elseif not pts and Recipes.SQUEEZE and (step.kind == "jump" or step.kind == "climb") then
+			elseif squeezy then
 				local span = step.kind == "climb" and Recipes.climbSpan(step, body) or (Squeeze.SPAN + 0.6)
 				local list, n = Squeeze.search(step, body, world, slice, span, threads)
 				sims = sims + (n or 0)
@@ -15798,7 +15808,7 @@ __mods["world/auto/route"] = function(import)
 		if step and step.kind == "walk" and Danger.hits(hz, Danger.walkPoints(step.p, step.q, g), g) then step = nil end
 		if step and step.kind ~= "walk" then
 			step.noLock = self.opts and self.opts.noLock or nil
-			step.noSqueeze = not self.squeezeNow
+			step.squeeze = self.squeezeNow or nil
 			local pts = Moves.check(step, self.body, self.world, self.slice)
 			self.sims = (self.sims or 0) + (step.sims or 0)
 			if pts and Danger.hits(hz, pts, g) then pts = nil end
