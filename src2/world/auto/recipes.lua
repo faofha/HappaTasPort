@@ -13,9 +13,13 @@ local Floors = import("world/auto/floors")
 local Sim = import("world/trajectory/sim")
 local Gaps = import("world/auto/gaps")
 local CamPlan = import("world/auto/camplan")
+local Squeeze = import("world/auto/squeeze")
 
 local Recipes = {}
 Recipes.MAX_SIMS = 24 -- (sims per move at most, every tier together)
+Recipes.SQUEEZE = true -- (3.41: squeezes past poles when nothing else makes the move: world/auto/squeeze)
+Recipes.SQUEEZE_NEAR = 0.6 -- (3.41: a squeeze no try of which made it in the sim is still tried in the game when its best
+-- came this close: the game's pushes out of poles go either way by a hair)
 Recipes.SLOP = 0.5 -- (studs the takeoff is nudged to see whether a jump is tight)
 Recipes.SIDES = { 1.5, -1.5, 3, -3 } -- (studs along the edge from the nearest takeoff)
 Recipes.LATE = { 0.1, 0.18 } -- (seconds after the start a late jump taps Space: past a slab over the edge, in coyote time)
@@ -83,7 +87,7 @@ function Recipes.run(step, r, body, world, slice)
 	st.onFloor, st.offTime, st.jumping, st.airJumped = true, 0, false, false
 	st.state, st.timer, st.climb, st.slopeHold, st.spin = "Running", nil, nil, nil, 0
 	st.floorNormal = a.normal
-	st.autoRotate = true
+	st.autoRotate = r.name ~= "squeeze" -- (3.41: a squeeze is shift lock: the body faces the camera)
 	-- (a takeoff where the body would stand inside something: the sim's casts don't see what they start in)
 	if world.overlap then
 		local box = body.box or Vector3.new(2, 2, 1)
@@ -628,7 +632,7 @@ function Recipes.find(step, body, world, slice, list)
 			-- (a climb that got onto the truss and still didn't top out: the others won't either; a thread's grab is on its
 			-- own side of the truss, and under a block on the truss's top a jump's grab can be close enough in for the head
 			-- to meet the block where a walk-in climb passes, 3.38)
-			if not pts and r.climb and not r.points and not step.truss and info and info.climbed then return nil end
+			if not pts and r.climb and not r.points and not r.squeeze and not step.truss and info and info.climbed then return nil end
 			if pts then
 				step.p, step.script, step.time, step.recipe = r.p, r.script, pts.t[#pts], r.name
 				step.recipes, step.index, step.technique = rs, i, r.technique == true
@@ -642,8 +646,30 @@ function Recipes.find(step, body, world, slice, list)
 	if not pts and blocker and step.kind ~= "fall" and not (step.kind == "climb" and step.ladder) and step.kind ~= "hop"
 		and blocker ~= step.from.part and blocker ~= step.to.part and not (step.truss and blocker == step.truss.part) then
 		-- (3.37: threads between every blocker first, then the wrap round the one that was hit)
-		pts = try(Recipes.threads(step, body, world, slice), Recipes.MAX_SIMS - Recipes.WRAP_RESERVE)
+		local threads = Recipes.threads(step, body, world, slice)
+		pts = try(threads, Recipes.MAX_SIMS - Recipes.WRAP_RESERVE)
 		if not pts and step.kind ~= "climb" then pts = try(Recipes.wraps(step, body, blocker, step.noLock)) end
+		-- (3.41: then a squeeze, the camera sweeping the body round the poles: world/auto/squeeze; its near misses stay
+		-- in the list after the one that made it, for the follower's next tries in the game)
+		if not pts and Recipes.SQUEEZE and (step.kind == "jump" or step.kind == "climb") and step.noSqueeze then
+			step.squeezable = true -- (3.41: the route search tries it later, if nothing else gets there: world/auto/route)
+		elseif not pts and Recipes.SQUEEZE and (step.kind == "jump" or step.kind == "climb") then
+			local span = step.kind == "climb" and Recipes.climbSpan(step, body) or (Squeeze.SPAN + 0.6)
+			local list, n = Squeeze.search(step, body, world, slice, span, threads)
+			sims = sims + (n or 0)
+			if list and #list > 0 then
+				-- (the ones the search saw get there first, then the closest misses)
+				pts = try(list, sims + #list)
+				-- (none made it in the sim, the best came within SQUEEZE_NEAR: the route keeps it as a try for the game,
+				-- with its own line; the follower goes through the list after a miss)
+				if not pts and list[1].score <= Recipes.SQUEEZE_NEAR and list[1].pts then
+					local r = list[1]
+					pts = list[1].pts
+					step.p, step.script, step.time, step.recipe = r.p, r.script, pts.t[#pts], r.name
+					step.recipes, step.index, step.technique, step.risky = list, 1, true, true
+				end
+			end
+		end
 	end
 	step.sims = sims
 	return pts

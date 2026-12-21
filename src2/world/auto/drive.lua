@@ -12,6 +12,7 @@ local Floors = import("world/auto/floors")
 local Sim = import("world/trajectory/sim")
 local CamPlan = import("world/auto/camplan")
 local Recipes = import("world/auto/recipes")
+local Squeeze = import("world/auto/squeeze")
 
 local Drive = {}
 Drive.__index = Drive
@@ -37,6 +38,12 @@ Drive.AIR_SLACK = 3 -- (seconds past the move's planned time: stuck)
 Drive.HOP_LATE = Sim.HOP_LATE
 Drive.HOP_GRACE = 0.35
 Drive.SNAP = math.rad(30) -- (a facing that jumps this much between frames turns the camera at once: a flick)
+-- (3.41, a squeeze (world/auto/squeeze): studs off the sim's line before the follower stops to correct the rest of the
+-- script from where the character is, at most FIXES times a try, FIX_GAP s apart)
+Drive.SQUEEZE_DRIFT, Drive.SQUEEZE_FIXES, Drive.SQUEEZE_FIX_GAP = 0.1, 1, 0.1
+-- (one: a search from where it stands takes the game ~30 s paused; live the start one mattered (the line-up turns
+-- but doesn't step, 0.2 studs off), later ones in the air didn't save a try. What is left is the live tries' job
+-- (AutoComplete.recover, Squeeze.nudge))
 
 local function flat(v) return Vector3.new(v.X, 0, v.Z) end
 local function unit(v, fallback)
@@ -80,6 +87,7 @@ function Drive:enter(i)
 	self.settle, self.lineT, self.clock, self.fresh, self.airborne, self.lined = 0, 0, nil, false, false, false
 	self.face, self.rec, self.leg, self.correcting = nil, nil, 1, false
 	self.hopAt, self.lastFace, self.hops = nil, nil, {}
+	self.fixes, self.fixT, self.tryScore, self.tryAt = 0, nil, nil, nil
 	if not step then return end
 	if step.kind == "walk" then
 		self.phase = "walk"
@@ -249,6 +257,21 @@ function Drive:frame(s, dt)
 		end
 	end
 	if clock > (step.time or 1) + Drive.AIR_SLACK then return self:fail("replan", "stuck", s) end
+	-- (3.41: a squeeze off its line: stop and correct the rest from here (world/autocomplete); not a fail)
+	-- (at the start too: the line-up turns but doesn't step onto the takeoff, the plan is made again from where it stands)
+	-- (3.41: a squeeze's live score: the best point of this try, for the next one (AutoComplete.recover))
+	if r.squeeze and r.squeeze.goal then
+		local sc = Squeeze.score(pos, r.squeeze, s.climbing)
+		if sc < (self.tryScore or math.huge) then self.tryScore, self.tryAt = sc, pos end
+	end
+	if r.squeeze and r.pts and self.fixes < Drive.SQUEEZE_FIXES and (not self.fixT or clock - self.fixT >= Drive.SQUEEZE_FIX_GAP) then
+		local pred = Drive.lineAt(r.pts, clock)
+		if pred and (pred - pos).Magnitude > Drive.SQUEEZE_DRIFT then
+			self.fixes, self.fixT = self.fixes + 1, clock
+			return { w = false, a = false, s = false, d = false, space = false, shiftLock = true, look = s.look,
+				event = "correct", clock = clock, off = (pred - pos).Magnitude }
+		end
+	end
 	local script = r.script or {}
 	local seg = script[1] or { t = 0 }
 	local shift = 0 -- (3.35: the segments after a wallhop's turn follow it when the legs made it early or late)
@@ -302,11 +325,47 @@ function Drive:frame(s, dt)
 		if want then w, a, sk, d = Sim.keysFor(want, face) end
 		local c = cmd(face, w, a, sk, d, space, true)
 		-- (a flick: the camera turns all the way this frame, as the mouse did live)
-		c.snap = self.lastFace ~= nil and angle(self.lastFace, face) > Drive.SNAP
+		-- (3.41: a squeeze's script already sweeps the camera a little each frame (world/auto/squeeze): each of its
+		-- angles is taken as it comes, so the body turns as in the sim; the follower's own smoothing lagged behind it)
+		c.snap = seg.squeeze == true or (self.lastFace ~= nil and angle(self.lastFace, face) > Drive.SNAP)
 		self.lastFace = face
 		return c
 	end
 	return cmd(want or s.look, want ~= nil, false, false, false, space)
+end
+
+-- (3.41) where a sim line (points with .t) is at time t: between its points; nil past its end
+function Drive.lineAt(pts, t)
+	local tt = pts.t
+	if not tt or #pts == 0 or t > tt[#tt] then return nil end
+	if t <= tt[1] then return pts[1] end
+	local lo, hi = 1, #pts
+	while hi - lo > 1 do
+		local m = math.floor((lo + hi) / 2)
+		if tt[m] <= t then lo = m else hi = m end
+	end
+	local w = (t - tt[lo]) / math.max(tt[hi] - tt[lo], 1e-9)
+	return pts[lo]:Lerp(pts[hi], w)
+end
+
+-- (3.41) the rest of the current squeeze from clock on, as corrected (script and line with t from the move's start)
+function Drive:correct(script, pts, best, clock)
+	local r = self.rec
+	if not r then return end
+	local keep = {}
+	for _, sg in ipairs(r.script or {}) do if sg.t < clock then keep[#keep + 1] = sg end end
+	for _, sg in ipairs(script) do
+		local c = table.clone(sg)
+		c.t = sg.t + clock
+		keep[#keep + 1] = c
+	end
+	local line = { t = {} }
+	for i, p in ipairs(pts or {}) do line[i] = p; line.t[i] = pts.t[i] + clock end
+	local nr = table.clone(r)
+	nr.script, nr.squeeze, nr.t0, nr.pts = keep, best, clock, (#line > 0) and line or nil
+	self.rec = nr
+	local step = self.step
+	if step and step.recipes and step.recipes[step.index or 1] == r then step.recipes[step.index or 1] = nr end
 end
 
 -- (3.29) step i from its start again after a rewind, lined up this time

@@ -32,7 +32,8 @@
 --              near(pos, t)? (a moving part may be near pos), overlap(cf, size)?, surface(part)?,
 --              effect(part) -> effect? ({ kind = "bounce", power, relative? } a kit bounce pad, { kind = "conveyor",
 --              vel }, { kind = "truss", top }), launcher(pos, box, rot) -> { up, force }? (a kit jump launcher) }
---    opts  = { time, every, deadline? (os.clock() limit: the line is cut there), slice? ({ sliceEnd }: inside a
+--    opts  = { time, every, below? (3.41: cut once falling under this height, off any truss), deadline? (os.clock()
+--              limit: the line is cut there), slice? ({ sliceEnd }: inside a
 --              coroutine, it yields when os.clock() passes sliceEnd and goes on when resumed) }
 -- ================================================================================================
 local States = import("world/trajectory/states")
@@ -371,6 +372,7 @@ function Sim.run(st, input, world, opts)
 		if fi > 4 * steps + 16 then break end -- (a pattern of empty frames only)
 		if n > 0 then
 			if opts.deadline and os.clock() > opts.deadline then info.cut = true break end
+			if opts.below and pos.Y < opts.below and vel.Y < 0 and not climb then info.cut = true break end
 			-- (run as a job over several frames: give the frame back when its slice is used up, carry on next frame)
 			if opts.slice and os.clock() > opts.slice.sliceEnd then coroutine.yield() end
 			local t0 = i * h
@@ -684,6 +686,7 @@ function Sim.run(st, input, world, opts)
 					local function grab(nrm, e, p, k)
 						climb, climbContact, launchLeft, launchNext = { n = nrm, top = e.top, p = p, fromFloor = f.found == true }, 0, 0, nil
 						info.climbed = true
+						if not info.climbAt then info.climbAt = p end -- (3.41: where the first grab was)
 						hs.state, hs.timer, pushDone = "Climbing", 0, false
 						rot, spin, turnE = CFrame.lookAt(Vector3.zero, -climb.n), 0, 0
 						-- (the grab is one step of the controller toward the climbing speed, the speed along the truss stays:
