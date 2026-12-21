@@ -651,9 +651,12 @@ function Recipes.find(step, body, world, slice, list)
 		if not pts and step.kind ~= "climb" then pts = try(Recipes.wraps(step, body, blocker, step.noLock)) end
 		-- (3.41: then a squeeze, the camera sweeping the body round the poles: world/auto/squeeze; its near misses stay
 		-- in the list after the one that made it, for the follower's next tries in the game)
-		if not pts and Recipes.SQUEEZE and (step.kind == "jump" or step.kind == "climb") and step.noSqueeze then
+		-- (only when the route asks, after its search (step.squeeze); never without shift lock: a squeeze is the body
+		-- facing the camera)
+		local squeezy = not pts and Recipes.SQUEEZE and (step.kind == "jump" or step.kind == "climb") and not step.noLock
+		if squeezy and not step.squeeze then
 			step.squeezable = true -- (3.41: the route search tries it later, if nothing else gets there: world/auto/route)
-		elseif not pts and Recipes.SQUEEZE and (step.kind == "jump" or step.kind == "climb") then
+		elseif squeezy then
 			local span = step.kind == "climb" and Recipes.climbSpan(step, body) or (Squeeze.SPAN + 0.6)
 			local list, n = Squeeze.search(step, body, world, slice, span, threads)
 			sims = sims + (n or 0)

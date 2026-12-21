@@ -106,7 +106,7 @@ function Route:edge(a, b)
 	if step and step.kind ~= "walk" then
 		step.noLock = self.opts and self.opts.noLock or nil -- (planning for a game without shift lock)
 		-- (3.41: a squeeze costs thousands of sims: not during the search; a move that would need one is noted)
-		step.noSqueeze = not self.squeezeNow
+		step.squeeze = self.squeezeNow or nil
 		local pts = Moves.check(step, self.body, self.world, self.slice)
 		self.sims = (self.sims or 0) + (step.sims or 0)
 		if pts and Danger.hits(hz, pts, g) then pts = nil end -- (3.33: a jump / fall through one)

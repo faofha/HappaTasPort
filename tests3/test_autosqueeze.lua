@@ -157,6 +157,26 @@ do
 	clear()
 end
 
+section("a wall, not poles: no squeeze through it")
+do
+	local a = part("A", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
+	local b = part("B", Vector3.new(6, 1, 6), Vector3.new(10, Y, 0))
+	part("Wall", Vector3.new(1, 30, 30), Vector3.new(5, Y + 10, 0))
+	local m = mapOf()
+	local step = Moves.link(m.byPart[a], m.byPart[b], Vector3.new(2, Y + 0.5, 0), body)
+	local W0, D0 = Squeeze.WIDTH, Squeeze.DEPTH
+	Squeeze.WIDTH, Squeeze.DEPTH = 4, 8
+	local list = Squeeze.search(step, body, E.trajectory:world(), nil, 2.2, {})
+	Squeeze.WIDTH, Squeeze.DEPTH = W0, D0
+	local r = list and list[1]
+	check(not (r and r.score == -2), "nothing gets there (" .. tostring(r and r.score) .. ")")
+	check(not (r and r.pts and Squeeze.through(r.pts, E.trajectory:world())), "and the best never has its root in the wall")
+	local inWall = { Vector3.new(0, Y + 3.5, 0), Vector3.new(5, Y + 10, 0), t = { 0, 0.1 } }
+	eq(Squeeze.through(inWall, E.trajectory:world()), true, "a line with a point inside the wall: through")
+	eq(Squeeze.through({ Vector3.new(0, Y + 3.5, 0), t = { 0 } }, E.trajectory:world()), false, "standing on A: not")
+	clear()
+end
+
 section("the route: no squeeze while searching, the noted one tried after")
 do
 	local a = part("A", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0))
@@ -182,11 +202,19 @@ do
 	local m = mapOf()
 	local fa, fb = m.byPart[a], m.byPart[b]
 	local step = Moves.link(fa, fb, Vector3.new(-2, Y + 0.5, 0), body) -- (room to turn side on first)
-	step.noSqueeze = true
 	local pts = Moves.check(step, body, E.trajectory:world())
 	eq(pts, nil, "no plain jump, thread or wrap")
 	eq(step.squeezable, true, "noted as one a squeeze might make")
 	eq(calls, 0, "and no squeeze searched")
+	step.squeezable = nil
+	step.noLock = true
+	Moves.check(step, body, E.trajectory:world())
+	eq(step.squeezable, nil, "without shift lock: not even noted")
+	step.noLock, step.squeeze = nil, true
+	local p2 = Moves.check(step, body, E.trajectory:world())
+	eq(calls, 1, "asked for (step.squeeze): searched")
+	check(p2 ~= nil and step.risky, "and kept as a try for the game")
+	calls = 0
 	local search = Route.new(m, fa, Vector3.new(-2, Y + 0.5, 0), fb, Vector3.new(10, Y + 0.5, 0), body, E.trajectory:world(), {})
 	search:run(nil)
 	eq(search.result.reached, false, "the search alone doesn't get there")

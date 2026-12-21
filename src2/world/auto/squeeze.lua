@@ -182,6 +182,18 @@ function Squeeze.finish(script, goal)
 end
 
 -- did a run get there: grabbed the chosen face and climbed to the top, or landed on step.to
+-- (3.41) whether a run's root (the torso's middle) is ever inside a part: never so in the game. The sim's walk skips a
+-- part the body starts in, so a turn that left the box a little inside a wall let the search walk through a 1-stud one.
+-- Every 2nd point, from i0 on
+Squeeze.CORE = Vector3.new(0.4, 0.4, 0.4)
+function Squeeze.through(pts, world, i0)
+	if not world.overlap then return false end
+	for i = i0 or 1, #pts, 2 do
+		if world.overlap(CFrame.new(pts[i]), Squeeze.CORE) then return true end
+	end
+	return #pts > 0 and world.overlap(CFrame.new(pts[#pts]), Squeeze.CORE) == true -- (and where it ends)
+end
+
 local function arrived(pts, info, goal, step, final)
 	if goal.climb then
 		if not (info and info.climbAt and (flat(info.climbAt) - goal.at).Magnitude < Squeeze.GRAB_NEAR) then return false end
@@ -228,6 +240,7 @@ local function beam(st, goal, g, step, world, slice, width, depth, span, face0)
 						local pts, info = Sim.run(table.clone(st), { script = roll }, world,
 							{ time = te + Squeeze.ROLL, every = 1 / 60, slice = slice, below = below })
 						sims = sims + 1
+						if Squeeze.through(pts, world) then info = { cut = true } end -- (dropped below)
 						-- (where the step itself ends, and the best point of the roll on)
 						local p = pts[#pts]
 						local c = math.huge
@@ -245,7 +258,7 @@ local function beam(st, goal, g, step, world, slice, width, depth, span, face0)
 							for _, whole in ipairs({ Squeeze.finish(sc, goal), roll }) do
 								local wp, wi = Sim.run(table.clone(st), { script = whole }, world, { time = span, every = 1 / 60, slice = slice })
 								sims = sims + 1
-								if arrived(wp, wi, goal, step, true) then
+								if arrived(wp, wi, goal, step, true) and not Squeeze.through(wp, world) then
 									found[#found + 1] = { script = whole, pts = wp, score = -2 }
 									if #found >= Squeeze.KEEP then return found, best, sims end
 									break
