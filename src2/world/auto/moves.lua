@@ -10,6 +10,7 @@
 local Floors = import("world/auto/floors")
 local Sim = import("world/trajectory/sim")
 local Recipes = import("world/auto/recipes")
+local WrapSense = import("world/auto/wrapsense")
 
 local Moves = {}
 Moves.STEP_UP = 2 -- (studs a walk may step up or down)
@@ -122,7 +123,13 @@ end
 function Moves.check(step, body, world, slice)
 	if step.kind == "climb" then return Recipes.find(step, body, world, slice, Recipes.climb(step, body)) end
 	if step.kind == "hop" then return Recipes.find(step, body, world, slice, Recipes.wallhops(step, body, world)) end
-	return Recipes.find(step, body, world, slice, Recipes.plain(step, body))
+	-- (3.43: what the line of the move meets, before any sim: world/auto/wrapsense)
+	local rise = step.q.Y - step.p.Y
+	local reach = step.kind == "fall" and Moves.fallReach(body, -rise) + flat(step.q - step.p).Magnitude
+		or Moves.reach(body, rise)
+	local sense = WrapSense.check(step, body, world, reach)
+	step.sense = sense.kind
+	return Recipes.find(step, body, world, slice, Recipes.plain(step, body), sense)
 end
 
 Recipes.bind(Moves)

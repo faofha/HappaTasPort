@@ -58,6 +58,7 @@ world/auto/danger
 world/auto/floors
 world/auto/gaps
 world/auto/squeeze
+world/auto/wrapsense
 world/auto/recipes
 world/auto/moves
 world/auto/route

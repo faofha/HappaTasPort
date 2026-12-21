@@ -2,7 +2,7 @@
 -- TASpectrum 3.24, Auto Complete step 3: the follower's decisions (world/auto/drive): walking to each takeoff, lining
 -- up only before tight moves, playing each move's recipe script (keys, Space, shift lock), landing, drift, stuck
 -- (headless; the character is a small model: 16 studs/s walks, the jump's speed, gravity, the camera turning
--- 360 degrees a second)
+-- with the pilot's spring, the keys along the camera)
 -- ================================================================================================
 check(boot(30), "boots")
 local E = getgenv().__TASpectrum_T.engine
@@ -12,6 +12,7 @@ local Floors = __T3("world/auto/floors")
 local Route = __T3("world/auto/route")
 local Drive = __T3("world/auto/drive")
 local Sim = __T3("world/trajectory/sim")
+local CamPlan = __T3("world/auto/camplan")
 local folder = Instance.new("Folder")
 folder.Name = "AutoDriveWorld"
 folder.Parent = workspace
@@ -61,26 +62,21 @@ local function trussNear(c)
 end
 -- one frame: the drive's command moves the model
 local function stepChar(c, cmd, dt)
-	-- (the camera turns towards cmd.look at 360 degrees a second)
+	-- (the camera turns towards cmd.look as the pilot turns it (3.43: CamPlan.spring; a snap all the way); the keys go
+	-- along the camera, as in Roblox with or without shift lock)
 	if cmd.look then
 		local want = flat(cmd.look)
 		if want.Magnitude > 1e-6 then
-			want = want.Unit
-			local ang = math.atan2(c.look:Cross(want).Y, c.look:Dot(want))
-			local cap = math.rad(360) * dt
-			if math.abs(ang) > cap then ang = ang > 0 and cap or -cap end
-			c.look = CFrame.Angles(0, ang, 0):VectorToWorldSpace(c.look)
+			c.cam = c.cam or CamPlan.newSpring(CamPlan.yawOf(c.look))
+			c.cam.yaw = CamPlan.yawOf(c.look)
+			if cmd.snap then c.cam.yaw, c.cam.spin = CamPlan.yawOf(want), 0 else CamPlan.spring(c.cam, CamPlan.yawOf(want), dt) end
+			c.look = CamPlan.dir(c.cam.yaw)
 		end
 	end
 	-- (shift lock follows the wanted state two frames later)
 	table.insert(c.lockWant, cmd.shiftLock == true)
 	if #c.lockWant > 2 then c.locked = table.remove(c.lockWant, 1) end
-	local move = Vector3.zero
-	if c.locked then
-		move = Sim.keyDir(cmd.w, cmd.a, cmd.s, cmd.d, c.look)
-	elseif cmd.w then
-		move = c.look
-	end
+	local move = Sim.keyDir(cmd.w, cmd.a, cmd.s, cmd.d, c.look)
 	local tr = trussNear(c)
 	if tr and move.Magnitude > 0 and move:Dot(flat(tr.Position - c.pos)) > 0 then
 		c.climbing, c.onFloor, c.vy = true, false, 0
@@ -139,7 +135,7 @@ do
 	local r = plan(s, Vector3.new(-5, top(s), 0), s, Vector3.new(5, top(s), 0))
 	local d = Drive.new(r.steps, body)
 	local cmd = d:update({ pos = Vector3.new(-5, top(s) + G, 0), onFloor = true, look = Vector3.new(-1, 0, 0), dt = 1 / 60 })
-	eq(cmd.w, false, "looking away: no W, just the turn")
+	eq(cmd.w or cmd.a or cmd.d or cmd.s, false, "looking away: no keys (no walking backwards), just the turn")
 	near(flat(cmd.look).Unit:Dot(Vector3.new(1, 0, 0)), 1, 1e-6, "asks to look at the spot")
 	clear()
 end

@@ -92,10 +92,10 @@ do
 	clear()
 end
 
-section("turn rate: a scripted walk turns at the camera's pace (3.24)")
+section("turn rate: the camera turns with the spring, the keys the nearest of the 8 around it (3.43)")
 do
 	part("Floor", Vector3.new(200, 1, 200), Vector3.new(0, Y - 0.5, 0))
-	local pts = run(start(Vector3.new(0, Y, 0), X), { script = { { t = 0, move = X }, { t = 0.2, move = Z } } }, 0.6)
+	local pts = run(start(Vector3.new(0, Y, 0), X), { script = { { t = 0, move = X }, { t = 0.2, move = Z } } }, 1)
 	local function headingAt(t)
 		for i = 2, #pts do
 			if pts.t[i] >= t - 1e-6 then
@@ -104,10 +104,20 @@ do
 			end
 		end
 	end
+	local function deg(v, w) return math.deg(math.acos(math.clamp(v:Dot(w), -1, 1))) end
+	-- (the camera has barely turned 2 frames after the change: the key is D, a strafe toward +Z, not W along the camera)
 	local h1 = headingAt(0.2 + 2 / 60)
-	check(math.deg(math.acos(math.clamp(h1:Dot(X), -1, 1))) < 14, "2 frames after the change it has turned at most ~12 degrees (" .. string.format("%.1f", math.deg(math.acos(math.clamp(h1:Dot(X), -1, 1)))) .. ")")
-	local h2 = headingAt(0.2 + 0.25 + 0.1)
-	check(h2:Dot(Z) > 0.99, "and walks +Z a little after 0.25 s (" .. string.format("%.3f", h2:Dot(Z)) .. ")")
+	check(deg(h1, X) > 20, "2 frames after the change it already heads off +X: the keys, not the camera (" .. string.format("%.1f", deg(h1, X)) .. ")")
+	check(deg(h1, X) < 90, "but not all the way yet: the body's speed changes over a few frames (" .. string.format("%.1f", deg(h1, X)) .. ")")
+	local h2 = headingAt(0.2 + 0.7)
+	check(h2:Dot(Z) > 0.999, "walks +Z once the camera is round (" .. string.format("%.4f", h2:Dot(Z)) .. ")")
+	-- (no keys for a while: the camera stays where it was, so the next way doesn't jump there; the old sim snapped)
+	local pts2 = run(start(Vector3.new(0, Y, 0), X), { script = { { t = 0, move = X }, { t = 0.2 }, { t = 0.4, move = -X } } }, 0.6)
+	local back = false
+	for i = 2, #pts2 do
+		if pts2.t[i] > 0.42 and pts2.t[i] < 0.5 and pts2[i].X < pts2[i - 1].X - 1e-3 then back = true end
+	end
+	check(not back, "a way straight behind after a pause: no walking backwards, it turns round first")
 	clear()
 end
 

@@ -236,7 +236,11 @@ do
 	local rows = E.auto:debugRows()
 	eq(rows[1][1], "Doing", "debug rows: Doing first")
 	check(rows[1][2]:sub(1, 21) == "Calculating the route", "calculating (" .. tostring(rows[1][2]) .. ")")
-	check(rows[7][1] == "Plan" and rows[7][2]:find("so far") ~= nil, "the plan's time so far (" .. tostring(rows[7][2]) .. ")")
+	check(rows[5][1] == "Plan" and rows[5][2]:find("so far") ~= nil, "the plan's time so far (" .. tostring(rows[5][2]) .. ")")
+	eq(#rows, 6, "3.43: six rows")
+	local names = {}
+	for _, r in ipairs(rows) do names[#names + 1] = r[1] end
+	eq(table.concat(names, ","), "Doing,Move,Keys,Target,Plan,Status", "what matters only")
 	E.auto:clear()
 	fastAgain()
 	eq(label("AutoPathfinding"), nil, "gone when planning stops")
@@ -414,17 +418,24 @@ do
 	local cap0 = AC.MAX_DOTS
 	AC.MAX_DOTS = 8 -- (a cap the test map goes past)
 	E.auto:start()
-	local most, frames = 0, 0
+	local most, frames, tries, blue = 0, 0, 0, nil
 	while E.auto.planning and frames < 2000 do
 		M.step(1 / 60)
 		frames = frames + 1
 		most = math.max(most, shown("autoDots"))
+		tries = math.max(tries, shown("autoTry"))
+		local d = E.auto.draw
+		local a = d and d.pools.autoTry and d.pools.autoTry[1]
+		if shown("autoTry") > 0 and a then blue = a.Color3 end
 	end
 	check(most > 0, "dots drawn while planning (" .. most .. ")")
+	check(tries > 0, "3.43: the sim being tried drawn too (" .. tries .. " segments)")
+	eq(blue, AC.TRY_COLOR, "in blue, as Baritone's")
 	check(most <= 8, "at most MAX_DOTS dots (" .. most .. ")")
 	check(#(E.auto.lastOrder or {}) > 8, "more floors finished than dots shown (" .. #(E.auto.lastOrder or {}) .. ")")
 	AC.MAX_DOTS = cap0
 	eq(shown("autoDots"), 0, "gone once the planning ends")
+	eq(shown("autoTry"), 0, "the blue line too")
 	M.clockStep = step0
 	E.auto:stopRun("Stopped")
 	E.modes:request("idle")

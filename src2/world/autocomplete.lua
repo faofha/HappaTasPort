@@ -19,6 +19,7 @@ local Pilot = import("world/auto/pilot")
 local Touch = import("ui/touch")
 local Danger = import("world/auto/danger")
 local Squeeze = import("world/auto/squeeze")
+local Recipes = import("world/auto/recipes")
 
 local AutoComplete = { name = "autocomplete", order = 71 }
 AutoComplete.__index = AutoComplete
@@ -30,6 +31,7 @@ AutoComplete.BUDGET_PHONE = 0.0015 -- (3.31: on a phone)
 AutoComplete.MAX_DOTS = 300 -- (3.31: planning dots shown at most; 3.36: 300, was 64)
 AutoComplete.MAX_FAILS = 50 -- (3.36: red crosses where moves failed, the oldest go first)
 AutoComplete.FAIL_COLOR = Color3.fromRGB(255, 40, 40)
+AutoComplete.TRY_COLOR = Color3.fromRGB(40, 140, 255) -- (3.43: the sim being tried while planning, like Baritone's blue)
 AutoComplete.NOW_THICK = 2 -- (3.36: the current move's line, times Trajectory Thickness)
 AutoComplete.PHONE_THICK = 1.5 -- (3.36: every line on a phone, times Trajectory Thickness)
 -- (3.36) the colours of the move types that have no setting (walk and jump use the TAS path's colours)
@@ -475,7 +477,8 @@ function AutoComplete:followFrame(dt)
 	local onFloor = not Trajectory.airborne(state, hum.FloorMaterial, hrp.AssemblyLinearVelocity.Y)
 	local s = { pos = hrp.Position, onFloor = onFloor, climbing = state == CLIMBING,
 		jumped = state == CLIMBING or (not onFloor and (state == JUMPING or state == FREEFALL)), look = cam and cam.CFrame.LookVector or hrp.CFrame.LookVector,
-		shiftLocked = pilot:shiftLocked(), dt = dt or 1 / 60, vy = hrp.AssemblyLinearVelocity.Y }
+		shiftLocked = pilot:shiftLocked(), dt = dt or 1 / 60, vy = hrp.AssemblyLinearVelocity.Y,
+		vel = hrp.AssemblyLinearVelocity, lag = pilot:inputLag() }
 	local c = self.drive:update(s)
 	self.lastS, self.lastCmd = s, c -- (3.42: for the Pathfinder tab's debug rows)
 	if c.event == "arrived" then
@@ -757,6 +760,13 @@ function AutoComplete:drawDots()
 		if p then pts[#pts + 1] = p + up; pts[#pts + 1] = p + up + tall; pts[#pts + 1] = false end
 	end
 	d:line("autoDots", pts, self:kindColor("jump"), self:thickness(), false)
+	-- (3.43: the sim the search is running now (Recipes.last), in blue, as Baritone draws the path it is trying)
+	local try = Recipes.last
+	if Squeeze.last and (Squeeze.lastT or 0) > (Recipes.lastT or 0) then try = Squeeze.last end
+	if try and try ~= self.tryDrawn and #try > 1 then
+		self.tryDrawn = try
+		d:line("autoTry", try, AutoComplete.TRY_COLOR, self:thickness(), false)
+	end
 end
 
 function AutoComplete:stop()
@@ -765,7 +775,8 @@ function AutoComplete:stop()
 	self.lastOrder = self.search and self.search.order or nil -- (for the tests: what the dots were drawn from)
 	if self.search then self.lastSims, self.lastPlanT = self.search.sims or 0, self.planT or 0 end -- (3.42: debug rows)
 	self.search = nil
-	if self.draw then self.draw:hide("autoDots") end
+	if self.draw then self.draw:hide("autoDots"); self.draw:hide("autoTry") end
+	self.tryDrawn, Recipes.last, Squeeze.last = nil, nil, nil
 	if self.off then self.off(); self.off = nil end
 	self:showOverlay(false)
 	self:publish()
@@ -782,9 +793,10 @@ function AutoComplete:clear()
 end
 
 -- ------------------------------------------------------------------------------------------------ debug rows
--- (3.42) what the Pathfinder tab shows under its buttons: { { name, value }, ... }, read a few times a second
-AutoComplete.DEBUG_ROWS = { "Doing", "Move", "Keys", "Position", "Speed", "Target", "Plan", "Searched", "Replans",
-	"Squeeze tries", "Deaths", "Status" }
+-- (3.42) what the Pathfinder tab shows under its buttons: { { name, value }, ... }, read a few times a second. 3.43: six
+-- rows of what matters (the position, speed, floors searched and the counts that were nearly always 0 went: a count
+-- shows in its row only once it isn't 0)
+AutoComplete.DEBUG_ROWS = { "Doing", "Move", "Keys", "Target", "Plan", "Status" }
 
 local KIND_DOING = { walk = "Walking", jump = "Jumping", fall = "Dropping down", climb = "Climbing", hop = "Wallhopping",
 	wrap = "Wrapping round a part" }
@@ -824,7 +836,8 @@ function AutoComplete:debugRows()
 	if self.running and d and d.step then
 		local st = d.step
 		local how = st.recipe and (" (" .. tostring(st.recipe) .. ")") or ""
-		add("Move", string.format("%d / %d: %s%s", d.index or 1, n, tostring(st.kind), how))
+		local tries = (self.squeezeTries or 0) > 0 and string.format(", try %d / %d", self.squeezeTries, AutoComplete.SQUEEZE_TRIES or 0) or ""
+		add("Move", string.format("%d / %d: %s%s%s", d.index or 1, n, tostring(st.kind), how, tries))
 	elseif n > 0 then
 		add("Move", string.format("%d moves planned", n))
 	else
@@ -841,28 +854,21 @@ function AutoComplete:debugRows()
 		add("Keys", "-")
 	end
 	local hrp = E.char and E.char.hrp
-	if hrp then
-		local p, v = hrp.Position, hrp.AssemblyLinearVelocity
-		add("Position", string.format("%s, %s, %s", fmt1(p.X), fmt1(p.Y), fmt1(p.Z)))
-		add("Speed", string.format("%s studs/s across, %s up", fmt1(Vector3.new(v.X, 0, v.Z).Magnitude), fmt1(v.Y)))
-		add("Target", self.target and (fmt1((self.target - p).Magnitude) .. " studs away") or "none (Pick target)")
+	if hrp and self.target then
+		add("Target", fmt1((self.target - hrp.Position).Magnitude) .. " studs away")
 	else
-		add("Position", "-"); add("Speed", "-")
 		add("Target", self.target and "set" or "none (Pick target)")
 	end
+	local extra = ""
+	if (self.replans or 0) > 0 or (self.retries or 0) > 0 then extra = extra .. string.format(", %d replans", (self.replans or 0) + (self.retries or 0)) end
+	if (self.deaths or 0) > 0 then extra = extra .. string.format(", %d deaths", self.deaths) end
 	if self.planning then
-		add("Plan", string.format("%s s so far, %d sims", fmt1(self.planT or 0), self.search and self.search.sims or 0))
+		add("Plan", string.format("%s s so far, %d sims", fmt1(self.planT or 0), self.search and self.search.sims or 0) .. extra)
 	elseif self.route then
-		add("Plan", string.format("%d moves in %s s, %d sims", n, fmt1(self.lastPlanT or 0), self.lastSims or 0))
+		add("Plan", string.format("%d moves in %s s, %d sims", n, fmt1(self.lastPlanT or 0), self.lastSims or 0) .. extra)
 	else
-		add("Plan", "-")
+		add("Plan", extra ~= "" and extra:sub(3) or "-")
 	end
-	local s = self.search
-	add("Searched", s and s.order and (#s.order .. " floors") or (self.lastOrder and (#self.lastOrder .. " floors") or "-"))
-	add("Replans", string.format("%d in a row, %d retries", self.replans or 0, self.retries or 0))
-	local best = self.squeezeBest and (", best " .. fmt1(self.squeezeBest.score) .. " studs") or ""
-	add("Squeeze tries", (self.squeezeTries or 0) > 0 and string.format("%d / %d%s", self.squeezeTries, AutoComplete.SQUEEZE_TRIES or 0, best) or "-")
-	add("Deaths", string.format("%d (%d parts avoided)", self.deaths or 0, self.suspectsAvoided or 0))
 	add("Status", self.status ~= "" and self.status or "-")
 	return rows
 end

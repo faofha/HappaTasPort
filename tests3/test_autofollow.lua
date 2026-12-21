@@ -78,7 +78,8 @@ M.physics = function(dt)
 	-- Touched event names it)
 	if not mdl.onFloor and mdl.vy < 0 then
 		for _, p in ipairs(folder:GetChildren()) do
-			if p:IsA("BasePart") and p:GetAttribute("TestKillAir") and np.Y - G - top(p) > 1.2 and np.Y - G - top(p) < 2
+			-- (3.43: passed through that height this frame, not only seen in it: a fall of ~0.8 a frame can step over it)
+			if p:IsA("BasePart") and p:GetAttribute("TestKillAir") and np.Y - G - top(p) < 2 and pos.Y - G - top(p) > 1.2
 				and math.abs(np.X - p.Position.X) <= p.Size.X / 2 and math.abs(np.Z - p.Position.Z) <= p.Size.Z / 2 then
 				hrp.CFrame = CFrame.new(np)
 				hum.Touched:Fire(p, hrp)
