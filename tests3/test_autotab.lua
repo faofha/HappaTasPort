@@ -93,7 +93,7 @@ do
 	eq(d1 and d1.Text, "Doing: Idle", "the first: Doing")
 	local last = b["MainMenu.AutoFrame"]:FindFirstChild("Debug" .. #E.auto:debugRows())
 	check(last ~= nil and last.Text:sub(1, 7) == "Status:", "the last: Status (" .. tostring(last and last.Text) .. ")")
-	check(b["MainMenu.AutoFrame"].CanvasSize.Y.Offset > 300, "the frame scrolls to them")
+	check(b["MainMenu.AutoFrame"].CanvasSize.Y.Offset >= 176 + #E.auto:debugRows() * 19, "the frame scrolls to them")
 	E.auto:pick()
 	M.steps(20, 1 / 60)
 	eq(d1 and d1.Text, "Doing: Picking a target", "they follow")

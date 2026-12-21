@@ -221,7 +221,7 @@ local TOPICS = {
 		.. "path's colours (walks in blue, jumps and falls in the jump colour).\n\nWhile it looks, \"Pathfinding...\" "
 		.. "shows at the bottom of the screen with the other messages. Any key but the menu key cancels it (on a phone, tap "
 		.. "the screen twice, not on TASpectrum's buttons). The tab's Debug rows show what it is doing: the move, the "
-		.. "keys held, where you are, how far the target is, the plan and its tries.\n\n"
+		.. "keys held, the target and the plan. The sim being tried is drawn in blue.\n\n"
 		.. "On a phone it walks with the game's own movement instead of keys; tap the screen twice to stop it while it "
 		.. "plays. Its messages (Arrived, Stopped, No way found...) also show on the status line.\n\n"
 		.. "Then it plays the route with real key presses (W, A, S, D, Space), turning the camera smoothly, and records it "

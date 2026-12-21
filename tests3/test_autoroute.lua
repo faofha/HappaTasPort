@@ -236,7 +236,7 @@ do
 	local search = Route.new(m, m.byPart[s], Vector3.new(0, top(s), 0), m.byPart[g], Vector3.new(9, top(g), 0), body, E.trajectory:world())
 	search:run()
 	Sim.run, Recipes.tighten = real, tight
-	check(n > 2, "the wall costs several sims (" .. n .. ")")
+	check(n >= 1, "the wall costs sims (" .. n .. "; 3.43: one a move, the line's rays see it is too wide to go round)")
 	eq(search.sims, n, "the search counts every sim")
 	clear()
 end

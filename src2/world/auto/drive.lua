@@ -21,7 +21,14 @@ Drive.CORRECT, Drive.CORRECT_DONE = 0.4, 0.1 -- (3.27: studs off a shift-lock ru
 -- steers back, and how close it comes before the straight key again: no key flipping every few frames)
 Drive.JOIN = 0.8 -- (3.27: studs before the takeoff an easy move's run-in may be joined, at the least)
 Drive.ARRIVE = 0.6 -- (studs from a point that count as there)
-Drive.WALK_TURN = math.rad(45) -- (W only while the camera is this close to the way to go)
+Drive.WALK_TURN = math.rad(45) -- (an easy move's run-in already under way: the camera this close to the move's way)
+-- (3.43: the keys are the nearest of the 8 around the camera, which turns with CamPlan.spring (world/auto/pilot), the
+-- turn the sim plans with; Roblox moves with the keys the follower picks some frames later (s.lag: the pilot measures how
+-- many frames its own presses take to reach Roblox; LAG until it knows), so where the body is then counts: that many
+-- frames ahead at its speed. A move's script starts when that point passes the takeoff, half a frame early (the line is
+-- crossed anywhere in a frame: on average the takeoff is then on the spot the sim took off from))
+Drive.LAG = 0
+Drive.LOOK_LEAD = 0.45 -- (3.43: seconds of walking before a run-in the camera starts looking along the move)
 Drive.ALIGN = math.rad(8) -- (lined up: the camera this close to the move's direction)
 Drive.SETTLE = 0.25 -- (seconds standing lined up before a tight move)
 Drive.TAP = 0.1 -- (seconds a tap holds Space = Sim.TAP_HOLD)
@@ -37,7 +44,8 @@ Drive.AIR_SLACK = 3 -- (seconds past the move's planned time: stuck)
 -- HOP_LATE s after the planned time. A touch-down in the wall's join HOP_GRACE s after the turn is the hop, no landing)
 Drive.HOP_LATE = Sim.HOP_LATE
 Drive.HOP_GRACE = 0.35
-Drive.SNAP = math.rad(30) -- (a facing that jumps this much between frames turns the camera at once: a flick)
+Drive.SNAP = math.rad(30) -- (3.35 - 3.42: a facing that jumped this much turned the camera at once; 3.43: every script
+-- facing is taken at once, as the sim takes it)
 -- (3.41, a squeeze (world/auto/squeeze): studs off the sim's line before the follower stops to correct the rest of the
 -- script from where the character is, at most FIXES times a try, FIX_GAP s apart)
 Drive.SQUEEZE_DRIFT, Drive.SQUEEZE_FIXES, Drive.SQUEEZE_FIX_GAP = 0.1, 1, 0.1
@@ -62,6 +70,23 @@ local function segDist(p, a, b)
 	local len2 = ab:Dot(ab)
 	local t = len2 > 1e-9 and math.clamp(ap:Dot(ab) / len2, 0, 1) or 0
 	return (ap - ab * t).Magnitude
+end
+
+-- (3.43) where the body will be when this frame's keys move it, and its speed along dir
+local function ahead(s, dt)
+	local v = s.vel and flat(s.vel) or Vector3.zero
+	return s.pos + v * (dt * (s.lag or Drive.LAG)), v
+end
+
+-- (3.43) the frame's keys and camera for walking toward `toward` while looking along `look` (the camera turns there with
+-- the spring; the keys go the way to go around where it looks now). Looking where it walks, nothing is walked backwards
+-- (Sim.walkKeys: a player turns round first); looking elsewhere on purpose (along the move ahead), any of the 8: a step
+-- back to the run-in point is S, as a player backs up
+local function walkCmd(s, toward, look, lock)
+	local held = look and toward and flat(look).Magnitude > 1e-6 and flat(look).Unit:Dot(toward) < 0.999
+	local w, a, sk, d
+	if held then w, a, sk, d = Sim.camKeys(toward, s.look) else w, a, sk, d = Sim.walkKeys(toward, s.look) end
+	return { w = w, a = a, s = sk, d = d, space = false, shiftLock = lock or false, look = look or toward or s.look }
 end
 
 function Drive.new(steps, body)
@@ -150,8 +175,8 @@ function Drive:frame(s, dt)
 		if segDist(pos, self.legFrom, step.q) > Drive.DRIFT then return self:fail("replan", "drifted off the route", s) end
 		local why = watch(d.Magnitude)
 		if why then return self:fail("replan", why, s) end
-		local look = d.Unit
-		return cmd(look, angle(s.look, look) <= Drive.WALK_TURN and not s.shiftLocked)
+		-- (3.43: the camera starts turning for the next leg before the corner, as a player looks where they go next)
+		return walkCmd(s, d.Unit, self:lookAhead(pos, d.Unit, d.Magnitude))
 	end
 	local r, dir, face = self.rec, self.dir, self.face
 	if phase == "approach" and self.leg == 1 then
@@ -186,8 +211,11 @@ function Drive:frame(s, dt)
 		if segDist(pos, self.legFrom, target) > Drive.DRIFT then return self:fail("replan", "drifted off the route", s) end
 		local why = watch(d.Magnitude)
 		if why then return self:fail("replan", why, s) end
-		local look = d.Unit
-		return cmd(look, angle(s.look, look) <= Drive.WALK_TURN and not s.shiftLocked)
+		-- (3.43: close to the run-in the camera already looks along the move, so it is lined up at the takeoff as the sim
+		-- has it; the keys still go to the run-in point)
+		local ws = math.max(self.body.walkSpeed or 16, 1e-3)
+		local look = (d.Magnitude <= Drive.LOOK_LEAD * ws) and (face or dir) or d.Unit
+		return walkCmd(s, d.Unit, look)
 	end
 	if phase == "lineup" then
 		local look = face or dir
@@ -209,8 +237,11 @@ function Drive:frame(s, dt)
 	if phase == "approach" then
 		-- (the run-in: along the move's line through the takeoff, the script's clock starts when it is passed)
 		local along = (pos - r.p):Dot(dir)
+		-- (3.43: passed by where the keys will move it, half a frame early: see Drive.LAG)
+		local fut, v = ahead(s, dt)
+		local lead = (fut - r.p):Dot(dir) + 0.5 * dt * math.max(0, v:Dot(dir))
 		-- (passed the takeoff, or the move began early: grabbed the truss, or off the edge)
-		if along >= 0 or not onFloor then
+		if along >= 0 or lead >= 0 or not onFloor then
 			self.phase, self.clock, self.fresh = "script", 0, true
 			return nil
 		end
@@ -218,21 +249,21 @@ function Drive:frame(s, dt)
 		if side > Drive.DRIFT or along < -(Drive.RUNUP + Drive.DRIFT) then return self:fail("replan", "drifted off the route", s) end
 		local why = watch(-along)
 		if why then return self:fail("replan", why, s) end
-		local want = unit(r.p + dir * (along + 1.5) - pos, dir)
+		-- (the straight key along the line; a diagonal back toward it only once off by CORRECT. 3.43: without shift lock
+		-- too, the camera looking along the move (the spring), so it is lined up at the takeoff, as the sim starts)
+		local off = flat((pos - r.p) - dir * along)
+		local e = off.Magnitude
+		if self.correcting then
+			if e < Drive.CORRECT_DONE then self.correcting = false end
+		elseif e > Drive.CORRECT then
+			self.correcting = true
+		end
+		local go = (self.correcting and e > 1e-6) and (dir - off.Unit).Unit or dir
 		if face then
-			-- (the straight key along the line; a diagonal back toward it only once off by CORRECT)
-			local off = flat((pos - r.p) - dir * along)
-			local e = off.Magnitude
-			if self.correcting then
-				if e < Drive.CORRECT_DONE then self.correcting = false end
-			elseif e > Drive.CORRECT then
-				self.correcting = true
-			end
-			local go = (self.correcting and e > 1e-6) and (dir - off.Unit).Unit or dir
 			local w, a, sk, d = Sim.keysFor(go, face)
 			return cmd(face, w, a, sk, d, false, true)
 		end
-		return cmd(want, angle(s.look, want) <= Drive.WALK_TURN and not s.shiftLocked)
+		return walkCmd(s, go, dir)
 	end
 	-- script / air: the recipe's keys on the move's own clock
 	if self.fresh then self.fresh = false else self.clock = self.clock + dt end
@@ -275,10 +306,19 @@ function Drive:frame(s, dt)
 	local script = r.script or {}
 	local seg = script[1] or { t = 0 }
 	local shift = 0 -- (3.35: the segments after a wallhop's turn follow it when the legs made it early or late)
+	local fut = ahead(s, dt)
 	for i, sg in ipairs(script) do
 		local t = sg.t + shift
 		local trig = (sg.hop and sg.hop + Recipes.HOP_ABOVE) or sg.drop
-		if trig then
+		if sg.pass and not trig then
+			-- (3.43: a corner: once the body has passed the one before (Sim.passed), or PASS_LATE s after its time)
+			local at = self.hops[i]
+			if not at and (Sim.passed(fut, sg) or clock >= t + Sim.PASS_LATE - 1e-9) then
+				at = clock
+				self.hops[i] = at
+			end
+			if at then shift, t = at - sg.t, at else t = math.huge end
+		elseif trig then
 			-- (the turn: when the falling legs are at the join, not by the clock; each hop of a chain on its own fall. A
 			-- `drop` segment (pressing into the wall before a sideways hop) starts the same way at its height)
 			local at = self.hops[i]
@@ -303,7 +343,7 @@ function Drive:frame(s, dt)
 	if seg.move then
 		want = unit(seg.move, nil)
 	elseif seg.toward then
-		want = unit(seg.toward - pos, nil)
+		want = unit(seg.toward - ahead(s, dt), nil) -- (3.43: from where the keys will move it)
 	end
 	local space = seg.jump == true or (seg.tap == true and clock - seg.t < Drive.TAP - 1e-9)
 	-- (3.29: let go once the jump took (Jumping, Freefall, Climbing): Space still held on a truss jumps off it, live
@@ -327,11 +367,34 @@ function Drive:frame(s, dt)
 		-- (a flick: the camera turns all the way this frame, as the mouse did live)
 		-- (3.41: a squeeze's script already sweeps the camera a little each frame (world/auto/squeeze): each of its
 		-- angles is taken as it comes, so the body turns as in the sim; the follower's own smoothing lagged behind it)
-		c.snap = seg.squeeze == true or (self.lastFace ~= nil and angle(self.lastFace, face) > Drive.SNAP)
+		-- (3.43: every facing of a script is taken at once: the sim turns the body to it at the segment's start, so a
+		-- smaller turn made smoothly left the body behind the plan)
+		c.snap = seg.squeeze == true or angle(s.look, face) > 1e-4
 		self.lastFace = face
 		return c
 	end
-	return cmd(want or s.look, want ~= nil, false, false, false, space)
+	-- (3.43: no shift lock: the camera turns toward the way with the spring and the keys are the nearest of the 8 around
+	-- it, as the sim plans it: the walk follows the plan while the camera is still turning)
+	if not want then return cmd(s.look, false, false, false, false, space) end
+	local w, a, sk, d = Sim.walkKeys(want, s.look)
+	return cmd(want, w, a, sk, d, space)
+end
+
+-- (3.43) where the camera looks while walking a walk step toward the flat direction way, `left` studs from its end: the
+-- way, and from LOOK_LEAD s before the end the next step's way (a walk's, a move's run-in), as a player looks ahead
+function Drive:lookAhead(pos, way, left)
+	local ws = math.max(self.body.walkSpeed or 16, 1e-3)
+	if left > Drive.LOOK_LEAD * ws then return way end
+	local nx = self.steps[self.index + 1]
+	if not nx then return way end
+	local next
+	if nx.kind == "walk" then next = unit(nx.q - nx.p, way) else
+		local r = recipeOf(nx)
+		next = unit(r.dir or (r.aim - r.p), way)
+	end
+	-- (a turn of more than a right angle: the camera waits for the corner, the walk there isn't backwards)
+	if next:Dot(way) < 0 then return way end
+	return next
 end
 
 -- (3.41) where a sim line (points with .t) is at time t: between its points; nil past its end

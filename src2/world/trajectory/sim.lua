@@ -22,8 +22,9 @@
 --              the red line) }, or input = { script = { seg, ... } } (Auto Complete's moves, 3.23): seg = { t (seconds
 --              from the start, ascending, the first 0), move? (as above; none: no keys), toward? (a point: the move is
 --              the flat direction to it, worked out each frame), tap? (Space pressed at the segment's start), jump?
---              (Space held through the segment), face? (shift lock: the body faces this flat direction) }; the
---              segment is picked at each frame's start
+--              (Space held through the segment), face? (shift lock: the body faces this flat direction), pass?,
+--              along? (3.43: a corner: the segment starts once the body passed `pass` along `along`, see Sim.passed) };
+--              the segment is picked at each frame's start
 --    info = { jumped, cut, look, wall? (a wall stopped the body), wallPart?, climbed? (a truss was grabbed), ceiling?
 --             (the head hit something) }
 --    world = { ray(origin, dir, t) -> { pos, normal, part, vel?, carry? }?, cast(cf, size, dir, t) -> { pos, normal,
@@ -32,7 +33,8 @@
 --              near(pos, t)? (a moving part may be near pos), overlap(cf, size)?, surface(part)?,
 --              effect(part) -> effect? ({ kind = "bounce", power, relative? } a kit bounce pad, { kind = "conveyor",
 --              vel }, { kind = "truss", top }), launcher(pos, box, rot) -> { up, force }? (a kit jump launcher) }
---    opts  = { time, every, below? (3.41: cut once falling under this height, off any truss), deadline? (os.clock()
+--    opts  = { time, every, below? (3.41: cut once falling under this height, off any truss), trace? (3.43: called each
+--              frame of a script with (t, pos at the frame's start, the walk, the camera's yaw, the segment)), deadline? (os.clock()
 --              limit: the line is cut there), slice? ({ sliceEnd }: inside a
 --              coroutine, it yields when os.clock() passes sliceEnd and goes on when resumed) }
 -- ================================================================================================
@@ -60,9 +62,9 @@ Sim.CLIMB_DELAY, Sim.CLIMB_K, Sim.CLIMB_OVER = 0, 0.7, 2.4
 -- climb ended with the root 2.0 over the top rung's top (Roblox's rule no longer sees a ladder), then it stood on the
 -- tower behind. Sense.ladderTop is the last ray that hit, up to a ray's spacing under the rung's top: half of it added)
 Sim.PLAIN_OVER = 2.0
--- a script's walk the way the follower can make it (Auto Complete): without shift lock the walk direction is the camera's
--- and the camera turns at most SCRIPT_TURN a second; with shift lock (`face`) the walk is one of the 8 W / A / S / D
--- directions around the facing, switched at once like keys
+-- a script's walk the way the follower can make it (Auto Complete): without shift lock the camera turns toward the way
+-- with CamPlan.spring (3.43; before, at most SCRIPT_TURN a second) and the walk is the nearest of the 8 W / A / S / D
+-- directions around it; with shift lock (`face`) the 8 directions around the facing, switched at once like keys
 Sim.SCRIPT_TURN = math.rad(360)
 -- the W / A / S / D held to walk along dir (flat) with shift lock facing face: the nearest of the 8 key directions
 function Sim.keysFor(dir, face)
@@ -83,6 +85,21 @@ end
 function Sim.camKeys(want, camDir)
 	if not want or Vector3.new(want.X, 0, want.Z).Magnitude < 1e-6 then return false, false, false, false end
 	return Sim.keysFor(want, camDir)
+end
+-- (3.43) whether pos has passed a script segment's corner: past seg.pass along seg.along (flat)
+Sim.PASS_LATE = 0.25 -- (seconds after its time a corner segment starts at the latest)
+function Sim.passed(pos, seg)
+	local a = seg.along
+	if not (seg.pass and a) then return true end
+	return (pos.X - seg.pass.X) * a.X + (pos.Z - seg.pass.Z) * a.Z >= 0
+end
+-- (3.43) the keys for walking along want while the camera turns toward it (no shift lock): the nearest of the 8 around
+-- the camera, but nothing with S (want more than 112.5 degrees off): a player turns round before walking back. The sim
+-- and the follower both call this
+function Sim.walkKeys(want, camDir)
+	local w, a, s, d = Sim.camKeys(want, camDir)
+	if s then return false, false, false, false end
+	return w, a, s, d
 end
 Sim.LAUNCH_TIME = 0.125
 Sim.LAUNCH_DELAY = 0.05 -- (the kit polls for the launch once a frame, its push starts the frame after: live ~0.05 s)
@@ -151,6 +168,7 @@ Sim.TURN_A, Sim.TURN_B, Sim.TURN_AIR = 0.58312, 10 / 3, 1
 local TURNING = { Running = true, Landed = true, Jumping = true, Freefall = true }
 
 local function yawOf(v) return math.atan2(-v.X, -v.Z) end
+local function yawOf2(v) return math.atan2(v.X, v.Z) end -- (CamPlan's yaw: CamPlan.dir goes back)
 local function wrapAngle(a) return (a + math.pi) % (2 * math.pi) - math.pi end
 
 -- can a jump start from this state
@@ -251,7 +269,11 @@ function Sim.run(st, input, world, opts)
 	local spin, turnE = turning and (st.spin or 0) or 0, 0
 	local script, segI = input.script, 1
 	local segShift = 0 -- (3.35: how much later than planned the last wallhop turn came)
-	local lastDir = nil -- (the script's walk direction last frame, for the turn rate)
+	-- (3.43: the camera's yaw and turning speed (CamPlan.spring): st.cam = { yaw, spin } where the follower's camera is;
+	-- none: it looks along the script's first way at the start, still)
+	local camSp = CamPlan.newSpring(st.cam and st.cam.yaw or 0)
+	if st.cam then camSp.spin = st.cam.spin or 0 end
+	local camFresh = st.cam == nil
 	local firstMove = input.move
 	if script and script[1] then firstMove = script[1].face or script[1].move end
 	if st.autoRotate ~= false and not st.cf and firstMove and flat(firstMove).Magnitude > 1e-6 then
@@ -391,6 +413,12 @@ function Sim.run(st, input, world, opts)
 							segShift = t0 - nx.t
 							if air and vel.Y < 0 then hopV, hopEnd = vel.Y, t0 + Sim.HOP_SINK end
 						end
+					elseif nx.pass then
+						-- (3.43: a corner: the segment starts once the body has passed the point (flat, along nx.along), or
+						-- PASS_LATE s after its time; the segments after it move with it. Going round a blocker by the clock
+						-- turned for the next corner too early when the body was late, into the blocker's side)
+						if not Sim.passed(pos, nx) and t0 < due + Sim.PASS_LATE - 1e-9 then break end
+						segShift = t0 - nx.t
 					elseif due > t0 + 1e-9 then
 						break
 					end
@@ -417,22 +445,28 @@ function Sim.run(st, input, world, opts)
 						-- (shift lock: the key directions around the facing)
 						local w, a, s, d = Sim.keysFor(m, fc)
 						m = Sim.keyDir(w, a, s, d, fc)
-					elseif lastDir then
-						-- (the camera's pace: at most SCRIPT_TURN a second from last frame's direction)
-						local ang = math.atan2(lastDir:Cross(m).Y, lastDir:Dot(m))
-						local cap = Sim.SCRIPT_TURN * n * h
-						if math.abs(ang) > cap then
-							local turn = ang > 0 and cap or -cap
-							m = CFrame.Angles(0, turn, 0):VectorToWorldSpace(lastDir)
-						end
+					else
+						-- (3.43: no shift lock: the camera turns toward the way with CamPlan.spring, as the pilot turns it, and
+						-- the keys are the nearest of the 8 around it. The keys are picked from where the camera was at the
+						-- frame's start, the walk goes along them around where it turned to: the follower decides before the
+						-- pilot turns, Roblox moves with both)
+						local before = camSp.yaw
+						if camFresh then before, camSp.yaw, camSp.spin, camFresh = yawOf2(m), yawOf2(m), 0, false end
+						local w, a, s, d = Sim.walkKeys(m, CamPlan.dir(before))
+						m = Sim.keyDir(w, a, s, d, CamPlan.dir(CamPlan.spring(camSp, yawOf2(m), n * h)))
 					end
-					lastDir = m.Magnitude > 1e-6 and m or nil
 				else
-					m, lastDir = nil, nil
+					m = nil
+					-- (no keys: the follower looks where it looks; a turn under way slows to a stop there, as the pilot's)
+					if not camFresh and not seg.face and not seg.cam then CamPlan.spring(camSp, camSp.yaw, n * h) end
 				end
+				-- (the camera after a shift-lock or planned segment is where that left it, still)
+				local fixed = (seg.cam and CamPlan.yaw(seg.cam, t0)) or (seg.face and CamPlan.yawOf(seg.face))
+				if fixed then camSp.yaw, camSp.spin, camFresh = fixed, 0, false end
 				move = m or Vector3.zero
 				target = (move.Magnitude > 1e-6 and move.Unit or Vector3.zero) * (ws * math.min(1, move.Magnitude))
 				wants = seg.jump or (seg.tap and t0 - seg.t < Sim.TAP_HOLD - 1e-9) or false
+				if opts.trace then opts.trace(t0, pos, move, camSp.yaw, segI) end -- (3.43: tests: the frame's inputs)
 				local segFace = (seg.side and seg.cam) and CamPlan.dir(CamPlan.yaw(seg.cam, t0)) or seg.face
 				if segFace and flat(segFace).Magnitude > 1e-6 then
 					if not climb then

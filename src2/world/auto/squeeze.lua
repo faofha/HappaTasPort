@@ -257,6 +257,7 @@ local function beam(st, goal, g, step, world, slice, width, depth, span, face0)
 							-- (run on to the end: only a whole move counts; ended the planned way, or the way the roll on went)
 							for _, whole in ipairs({ Squeeze.finish(sc, goal), roll }) do
 								local wp, wi = Sim.run(table.clone(st), { script = whole }, world, { time = span, every = 1 / 60, slice = slice })
+								Squeeze.last, Squeeze.lastT = wp, os.clock() -- (3.43: the blue line while planning)
 								sims = sims + 1
 								if arrived(wp, wi, goal, step, true) and not Squeeze.through(wp, world) then
 									found[#found + 1] = { script = whole, pts = wp, score = -2 }
@@ -351,6 +352,7 @@ function Squeeze.search(step, body, world, slice, span, guides)
 	if #out == 0 and best then
 		local whole = Squeeze.finish(best.script, goal)
 		local pts = Sim.run(table.clone(st), { script = whole }, world, { time = span, every = 1 / 60, slice = slice })
+		Squeeze.last, Squeeze.lastT = pts, os.clock() -- (3.43: the blue line while planning)
 		out[1] = recipe(whole, pts, best.cost)
 	end
 	return out, sims

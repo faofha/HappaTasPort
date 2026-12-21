@@ -101,12 +101,21 @@ do
 	local pts = Moves.check(step, body, world)
 	Sim.run = real
 	eq(pts, nil, "a wall all the way: no way")
+	eq(step.sense, "blocked", "3.43: the line's rays see the wall before any sim, too wide to go round")
+	eq(n, 1, "3.43: so only the first plain recipe runs (in case the arc clears what the rays met)")
+	-- (without that look (Recipes.find on its own): the miss picks the variations)
+	n = 0
+	Sim.run = function(...) n = n + 1; return real(...) end
+	local s2 = link(a, b)
+	Recipes.find(s2, body, world, nil, Recipes.plain(s2, body))
+	Sim.run = real
 	check(n >= 2, "tried more than one recipe (" .. n .. ")")
 	check(n <= 8, "the wall picks the variations that can help: the sides and the late jumps (" .. n .. ")")
 	local cap = Recipes.MAX_SIMS
 	Recipes.MAX_SIMS, n = 3, 0
 	Sim.run = function(...) n = n + 1; return real(...) end
-	Moves.check(link(a, b), body, world)
+	local s3 = link(a, b)
+	Recipes.find(s3, body, world, nil, Recipes.plain(s3, body))
 	Sim.run, Recipes.MAX_SIMS = real, cap
 	eq(n, 3, "never more than MAX_SIMS")
 	clear()

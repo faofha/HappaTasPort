@@ -17,6 +17,7 @@ local Squeeze = import("world/auto/squeeze")
 
 local Recipes = {}
 Recipes.MAX_SIMS = 24 -- (sims per move at most, every tier together)
+Recipes.last = nil -- (3.43: the points of the last sim run)
 Recipes.SQUEEZE = true -- (3.41: squeezes past poles when nothing else makes the move: world/auto/squeeze)
 Recipes.SQUEEZE_NEAR = 0.6 -- (3.41: a squeeze no try of which made it in the sim is still tried in the game when its best
 -- came this close: the game's pushes out of poles go either way by a hair)
@@ -105,6 +106,7 @@ function Recipes.run(step, r, body, world, slice)
 	local lead = r.script[#r.script].t
 	local span = r.span or math.min(M.SIM_TIME, flight + M.SIM_SLACK + lead)
 	local pts, info = Sim.run(st, { script = r.script }, world, { time = span, every = 1 / 60, slice = slice })
+	Recipes.last, Recipes.lastT = pts, os.clock() -- (3.43: the sim just run, for the blue line drawn while planning (world/autocomplete))
 	local over = false
 	for i = 2, #pts do
 		local pt = pts[i]
@@ -242,13 +244,16 @@ function Recipes.wraps(step, body, blocker, noLock)
 					local p = Floors.nearest(a, first + base * k, M.EDGE)
 					local aim = Floors.nearest(b, way[#way], M.EDGE)
 					local face = lock and (perp * -side) or nil
-					local script, at, len = {}, flat(p), 0
+					-- (3.43: each corner after the first starts once the body has passed the one before (Sim.passed), not by
+					-- the clock: a body a little late or slow still goes round the corner, as a player hugging the wall does)
+					local script, at, len, prev = {}, flat(p), 0, flat(p)
 					for i, w in ipairs(way) do
 						script[i] = { t = len / ws, toward = Vector3.new(w.X, p.Y, w.Z), tap = i == 1 or nil, face = face }
+						if i > 1 then script[i].pass, script[i].along = at, dirOf(prev, at, base) end
 						len = len + (flat(w) - at).Magnitude
-						at = flat(w)
+						prev, at = at, flat(w)
 					end
-					script[#script + 1] = { t = len / ws, toward = aim, face = face }
+					script[#script + 1] = { t = len / ws, toward = aim, face = face, pass = at, along = dirOf(prev, at, base) }
 					len = len + (flat(aim) - at).Magnitude
 					-- (no farther than a running jump flies, a stud to spare)
 					if len <= M.reach(body, aim.Y - p.Y) + 1 then
@@ -596,8 +601,21 @@ end
 -- rest can help (a recipe's `when`: a farther-back takeoff only after flying over b, a late jump after falling short or
 -- hitting the head...). On success step gets p, script, time, recipe (its name), recipes (the list) and index, and the
 -- points are returned
-function Recipes.find(step, body, world, slice, list)
+-- (3.43, sense: world/auto/wrapsense's look along the move: a "wrap" or "blocked" runs only the first plain recipe, in
+-- case the line's rays met a part the arc clears, then goes round what they met; "blocked" tries no way round)
+function Recipes.find(step, body, world, slice, list, sense)
 	local sims, miss, blocker = 0, nil, nil
+	local round = sense and (sense.kind == "wrap" or sense.kind == "blocked")
+	if round and #list > 1 then list = { list[1] } end
+	-- (3.43: blocked straight on, clear from a takeoff along the edge: those first, the straight one can't land)
+	if sense and sense.kind == "side" then
+		local first, rest = {}, {}
+		for _, r in ipairs(list) do
+			if r.name == "side" then first[#first + 1] = r else rest[#rest + 1] = r end
+		end
+		for _, r in ipairs(rest) do first[#first + 1] = r end
+		list = first
+	end
 	local function try(rs, cap)
 		cap = cap or Recipes.MAX_SIMS
 		for i, r in ipairs(rs) do
@@ -642,7 +660,11 @@ function Recipes.find(step, body, world, slice, list)
 		return nil
 	end
 	local pts = try(list)
+	if not pts and round and not blocker then blocker = sense.blocker end
 	-- (techniques only when nothing plain worked and something was in the way: going round it)
+	if not pts and sense and sense.kind == "blocked" and blocker == sense.blocker then
+		blocker = nil -- (3.43: too wide to go round in one jump: no thread or wrap is tried)
+	end
 	if not pts and blocker and step.kind ~= "fall" and not (step.kind == "climb" and step.ladder) and step.kind ~= "hop"
 		and blocker ~= step.from.part and blocker ~= step.to.part and not (step.truss and blocker == step.truss.part) then
 		-- (3.37: threads between every blocker first, then the wrap round the one that was hit)

@@ -2,18 +2,19 @@
 --  AUTO COMPLETE: PILOT  (TASpectrum world, 3.24, docs/superpowers/specs/2026-12-14-auto-complete-design.md): what
 --  world/auto/drive decides, done for real: W / A / S / D / Space pressed and released with the executor's keypress /
 --  keyrelease (only on a change; nothing is pressed while the Roblox window isn't active), shift lock switched with a
---  LeftShift tap (Roblox's own shift lock key), the camera turned about the character's head at most TURN_RATE a second
---  (the rate the planner's sim checked the moves with), and the keys the user presses watched so following can hand
+--  LeftShift tap (Roblox's own shift lock key), the camera turned about the character's head the way a hand turns a
+--  mouse (3.43: CamPlan.spring, the turn the planner's sim checked the moves with), and the keys the user presses watched so following can hand
 --  control back. On a phone (ui/touch's Touch.wanted, or no keypress at all) the keys become Humanoid:Move along the
 --  camera and Humanoid.Jump, written every frame after the game's own touch controls (they write them every frame too).
 -- ================================================================================================
 local Env = import("platform/env")
 local Sim = import("world/trajectory/sim")
 local Touch = import("ui/touch")
+local CamPlan = import("world/auto/camplan")
 
 local Pilot = {}
 Pilot.__index = Pilot
-Pilot.TURN_RATE = Sim.SCRIPT_TURN -- (radians a second)
+Pilot.TURN_RATE = Sim.SCRIPT_TURN -- (radians a second: 3.42's flat rate, kept for older callers; 3.43 turns with CamPlan.spring)
 Pilot.TAP = 0.1 -- (seconds LeftShift is held for a shift lock switch)
 Pilot.RETRY = 0.5 -- (seconds before another LeftShift tap when shift lock didn't change)
 Pilot.OWN = 0.5 -- (seconds a key the pilot pressed or released still counts as its own when Roblox reports it)
@@ -26,8 +27,16 @@ function Pilot.isPhone()
 end
 
 function Pilot.new(E)
-	return setmetatable({ E = E, held = {}, recent = {}, tapT = nil, pendT = nil, phone = Pilot.isPhone() },
-		Pilot)
+	return setmetatable({ E = E, held = {}, recent = {}, tapT = nil, pendT = nil, phone = Pilot.isPhone(),
+		frames = 0, sentAt = {}, lag = nil }, Pilot)
+end
+
+-- (3.43) frames between a key the pilot presses and Roblox seeing it (UserInputService.InputBegan), measured on the pilot's
+-- own presses while following, smoothed; 0 until measured, and on a phone (Humanoid:Move is written in the frame)
+Pilot.LAG_KEEP = 0.7 -- (how much of the last value a new measurement keeps)
+function Pilot:inputLag()
+	if self.phone then return 0 end
+	return self.lag or 0
 end
 
 -- (phone) the held keys as a move along the camera and a jump
@@ -53,9 +62,11 @@ function Pilot.windowActive()
 end
 
 local function active() return Pilot.windowActive() end
+local function wrapAngle(a) return (a + math.pi) % (2 * math.pi) - math.pi end
 
 function Pilot:send(name, down)
 	self.recent[name] = os.clock()
+	if down then self.sentAt[name] = self.frames end
 	if self.phone and name ~= "LeftShift" then return end -- (moveHeld does it)
 	local f = down and Env.keypress or Env.keyrelease
 	if f then pcall(f, Pilot.VK[name]) end
@@ -70,6 +81,7 @@ end
 
 -- the keys and shift lock a drive command wants (dt: this frame's length, for the LeftShift tap)
 function Pilot:apply(c, dt)
+	self.frames = self.frames + 1
 	local on = active(self)
 	for _, k in ipairs(KEYS) do
 		local name, want = k[1], c[k[2]] == true
@@ -107,8 +119,9 @@ function Pilot:releaseAll()
 	if self.phone then self:moveHeld() end
 end
 
--- turns the camera about pivot (the character's head) towards the flat direction look, at most TURN_RATE * dt (snap:
--- all the way, 3.35's wallhop flick); the pitch, distance and roll are kept
+-- turns the camera about pivot (the character's head) towards the flat direction look (3.43: with CamPlan.spring, the
+-- same turn the planner's sim made, from the camera's real yaw and the spring's speed kept here; snap: all the way at
+-- once, 3.35's wallhop flick and the plans that already move the camera smoothly); the pitch, distance and roll are kept
 function Pilot:turn(look, dt, pivot, snap)
 	local cam = workspace.CurrentCamera
 	if not (cam and look) then return end
@@ -116,10 +129,20 @@ function Pilot:turn(look, dt, pivot, snap)
 	local cur = cam.CFrame.LookVector
 	cur = Vector3.new(cur.X, 0, cur.Z)
 	if want.Magnitude < 1e-6 or cur.Magnitude < 1e-6 then return end
-	want, cur = want.Unit, cur.Unit
-	local ang = math.atan2(cur:Cross(want).Y, cur:Dot(want))
-	local cap = snap and math.huge or Pilot.TURN_RATE * dt
-	if math.abs(ang) > cap then ang = ang > 0 and cap or -cap end
+	local curYaw, wantYaw = CamPlan.yawOf(cur), CamPlan.yawOf(want)
+	local sp = self.spring
+	-- (the spring's speed carries on only while the camera is where the pilot left it: a user's turn, a snap or a rewind
+	-- starts it again from still)
+	if not sp or not self.lastYaw or math.abs(wrapAngle(curYaw - self.lastYaw)) > 1e-3 then sp = CamPlan.newSpring(curYaw) end
+	sp.yaw = curYaw
+	local yaw
+	if snap then
+		yaw, sp.spin = wantYaw, 0
+	else
+		yaw = CamPlan.spring(sp, wantYaw, dt or 1 / 60)
+	end
+	self.spring, self.lastYaw = sp, yaw
+	local ang = wrapAngle(yaw - curYaw)
 	if math.abs(ang) < 1e-9 then return end
 	local p = pivot or cam.Focus.Position
 	cam.CFrame = CFrame.new(p) * CFrame.Angles(0, ang, 0) * CFrame.new(-p) * cam.CFrame
@@ -133,6 +156,13 @@ function Pilot:watch(onUserKey)
 	local conn = uis.InputBegan:Connect(function(inp)
 		if inp.UserInputType ~= Enum.UserInputType.Keyboard then return end
 		local name = inp.KeyCode.Name
+		local sent = self.sentAt[name]
+		if sent then
+			-- (3.43: one of the pilot's own presses arriving: how many frames it took)
+			self.sentAt[name] = nil
+			local n = math.max(0, self.frames - sent)
+			self.lag = self.lag and (self.lag * Pilot.LAG_KEEP + n * (1 - Pilot.LAG_KEEP)) or n
+		end
 		if self.held[name] or (self.recent[name] and os.clock() - self.recent[name] < Pilot.OWN) then return end
 		if self.E.typing and self.E.typing:active(inp) then return end
 		-- (3.42: the menu key opens the menu, the run goes on)
