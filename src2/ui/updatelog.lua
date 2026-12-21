@@ -5,6 +5,7 @@
 local UpdateLog = {}
 
 UpdateLog.ENTRIES = {
+	{ heading = "V3.40", bullets = { "Auto Complete: the sim squeezes past poles like Roblox" } },
 	{ heading = "V3.39", bullets = { "Auto Complete: the sim pushes a turned body out of a wall it barely overlaps" } },
 	{ heading = "V3.38", bullets = { "Auto Complete: curved truss grabs, a block on a truss's top" } },
 	{ heading = "V3.37", bullets = { "Auto Complete: curved jumps between poles, human camera sweeps" } },

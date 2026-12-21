@@ -115,7 +115,17 @@ local LADDER_REACH = Sense.LADDER_REACH
 -- (Jumping grabs nothing: live the 2 steps after a truss jump's step start in Jumping; at a lower frame rate longer)
 local JUMP_GRAB_WAIT = 3 / 240
 local HEAD_FRICTION = 0.73 -- (sideways speed lost per (1 + elasticity) x vertical speed, per unit of friction: live)
-Sim.PUSH_OUT = 0.3 -- (3.39: studs a turn's overlap is pushed out at most: deeper it stays, as before)
+Sim.PUSH_OUT = 0.3 -- (3.39: studs a wallhop flick's overlap is pushed out at most: deeper it stays, 3.35's rule)
+-- (3.40: any other turn is pushed out of what it overlaps the shortest way, at any depth up to PUSH_OUT_FULL: live a body
+-- turned 0.1 - 0.8 into a 0.5 or 1 stud pole (its face, side or corner) ended 0.05 inside within 1 - 3 frames, along
+-- the box's axis or the corner's diagonal, whichever was shorter; past the pole's middle it went out the far side)
+Sim.PUSH_OUT_FULL = 1.2
+Sim.WALL_FRICTION = 0.25 -- (3.40: walking into a long wall at 30 / 45 / 60 / 80 degrees slid 3.85 / ~8.5 / ~11.8 / ~14.4
+-- stud/s live (0.38 fits those best); against poles 0.25 follows the replayed jump 3 runs best, both ways round, so 0.25)
+Sim.WALL_FRICTION_AIR = 0 -- (3.40: in the air: the replayed jump 3 runs follow best without)
+Sim.FLICK = math.rad(30) -- (3.40: a turn this big in one frame is a flick: 3.35's rule)
+Sim.PUSH_DIRS = 16 -- (3.40: flat directions tried, besides the wall pressed on and the box's axes / diagonals)
+Sim.PUSH_LADDER = { 0.05, 0.12, 0.2, 0.3, 0.45, 0.6, 0.8, 1, 1.2 }
 Sim.CLEAR = nil -- (how far one wall check looks ahead, studs: 1 + AHEAD_LEAD when nil; 0 = a check every step, for tests)
 -- (the closest a grab's speed carries the root to the truss face: in the air live 0.11 - 0.12 after grabs at 15 - 31
 -- stud/s; grabbed from the ground the body meets the truss's bars, live 0.39 - 0.50 at WalkSpeed 32)
@@ -162,7 +172,7 @@ end
 -- what is left slides along it once more; returns the new position and speed
 -- clear = { dir, left, y }: a check that looked ahead and found nothing: the steps after it in that direction, at that
 -- height, need no check until they have used up `left` (one check a stud instead of one a step)
-local function moveFlat(world, pos, d, hv, rot, box, minUp, clear, t, top)
+local function moveFlat(world, pos, d, hv, rot, box, minUp, clear, t, top, mu)
 	-- (the box reaches from the feet of the torso box up to the head's top less SKIN_TOP: the head collides too, live)
 	local hi = math.max(box.Y / 2, (top or box.Y / 2) - SKIN_TOP)
 	local wallBox = Vector3.new(math.max(0.1, box.X - WALL_SHRINK), box.Y / 2 + hi, math.max(0.1, box.Z - WALL_SHRINK))
@@ -196,7 +206,12 @@ local function moveFlat(world, pos, d, hv, rot, box, minUp, clear, t, top)
 		if n.Magnitude < 1e-6 then break end
 		n = n.Unit
 		local into = hv:Dot(n)
-		if into < 0 then hv = hv - n * into end
+		if into < 0 then
+			hv = hv - n * into
+			-- (3.40: the wall's friction: the slide along it loses WALL_FRICTION x the speed pushed into it)
+			local sp = hv.Magnitude
+			if mu and mu > 0 and sp > 1e-9 then hv = hv * (math.max(0, sp + mu * into) / sp) end
+		end
 		local rest = d * (1 - tt)
 		d = rest - n * math.min(0, rest:Dot(n))
 	end
@@ -246,33 +261,49 @@ function Sim.run(st, input, world, opts)
 	local turnHit = false -- (the last turn check overlapped something)
 	local hopV, hopEnd = nil, nil -- (3.35: a wallhop's sink: the fall speed at the turn and when the jump may go)
 	local insideN = nil -- (3.35: the wall a shift-lock turn widened the body into: its face's normal; the body may not go deeper)
+	local pushTo = nil -- (3.40: where a turn's push-out puts the body, in the frame's first physics step: the frame's floor
+	-- sensor still sees the turned pose inside, Roblox's order (turn, humanoid, physics), so a wallhop's legs find the join)
 	-- (how far the body box reaches along a flat direction n with the rotation r: the whole box, as the contact pushes it,
 	-- live: turning on a truss the root stayed sin x 1 + cos x 0.5 from the face)
 	local function reach(r, n)
 		return math.abs(r.RightVector:Dot(n)) * box.X / 2 + math.abs(r.LookVector:Dot(n)) * box.Z / 2
 	end
-	-- (3.39) the shortest flat way out of what the body overlaps, at most Sim.PUSH_OUT: along the wall pressed on, the
-	-- box's sides or its corners' directions; nil when none gets out that soon
-	local function pushOut(p)
+	-- (3.39) the shortest flat way out of what the body overlaps, at most maxD: along the wall pressed on, the box's
+	-- sides, its corners' directions and (3.40) PUSH_DIRS ways round; nil when none gets out that soon. The distances
+	-- climb PUSH_LADDER: every way is tried at a rung before the next, the first clear one is bisected down
+	local function pushOut(p, maxD)
 		local dirs = {}
 		if pressN then dirs[#dirs + 1] = pressN end
 		local r, l = flat(rot.RightVector), flat(rot.LookVector)
 		if r.Magnitude > 1e-6 and l.Magnitude > 1e-6 then
 			r, l = r.Unit, l.Unit
 			for _, d in ipairs({ r, -r, l, -l, (r + l).Unit, (r - l).Unit, (-r + l).Unit, (-r - l).Unit }) do dirs[#dirs + 1] = d end
-		end
-		local best, bestD = nil, math.huge
-		for _, d in ipairs(dirs) do
-			if not world.overlap(rot + (p + d * Sim.PUSH_OUT), turnBox) then
-				local lo, hi = 0, Sim.PUSH_OUT
-				for _ = 1, 7 do
-					local m = (lo + hi) / 2
-					if world.overlap(rot + (p + d * m), turnBox) then lo = m else hi = m end
+			if maxD > Sim.PUSH_OUT then
+				for k = 0, Sim.PUSH_DIRS - 1 do
+					local a = (k + 0.5) * 2 * math.pi / Sim.PUSH_DIRS
+					dirs[#dirs + 1] = r * math.cos(a) + l * math.sin(a)
 				end
-				if hi < bestD then best, bestD = d, hi end
 			end
 		end
-		return best and (p + best * (bestD + 1e-3)) or nil
+		local lo = 0
+		for _, rung in ipairs(Sim.PUSH_LADDER) do
+			local m = math.min(rung, maxD)
+			local best, bestD = nil, math.huge
+			for _, d in ipairs(dirs) do
+				if not world.overlap(rot + (p + d * m), turnBox) then
+					local a, b = lo, m
+					for _ = 1, 6 do
+						local mid = (a + b) / 2
+						if world.overlap(rot + (p + d * mid), turnBox) then a = mid else b = mid end
+					end
+					if b < bestD then best, bestD = d, b end
+				end
+			end
+			if best then return p + best * (bestD + 1e-3) end
+			lo = m
+			if m >= maxD then break end
+		end
+		return nil
 	end
 	local function lookFlat()
 		local l = flat(rot.LookVector)
@@ -411,9 +442,19 @@ function Sim.run(st, input, world, opts)
 						-- pressed on, else the one faced before the turn)
 						if world.overlap and before.LookVector:Dot(rot.LookVector) < 0.9999 and world.overlap(rot + pos, turnBox) then
 							-- (3.39: a turn that leaves the body a little inside something: the contact pushes it straight out,
-							-- live within a frame or two, the turning body at most ~0.08 in. Deeper, it stays, 3.35's rule)
-							local out = pushOut(pos)
-							if out then pos, insideN = out, nil else insideN = pressN or flat(-before.LookVector).Unit end
+							-- live within a frame or two, the turning body at most ~0.08 in. 3.40: at any depth, but a wallhop's
+							-- flick deeper than PUSH_OUT stays, 3.35's rule: its legs land on the join while it is in)
+							local out = pushOut(pos, Sim.PUSH_OUT)
+							if out then
+								pos, insideN = out, nil
+							else
+								insideN = pressN or flat(-before.LookVector).Unit
+								-- (3.40: a flick (a wallhop's turn) keeps 3.35's rule, fitted to live wallhops; a smaller turn, like a
+								-- camera sweep round a pole, is pushed out at any depth)
+								if not (seg.hop or seg.drop) and before.LookVector:Dot(rot.LookVector) > math.cos(Sim.FLICK) then
+									pushTo = pushOut(pos, Sim.PUSH_OUT_FULL)
+								end
+							end
 						else
 							insideN = nil
 						end
@@ -507,6 +548,7 @@ function Sim.run(st, input, world, opts)
 			-- ---------------------------------------------------------------- the frame's physics steps
 			for si = 1, n do
 				if i >= steps then break end
+				if pushTo then pos, pushTo, insideN = Vector3.new(pushTo.X, pos.Y, pushTo.Z), nil, nil end
 				-- (Roblox's ladder sensor runs once a frame when due (every frame in the air, every 2nd on the ground): a
 				-- truss is grabbed on such a frame's first step; live at 60 FPS a ground grab came up to 8 steps later)
 				local ladderNow = due and si == 1
@@ -618,7 +660,7 @@ function Sim.run(st, input, world, opts)
 						pressN = insideN
 					end
 					local wallPart, wallN
-					pos, hv, wallPart, wallN = moveFlat(world, pos, hv * h, hv, rot, box, math.max(minUp, WALL_UP), clear, t, top)
+					pos, hv, wallPart, wallN = moveFlat(world, pos, hv * h, hv, rot, box, math.max(minUp, WALL_UP), clear, t, top, f.found and Sim.WALL_FRICTION or Sim.WALL_FRICTION_AIR)
 					if wallN and flat(wallN).Magnitude > 1e-6 then pressN = flat(wallN).Unit end
 					if wallPart and not info.wall then info.wall, info.wallPart = true, wallPart end
 					vel = Vector3.new(hv.X, vel.Y, hv.Z)
@@ -680,7 +722,13 @@ function Sim.run(st, input, world, opts)
 						local lk = lookFlat()
 						if target.Unit:Dot(lk) > 0.5 then
 							local L = Sense.ladderRule(world, posStart, lk, t)
-							if L and not L.truss and L.hit then
+							if L and L.truss and L.hit then
+								-- (3.40: a truss the rays along the facing hit while the look-ahead met a plain part next to
+								-- it: grabbed, live (the end of a squeeze round a pole: the truss half behind a wall))
+								local nn = L.hit.normal and flat(L.hit.normal)
+								nn = (nn and nn.Magnitude > 1e-6) and nn.Unit or -lk
+								grab(nn, L.e, L.hit.pos - UP * (L.hit.pos.Y - posStart.Y), Sim.CLIMB_K * ws)
+							elseif L and not L.truss and L.hit then
 								local nn = L.hit.normal and flat(L.hit.normal)
 								nn = (nn and nn.Magnitude > 1e-6) and nn.Unit or -lk
 								local hp = L.hit.pos
