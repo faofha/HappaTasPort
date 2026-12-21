@@ -165,7 +165,56 @@ do
 	part("Floor", Vector3.new(80, 1, 80), Vector3.new(0, Y - 0.5, 0))
 	part("Wall", Vector3.new(1, 10, 10), Vector3.new(0.95, Y + 5, 0)) -- (face at x 0.45)
 	local deep = run(still(Vector3.new(0, Y, 0)), { script = { { t = 0, face = X }, { t = 0.1, face = Z } } }, 0.4)
-	check(math.abs(deep[#deep].X) < 0.05, "turned 0.475 into it: stays, x " .. string.format("%.3f", deep[#deep].X))
+	check(math.abs(deep[#deep].X) < 0.05, "flicked 0.475 into it: stays (3.35), x " .. string.format("%.3f", deep[#deep].X))
+	-- (3.40: the same turn swept over 8 frames: out at every step of it)
+	local sweep = { { t = 0, face = X } }
+	for k = 1, 8 do local a = k / 8 * math.pi / 2 sweep[#sweep + 1] = { t = 0.1 + k / 60, face = Vector3.new(math.cos(a), 0, math.sin(a)) } end
+	local swept = run(still(Vector3.new(0, Y, 0)), { script = sweep }, 0.5)
+	check(swept[#swept].X < -0.4 and swept[#swept].X > -0.6, "swept 0.475 into it: out (3.40), x " .. string.format("%.3f", swept[#swept].X))
+	-- (a wallhop's flick: deeper than PUSH_OUT it stays, 3.35)
+	local flick = run(still(Vector3.new(0, Y, 0)), { script = { { t = 0, face = X }, { t = 0.1, face = Z, hop = Y + 50 } } }, 0.4)
+	check(math.abs(flick[#flick].X) < 0.05, "a wallhop flick 0.475 into it: stays, x " .. string.format("%.3f", flick[#flick].X))
+	clear()
+end
+
+section("a turn into a thin pole is pushed out the shortest way (3.40)")
+do
+	-- (live: a body turned into a 0.5 stud pole's corner ended outside it along the diagonal or an axis; a pole met
+	-- face on, along the facing)
+	part("Floor", Vector3.new(80, 1, 80), Vector3.new(0, Y - 0.5, 0))
+	-- (facing Z the box spans x -1..1, z -0.5..0.5 (turnBox 0.925 / 0.425): a pole whose corner reaches 0.5 into it)
+	part("Pole", Vector3.new(0.5, 10, 0.5), Vector3.new(0.925 + 0.25 - 0.5, Y + 5, 0.425 + 0.25 - 0.5))
+	local sw = { { t = 0, face = X } }
+	for k = 1, 8 do local a = k / 8 * math.pi / 2 sw[#sw + 1] = { t = 0.1 + k / 60, face = Vector3.new(math.cos(a), 0, math.sin(a)) } end
+	local pts = run(still(Vector3.new(0, Y, 0)), { script = sw }, 0.5)
+	local e = pts[#pts]
+	check(e.X < -0.1 or e.Z < -0.1, string.format("out of the pole's corner: %.3f, %.3f", e.X, e.Z))
+	check(math.sqrt(e.X * e.X + e.Z * e.Z) < 0.75, string.format("by the shortest way (%.3f)", math.sqrt(e.X * e.X + e.Z * e.Z)))
+	clear()
+end
+
+section("walking along a wall: its friction slows the slide (3.40)")
+do
+	-- (live: walking into a long wall at 30 degrees slid 3.85 stud/s, not 16 x sin 30 = 8)
+	part("Floor", Vector3.new(80, 1, 80), Vector3.new(0, Y - 0.5, 0))
+	part("Wall", Vector3.new(1, 10, 60), Vector3.new(2.5, Y + 5, 0)) -- (face at x 2)
+	local dir = Vector3.new(math.cos(math.rad(30)), 0, math.sin(math.rad(30)))
+	local pts = run(still(Vector3.new(0.95, Y, 0)), { script = { { t = 0, move = dir } } }, 0.6)
+	local n = #pts
+	local vz = (pts[n].Z - pts[n - 6].Z) / (pts.t[n] - pts.t[n - 6])
+	check(vz > 4 and vz < 6.5, string.format("slid at %.2f stud/s (no friction: 8)", vz))
+	clear()
+end
+
+section("a truss the facing rays see past a plain part in front is grabbed (3.40)")
+do
+	-- (live, the end of a squeeze round a pole: the look-ahead met the pole beside the truss, the rays along the facing
+	-- met the truss within reach, and Roblox grabbed it)
+	part("Floor", Vector3.new(80, 1, 80), Vector3.new(0, Y - 0.5, 0))
+	part("Pole", Vector3.new(1, 10, 0.5), Vector3.new(3, Y + 5, -0.75)) -- (face at x 2.5, beside the body's right half)
+	part("Truss", Vector3.new(2, 12, 2), Vector3.new(4, Y + 6, 0.5), "TrussPart") -- (face at x 3)
+	local _, info = run(still(Vector3.new(0, Y, 0)), { script = { { t = 0, move = X, face = X } } }, 1.2)
+	eq(info.climbed, true, "grabbed the truss")
 	clear()
 end
 
