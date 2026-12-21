@@ -152,4 +152,21 @@ do
 	clear()
 end
 
+local function still(pos) local st = start(pos, X); st.vel = Vector3.zero; return st end
+section("a turn a little into a wall is pushed out (3.39)")
+do
+	-- (live: a body turned 0.45 into a wall was pushed back out within a frame or two; deeper than PUSH_OUT it stays, 3.35)
+	part("Floor", Vector3.new(80, 1, 80), Vector3.new(0, Y - 0.5, 0))
+	part("Wall", Vector3.new(1, 10, 10), Vector3.new(1.2, Y + 5, 0)) -- (face at x 0.7)
+	local pts = run(still(Vector3.new(0, Y, 0)), { script = { { t = 0, face = X }, { t = 0.1, face = Z } } }, 0.4)
+	local x = pts[#pts].X
+	check(x < -0.2 and x > -0.35, "turned 0.225 into it: out again, x " .. string.format("%.3f", x))
+	clear()
+	part("Floor", Vector3.new(80, 1, 80), Vector3.new(0, Y - 0.5, 0))
+	part("Wall", Vector3.new(1, 10, 10), Vector3.new(0.95, Y + 5, 0)) -- (face at x 0.45)
+	local deep = run(still(Vector3.new(0, Y, 0)), { script = { { t = 0, face = X }, { t = 0.1, face = Z } } }, 0.4)
+	check(math.abs(deep[#deep].X) < 0.05, "turned 0.475 into it: stays, x " .. string.format("%.3f", deep[#deep].X))
+	clear()
+end
+
 finish()

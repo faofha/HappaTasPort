@@ -1,4 +1,4 @@
--- TASpectrum V3.38 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.39 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.38",
-		LABEL = "V3.38",
+		VERSION = "3.39",
+		LABEL = "V3.39",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -12339,6 +12339,7 @@ __mods["world/trajectory/sim"] = function(import)
 	local LADDER_REACH = Sense.LADDER_REACH
 	local JUMP_GRAB_WAIT = 3 / 240
 	local HEAD_FRICTION = 0.73
+	Sim.PUSH_OUT = 0.3
 	Sim.CLEAR = nil
 	local CLIMB_MIN_OUT, CLIMB_MIN_OUT_FLOOR = 0.1, 0.45
 	local CLIMB_BOUNCE_SPEED, CLIMB_BOUNCE_OUT = 27, 0.75
@@ -12438,6 +12439,27 @@ __mods["world/trajectory/sim"] = function(import)
 		local insideN = nil
 		local function reach(r, n)
 			return math.abs(r.RightVector:Dot(n)) * box.X / 2 + math.abs(r.LookVector:Dot(n)) * box.Z / 2
+		end
+		local function pushOut(p)
+			local dirs = {}
+			if pressN then dirs[#dirs + 1] = pressN end
+			local r, l = flat(rot.RightVector), flat(rot.LookVector)
+			if r.Magnitude > 1e-6 and l.Magnitude > 1e-6 then
+				r, l = r.Unit, l.Unit
+				for _, d in ipairs({ r, -r, l, -l, (r + l).Unit, (r - l).Unit, (-r + l).Unit, (-r - l).Unit }) do dirs[#dirs + 1] = d end
+			end
+			local best, bestD = nil, math.huge
+			for _, d in ipairs(dirs) do
+				if not world.overlap(rot + (p + d * Sim.PUSH_OUT), turnBox) then
+					local lo, hi = 0, Sim.PUSH_OUT
+					for _ = 1, 7 do
+						local m = (lo + hi) / 2
+						if world.overlap(rot + (p + d * m), turnBox) then lo = m else hi = m end
+					end
+					if hi < bestD then best, bestD = d, hi end
+				end
+			end
+			return best and (p + best * (bestD + 1e-3)) or nil
 		end
 		local function lookFlat()
 			local l = flat(rot.LookVector)
@@ -12557,8 +12579,11 @@ __mods["world/trajectory/sim"] = function(import)
 						if not climb then
 							local before = rot
 							rot = CFrame.lookAt(Vector3.zero, flat(segFace).Unit)
-							if world.overlap and before.LookVector:Dot(rot.LookVector) < 0.9999 then
-								insideN = world.overlap(rot + pos, turnBox) and (pressN or flat(-before.LookVector).Unit) or nil
+							if world.overlap and before.LookVector:Dot(rot.LookVector) < 0.9999 and world.overlap(rot + pos, turnBox) then
+								local out = pushOut(pos)
+								if out then pos, insideN = out, nil else insideN = pressN or flat(-before.LookVector).Unit end
+							else
+								insideN = nil
 							end
 						end
 						turning, spin = false, 0
@@ -23406,6 +23431,7 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = "V3.39", bullets = { "Auto Complete: the sim pushes a turned body out of a wall it barely overlaps" } },
 		{ heading = "V3.38", bullets = { "Auto Complete: curved truss grabs, a block on a truss's top" } },
 		{ heading = "V3.37", bullets = { "Auto Complete: curved jumps between poles, human camera sweeps" } },
 		{ heading = "V3.36", bullets = { "Auto Complete: the path drawn by move type, failed moves marked" } },
