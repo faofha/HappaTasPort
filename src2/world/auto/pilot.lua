@@ -3,7 +3,7 @@
 --  world/auto/drive decides, done for real: W / A / S / D / Space pressed and released with the executor's keypress /
 --  keyrelease (only on a change; nothing is pressed while the Roblox window isn't active), shift lock switched with a
 --  LeftShift tap (Roblox's own shift lock key), the camera turned about the character's head the way a hand turns a
---  mouse (3.43: CamPlan.spring, the turn the planner's sim checked the moves with), and the keys the user presses watched so following can hand
+--  mouse (3.44: CamPlan.turn's strokes, the turn the planner's sim checked the moves with), and the keys the user presses watched so following can hand
 --  control back. On a phone (ui/touch's Touch.wanted, or no keypress at all) the keys become Humanoid:Move along the
 --  camera and Humanoid.Jump, written every frame after the game's own touch controls (they write them every frame too).
 -- ================================================================================================
@@ -14,7 +14,7 @@ local CamPlan = import("world/auto/camplan")
 
 local Pilot = {}
 Pilot.__index = Pilot
-Pilot.TURN_RATE = Sim.SCRIPT_TURN -- (radians a second: 3.42's flat rate, kept for older callers; 3.43 turns with CamPlan.spring)
+Pilot.TURN_RATE = Sim.SCRIPT_TURN -- (radians a second: 3.42's flat rate, kept for older callers; 3.44 turns with CamPlan.turn)
 Pilot.TAP = 0.1 -- (seconds LeftShift is held for a shift lock switch)
 Pilot.RETRY = 0.5 -- (seconds before another LeftShift tap when shift lock didn't change)
 Pilot.OWN = 0.5 -- (seconds a key the pilot pressed or released still counts as its own when Roblox reports it)
@@ -114,15 +114,18 @@ end
 
 -- lets go of every key the pilot holds (safe to call again)
 function Pilot:releaseAll()
+	self:setRight(false)
 	for name in pairs(self.held) do self:send(name, false) end
 	self.held, self.tapT = {}, nil -- (pendT stays: a tap sent may still be on its way)
 	if self.phone then self:moveHeld() end
 end
 
--- turns the camera about pivot (the character's head) towards the flat direction look (3.43: with CamPlan.spring, the
--- same turn the planner's sim made, from the camera's real yaw and the spring's speed kept here; snap: all the way at
--- once, 3.35's wallhop flick and the plans that already move the camera smoothly); the pitch, distance and roll are kept
-function Pilot:turn(look, dt, pivot, snap)
+-- turns the camera about pivot (the character's head) towards the flat direction look (3.44: with CamPlan.turn, a stroke
+-- shaped like a hand on a mouse, the turn the planner's sim checked, from the camera's real yaw and the stroke state kept
+-- here; snap: all the way at once, 3.35's wallhop flick and the plans that already move the camera smoothly; exact:
+-- lined up to within CamPlan.DONE; seed: a move's script starts, the stroke state starts again with the sim's seed); the
+-- pitch, distance and roll are kept. The right mouse button is held while a stroke turns (a camera drag, as a player's)
+function Pilot:turn(look, dt, pivot, snap, exact, seed)
 	local cam = workspace.CurrentCamera
 	if not (cam and look) then return end
 	local want = Vector3.new(look.X, 0, look.Z)
@@ -130,22 +133,36 @@ function Pilot:turn(look, dt, pivot, snap)
 	cur = Vector3.new(cur.X, 0, cur.Z)
 	if want.Magnitude < 1e-6 or cur.Magnitude < 1e-6 then return end
 	local curYaw, wantYaw = CamPlan.yawOf(cur), CamPlan.yawOf(want)
-	local sp = self.spring
-	-- (the spring's speed carries on only while the camera is where the pilot left it: a user's turn, a snap or a rewind
-	-- starts it again from still)
-	if not sp or not self.lastYaw or math.abs(wrapAngle(curYaw - self.lastYaw)) > 1e-3 then sp = CamPlan.newSpring(curYaw) end
-	sp.yaw = curYaw
+	local st = self.aim
+	-- (the stroke carries on only while the camera is where the pilot left it: a user's turn or a rewind starts again)
+	if seed or not st or not self.lastYaw or math.abs(wrapAngle(curYaw - self.lastYaw)) > 1e-3 then
+		st = CamPlan.newTurn(curYaw, seed or (st and st.seed))
+	end
+	st.yaw = curYaw
 	local yaw
 	if snap then
-		yaw, sp.spin = wantYaw, 0
+		yaw, st.turning, st.hold = wantYaw, false, 0
+		st.yaw = yaw
 	else
-		yaw = CamPlan.spring(sp, wantYaw, dt or 1 / 60)
+		yaw = CamPlan.turn(st, wantYaw, dt or 1 / 60, exact)
 	end
-	self.spring, self.lastYaw = sp, yaw
+	self.aim, self.lastYaw = st, yaw
+	self:setRight(st.turning == true and not self.phone)
 	local ang = wrapAngle(yaw - curYaw)
 	if math.abs(ang) < 1e-9 then return end
 	local p = pivot or cam.Focus.Position
 	cam.CFrame = CFrame.new(p) * CFrame.Angles(0, ang, 0) * CFrame.new(-p) * cam.CFrame
+end
+
+-- (3.44) the right mouse button held while the camera turns, as a player drags the camera
+function Pilot:setRight(on)
+	if on and not self.rmb then
+		self.rmb = true
+		if Env.mouse2press then pcall(Env.mouse2press) end
+	elseif not on and self.rmb then
+		self.rmb = false
+		if Env.mouse2release then pcall(Env.mouse2release) end
+	end
 end
 
 -- calls onUserKey(keyCode) for a keyboard key the user pressed (not one the pilot holds or just sent, not while

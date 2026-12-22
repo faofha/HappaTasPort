@@ -435,6 +435,7 @@ do
 	part("B1", Vector3.new(2, 12, 4.8), Vector3.new(0, Y + 6.5, -1.6))
 	part("B2", Vector3.new(2, 12, 1.6), Vector3.new(0, Y + 6.5, 3.2))
 	part("Back", Vector3.new(20, 12, 1), Vector3.new(0, Y + 6.5, -4.5))
+	part("Front", Vector3.new(20, 12, 1), Vector3.new(0, Y + 6.5, 4.5)) -- (3.44: no way round B2's outer end in the air)
 	place(Vector3.new(-4.5, top(a) + G, 1.6))
 	E.auto.target = Vector3.new(4.5, top(b), 1.6)
 	M.mouseIcon = ""
@@ -465,6 +466,7 @@ do
 	part("B1", Vector3.new(2, 12, 4.8), Vector3.new(0, Y + 6.5, -1.6))
 	part("B2", Vector3.new(2, 12, 1.6), Vector3.new(0, Y + 6.5, 3.2))
 	part("Back", Vector3.new(20, 12, 1), Vector3.new(0, Y + 6.5, -4.5))
+	part("Front", Vector3.new(20, 12, 1), Vector3.new(0, Y + 6.5, 4.5)) -- (3.44: no way round B2's outer end in the air)
 	place(Vector3.new(-5, top(a) + G, 0))
 	M.mouseIcon = ""
 	local body = E.trajectory:start(false)

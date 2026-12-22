@@ -598,7 +598,7 @@ function Trajectory:trussAhead(cf, anyPart)
 	if not r then return nil end
 	local n = Vector3.new(r.Normal.X, 0, r.Normal.Z)
 	if n.Magnitude < 1e-6 then return nil end
-	return { n = n.Unit, top = topOf(r.Instance) }
+	return { n = n.Unit, top = topOf(r.Instance), part = r.Instance }
 end
 
 -- the floor's normal right under the root (nil when nothing is there within a stud of the feet): on a wedge's top edge

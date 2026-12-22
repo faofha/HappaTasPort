@@ -9,6 +9,7 @@ local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 local Floors = __T3("world/auto/floors")
 local Route = __T3("world/auto/route")
+local Sim = __T3("world/trajectory/sim")
 local folder = Instance.new("Folder")
 folder.Name = "AutoRouteWorld"
 folder.Parent = workspace
@@ -384,6 +385,50 @@ do
 	local thread = false
 	for _, st in ipairs(r.steps) do if st.recipe == "thread" then thread = true end end
 	check(thread, "a thread on the way (" .. kinds(r) .. ")")
+	clear()
+end
+
+section("a 6 x 6 part 1 stud tall floating 6 studs over the ground: jumped onto (3.44, Tower of True Skill's first jump)")
+do
+	local keep = body.jumpSpeed
+	-- (JumpPower 50, and JumpHeight 7.2 the way a game with UseJumpPower off sets it)
+	for _, jp in ipairs({ 50, math.sqrt(2 * 196.2 * 7.2) / Sim.JUMP_SCALE }) do
+		body.jumpSpeed = jp
+		for _, sx in ipairs({ 0, 4, 9 }) do
+			local g = part("Ground", Vector3.new(60, 1, 60), Vector3.new(0, Y - 0.5, 0))
+			local t = part("First", Vector3.new(6, 1, 6), Vector3.new(10, Y + 6.5, 0))
+			local m = map()
+			local r = plan(m, g, Vector3.new(sx, Y, 0), t, Vector3.new(10, top(t), 0))
+			local tag = string.format("jump speed %.1f, from x = %d", jp, sx)
+			eq(r.reached, true, tag .. ": reached (" .. kinds(r) .. ")")
+			eq(r.steps[1].kind, "jump", tag .. ": by a jump")
+			clear()
+		end
+	end
+	body.jumpSpeed = keep
+end
+
+section("no way: the reason names the move that got closest and how it missed (3.44)")
+do
+	-- (the same part under a ceiling 4 studs over its top: the head hits it, no landing)
+	local g = part("Ground", Vector3.new(60, 1, 60), Vector3.new(0, Y - 0.5, 0))
+	local t = part("First", Vector3.new(6, 1, 6), Vector3.new(10, Y + 6.5, 0))
+	part("Ceil", Vector3.new(60, 1, 60), Vector3.new(0, Y + 11.5, 0))
+	local m = map()
+	local r = plan(m, g, Vector3.new(4, Y, 0), t, Vector3.new(10, top(t), 0))
+	eq(r.reached, false, "no way")
+	eq(r.why and r.why.b and r.why.b.part, t, "the move onto First")
+	local text = Route.whyText(r.why) or ""
+	check(text:find('"First"', 1, true) ~= nil and text:find("head", 1, true) ~= nil, "says what: " .. text)
+	clear()
+	-- (a part 20 studs up: no move at all)
+	g = part("Ground", Vector3.new(60, 1, 60), Vector3.new(0, Y - 0.5, 0))
+	t = part("High", Vector3.new(6, 1, 6), Vector3.new(10, Y + 20.5, 0))
+	m = map()
+	r = plan(m, g, Vector3.new(4, Y, 0), t, Vector3.new(10, top(t), 0))
+	eq(r.reached, false, "no way up")
+	text = Route.whyText(r.why) or ""
+	check(text:find('"High" is 21.0 studs up', 1, true) ~= nil and text:find("no move", 1, true) ~= nil, "says what: " .. text)
 	clear()
 end
 

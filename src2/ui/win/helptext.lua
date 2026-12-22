@@ -225,7 +225,7 @@ local TOPICS = {
 		.. "On a phone it walks with the game's own movement instead of keys; tap the screen twice to stop it while it "
 		.. "plays. Its messages (Arrived, Stopped, No way found...) also show on the status line.\n\n"
 		.. "Then it plays the route with real key presses (W, A, S, D, Space), turning the camera smoothly, and records it "
-		.. "as a normal TAS, at normal speed even with the speed hack on. It stops to line up only before tight jumps.\n\n"
+		.. "as a normal TAS, at normal speed even with the speed hack on. It stops to line up only before tight jumps, and on poles it runs from each landing straight into the next jump.\n\n"
 		.. "Shift-lock wraps turn shift lock on and off by themselves. Knocked off the route or a missed landing: it plans "
 		.. "again from where the character is. A missed landing or a fall first goes back to where that move started "
 		.. "(the TAS keeps no failed try) and tries it again lined up; too many tries in a row and it stops.\n\nA spot more than 200 studs away is "

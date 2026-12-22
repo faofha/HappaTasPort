@@ -49,75 +49,64 @@ function CamPlan.yawOf(v)
 	return math.atan2(v.X, v.Z)
 end
 
--- ------------------------------------------------------------------------------------------------ 3.43: the spring
--- (the camera everywhere else: walking, the run-in, lining up, a jump's air steering without shift lock. The idea comes
--- from the FeinOS navigator (MIT licence): a hand on a mouse speeds up smoothly, slows down before the target and never
--- overshoots. Written here as a critically damped spring on the yaw, solved exactly for each frame (the same at 60 or 240
--- FPS), the error it pulls with softened past REACH (a 150 degree turn isn't pulled 2.5 x harder than a 60 degree one)
--- and its speed softly held under SPIN. The camera steers here (W / A / S / D go along it), so the sim (world/trajectory/sim)
--- and the pilot (world/auto/pilot) both turn with CamPlan.spring, frame by frame, from the same yaw and speed)
--- (The spring's shape (the error softened with tanh, the speed held under a cap with tanh) follows the FeinOS
--- navigator's camera turn, used under its licence:
---   MIT License. Copyright (c) 2025-2026 feinOS
---   Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
---   documentation files (the "Software"), to deal in the Software without restriction, including without limitation
---   the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
---   permit persons to whom the Software is furnished to do so, subject to the following conditions:
---   The above copyright notice and this permission notice shall be included in all copies or substantial portions of
---   the Software.
---   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO
---   THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
---   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
---   TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
---   SOFTWARE.)
--- (FeinOS's camera only looks (10, 1.2): here the camera steers, so it pulls harder: within 3 degrees after ~0.12 s
--- for a 10 degree turn, ~0.21 s for 30, ~0.38 s for 90, ~0.58 s for 180, at most ~390 - 490 degrees a second)
-CamPlan.RATE = 22 -- (1/s: how fast the spring pulls)
-CamPlan.REACH = 2.5 -- (radians: the error the pull counts at most, softly)
-CamPlan.SPIN = 9 -- (radians a second the camera turns at most, softly: ~515 degrees a second)
-CamPlan.REST = 1e-4 -- (radians and radians a second: closer and slower than this is on the target)
+-- ------------------------------------------------------------------------------------------------ 3.44: the stroke
+-- (the camera everywhere else: walking, the run-in, lining up, a jump's air steering without shift lock, turned the way a
+-- hand turns a mouse: each turn is one stroke with a bell-shaped speed (minimum jerk, as the sweeps above: it starts and
+-- stops smoothly, no fixed-speed plateau, never past the target), STROKE_MIN + STROKE_PER_DEG a degree long (90 degrees
+-- ~0.5 s, its peak ~340 degrees a second), 0 - JITTER longer at random. A turn starts only when the look is DEAD off and
+-- stops within DONE; a target that moves to the other side mid-stroke stops it, and the camera holds still HOLD s (no
+-- flip-flop). The camera steers here (W / A / S / D go along it), so the sim (world/trajectory/sim) and the pilot
+-- (world/auto/pilot) both turn with CamPlan.turn, frame by frame, from the same state: the random lengths come from a
+-- seed both take from the move (CamPlan.seedOf), so the played turn is the planned one)
+CamPlan.DEAD, CamPlan.DONE = math.rad(2), math.rad(0.3)
+CamPlan.STROKE_MIN, CamPlan.STROKE_PER_DEG = 0.15, 0.0055
+CamPlan.HOLD = 0.35
+CamPlan.JITTER = 0.08
 
-local function tanh(x)
-	if x > 20 then return 1 elseif x < -20 then return -1 end
-	local e = math.exp(2 * x)
-	return (e - 1) / (e + 1)
+-- a new turn state looking along yaw, still; seed: the random stroke lengths (1 .. 2^31 - 2)
+function CamPlan.newTurn(yaw, seed)
+	return { yaw = yaw or 0, turning = false, hold = 0, seed = seed or 12345, A0 = 0, D = 0, tS = 0, pPrev = 0 }
 end
 
--- a new spring state looking along yaw, still
-function CamPlan.newSpring(yaw) return { yaw = yaw or 0, spin = 0 } end
-
-CamPlan.STEP = 1 / 240 -- (a frame is worked out in steps this long at most, so 60 and 240 FPS turn alike)
-
--- one step of the spring
-local function springStep(st, targetYaw, dt)
-	local err = wrap(targetYaw - st.yaw)
-	if math.abs(err) < CamPlan.REST and math.abs(st.spin) < CamPlan.REST then
-		st.yaw, st.spin = targetYaw, 0
-		return st.yaw
-	end
-	-- (x: where the camera is seen from the target, softened; v: its speed. x(t) = (x0 + c t) e^(-w t), c = v0 + w x0)
-	local w = CamPlan.RATE
-	local x0 = -CamPlan.REACH * tanh(err / CamPlan.REACH)
-	local v0 = st.spin
-	local k = math.exp(-w * dt)
-	local c = v0 + w * x0
-	local x1 = (x0 + c * dt) * k
-	local v1 = (v0 - w * c * dt) * k
-	local turn = x1 - x0
-	local cap = CamPlan.SPIN * dt
-	if turn > cap then turn = cap elseif turn < -cap then turn = -cap end
-	-- (never past the target: a spring that started fast the other way could swing over it)
-	if (err > 0 and turn > err) or (err < 0 and turn < err) then turn, v1 = err, 0 end
-	st.yaw = wrap(st.yaw + turn)
-	st.spin = CamPlan.SPIN * tanh(v1 / CamPlan.SPIN)
-	return st.yaw
+-- a move's seed: from its takeoff, so the planner and the follower draw the same stroke lengths
+function CamPlan.seedOf(p)
+	if not p then return 12345 end
+	local n = math.floor(math.abs(p.X) * 7919 + math.abs(p.Y) * 31 + math.abs(p.Z) * 104729) % 2147483646
+	return n + 1
 end
 
--- one frame (dt s) of the spring toward targetYaw: changes st (yaw, spin), returns the new yaw
-function CamPlan.spring(st, targetYaw, dt)
+local function rand(st)
+	st.seed = (st.seed * 16807) % 2147483647
+	return st.seed / 2147483647
+end
+
+local function begin(st, ang)
+	st.A0 = ang
+	st.D = math.max(CamPlan.STROKE_MIN, CamPlan.STROKE_PER_DEG * math.abs(math.deg(ang))) * (1 + CamPlan.JITTER * rand(st))
+	st.tS, st.pPrev = 0, 0
+end
+
+-- one frame (dt s) of the camera toward targetYaw (exact: lined up to within DONE, no dead zone): changes st, returns
+-- the new yaw
+function CamPlan.turn(st, targetYaw, dt, exact)
 	if not targetYaw or not dt or dt <= 0 then return st.yaw end
-	local k = math.max(1, math.ceil(dt / CamPlan.STEP - 1e-6))
-	for _ = 1, k do springStep(st, targetYaw, dt / k) end
+	local ang = wrap(targetYaw - st.yaw)
+	if st.turning then
+		if math.abs(ang) < CamPlan.DONE then st.turning = false return st.yaw end
+		if ang * st.A0 < 0 then st.turning, st.hold = false, CamPlan.HOLD return st.yaw end
+		if st.tS >= st.D then begin(st, ang) end -- (the stroke ended short: one more, from here)
+	else
+		if st.hold > 0 then st.hold = st.hold - dt return st.yaw end
+		if math.abs(ang) < (exact and CamPlan.DONE or CamPlan.DEAD) then return st.yaw end
+		st.turning = true
+		begin(st, ang)
+	end
+	st.tS = st.tS + dt
+	local p = shape(math.min(1, st.tS / st.D))
+	local step = st.A0 * (p - st.pPrev)
+	st.pPrev = p
+	if math.abs(step) > math.abs(ang) then step = ang end
+	st.yaw = wrap(st.yaw + step)
 	return st.yaw
 end
 

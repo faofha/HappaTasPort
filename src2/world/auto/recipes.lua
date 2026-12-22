@@ -3,8 +3,8 @@
 --  move is a short timed script of keys (world/trajectory/sim's input.script): when Space is pressed, which way the
 --  character walks, when W is let go. Recipes.plain lists the variations of a jump or fall between two floors, in the
 --  order they are tried: the takeoff nearest the landing, farther back (a small landing a full-speed jump flies past),
---  1.5 and 3 studs to each side along the edge, a standing jump, a late jump off the edge (coyote time: a slab over
---  the edge), letting go of W in the air (short hops). Recipes.find runs them in the sim until one lands; the route
+--  1.5 and 3 studs to each side along the edge, letting go of W in the air (short hops; 3.44: before the standing
+--  jump, which stops), a standing jump, a late jump off the edge (coyote time: a slab over the edge). Recipes.find runs them in the sim until one lands; the route
 --  keeps its script, which the follower will play. A jump of the finished route is tight when it misses from a takeoff
 --  nudged half a stud (Recipes.tighten): the follower lines up before those only.
 --  recipe = { name, p (takeoff on step.from), aim (the landing aimed at), run (a running start), script }
@@ -69,9 +69,11 @@ function Recipes.plain(step, body)
 		if flat(p - step.p).Magnitude >= 0.25 then add("side", p, Floors.nearest(b, p, M.EDGE), { when = "wall ceiling over" }) end
 	end
 	if jump then
+		-- (3.44: a running jump that lets go of W in the air before a standing one: it keeps moving, so the follower can
+		-- run from one pole into the next jump without stopping, as a player does)
+		for _, t in ipairs(Recipes.LET_GO) do add("let" .. t, step.p, step.q, { letGo = t, when = "over ceiling" }) end
 		add("stand", step.p, step.q, { stand = true, when = "over ceiling" })
 		for _, t in ipairs(Recipes.LATE) do add("late" .. t, step.p, step.q, { late = t, when = "short ceiling wall" }) end
-		for _, t in ipairs(Recipes.LET_GO) do add("let" .. t, step.p, step.q, { letGo = t, when = "over ceiling" }) end
 	end
 	return list
 end
@@ -82,6 +84,22 @@ function Recipes.run(step, r, body, world, slice)
 	local a, b = step.from, step.to
 	local ground = body.ground or 3
 	local st = table.clone(body)
+	-- (3.44: from the character as it is now, climbing: its own position, speed and state, nothing put back on a floor)
+	if r.fromNow then
+		st.camSeed = CamPlan.seedOf(r.p)
+		local pts, info = Sim.run(st, { script = r.script }, world, { time = r.span or Recipes.CLIMB_MAX, every = 1 / 60, slice = slice })
+		Recipes.last, Recipes.lastT = pts, os.clock()
+		for i = 2, #pts do
+			local pt = pts[i]
+			if Floors.inside(b, pt, 0) and math.abs(pt.Y - (Floors.heightAt(b, pt.X, pt.Z) + ground)) <= M.LAND_TOLERANCE then
+				local out = table.create(i)
+				out.t = {}
+				for k = 1, i do out[k] = pts[k]; out.t[k] = pts.t[k] end
+				return out, true, info
+			end
+		end
+		return nil, false, info
+	end
 	st.pos = r.p + Vector3.new(0, ground, 0)
 	st.vel = r.run and r.dir * (body.walkSpeed or 16) or Vector3.zero
 	st.cf = CFrame.lookAt(Vector3.zero, r.dir)
@@ -89,6 +107,7 @@ function Recipes.run(step, r, body, world, slice)
 	st.state, st.timer, st.climb, st.slopeHold, st.spin = "Running", nil, nil, nil, 0
 	st.floorNormal = a.normal
 	st.autoRotate = r.name ~= "squeeze" -- (3.41: a squeeze is shift lock: the body faces the camera)
+	st.camSeed = CamPlan.seedOf(r.p) -- (3.44: the camera's stroke lengths, as the follower draws them)
 	-- (a takeoff where the body would stand inside something: the sim's casts don't see what they start in)
 	if world.overlap then
 		local box = body.box or Vector3.new(2, 2, 1)
@@ -660,6 +679,8 @@ function Recipes.find(step, body, world, slice, list, sense)
 		return nil
 	end
 	local pts = try(list)
+	-- (3.44: how the plain tries missed and what was hit, for "No way found"'s reason)
+	step.miss, step.missPart = miss, blocker
 	if not pts and round and not blocker then blocker = sense.blocker end
 	-- (techniques only when nothing plain worked and something was in the way: going round it)
 	if not pts and sense and sense.kind == "blocked" and blocker == sense.blocker then
@@ -698,6 +719,45 @@ function Recipes.find(step, body, world, slice, list, sense)
 	end
 	step.sims = sims
 	return pts
+end
+
+-- (3.44, flow) a jump or fall whose landing floor the next move takes off from (a running one, no shift lock): its
+-- camera turns toward that move FLOW_LOOK s before the landing, the keys still going its own way, so the follower lands
+-- looking along the next move and runs straight into it. Kept only when the sim still lands it (one sim each)
+Recipes.FLOW_LOOK = 0.35
+Recipes.FLOW_MIN = math.rad(2) -- (a next move this close to the jump's own way needs no turn)
+function Recipes.flow(steps, body, world, slice)
+	for i = 1, #steps - 1 do
+		local a, b = steps[i], steps[i + 1]
+		local ra = a.recipes and a.recipes[a.index or 1]
+		local rb = b.recipes and b.recipes[b.index or 1]
+		if ra and rb and (a.kind == "jump" or a.kind == "fall") and b.kind ~= "walk" and b.from == a.to and rb.run
+			and not rb.squeeze and not ra.technique and ra.script and rb.dir then
+			local plain = true
+			for _, sg in ipairs(ra.script) do
+				if sg.face or sg.cam or sg.toward or sg.hop or sg.drop or sg.look then plain = false end
+			end
+			for _, sg in ipairs(rb.script or {}) do if sg.face or sg.side then plain = false end end
+			local last = ra.script[#ra.script]
+			local way = last.move or ra.dir
+			if plain and way and flat(way).Magnitude > 1e-6 then
+				local cos = math.clamp(flat(way).Unit:Dot(flat(rb.dir).Unit), -1, 1)
+				if math.acos(cos) > Recipes.FLOW_MIN then
+					local script = table.clone(ra.script)
+					script[#script + 1] = { t = math.max(last.t + 1e-3, (a.time or 0) - Recipes.FLOW_LOOK), move = last.move,
+						look = flat(rb.dir).Unit }
+					local r2 = table.clone(ra)
+					r2.script = script
+					local pts = Recipes.run(a, r2, body, world, slice)
+					if pts then
+						a.recipes = table.clone(a.recipes)
+						a.recipes[a.index or 1] = r2
+						a.script, a.points, a.flowLook = script, pts, true
+					end
+				end
+			end
+		end
+	end
 end
 
 -- marks the route's jumps tight or not: tight when the recipe used misses from a takeoff nudged SLOP studs back or to
