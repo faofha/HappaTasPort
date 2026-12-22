@@ -149,6 +149,16 @@ function Classic:wire()
 	self.offs[#self.offs + 1] = E.bus:on("autoStatus", function(text) b["MainMenu.AutoFrame.Status"].Text = tostring(text or "") end)
 	-- (3.42) the pathfinder's debug rows under its status: copies of the status label, 5 times a second while shown
 	self.autoRows = {}
+	-- (3.45) Copy report, placed under the debug rows by autoDebug: the last plan as text on the clipboard
+	do
+		local c = b["MainMenu.AutoFrame.Clear"]:Clone()
+		c.Name = "CopyReport"
+		c.Text = "Copy report"
+		c.Position = UDim2.new(0, 20, 0, 166 + 6 * 19 + 8)
+		c.Parent = b["MainMenu.AutoFrame"]
+		self.autoCopy = c
+		life:connect(c.MouseButton1Click, function() if E.auto then E.auto:copyReport() end end)
+	end
 	local rs = Env.svc("RunService")
 	if rs then
 		local acc = 0
@@ -220,6 +230,12 @@ function Classic:autoDebug()
 		l.Text = tostring(r[1]) .. ": " .. tostring(r[2])
 	end
 	for i = #rows + 1, #self.autoRows do self.autoRows[i].Text = "" end
+	-- (3.44) under the rows: Copy report, the last plan as text on the clipboard (AutoComplete:copyReport)
+	if self.autoCopy then
+		local n = math.max(#rows, #self.autoRows)
+		self.autoCopy.Position = UDim2.new(0, 20, 0, 166 + n * 19 + 8)
+		frame.CanvasSize = UDim2.new(0, 0, 0, 166 + n * 19 + 8 + 40)
+	end
 end
 
 -- 3.42: it fades in and out; a message with a key stays (joined with the other kept ones) until statusClear(key),

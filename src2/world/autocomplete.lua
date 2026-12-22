@@ -21,6 +21,7 @@ local Danger = import("world/auto/danger")
 local Squeeze = import("world/auto/squeeze")
 local Recipes = import("world/auto/recipes")
 local Sense = import("world/trajectory/sense")
+local CONFIG = import("config")
 
 local AutoComplete = { name = "autocomplete", order = 71 }
 AutoComplete.__index = AutoComplete
@@ -281,9 +282,11 @@ function AutoComplete:plan(status)
 	-- ray starts there; before, one ray straight down from the root missed every part the root wasn't over)
 	local box = body.box or Vector3.new(2, 2, 1)
 	local startFloor, startY = map:floorStanding(hrp.CFrame, box, (body.ground or 3) - box.Y / 2, body.ground, Sense)
+	local how = startFloor and "standing rays" or nil
 	if not startFloor then
 		startFloor = map:floorUnder(root, (body.ground or 3) + 4)
 		startY = startFloor and Floors.heightAt(startFloor, root.X, root.Z)
+		how = startFloor and "one ray down" or nil
 	end
 	-- (3.44: climbing a truss or a ladder: the route starts on its top, after a first move that climbs on from where the
 	-- character is, simmed from its real climbing state)
@@ -301,6 +304,9 @@ function AutoComplete:plan(status)
 				span = Recipes.CLIMB_MAX, script = { { t = 0, toward = mid } } }
 		end
 	end
+	-- (3.45: kept for the plan report, AutoComplete:report)
+	self.lastPlan = { map = map, root = root, look = hrp.CFrame.LookVector, body = body, target = self.target, start = startFloor,
+		how = climbStep and "climbing" or how or "none", time = os.clock() }
 	if not startFloor then
 		self:setStatus(body.climb and "Can't find the top of what you're climbing" or "Not standing on a part")
 		return false
@@ -340,6 +346,7 @@ function AutoComplete:plan(status)
 			end
 		end
 		if not goalFloor then return nil end
+		self.lastPlan.goal = goalFloor
 		-- (a piece: to the scanned floor's point closest to the target)
 		local goalPos = final and target or Floors.nearest(goalFloor, target, 0)
 		local world = E.trajectory:world()
@@ -357,6 +364,7 @@ function AutoComplete:plan(status)
 		end
 		local search = Route.new(map, startFloor, startPos, goalFloor, goalPos, body, world, opts)
 		self.search = search
+		self.lastPlan.search = search
 		search:run(slice)
 		-- (3.41: no way: the blocked moves that would get closest, tried as squeezes past the poles, then the search again)
 		local tries = 0
@@ -835,6 +843,79 @@ function AutoComplete:clear()
 	self.fails = {}
 	self:undraw(false)
 	self:setStatus("")
+end
+
+-- ------------------------------------------------------------------------------------------------ plan report
+-- (3.45) the last plan as text, for the Pathfinder tab's Copy report: the character, the target, the start and goal
+-- floors, the result and why, the moves that failed, and the parts in the scanned box nearest the line from the
+-- character to the target (name, class, shape, size, position, rotation, CanCollide), enough to build the place again
+-- in a test
+AutoComplete.REPORT_PARTS = 120
+local function v3(v) return string.format("%.2f,%.2f,%.2f", v.X, v.Y, v.Z) end
+local function partLine(p)
+	local ok, line = pcall(function()
+		local rx, ry, rz = p.CFrame:ToOrientation()
+		local shape = p:IsA("Part") and tostring(p.Shape.Name) or "-"
+		return string.format("%s|%s|%s|size %s|pos %s|rot %.1f,%.1f,%.1f|collide %s|parent %s", p.Name, p.ClassName, shape,
+			v3(p.Size), v3(p.Position), math.deg(rx), math.deg(ry), math.deg(rz), tostring(p.CanCollide),
+			p.Parent and p.Parent.Name or "-")
+	end)
+	return ok and line or tostring(p)
+end
+
+function AutoComplete:report()
+	local lp = self.lastPlan
+	if not lp then return nil end
+	local out = {}
+	local function add(...) out[#out + 1] = table.concat({ ... }, " ") end
+	local placeId = 0
+	pcall(function() placeId = game.PlaceId end)
+	add("TASpectrum", tostring(CONFIG.VERSION), "plan report, place", tostring(placeId))
+	local b = lp.body or {}
+	add("root", v3(lp.root), "look", v3(lp.look), "state", tostring(b.state), "climb", tostring(b.climb ~= nil))
+	add("ground", tostring(b.ground), "box", b.box and v3(b.box) or "-", "walk", tostring(b.walkSpeed), "jump",
+		tostring(b.jumpSpeed), "gravity", tostring(b.gravity), "maxSlope", tostring(b.maxSlope))
+	add("target", lp.target and v3(lp.target) or "-")
+	add("start", lp.start and partLine(lp.start.part) or "none", "found by", tostring(lp.how))
+	add("goal", lp.goal and partLine(lp.goal.part) or "none")
+	add("status", tostring(self.status))
+	local search = lp.search
+	local fails = search and search.fails or {}
+	add("fails", tostring(#fails), "sims", tostring(search and search.sims or 0))
+	for i = 1, math.min(#fails, 40) do
+		local f = fails[i]
+		add(" ", f.a and f.a.part and f.a.part.Name or "?", "->", f.b and f.b.part and f.b.part.Name or "?", tostring(f.kind),
+			tostring(f.miss), f.part and f.part.Name or "")
+	end
+	-- (the parts in the scanned box, nearest the line first)
+	local parts = {}
+	local seen = {}
+	for part in pairs(lp.map and lp.map.byPart or {}) do
+		if typeof(part) == "Instance" and not seen[part] then seen[part] = true; parts[#parts + 1] = part end
+	end
+	local a, t = lp.root, lp.target or lp.root
+	local ab = t - a
+	local function dist(p)
+		local ok, d = pcall(function()
+			local k = ab.Magnitude > 1e-6 and math.clamp((p.Position - a):Dot(ab) / ab:Dot(ab), 0, 1) or 0
+			return (p.Position - (a + ab * k)).Magnitude
+		end)
+		return ok and d or math.huge
+	end
+	table.sort(parts, function(x, y) return dist(x) < dist(y) end)
+	add("parts", tostring(#parts), "(nearest " .. AutoComplete.REPORT_PARTS .. ")")
+	for i = 1, math.min(#parts, AutoComplete.REPORT_PARTS) do add(" ", partLine(parts[i])) end
+	return table.concat(out, "\n")
+end
+
+-- copies the report: the clipboard of the executor (setclipboard)
+function AutoComplete:copyReport()
+	local text = self:report()
+	if not text then self:setStatus("Nothing planned yet: press Start first") return false end
+	if not Env.setclipboard then self:setStatus("This executor can't copy to the clipboard") return false end
+	local ok = pcall(Env.setclipboard, text)
+	self:setStatus(ok and "Plan report copied" or "Couldn't copy the plan report")
+	return ok
 end
 
 -- ------------------------------------------------------------------------------------------------ debug rows
