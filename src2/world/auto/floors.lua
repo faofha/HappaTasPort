@@ -327,17 +327,56 @@ function Map:findLadders()
 	return list
 end
 
--- the floor of the part a ray straight down from pos hits within `below` studs (nil: none, or not a floor)
-function Map:floorUnder(pos, below)
-	local r = workspace:Raycast(pos, Vector3.new(0, -below, 0), self.ray)
-	if not r then return nil end
-	local f = self.byPart[r.Instance]
+-- the floor a part makes (nil: not a floor). (The part stood on counts even when it looks deadly: the character is
+-- on it already)
+function Map:floorOf(part)
+	if not part then return nil end
+	local f = self.byPart[part]
 	if f == nil then
-		f = Floors.of(r.Instance, self.maxSlope) or false
-		self.byPart[r.Instance] = f
+		f = Floors.of(part, self.maxSlope) or false
+		self.byPart[part] = f
 		if f then self:add(f) end
 	end
 	return f or nil
+end
+
+-- the floor of the part a ray straight down from pos hits within `below` studs (nil: none, or not a floor)
+function Map:floorUnder(pos, below)
+	local r = workspace:Raycast(pos, Vector3.new(0, -below, 0), self.ray)
+	return r and self:floorOf(r.Instance)
+end
+
+-- (3.44) the floor the character stands on, found as Roblox's humanoid finds it: the standing rays (Sense.floor: 5 along
+-- the torso's front-back line, then its 4 corners) from the root. With the root past a part's edge the middle ray
+-- misses but a corner still holds the character up, so that part is the floor. Hits that aren't floors (a
+-- slope too steep) are skipped. -> floor, the sensor's floor height (nil: no ray found a floor)
+function Map:floorStanding(cf, torso, legs, hip, sense)
+	local tried = {}
+	local world = { ray = function(o, d)
+		local r = workspace:Raycast(o, d, self.ray)
+		if not r then return nil end
+		return { pos = r.Position, normal = r.Normal, part = r.Instance }
+	end }
+	local f = sense.floor(world, cf.Position, cf, torso, 1, true, 0, 0, nil, legs, hip)
+	if f.found then
+		local fl = self:floorOf(f.part)
+		if fl then return fl, f.y end
+		tried[f.part] = true
+	end
+	-- (the sensor's own pick isn't a floor: any other part its rays hit that is)
+	local rays = sense.floorRays(cf, cf.Position, torso, 1)
+	local down = Vector3.new(0, -sense.rayLength(1, true, 0, legs, hip), 0)
+	for _, list in ipairs({ rays.round1, rays.round2 }) do
+		for _, o in ipairs(list) do
+			local h = world.ray(o, down)
+			if h and not tried[h.part] then
+				tried[h.part] = true
+				local fl = self:floorOf(h.part)
+				if fl then return fl, h.pos.Y end
+			end
+		end
+	end
+	return nil
 end
 
 return Floors

@@ -196,6 +196,8 @@ end
 
 -- (planning kept slow: almost no work a frame)
 local AC = __T3("world/autocomplete")
+local Floors = __T3("world/auto/floors")
+local Sense = __T3("world/trajectory/sense")
 local function slowPlan()
 	E.auto.target = gridFar
 	putHome()
@@ -506,6 +508,75 @@ do
 	eq(d:isKiller(p), false, "not a killer yet")
 	d:mark(p)
 	eq(d:isKiller(p), true, "marked")
+end
+
+section("starting on a part's edge: the standing rays find the floor (3.44)")
+do
+	E.auto:clear()
+	E.auto.target = farTop
+	local g = E.trajectory:start(false).ground
+	-- (the root 0.5 past Home's edge: its 5 middle rays miss, the corner rays 0.8 to the side still hit Home, as a
+	-- character held up on an edge live)
+	for _, x in ipairs({ 4.5, -4.5 }) do
+		E.char.hrp.CFrame = CFrame.new(x, Y + 0.5 + g, 0)
+		E.char.hrp.AssemblyLinearVelocity = Vector3.zero
+		local map = Floors.Map.new({ E.char.model }, 89)
+		eq(map:floorUnder(E.char.hrp.Position, g + 4), nil, "x = " .. x .. ": one ray down from the root misses (the old check)")
+		local f = map:floorStanding(E.char.hrp.CFrame, E.trajectory:start(false).box, g - 1, g, Sense)
+		eq(f and f.part, home, "x = " .. x .. ": the standing rays find Home")
+		local ok = E.auto:start()
+		eq(ok, true, "x = " .. x .. ": started")
+		check(E.auto.status ~= "Not standing on a part", "x = " .. x .. ": status " .. tostring(E.auto.status))
+		local n = 0
+		while E.auto.planning and n < 600 do M.step(1 / 60); n = n + 1 end
+		eq(E.auto.route and E.auto.route.reached, true, "x = " .. x .. ": the route reaches the target")
+		local first = E.auto.route and E.auto.route.steps and E.auto.route.steps[1]
+		check(first ~= nil, "x = " .. x .. ": a first step (" .. tostring(first and first.kind) .. ")")
+		E.auto:stopRun("Stopped")
+		E.modes:request("idle")
+		M.steps(2)
+	end
+	putHome()
+end
+
+section("starting while climbing a truss (3.44)")
+do
+	E.auto:clear()
+	local Y2 = 520
+	local ground = part("ClimbGround", Vector3.new(40, 1, 40), Vector3.new(0, Y2, 0))
+	local truss = Instance.new("TrussPart")
+	truss.Name, truss.Anchored, truss.Size, truss.Position = "ClimbTruss", true, Vector3.new(2, 16, 2), Vector3.new(0, Y2 + 8.5, 0)
+	truss.Parent = folder
+	local ledge = part("ClimbLedge", Vector3.new(6, 1, 6), Vector3.new(7, Y2 + 16, 0))
+	E.auto.target = Vector3.new(7, Y2 + 16.5, 0)
+	-- (halfway up the truss's +Z face, facing it, in the Climbing state)
+	E.char.hrp.CFrame = CFrame.new(0, Y2 + 8, 1.6)
+	E.char.hrp.AssemblyLinearVelocity = Vector3.zero
+	E.char.hum:ChangeState(Enum.HumanoidStateType.Climbing)
+	local body = E.trajectory:start(false)
+	check(body.climb ~= nil and body.climb.part == truss, "the start sees the truss it climbs")
+	local ok = E.auto:start()
+	eq(ok, true, "started")
+	check(E.auto.status ~= "Not standing on a part", "status " .. tostring(E.auto.status))
+	local n = 0
+	while E.auto.planning and n < 900 do M.step(1 / 60); n = n + 1 end
+	local route = E.auto.route
+	local first = route and route.steps[1]
+	eq(first and first.kind, "climb", "the first move climbs on")
+	eq(first and first.climbing, true, "from where the character is")
+	check(first and first.points and #first.points > 1, "its sim points (" .. tostring(first and first.points and #first.points) .. ")")
+	local fromTop = first and first.points and first.points[#first.points]
+	check(fromTop and fromTop.Y > Y2 + 16.5 + 2, "the climb ends on the truss's top (" .. tostring(fromTop) .. ")")
+	eq(route and route.reached, true, "and the route goes on to the ledge (" .. tostring(E.auto.status) .. ")")
+	M.step(1 / 60)
+	local ph = E.auto.drive and E.auto.drive.phase
+	check(ph == "script" or ph == "air", "the follower plays the climb's keys straight away, no walk or line-up first (" .. tostring(ph) .. ")")
+	E.auto:stopRun("Stopped")
+	E.modes:request("idle")
+	M.steps(2)
+	for _, x in ipairs({ ground, truss, ledge }) do x:Destroy() end
+	putHome()
+	M.steps(2)
 end
 
 section("no target / no floor")

@@ -117,7 +117,7 @@ do
 	for i = 2, #pts2 do
 		if pts2.t[i] > 0.42 and pts2.t[i] < 0.5 and pts2[i].X < pts2[i - 1].X - 1e-3 then back = true end
 	end
-	check(not back, "a way straight behind after a pause: no walking backwards, it turns round first")
+	check(back, "3.44: a way straight behind after a pause: S at once while the camera strokes round (a script's keys are any of the 8)")
 	clear()
 end
 

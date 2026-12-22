@@ -106,16 +106,18 @@ do
 	local before = cam.CFrame
 	local dist0 = (cam.CFrame.Position - pivot).Magnitude
 	local pitch0 = cam.CFrame.LookVector.Y
-	-- (3.43: the turn is CamPlan.spring's, frame by frame, from the camera's yaw: a soft start, no overshoot)
-	local sp = CamPlan.newSpring(CamPlan.yawOf(cam.CFrame.LookVector))
-	p:turn(Vector3.new(-1, 0, 0), 1 / 60, pivot)
+	-- (3.44: the turn is CamPlan.turn's stroke, frame by frame, from the camera's yaw: a soft start, no overshoot)
+	local sp = CamPlan.newTurn(CamPlan.yawOf(cam.CFrame.LookVector), 12345)
+	p:turn(Vector3.new(-1, 0, 0), 1 / 60, pivot, false, false, 12345)
 	local y0 = CamPlan.yawOf(Vector3.new(0, 0, -1))
-	local want1 = math.deg((CamPlan.spring(sp, CamPlan.yawOf(Vector3.new(-1, 0, 0)), 1 / 60) - y0 + math.pi) % (2 * math.pi) - math.pi)
-	near(yaw(), want1, 1e-3, "the first frame is the spring's (" .. yaw() .. ")")
+	local want1 = math.deg((CamPlan.turn(sp, CamPlan.yawOf(Vector3.new(-1, 0, 0)), 1 / 60) - y0 + math.pi) % (2 * math.pi) - math.pi)
+	near(yaw(), want1, 1e-3, "the first frame is the stroke's (" .. yaw() .. ")")
 	check(yaw() > 0 and yaw() < 6, "a soft start: less than 3.42's flat 6 degrees")
 	near((cam.CFrame.Position - pivot).Magnitude, dist0, 1e-4, "same distance")
 	near(cam.CFrame.LookVector.Y, pitch0, 1e-6, "same pitch")
 	near(cam.CFrame.UpVector:Dot(Vector3.yAxis), before.UpVector:Dot(Vector3.yAxis), 1e-6, "no roll")
+	local rmb = M.inputLog[#M.inputLog]
+	check(p.rmb == true, "the right mouse button is held while it turns")
 	local last, mono, over, top = yaw(), true, false, 0
 	for _ = 1, 90 do
 		p:turn(Vector3.new(-1, 0, 0), 1 / 60, pivot)
@@ -125,26 +127,22 @@ do
 		top = math.max(top, (y - last) * 60)
 		last = y
 	end
-	near(yaw(), 90, 1e-3, "gets there in 1.5 s")
+	near(yaw(), 90, math.deg(CamPlan.DONE), "gets there in 1.5 s")
 	check(mono, "never turns back")
 	check(not over, "no overshoot")
-	check(top <= math.deg(CamPlan.SPIN) + 1e-6 and top > 180, "a hand's speed at most (" .. top .. " degrees a second)")
-	setCam(0)
-	local q = Pilot.new(E)
-	for _ = 1, 24 do q:turn(Vector3.new(-1, 0, 0), 1 / 240, pivot) end
-	local y240 = yaw()
-	setCam(0)
-	q = Pilot.new(E)
-	for _ = 1, 6 do q:turn(Vector3.new(-1, 0, 0), 1 / 60, pivot) end
-	near(yaw(), y240, 1e-4, "the same turn at 60 and 240 FPS (" .. yaw() .. ", " .. y240 .. ")")
+	check(top < 360 and top > 150, "a hand's speed (" .. top .. " degrees a second at most)")
+	check(p.rmb ~= true, "the right mouse button let go once there")
 	setCam(0)
 	local look = CFrame.Angles(0, math.rad(4), 0):VectorToWorldSpace(Vector3.new(0, 0, -1))
+	local q = Pilot.new(E)
 	for _ = 1, 60 do q:turn(look, 1 / 60, pivot) end
-	near(yaw(), 4, 1e-3, "no overshoot: stops on the look")
-	-- (a camera the user moved: the spring starts again from still there)
+	near(yaw(), 4, math.deg(CamPlan.DONE), "no overshoot: stops on the look")
+	-- (a camera the user moved: the stroke starts again from there)
 	setCam(math.rad(-30))
 	q:turn(Vector3.new(-1, 0, 0), 1 / 60, pivot)
-	check(yaw() > -30 and yaw() < -24, "turned by the user: from still again (" .. yaw() .. ")")
+	check(yaw() > -30 and yaw() < -24, "turned by the user: a new stroke from there (" .. yaw() .. ")")
+	q:releaseAll()
+	p:releaseAll()
 	setCam(0)
 	p:turn(Vector3.new(-1, 0, 0), 1 / 60, pivot, true)
 	near(yaw(), 90, 1e-3, "3.35, a wallhop's flick: all 90 degrees in one frame")

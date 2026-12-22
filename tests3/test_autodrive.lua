@@ -2,7 +2,7 @@
 -- TASpectrum 3.24, Auto Complete step 3: the follower's decisions (world/auto/drive): walking to each takeoff, lining
 -- up only before tight moves, playing each move's recipe script (keys, Space, shift lock), landing, drift, stuck
 -- (headless; the character is a small model: 16 studs/s walks, the jump's speed, gravity, the camera turning
--- with the pilot's spring, the keys along the camera)
+-- with the pilot's strokes, the keys along the camera)
 -- ================================================================================================
 check(boot(30), "boots")
 local E = getgenv().__TASpectrum_T.engine
@@ -62,14 +62,15 @@ local function trussNear(c)
 end
 -- one frame: the drive's command moves the model
 local function stepChar(c, cmd, dt)
-	-- (the camera turns towards cmd.look as the pilot turns it (3.43: CamPlan.spring; a snap all the way); the keys go
+	-- (the camera turns towards cmd.look as the pilot turns it (3.44: CamPlan.turn; a snap all the way); the keys go
 	-- along the camera, as in Roblox with or without shift lock)
 	if cmd.look then
 		local want = flat(cmd.look)
 		if want.Magnitude > 1e-6 then
-			c.cam = c.cam or CamPlan.newSpring(CamPlan.yawOf(c.look))
+			c.cam = c.cam or CamPlan.newTurn(CamPlan.yawOf(c.look))
 			c.cam.yaw = CamPlan.yawOf(c.look)
-			if cmd.snap then c.cam.yaw, c.cam.spin = CamPlan.yawOf(want), 0 else CamPlan.spring(c.cam, CamPlan.yawOf(want), dt) end
+			if cmd.camSeed then c.cam = CamPlan.newTurn(c.cam.yaw, cmd.camSeed) end
+			if cmd.snap then c.cam.yaw, c.cam.turning = CamPlan.yawOf(want), false else CamPlan.turn(c.cam, CamPlan.yawOf(want), dt, cmd.exact) end
 			c.look = CamPlan.dir(c.cam.yaw)
 		end
 	end

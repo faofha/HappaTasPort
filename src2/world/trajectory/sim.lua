@@ -23,7 +23,8 @@
 --              from the start, ascending, the first 0), move? (as above; none: no keys), toward? (a point: the move is
 --              the flat direction to it, worked out each frame), tap? (Space pressed at the segment's start), jump?
 --              (Space held through the segment), face? (shift lock: the body faces this flat direction), pass?,
---              along? (3.43: a corner: the segment starts once the body passed `pass` along `along`, see Sim.passed) };
+--              along? (3.43: a corner: the segment starts once the body passed `pass` along `along`, see Sim.passed),
+--              look? (3.44: no shift lock: the camera turns toward this flat direction, the keys still go the way) };
 --              the segment is picked at each frame's start
 --    info = { jumped, cut, look, wall? (a wall stopped the body), wallPart?, climbed? (a truss was grabbed), ceiling?
 --             (the head hit something) }
@@ -63,7 +64,7 @@ Sim.CLIMB_DELAY, Sim.CLIMB_K, Sim.CLIMB_OVER = 0, 0.7, 2.4
 -- tower behind. Sense.ladderTop is the last ray that hit, up to a ray's spacing under the rung's top: half of it added)
 Sim.PLAIN_OVER = 2.0
 -- a script's walk the way the follower can make it (Auto Complete): without shift lock the camera turns toward the way
--- with CamPlan.spring (3.43; before, at most SCRIPT_TURN a second) and the walk is the nearest of the 8 W / A / S / D
+-- with CamPlan.turn (3.44's strokes; before, at most SCRIPT_TURN a second) and the walk is the nearest of the 8 W / A / S / D
 -- directions around it; with shift lock (`face`) the 8 directions around the facing, switched at once like keys
 Sim.SCRIPT_TURN = math.rad(360)
 -- the W / A / S / D held to walk along dir (flat) with shift lock facing face: the nearest of the 8 key directions
@@ -269,11 +270,10 @@ function Sim.run(st, input, world, opts)
 	local spin, turnE = turning and (st.spin or 0) or 0, 0
 	local script, segI = input.script, 1
 	local segShift = 0 -- (3.35: how much later than planned the last wallhop turn came)
-	-- (3.43: the camera's yaw and turning speed (CamPlan.spring): st.cam = { yaw, spin } where the follower's camera is;
-	-- none: it looks along the script's first way at the start, still)
-	local camSp = CamPlan.newSpring(st.cam and st.cam.yaw or 0)
-	if st.cam then camSp.spin = st.cam.spin or 0 end
-	local camFresh = st.cam == nil
+	-- (3.44: the camera's turn (CamPlan.turn): it looks along the script's first way at the start, still; st.camSeed: the
+	-- seed of its stroke lengths, the follower's (CamPlan.seedOf the takeoff))
+	local camSp = CamPlan.newTurn(0, st.camSeed)
+	local camFresh = true
 	local firstMove = input.move
 	if script and script[1] then firstMove = script[1].face or script[1].move end
 	if st.autoRotate ~= false and not st.cf and firstMove and flat(firstMove).Magnitude > 1e-6 then
@@ -446,23 +446,32 @@ function Sim.run(st, input, world, opts)
 						local w, a, s, d = Sim.keysFor(m, fc)
 						m = Sim.keyDir(w, a, s, d, fc)
 					else
-						-- (3.43: no shift lock: the camera turns toward the way with CamPlan.spring, as the pilot turns it, and
+						-- (3.43: no shift lock: the camera turns toward the way with CamPlan.turn, as the pilot turns it, and
 						-- the keys are the nearest of the 8 around it. The keys are picked from where the camera was at the
 						-- frame's start, the walk goes along them around where it turned to: the follower decides before the
 						-- pilot turns, Roblox moves with both)
 						local before = camSp.yaw
-						if camFresh then before, camSp.yaw, camSp.spin, camFresh = yawOf2(m), yawOf2(m), 0, false end
-						local w, a, s, d = Sim.walkKeys(m, CamPlan.dir(before))
-						m = Sim.keyDir(w, a, s, d, CamPlan.dir(CamPlan.spring(camSp, yawOf2(m), n * h)))
+						if camFresh then before, camSp.yaw, camFresh = yawOf2(m), yawOf2(m), false end
+						-- (3.44: a segment with `look`: the camera turns there (the next move's way, before landing) while the
+						-- keys still go the segment's way around it, any of the 8)
+						local lk = seg.look and CamPlan.yawOf(seg.look)
+						local w, a, s, d
+						-- (lk: the camera turns there, the keys still go the way)
+						-- (3.44: any of the 8 in a script, S too: the camera's strokes take ~0.5 s a quarter turn, and a move's way
+						-- behind it (a wrap's first corner) waited with no keys while the body lost its speed)
+						w, a, s, d = Sim.camKeys(m, CamPlan.dir(before))
+						m = Sim.keyDir(w, a, s, d, CamPlan.dir(CamPlan.turn(camSp, lk or yawOf2(m), n * h)))
 					end
 				else
 					m = nil
 					-- (no keys: the follower looks where it looks; a turn under way slows to a stop there, as the pilot's)
-					if not camFresh and not seg.face and not seg.cam then CamPlan.spring(camSp, camSp.yaw, n * h) end
+					if not camFresh and not seg.face and not seg.cam then
+						CamPlan.turn(camSp, (seg.look and CamPlan.yawOf(seg.look)) or camSp.yaw, n * h)
+					end
 				end
 				-- (the camera after a shift-lock or planned segment is where that left it, still)
 				local fixed = (seg.cam and CamPlan.yaw(seg.cam, t0)) or (seg.face and CamPlan.yawOf(seg.face))
-				if fixed then camSp.yaw, camSp.spin, camFresh = fixed, 0, false end
+				if fixed then camSp.yaw, camSp.turning, camSp.hold, camFresh = fixed, false, 0, false end
 				move = m or Vector3.zero
 				target = (move.Magnitude > 1e-6 and move.Unit or Vector3.zero) * (ws * math.min(1, move.Magnitude))
 				wants = seg.jump or (seg.tap and t0 - seg.t < Sim.TAP_HOLD - 1e-9) or false

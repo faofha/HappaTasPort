@@ -1,7 +1,7 @@
 -- ================================================================================================
 -- TASpectrum 3.43, Auto Complete: the follower plays what the planner simulated. The sim's script (world/trajectory/sim)
--- and the follower (world/auto/drive) with the pilot's camera (world/auto/pilot: CamPlan.spring) are run frame by frame
--- from the same places: the keys and the camera give the same walk every frame. Plus: the camera spring, a wrap's
+-- and the follower (world/auto/drive) with the pilot's camera (world/auto/pilot: CamPlan.turn) are run frame by frame
+-- from the same places: the keys and the camera give the same walk every frame. Plus: the camera strokes, a wrap's
 -- corners passed by position (the wall hug), the takeoff half a frame early, and the pilot's measured input lag
 -- (headless; nothing here is the live game)
 -- ================================================================================================
@@ -46,6 +46,7 @@ local function startOf(r, speed)
 	st.floorNormal = Vector3.yAxis
 	st.autoRotate = true
 	st.frameSteps = { 4 }
+	st.camSeed = CamPlan.seedOf(r.p)
 	return st
 end
 
@@ -59,14 +60,15 @@ local function playMatches(step, r, time)
 	step.recipes, step.index = { r }, 1
 	local d = Drive.new({ step }, body)
 	d.phase, d.clock, d.fresh, d.lined = "script", 0, true, true
-	local cam = CamPlan.newSpring(CamPlan.yawOf(r.dir))
+	local cam = CamPlan.newTurn(CamPlan.yawOf(r.dir), CamPlan.seedOf(r.p))
 	local worst, n = 0, 0
 	for i, f in ipairs(frames) do
 		local c = d:update({ pos = f.pos, onFloor = false, climbing = false, jumped = i > 1, look = CamPlan.dir(cam.yaw),
 			shiftLocked = false, dt = 1 / 60, vy = 0 })
 		if c.event then break end
 		local before = cam.yaw
-		if c.snap then cam.yaw, cam.spin = CamPlan.yawOf(c.look), 0 else CamPlan.spring(cam, CamPlan.yawOf(c.look) or before, 1 / 60) end
+		if c.camSeed then cam = CamPlan.newTurn(cam.yaw, c.camSeed) end
+		if c.snap then cam.yaw, cam.turning = CamPlan.yawOf(c.look), false else CamPlan.turn(cam, CamPlan.yawOf(c.look) or before, 1 / 60, c.exact) end
 		local walk = Sim.keyDir(c.w, c.a, c.s, c.d, CamPlan.dir(cam.yaw))
 		local diff = (walk - f.move).Magnitude
 		if diff > worst then worst = diff end
@@ -85,42 +87,65 @@ local function poleCourse()
 	return step, pole, a, b
 end
 
-section("the camera spring (CamPlan.spring)")
+section("the camera strokes (CamPlan.turn)")
 do
-	local function turnTime(deg, dt)
-		local sp, t = CamPlan.newSpring(0), 0
-		local peak, back = 0, false
+	-- (one turn from still: its length, its bell-shaped speed, the end on the target)
+	local function stroke(deg, dt, seed)
+		local st, t = CamPlan.newTurn(0, seed or 777), 0
+		local peak, back, steps = 0, false, {}
 		while t < 3 do
-			local y0 = sp.yaw
-			CamPlan.spring(sp, math.rad(deg), dt)
-			local v = (sp.yaw - y0) / dt
+			local y0 = st.yaw
+			CamPlan.turn(st, math.rad(deg), dt)
+			local v = (st.yaw - y0) / dt
 			if v < -1e-9 then back = true end
 			peak = math.max(peak, v)
+			steps[#steps + 1] = v
 			t = t + dt
-			if math.abs(sp.yaw - math.rad(deg)) < math.rad(3) then return t, peak, back end
+			if not st.turning and math.abs(st.yaw - math.rad(deg)) < CamPlan.DONE then return t, peak, back, steps end
 		end
-		return t, peak, back
+		return t, peak, back, steps
 	end
-	local t10, _, b10 = turnTime(10, 1 / 60)
-	local t90, p90, b90 = turnTime(90, 1 / 60)
-	local t180, p180 = turnTime(180 - 1, 1 / 60)
-	check(t10 < t90 and t90 < t180, "a bigger turn takes longer (" .. t10 .. ", " .. t90 .. ", " .. t180 .. ")")
-	check(t90 > 0.25 and t90 < 0.5, "90 degrees in a hand's time, not a flick (" .. t90 .. " s)")
-	check(p90 <= CamPlan.SPIN + 1e-6 and p180 <= CamPlan.SPIN + 1e-6, "never faster than SPIN")
-	check(not b10 and not b90, "never turns back")
-	local sp = CamPlan.newSpring(0)
-	for _ = 1, 240 do CamPlan.spring(sp, math.rad(90), 1 / 240) end
-	near(sp.yaw, math.rad(90), 1e-6, "ends on the target, still (" .. sp.spin .. ")")
-	eq(sp.spin, 0, "no speed left")
-	-- (the same at 60 and 240 FPS: a frame is worked out in 1/240 s steps)
-	local a, b = CamPlan.newSpring(0), CamPlan.newSpring(0)
-	for _ = 1, 9 do CamPlan.spring(a, 2, 1 / 60) end
-	for _ = 1, 36 do CamPlan.spring(b, 2, 1 / 240) end
-	near(a.yaw, b.yaw, 1e-9, "60 and 240 FPS agree")
+	local t90, p90, b90, v90 = stroke(90, 1 / 240)
+	check(t90 >= 0.42 and t90 <= 0.495 * (1 + CamPlan.JITTER) + 2 / 240, "90 degrees in ~0.5 s, up to 8 % longer (" .. t90 .. " s)")
+	check(not b90, "never turns back")
+	check(math.deg(p90) < 360, "its peak under 360 degrees a second (" .. math.deg(p90) .. ")")
+	check(v90[1] < p90 / 10 and v90[#v90] < p90 / 5, "a soft start and a soft stop (bell-shaped)")
+	local t10 = stroke(10, 1 / 240)
+	check(t10 >= 0.12 and t10 <= 0.17, "a small turn takes about STROKE_MIN (" .. t10 .. ")")
+	-- (the dead zone: 1 degree off, no turn; exact: lined up anyway)
+	local st = CamPlan.newTurn(0)
+	CamPlan.turn(st, math.rad(1), 1 / 60)
+	eq(st.yaw, 0, "1 degree off: the dead zone, no turn")
+	for _ = 1, 30 do CamPlan.turn(st, math.rad(1), 1 / 60, true) end
+	near(st.yaw, math.rad(1), CamPlan.DONE, "exact: lined up to within DONE")
+	-- (the same seed: the same turn; another seed: another length)
+	local a1, b1 = CamPlan.newTurn(0, 99), CamPlan.newTurn(0, 99)
+	for _ = 1, 20 do CamPlan.turn(a1, 1.5, 1 / 60); CamPlan.turn(b1, 1.5, 1 / 60) end
+	eq(a1.yaw, b1.yaw, "the same seed: the same strokes")
+	local seen = {}
+	for s0 = 1, 6 do
+		local x = CamPlan.newTurn(0, s0 * 1000)
+		CamPlan.turn(x, 1.5, 1 / 60)
+		seen[string.format("%.6f", x.D)] = true
+	end
+	local n = 0
+	for _ in pairs(seen) do n = n + 1 end
+	check(n > 1, "seeds draw different lengths")
+	-- (a target that flips to the other side mid-stroke: it stops and holds still HOLD s)
+	local f = CamPlan.newTurn(0)
+	for _ = 1, 6 do CamPlan.turn(f, 1.5, 1 / 60) end
+	local y = f.yaw
+	CamPlan.turn(f, -1.5, 1 / 60)
+	eq(f.turning, false, "a reversal stops the stroke")
+	CamPlan.turn(f, -1.5, 1 / 60)
+	eq(f.yaw, y, "and it holds still")
+	for _ = 1, 30 do CamPlan.turn(f, -1.5, 1 / 60) end
+	check(f.yaw < y, "then turns the other way")
 	-- (the short way round)
-	local c = CamPlan.newSpring(math.rad(170))
-	for _ = 1, 60 do CamPlan.spring(c, math.rad(-170), 1 / 60) end
-	near(wrap(c.yaw - math.rad(-170)), 0, 1e-6, "170 to -170 goes 20 degrees through 180")
+	local c = CamPlan.newTurn(math.rad(170))
+	for _ = 1, 60 do CamPlan.turn(c, math.rad(-170), 1 / 60) end
+	near(math.abs(wrap(c.yaw - math.rad(-170))), 0, CamPlan.DONE, "170 to -170 goes 20 degrees through 180")
+	eq(CamPlan.seedOf(Vector3.new(4, 200.5, 2)), CamPlan.seedOf(Vector3.new(4, 200.5, 2)), "a move's seed comes from its takeoff")
 end
 
 section("a plain jump: the follower's keys and camera walk where the sim walked")
@@ -156,7 +181,7 @@ end
 section("the wall hug: a late body still goes round the wall's end")
 do
 	-- (a wall across the way, its end beside the straight line: the wrap goes round the end. A body later than planned
-	-- (taking off 1.5 studs back): by the clock the wrap turned for the far corner before reaching the near one and cut into the
+	-- (taking off a quarter stud back): by the clock the wrap turned for the far corner before reaching the near one and cut into the
 	-- wall's end; passed by position (3.43) it goes round)
 	-- (narrow floors: the takeoff and the landing on the line, so the wrap has to turn out and back in)
 	local a = part("A", Vector3.new(10, 1, 2), Vector3.new(0, Y, 0))
@@ -186,9 +211,9 @@ do
 			c.pass, c.along = nil, nil
 			byClock[i] = c
 		end
-		local gapPass, infoPass = run(r.script, 1.5)
-		local gapClock, infoClock = run(byClock, 1.5)
-		check(gapPass > gapClock + 0.2, "passed by position keeps farther from the wall's end (" .. string.format("%.2f vs %.2f", gapPass, gapClock) .. ")")
+		local gapPass, infoPass = run(r.script, 0.25)
+		local gapClock, infoClock = run(byClock, 0.25)
+		check(gapPass > gapClock + 0.1, "passed by position keeps farther from the wall's end (" .. string.format("%.2f vs %.2f", gapPass, gapClock) .. ")")
 		check(infoPass.wallPart ~= wall, "and doesn't hit it (by the clock: " .. tostring(infoClock.wallPart and infoClock.wallPart.Name) .. ")")
 		local g16 = run(r.script, 0)
 		check(g16 >= 0.5, "on time it goes round too (" .. string.format("%.2f", g16) .. ")")

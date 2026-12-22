@@ -20,6 +20,7 @@ local Touch = import("ui/touch")
 local Danger = import("world/auto/danger")
 local Squeeze = import("world/auto/squeeze")
 local Recipes = import("world/auto/recipes")
+local Sense = import("world/trajectory/sense")
 
 local AutoComplete = { name = "autocomplete", order = 71 }
 AutoComplete.__index = AutoComplete
@@ -276,8 +277,34 @@ function AutoComplete:plan(status)
 		return false
 	end)
 	local root = hrp.Position
-	local startFloor = map:floorUnder(root, (body.ground or 3) + 4)
-	if not startFloor then self:setStatus("Not standing on a part") return false end
+	-- (3.44: the start floor is the one Roblox's standing rays find, so a character held up on a part's edge by a corner
+	-- ray starts there; before, one ray straight down from the root missed every part the root wasn't over)
+	local box = body.box or Vector3.new(2, 2, 1)
+	local startFloor, startY = map:floorStanding(hrp.CFrame, box, (body.ground or 3) - box.Y / 2, body.ground, Sense)
+	if not startFloor then
+		startFloor = map:floorUnder(root, (body.ground or 3) + 4)
+		startY = startFloor and Floors.heightAt(startFloor, root.X, root.Z)
+	end
+	-- (3.44: climbing a truss or a ladder: the route starts on its top, after a first move that climbs on from where the
+	-- character is, simmed from its real climbing state)
+	local climbStep = nil
+	if not startFloor and body.climb and body.climb.part then
+		local top = map:floorOf(body.climb.part)
+		if top and top.y > root.Y - (body.ground or 3) then
+			startFloor = top
+			local q = Floors.nearest(top, root - body.climb.n * 1.5, 0.5)
+			startY = q.Y
+			local feet = root - Vector3.new(0, body.ground or 3, 0)
+			local mid = Vector3.new(top.c.X, root.Y, top.c.Z)
+			climbStep = { kind = "climb", from = top, to = top, p = feet, q = q, time = 0, climbing = true }
+			climbStep.rec = { name = "climbing", p = feet, aim = q, dir = -body.climb.n, run = false, climb = true, fromNow = true,
+				span = Recipes.CLIMB_MAX, script = { { t = 0, toward = mid } } }
+		end
+	end
+	if not startFloor then
+		self:setStatus(body.climb and "Can't find the top of what you're climbing" or "Not standing on a part")
+		return false
+	end
 	local target = self.target
 	-- (3.30: a far target: only the next SEGMENT studs toward it are scanned and planned, then the next piece from
 	-- there; parts that stream in on the way are found by the next scan)
@@ -289,7 +316,8 @@ function AutoComplete:plan(status)
 	local lo = Vector3.new(math.min(root.X, legEnd.X), math.min(root.Y, legEnd.Y), math.min(root.Z, legEnd.Z)) - Vector3.new(m, m, m)
 	local hi = Vector3.new(math.max(root.X, legEnd.X), math.max(root.Y, legEnd.Y), math.max(root.Z, legEnd.Z)) + Vector3.new(m, m, m)
 	self.box = { lo = lo, hi = hi }
-	local startPos = Vector3.new(root.X, Floors.heightAt(startFloor, root.X, root.Z), root.Z)
+	local startPos = Vector3.new(root.X, Floors.inside(startFloor, root) and Floors.heightAt(startFloor, root.X, root.Z) or startY, root.Z)
+	if climbStep then startPos = climbStep.q end
 	self.startPos = startPos
 	self.planning = true
 	self.model = E.char.model
@@ -314,7 +342,20 @@ function AutoComplete:plan(status)
 		if not goalFloor then return nil end
 		-- (a piece: to the scanned floor's point closest to the target)
 		local goalPos = final and target or Floors.nearest(goalFloor, target, 0)
-		local search = Route.new(map, startFloor, startPos, goalFloor, goalPos, body, E.trajectory:world(), opts)
+		local world = E.trajectory:world()
+		if climbStep then
+			local r = climbStep.rec
+			climbStep.rec = nil
+			local pts = Recipes.run(climbStep, r, body, world, slice)
+			if not pts then return { steps = {}, reached = false, closest = (target - root).Magnitude, climbFailed = true } end
+			climbStep.script, climbStep.time, climbStep.recipe = r.script, pts.t[#pts], r.name
+			climbStep.recipes, climbStep.index, climbStep.points = { r }, 1, pts
+			-- (the top as the climb reaches it: the route goes on from there)
+			local last = pts[#pts]
+			startPos = Vector3.new(last.X, Floors.heightAt(startFloor, last.X, last.Z), last.Z)
+			climbStep.q = startPos
+		end
+		local search = Route.new(map, startFloor, startPos, goalFloor, goalPos, body, world, opts)
 		self.search = search
 		search:run(slice)
 		-- (3.41: no way: the blocked moves that would get closest, tried as squeezes past the poles, then the search again)
@@ -329,7 +370,9 @@ function AutoComplete:plan(status)
 				search:run(slice)
 			end
 		end
-		return search.result
+		local res = search.result
+		if res and climbStep then table.insert(res.steps, 1, climbStep) end
+		return res
 	end)
 	self.planT, self.lastTap = 0, nil
 	self:showOverlay(true)
@@ -379,7 +422,9 @@ function AutoComplete:step(dt)
 	elseif res.reached then
 		self:setStatus("Route found: " .. #res.steps .. " moves", true)
 	else
-		self:setStatus(string.format("No way found (closest %d studs)", math.floor(res.closest + 0.5)))
+		-- (3.44: why: the move that would have got closest and how it missed, Route.whyText)
+		local why = Route.whyText(res.why)
+		self:setStatus(string.format("No way found (closest %d studs)", math.floor(res.closest + 0.5)) .. (why and (": " .. why) or ""))
 	end
 	self:drawRoute()
 	if self.running then self:follow() end
@@ -496,7 +541,7 @@ function AutoComplete:followFrame(dt)
 	if c.event == "correct" then self:correct(c) return end
 	if c.shiftLock then self.lockedByRun = true end
 	pilot:apply(c, s.dt)
-	pilot:turn(c.look, s.dt, hrp.Position + Vector3.new(0, 1.5, 0), c.snap)
+	pilot:turn(c.look, s.dt, hrp.Position + Vector3.new(0, 1.5, 0), c.snap, c.exact, c.camSeed)
 	if self.drive.index ~= self.lastIndex then
 		self.lastIndex, self.replans, self.retries, self.squeezeTries = self.drive.index, 0, 0, 0
 		self.squeezeBest, self.squeezeListed, self.squeezeSize = nil, nil, nil

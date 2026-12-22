@@ -116,6 +116,7 @@ function Route:edge(a, b)
 			step.land = Vector3.new(last.X, Floors.heightAt(b, last.X, last.Z), last.Z)
 			if step.technique and step.kind ~= "hop" then step.kind = "wrap" end
 		else
+			self:noteFail(a, b, step.kind, step.miss or "short", step.missPart)
 			if step.squeezable then
 				self.squeezables = self.squeezables or {}
 				self.squeezables[#self.squeezables + 1] = { a = a, b = b }
@@ -230,6 +231,7 @@ function Route:run(slice)
 						if not link then
 							if not row then row = {}; self.pairs[a] = row end
 							row[n] = false
+							self:noteFail(a, n, nil, "nomove")
 						elseif link.kind == "walk" then
 							local step = self:edge(a, n)
 							if step and reachable(a, step) then offer(n, moveCost(a, step, step.time), step.land, a, step) end
@@ -268,10 +270,50 @@ function Route:run(slice)
 	end
 	steps[#steps + 1] = { kind = "walk", from = last, to = last, at = at[last], p = at[last], q = endPos,
 		time = flatDist(at[last], endPos) / ws, land = endPos }
+	Recipes.flow(steps, self.body, self.world, slice) -- (3.44: the camera turns to the next move before each landing)
 	Recipes.tighten(steps, self.body, self.world, slice) -- (which jumps the follower lines up for)
 	self.result = { reached = reached, steps = steps, closest = reached and 0 or (endPos - goalPos).Magnitude,
 		timedOut = timedOut or nil }
+	if not reached then self.result.why = self:whyNot(self.result.closest) end
 	return true
+end
+
+-- (3.44) every move the search tried and couldn't make: a, b, its kind, how it missed ("short", "over", "wall",
+-- "ceiling", or "nomove": too high or too far for any move) and the part it hit
+function Route:noteFail(a, b, kind, miss, part)
+	self.fails = self.fails or {}
+	if #self.fails >= Route.FAILS_KEPT then return end
+	self.fails[#self.fails + 1] = { a = a, b = b, kind = kind, miss = miss, part = part }
+end
+Route.FAILS_KEPT = 400
+
+-- the failed move whose floor would have got closest to the spot (closer than the route got): why there's no way
+function Route:whyNot(closest)
+	local best, bestD = nil, (closest or math.huge) - 0.5
+	for _, f in ipairs(self.fails or {}) do
+		if f.b ~= self.start then
+			local d = (Floors.nearest(f.b, self.goalPos, 0) - self.goalPos).Magnitude
+			if d < bestD then best, bestD = f, d end
+		end
+	end
+	if not best then return nil end
+	local a, b = best.a, best.b
+	local p = Floors.nearest(a, b.c, 0)
+	local q = Floors.nearest(b, p, 0)
+	best.rise, best.gap = q.Y - p.Y, Floors.gap(a, b)
+	return best
+end
+
+-- the reason in a few words: 'a jump onto "First" fell short', '"First" is 7.5 studs up and 3.0 away: too high'
+function Route.whyText(w)
+	if not w then return nil end
+	local name = (w.b and w.b.part and w.b.part.Name) or "the next part"
+	if w.miss == "nomove" then
+		return string.format('"%s" is %.1f studs up and %.1f away: no move reaches it', name, w.rise or 0, math.max(w.gap or 0, 0))
+	end
+	local what = ({ short = "fell short", over = "flew over it", wall = "hit a wall", ceiling = "hit its head" })[w.miss] or w.miss
+	local hit = (w.part and (w.miss == "wall" or w.miss == "ceiling")) and (' on "' .. tostring(w.part.Name) .. '"') or ""
+	return string.format('a %s onto "%s" %s%s', tostring(w.kind or "jump"), name, what, hit)
 end
 
 -- (3.36) the lines to draw, one per move type: { walk = ..., jump = ..., fall = ..., climb = ..., hop = ..., wrap = ... }.

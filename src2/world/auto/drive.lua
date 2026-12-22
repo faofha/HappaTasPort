@@ -22,13 +22,18 @@ Drive.CORRECT, Drive.CORRECT_DONE = 0.4, 0.1 -- (3.27: studs off a shift-lock ru
 Drive.JOIN = 0.8 -- (3.27: studs before the takeoff an easy move's run-in may be joined, at the least)
 Drive.ARRIVE = 0.6 -- (studs from a point that count as there)
 Drive.WALK_TURN = math.rad(45) -- (an easy move's run-in already under way: the camera this close to the move's way)
--- (3.43: the keys are the nearest of the 8 around the camera, which turns with CamPlan.spring (world/auto/pilot), the
+-- (3.43: the keys are the nearest of the 8 around the camera, which turns with CamPlan.turn (world/auto/pilot), the
 -- turn the sim plans with; Roblox moves with the keys the follower picks some frames later (s.lag: the pilot measures how
 -- many frames its own presses take to reach Roblox; LAG until it knows), so where the body is then counts: that many
 -- frames ahead at its speed. A move's script starts when that point passes the takeoff, half a frame early (the line is
 -- crossed anywhere in a frame: on average the takeoff is then on the spot the sim took off from))
 Drive.LAG = 0
 Drive.LOOK_LEAD = 0.45 -- (3.43: seconds of walking before a run-in the camera starts looking along the move)
+-- (3.44, flow: a move whose floor the last move landed on is run into from the landing, no stop: when the landing is at
+-- most FLOW_PAST studs past the takeoff along the move and FLOW_SIDE beside its line)
+Drive.FLOW = true
+Drive.FLOW_PAST = 0.3
+Drive.FLOW_SIDE = 1.2
 Drive.ALIGN = math.rad(8) -- (lined up: the camera this close to the move's direction)
 Drive.SETTLE = 0.25 -- (seconds standing lined up before a tight move)
 Drive.TAP = 0.1 -- (seconds a tap holds Space = Sim.TAP_HOLD)
@@ -104,7 +109,8 @@ local function recipeOf(step)
 		script = step.script or { { t = 0, move = dir, tap = step.kind == "jump" or nil } } }
 end
 
-function Drive:enter(i)
+-- (landedAt: the frame's state when a move's landing starts this one, for 3.44's flow)
+function Drive:enter(i, landedAt)
 	self.index = i
 	local step = self.steps[i]
 	self.step = step
@@ -129,6 +135,19 @@ function Drive:enter(i)
 	self.tightNow = step.tight == true or self.face ~= nil or not r.run
 	self.runup = r.run and Floors.nearest(step.from, r.p - self.dir * Drive.RUNUP, 0) or r.p
 	self.phase = "approach"
+	-- (3.44, flow: landed from the move before on this move's floor, a running move without shift lock: no stop to walk
+	-- back to the run-up point or to line up; it runs on along the move's line from where it landed and jumps at the
+	-- takeoff, as a player chains jumps across poles. Not after a retry: that lines up)
+	self.flow = false
+	local prev = self.steps[i - 1]
+	if Drive.FLOW and landedAt and prev and prev.kind ~= "walk" and step.from == prev.to and r.run and self.face == nil
+		and not r.squeeze then
+		local along = (landedAt.pos - r.p):Dot(self.dir)
+		local side = flat((landedAt.pos - r.p) - self.dir * along).Magnitude
+		if along <= Drive.FLOW_PAST and along >= -(Drive.RUNUP + Drive.DRIFT) and side <= Drive.FLOW_SIDE then
+			self.flow, self.lined, self.leg, self.tightNow = true, true, 2, false
+		end
+	end
 end
 
 local function cmd(look, w, a, s, d, space, lock)
@@ -232,7 +251,9 @@ function Drive:frame(s, dt)
 			end
 			return nil
 		end
-		return cmd(look, false, false, false, false, false, face ~= nil)
+		local c = cmd(look, false, false, false, false, false, face ~= nil)
+		c.exact = true -- (3.44: lined up to within CamPlan.DONE)
+		return c
 	end
 	if phase == "approach" then
 		-- (the run-in: along the move's line through the takeoff, the script's clock starts when it is passed)
@@ -266,6 +287,9 @@ function Drive:frame(s, dt)
 		return walkCmd(s, go, dir)
 	end
 	-- script / air: the recipe's keys on the move's own clock
+	local first = self.fresh
+	-- (3.44: the script's first frame: the pilot's camera stroke starts again with the sim's seed)
+	self.seedNow = first and CamPlan.seedOf(r.p) or nil
 	if self.fresh then self.fresh = false else self.clock = self.clock + dt end
 	local clock = self.clock
 	if not onFloor then self.airborne, self.phase = true, "air" end
@@ -283,7 +307,7 @@ function Drive:frame(s, dt)
 		elseif not landed() then return self:fail("replan", "missed the landing", s)
 		elseif self.index >= #self.steps then return self:fail("arrived", nil, s)
 		else
-			self:enter(self.index + 1)
+			self:enter(self.index + 1, s)
 			return nil
 		end
 	end
@@ -375,8 +399,13 @@ function Drive:frame(s, dt)
 	end
 	-- (3.43: no shift lock: the camera turns toward the way with the spring and the keys are the nearest of the 8 around
 	-- it, as the sim plans it: the walk follows the plan while the camera is still turning)
-	if not want then return cmd(s.look, false, false, false, false, space) end
-	local w, a, sk, d = Sim.walkKeys(want, s.look)
+	if not want then return cmd(seg.look or s.look, false, false, false, false, space) end
+	-- (3.44: a `look` segment: the camera turns to the next move before landing, the keys still go the way: any of 8)
+	if seg.look then
+		local w, a, sk, d = Sim.camKeys(want, s.look)
+		return cmd(seg.look, w, a, sk, d, space)
+	end
+	local w, a, sk, d = Sim.camKeys(want, s.look) -- (3.44: any of the 8, as the sim's script)
 	return cmd(want, w, a, sk, d, space)
 end
 
@@ -441,9 +470,14 @@ end
 function Drive:update(s)
 	if self.event then return self.event end
 	local dt = s.dt or 1 / 60
+	self.seedNow = nil
 	for _ = 1, 6 do
 		local c = self:frame(s, dt)
-		if c then return c end
+		if c then
+			if self.seedNow and not c.event then c.camSeed = self.seedNow end
+			return c
+		end
+		self.seedNow = nil
 	end
 	return cmd(s.look, false)
 end

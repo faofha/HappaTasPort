@@ -5,6 +5,7 @@
 local UpdateLog = {}
 
 UpdateLog.ENTRIES = {
+	{ heading = "V3.44", bullets = { "Auto Complete: keeps moving across poles, starts on edges and while climbing, says why there's no way" } },
 	{ heading = "V3.43", bullets = { "Auto Complete: human camera turns, the keys follow the plan, wraparounds seen early" } },
 	{ heading = "V3.42", bullets = { "Pathfinder tab with debug rows, its messages at the bottom like the others" } },
 	{ heading = "V3.41", bullets = { "Auto Complete: squeezes past poles, tried and adjusted in the game" } },
