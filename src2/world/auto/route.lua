@@ -289,11 +289,17 @@ Route.FAILS_KEPT = 400
 
 -- the failed move whose floor would have got closest to the spot (closer than the route got): why there's no way
 function Route:whyNot(closest)
-	local best, bestD = nil, (closest or math.huge) - 0.5
+	-- (3.45: of the tries onto that floor, the one from the nearest floor: the closest it came)
+	local best, bestD, bestGap = nil, (closest or math.huge) - 0.5, math.huge
 	for _, f in ipairs(self.fails or {}) do
 		if f.b ~= self.start then
 			local d = (Floors.nearest(f.b, self.goalPos, 0) - self.goalPos).Magnitude
-			if d < bestD then best, bestD = f, d end
+			if d < bestD - 1e-3 then
+				best, bestD, bestGap = f, d, Floors.gap(f.a, f.b)
+			elseif d <= bestD + 1e-3 then
+				local g = Floors.gap(f.a, f.b)
+				if g < bestGap then best, bestGap = f, g end
+			end
 		end
 	end
 	if not best then return nil end

@@ -38,8 +38,9 @@ function TAuto.build(cp)
 	startLabel(E.auto and E.auto:busy())
 	self.offs[#self.offs + 1] = E.bus:on("autoRunning", startLabel)
 	self.clear = button(3, "Clear", function(a) a:clear() end)
+	self.copy = button(4, "Copy report", function(a) a:copyReport() end) -- (3.45: the last plan as text, AutoComplete:copyReport)
 	local status = K.text("TextLabel", "Status", sec.body)
-	status.LayoutOrder = 4
+	status.LayoutOrder = 5
 	status.Size = UDim2.new(1, 0, 0, 18)
 	status.TextXAlignment = Enum.TextXAlignment.Left
 	status.TextTruncate = Enum.TextTruncate.AtEnd

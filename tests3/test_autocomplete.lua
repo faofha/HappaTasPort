@@ -518,6 +518,7 @@ do
 	-- (the root 0.5 past Home's edge: its 5 middle rays miss, the corner rays 0.8 to the side still hit Home, as a
 	-- character held up on an edge live)
 	for _, x in ipairs({ 4.5, -4.5 }) do
+		E.modes:setRun({}) -- (an empty run: Create starts where the character is, not at the last try's end)
 		E.char.hrp.CFrame = CFrame.new(x, Y + 0.5 + g, 0)
 		E.char.hrp.AssemblyLinearVelocity = Vector3.zero
 		local map = Floors.Map.new({ E.char.model }, 89)
@@ -527,6 +528,7 @@ do
 		local ok = E.auto:start()
 		eq(ok, true, "x = " .. x .. ": started")
 		check(E.auto.status ~= "Not standing on a part", "x = " .. x .. ": status " .. tostring(E.auto.status))
+		eq(E.auto.lastPlan and E.auto.lastPlan.root.X, x, "x = " .. x .. ": planned from there")
 		local n = 0
 		while E.auto.planning and n < 600 do M.step(1 / 60); n = n + 1 end
 		eq(E.auto.route and E.auto.route.reached, true, "x = " .. x .. ": the route reaches the target")
@@ -552,6 +554,7 @@ do
 	-- (halfway up the truss's +Z face, facing it, in the Climbing state)
 	E.char.hrp.CFrame = CFrame.new(0, Y2 + 8, 1.6)
 	E.char.hrp.AssemblyLinearVelocity = Vector3.zero
+	E.modes:setRun({})
 	E.char.hum:ChangeState(Enum.HumanoidStateType.Climbing)
 	local body = E.trajectory:start(false)
 	check(body.climb ~= nil and body.climb.part == truss, "the start sees the truss it climbs")
@@ -575,6 +578,50 @@ do
 	E.modes:request("idle")
 	M.steps(2)
 	for _, x in ipairs({ ground, truss, ledge }) do x:Destroy() end
+	E.modes:setRun({})
+	E.char.hum:ChangeState(Enum.HumanoidStateType.Running)
+	putHome()
+	M.steps(2)
+end
+
+section("no way: the reason on the status line, and Copy report (3.45)")
+do
+	E.auto:clear()
+	local high = part("HighLedge", Vector3.new(6, 1, 6), Vector3.new(-14, Y + 20, 0))
+	E.auto.target = Vector3.new(-14, Y + 20.5, 0)
+	E.modes:setRun({})
+	putHome()
+	M.steps(2)
+	putHome()
+	E.auto:start()
+	local n = 0
+	while E.auto.planning and n < 900 do M.step(1 / 60); n = n + 1 end
+	local st = tostring(E.auto.status)
+	check(st:find("No way found", 1, true) ~= nil and st:find('"HighLedge"', 1, true) ~= nil and st:find("no move reaches it", 1, true) ~= nil,
+		"the status says why: " .. st)
+	local Env = __T3("platform/env")
+	local keep, got = Env.setclipboard, nil
+	Env.setclipboard = function(t) got = t end
+	eq(E.auto:copyReport(), true, "copied")
+	eq(E.auto.status, "Plan report copied", "status")
+	got = got or ""
+	check(got:find("plan report", 1, true) ~= nil, "the report's first line")
+	check(got:find("start Home|Part|Block|size 8.00,1.00,8.00", 1, true) ~= nil, "the start floor, found by the standing rays")
+	check(got:find("found by standing rays", 1, true) ~= nil, "how it was found")
+	check(got:find("goal HighLedge|", 1, true) ~= nil, "the goal floor")
+	check(got:find("Home -> HighLedge nil nomove", 1, true) ~= nil, "the failed move")
+	check(got:find("  Far|Part|", 1, true) ~= nil, "the parts around")
+	Env.setclipboard = nil
+	eq(E.auto:copyReport(), false, "no clipboard")
+	eq(E.auto.status, "This executor can't copy to the clipboard", "says so")
+	Env.setclipboard = keep
+	local btn = nil
+	for _, d in ipairs(game:GetDescendants()) do if d.Name == "CopyReport" and d:IsA("TextButton") then btn = d end end
+	check(btn ~= nil and btn.Text == "Copy report", "a Copy report button on the Pathfinder tab")
+	E.auto:stopRun("Stopped")
+	E.modes:request("idle")
+	M.steps(2)
+	high:Destroy()
 	putHome()
 	M.steps(2)
 end
