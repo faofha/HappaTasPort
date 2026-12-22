@@ -1,4 +1,4 @@
--- TASpectrum V3.43 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.44 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.43",
-		LABEL = "V3.43",
+		VERSION = "3.44",
+		LABEL = "V3.44",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -12009,42 +12009,46 @@ __mods["world/auto/camplan"] = function(import)
 		if not v or Vector3.new(v.X, 0, v.Z).Magnitude < 1e-6 then return nil end
 		return math.atan2(v.X, v.Z)
 	end
-	CamPlan.RATE = 22
-	CamPlan.REACH = 2.5
-	CamPlan.SPIN = 9
-	CamPlan.REST = 1e-4
-	local function tanh(x)
-		if x > 20 then return 1 elseif x < -20 then return -1 end
-		local e = math.exp(2 * x)
-		return (e - 1) / (e + 1)
+	CamPlan.DEAD, CamPlan.DONE = math.rad(2), math.rad(0.3)
+	CamPlan.STROKE_MIN, CamPlan.STROKE_PER_DEG = 0.15, 0.0055
+	CamPlan.HOLD = 0.35
+	CamPlan.JITTER = 0.08
+	function CamPlan.newTurn(yaw, seed)
+		return { yaw = yaw or 0, turning = false, hold = 0, seed = seed or 12345, A0 = 0, D = 0, tS = 0, pPrev = 0 }
 	end
-	function CamPlan.newSpring(yaw) return { yaw = yaw or 0, spin = 0 } end
-	CamPlan.STEP = 1 / 240
-	local function springStep(st, targetYaw, dt)
-		local err = wrap(targetYaw - st.yaw)
-		if math.abs(err) < CamPlan.REST and math.abs(st.spin) < CamPlan.REST then
-			st.yaw, st.spin = targetYaw, 0
-			return st.yaw
-		end
-		local w = CamPlan.RATE
-		local x0 = -CamPlan.REACH * tanh(err / CamPlan.REACH)
-		local v0 = st.spin
-		local k = math.exp(-w * dt)
-		local c = v0 + w * x0
-		local x1 = (x0 + c * dt) * k
-		local v1 = (v0 - w * c * dt) * k
-		local turn = x1 - x0
-		local cap = CamPlan.SPIN * dt
-		if turn > cap then turn = cap elseif turn < -cap then turn = -cap end
-		if (err > 0 and turn > err) or (err < 0 and turn < err) then turn, v1 = err, 0 end
-		st.yaw = wrap(st.yaw + turn)
-		st.spin = CamPlan.SPIN * tanh(v1 / CamPlan.SPIN)
-		return st.yaw
+	function CamPlan.seedOf(p)
+		if not p then return 12345 end
+		local n = math.floor(math.abs(p.X) * 7919 + math.abs(p.Y) * 31 + math.abs(p.Z) * 104729) % 2147483646
+		return n + 1
 	end
-	function CamPlan.spring(st, targetYaw, dt)
+	local function rand(st)
+		st.seed = (st.seed * 16807) % 2147483647
+		return st.seed / 2147483647
+	end
+	local function begin(st, ang)
+		st.A0 = ang
+		st.D = math.max(CamPlan.STROKE_MIN, CamPlan.STROKE_PER_DEG * math.abs(math.deg(ang))) * (1 + CamPlan.JITTER * rand(st))
+		st.tS, st.pPrev = 0, 0
+	end
+	function CamPlan.turn(st, targetYaw, dt, exact)
 		if not targetYaw or not dt or dt <= 0 then return st.yaw end
-		local k = math.max(1, math.ceil(dt / CamPlan.STEP - 1e-6))
-		for _ = 1, k do springStep(st, targetYaw, dt / k) end
+		local ang = wrap(targetYaw - st.yaw)
+		if st.turning then
+			if math.abs(ang) < CamPlan.DONE then st.turning = false return st.yaw end
+			if ang * st.A0 < 0 then st.turning, st.hold = false, CamPlan.HOLD return st.yaw end
+			if st.tS >= st.D then begin(st, ang) end
+		else
+			if st.hold > 0 then st.hold = st.hold - dt return st.yaw end
+			if math.abs(ang) < (exact and CamPlan.DONE or CamPlan.DEAD) then return st.yaw end
+			st.turning = true
+			begin(st, ang)
+		end
+		st.tS = st.tS + dt
+		local p = shape(math.min(1, st.tS / st.D))
+		local step = st.A0 * (p - st.pPrev)
+		st.pPrev = p
+		if math.abs(step) > math.abs(ang) then step = ang end
+		st.yaw = wrap(st.yaw + step)
 		return st.yaw
 	end
 	return CamPlan
@@ -12491,9 +12495,8 @@ __mods["world/trajectory/sim"] = function(import)
 		local spin, turnE = turning and (st.spin or 0) or 0, 0
 		local script, segI = input.script, 1
 		local segShift = 0
-		local camSp = CamPlan.newSpring(st.cam and st.cam.yaw or 0)
-		if st.cam then camSp.spin = st.cam.spin or 0 end
-		local camFresh = st.cam == nil
+		local camSp = CamPlan.newTurn(0, st.camSeed)
+		local camFresh = true
 		local firstMove = input.move
 		if script and script[1] then firstMove = script[1].face or script[1].move end
 		if st.autoRotate ~= false and not st.cf and firstMove and flat(firstMove).Magnitude > 1e-6 then
@@ -12646,16 +12649,20 @@ __mods["world/trajectory/sim"] = function(import)
 							m = Sim.keyDir(w, a, s, d, fc)
 						else
 							local before = camSp.yaw
-							if camFresh then before, camSp.yaw, camSp.spin, camFresh = yawOf2(m), yawOf2(m), 0, false end
-							local w, a, s, d = Sim.walkKeys(m, CamPlan.dir(before))
-							m = Sim.keyDir(w, a, s, d, CamPlan.dir(CamPlan.spring(camSp, yawOf2(m), n * h)))
+							if camFresh then before, camSp.yaw, camFresh = yawOf2(m), yawOf2(m), false end
+							local lk = seg.look and CamPlan.yawOf(seg.look)
+							local w, a, s, d
+							w, a, s, d = Sim.camKeys(m, CamPlan.dir(before))
+							m = Sim.keyDir(w, a, s, d, CamPlan.dir(CamPlan.turn(camSp, lk or yawOf2(m), n * h)))
 						end
 					else
 						m = nil
-						if not camFresh and not seg.face and not seg.cam then CamPlan.spring(camSp, camSp.yaw, n * h) end
+						if not camFresh and not seg.face and not seg.cam then
+							CamPlan.turn(camSp, (seg.look and CamPlan.yawOf(seg.look)) or camSp.yaw, n * h)
+						end
 					end
 					local fixed = (seg.cam and CamPlan.yaw(seg.cam, t0)) or (seg.face and CamPlan.yawOf(seg.face))
-					if fixed then camSp.yaw, camSp.spin, camFresh = fixed, 0, false end
+					if fixed then camSp.yaw, camSp.turning, camSp.hold, camFresh = fixed, false, 0, false end
 					move = m or Vector3.zero
 					target = (move.Magnitude > 1e-6 and move.Unit or Vector3.zero) * (ws * math.min(1, move.Magnitude))
 					wants = seg.jump or (seg.tap and t0 - seg.t < Sim.TAP_HOLD - 1e-9) or false
@@ -13777,7 +13784,7 @@ __mods["world/trajectory"] = function(import)
 		if not r then return nil end
 		local n = Vector3.new(r.Normal.X, 0, r.Normal.Z)
 		if n.Magnitude < 1e-6 then return nil end
-		return { n = n.Unit, top = topOf(r.Instance) }
+		return { n = n.Unit, top = topOf(r.Instance), part = r.Instance }
 	end
 	function Trajectory:floorUnder(cf, ground)
 		local p = RaycastParams.new()
@@ -14584,16 +14591,46 @@ __mods["world/auto/floors"] = function(import)
 		self.ladderList = list
 		return list
 	end
-	function Map:floorUnder(pos, below)
-		local r = workspace:Raycast(pos, Vector3.new(0, -below, 0), self.ray)
-		if not r then return nil end
-		local f = self.byPart[r.Instance]
+	function Map:floorOf(part)
+		if not part then return nil end
+		local f = self.byPart[part]
 		if f == nil then
-			f = Floors.of(r.Instance, self.maxSlope) or false
-			self.byPart[r.Instance] = f
+			f = Floors.of(part, self.maxSlope) or false
+			self.byPart[part] = f
 			if f then self:add(f) end
 		end
 		return f or nil
+	end
+	function Map:floorUnder(pos, below)
+		local r = workspace:Raycast(pos, Vector3.new(0, -below, 0), self.ray)
+		return r and self:floorOf(r.Instance)
+	end
+	function Map:floorStanding(cf, torso, legs, hip, sense)
+		local tried = {}
+		local world = { ray = function(o, d)
+			local r = workspace:Raycast(o, d, self.ray)
+			if not r then return nil end
+			return { pos = r.Position, normal = r.Normal, part = r.Instance }
+		end }
+		local f = sense.floor(world, cf.Position, cf, torso, 1, true, 0, 0, nil, legs, hip)
+		if f.found then
+			local fl = self:floorOf(f.part)
+			if fl then return fl, f.y end
+			tried[f.part] = true
+		end
+		local rays = sense.floorRays(cf, cf.Position, torso, 1)
+		local down = Vector3.new(0, -sense.rayLength(1, true, 0, legs, hip), 0)
+		for _, list in ipairs({ rays.round1, rays.round2 }) do
+			for _, o in ipairs(list) do
+				local h = world.ray(o, down)
+				if h and not tried[h.part] then
+					tried[h.part] = true
+					local fl = self:floorOf(h.part)
+					if fl then return fl, h.pos.Y end
+				end
+			end
+		end
+		return nil
 	end
 	return Floors
 end
@@ -15292,9 +15329,9 @@ __mods["world/auto/recipes"] = function(import)
 			if flat(p - step.p).Magnitude >= 0.25 then add("side", p, Floors.nearest(b, p, M.EDGE), { when = "wall ceiling over" }) end
 		end
 		if jump then
+			for _, t in ipairs(Recipes.LET_GO) do add("let" .. t, step.p, step.q, { letGo = t, when = "over ceiling" }) end
 			add("stand", step.p, step.q, { stand = true, when = "over ceiling" })
 			for _, t in ipairs(Recipes.LATE) do add("late" .. t, step.p, step.q, { late = t, when = "short ceiling wall" }) end
-			for _, t in ipairs(Recipes.LET_GO) do add("let" .. t, step.p, step.q, { letGo = t, when = "over ceiling" }) end
 		end
 		return list
 	end
@@ -15302,6 +15339,21 @@ __mods["world/auto/recipes"] = function(import)
 		local a, b = step.from, step.to
 		local ground = body.ground or 3
 		local st = table.clone(body)
+		if r.fromNow then
+			st.camSeed = CamPlan.seedOf(r.p)
+			local pts, info = Sim.run(st, { script = r.script }, world, { time = r.span or Recipes.CLIMB_MAX, every = 1 / 60, slice = slice })
+			Recipes.last, Recipes.lastT = pts, os.clock()
+			for i = 2, #pts do
+				local pt = pts[i]
+				if Floors.inside(b, pt, 0) and math.abs(pt.Y - (Floors.heightAt(b, pt.X, pt.Z) + ground)) <= M.LAND_TOLERANCE then
+					local out = table.create(i)
+					out.t = {}
+					for k = 1, i do out[k] = pts[k]; out.t[k] = pts.t[k] end
+					return out, true, info
+				end
+			end
+			return nil, false, info
+		end
 		st.pos = r.p + Vector3.new(0, ground, 0)
 		st.vel = r.run and r.dir * (body.walkSpeed or 16) or Vector3.zero
 		st.cf = CFrame.lookAt(Vector3.zero, r.dir)
@@ -15309,6 +15361,7 @@ __mods["world/auto/recipes"] = function(import)
 		st.state, st.timer, st.climb, st.slopeHold, st.spin = "Running", nil, nil, nil, 0
 		st.floorNormal = a.normal
 		st.autoRotate = r.name ~= "squeeze"
+		st.camSeed = CamPlan.seedOf(r.p)
 		if world.overlap then
 			local box = body.box or Vector3.new(2, 2, 1)
 			local face = (r.script[1] and r.script[1].face) and flat(r.script[1].face).Unit or r.dir
@@ -15780,6 +15833,7 @@ __mods["world/auto/recipes"] = function(import)
 			return nil
 		end
 		local pts = try(list)
+		step.miss, step.missPart = miss, blocker
 		if not pts and round and not blocker then blocker = sense.blocker end
 		if not pts and sense and sense.kind == "blocked" and blocker == sense.blocker then
 			blocker = nil
@@ -15809,6 +15863,41 @@ __mods["world/auto/recipes"] = function(import)
 		end
 		step.sims = sims
 		return pts
+	end
+	Recipes.FLOW_LOOK = 0.35
+	Recipes.FLOW_MIN = math.rad(2)
+	function Recipes.flow(steps, body, world, slice)
+		for i = 1, #steps - 1 do
+			local a, b = steps[i], steps[i + 1]
+			local ra = a.recipes and a.recipes[a.index or 1]
+			local rb = b.recipes and b.recipes[b.index or 1]
+			if ra and rb and (a.kind == "jump" or a.kind == "fall") and b.kind ~= "walk" and b.from == a.to and rb.run
+				and not rb.squeeze and not ra.technique and ra.script and rb.dir then
+				local plain = true
+				for _, sg in ipairs(ra.script) do
+					if sg.face or sg.cam or sg.toward or sg.hop or sg.drop or sg.look then plain = false end
+				end
+				for _, sg in ipairs(rb.script or {}) do if sg.face or sg.side then plain = false end end
+				local last = ra.script[#ra.script]
+				local way = last.move or ra.dir
+				if plain and way and flat(way).Magnitude > 1e-6 then
+					local cos = math.clamp(flat(way).Unit:Dot(flat(rb.dir).Unit), -1, 1)
+					if math.acos(cos) > Recipes.FLOW_MIN then
+						local script = table.clone(ra.script)
+						script[#script + 1] = { t = math.max(last.t + 1e-3, (a.time or 0) - Recipes.FLOW_LOOK), move = last.move,
+							look = flat(rb.dir).Unit }
+						local r2 = table.clone(ra)
+						r2.script = script
+						local pts = Recipes.run(a, r2, body, world, slice)
+						if pts then
+							a.recipes = table.clone(a.recipes)
+							a.recipes[a.index or 1] = r2
+							a.script, a.points, a.flowLook = script, pts, true
+						end
+					end
+				end
+			end
+		end
 	end
 	function Recipes.tighten(steps, body, world, slice)
 		for _, step in ipairs(steps) do
@@ -16015,6 +16104,7 @@ __mods["world/auto/route"] = function(import)
 				step.land = Vector3.new(last.X, Floors.heightAt(b, last.X, last.Z), last.Z)
 				if step.technique and step.kind ~= "hop" then step.kind = "wrap" end
 			else
+				self:noteFail(a, b, step.kind, step.miss or "short", step.missPart)
 				if step.squeezable then
 					self.squeezables = self.squeezables or {}
 					self.squeezables[#self.squeezables + 1] = { a = a, b = b }
@@ -16115,6 +16205,7 @@ __mods["world/auto/route"] = function(import)
 							if not link then
 								if not row then row = {}; self.pairs[a] = row end
 								row[n] = false
+								self:noteFail(a, n, nil, "nomove")
 							elseif link.kind == "walk" then
 								local step = self:edge(a, n)
 								if step and reachable(a, step) then offer(n, moveCost(a, step, step.time), step.land, a, step) end
@@ -16152,10 +16243,43 @@ __mods["world/auto/route"] = function(import)
 		end
 		steps[#steps + 1] = { kind = "walk", from = last, to = last, at = at[last], p = at[last], q = endPos,
 			time = flatDist(at[last], endPos) / ws, land = endPos }
+		Recipes.flow(steps, self.body, self.world, slice)
 		Recipes.tighten(steps, self.body, self.world, slice)
 		self.result = { reached = reached, steps = steps, closest = reached and 0 or (endPos - goalPos).Magnitude,
 			timedOut = timedOut or nil }
+		if not reached then self.result.why = self:whyNot(self.result.closest) end
 		return true
+	end
+	function Route:noteFail(a, b, kind, miss, part)
+		self.fails = self.fails or {}
+		if #self.fails >= Route.FAILS_KEPT then return end
+		self.fails[#self.fails + 1] = { a = a, b = b, kind = kind, miss = miss, part = part }
+	end
+	Route.FAILS_KEPT = 400
+	function Route:whyNot(closest)
+		local best, bestD = nil, (closest or math.huge) - 0.5
+		for _, f in ipairs(self.fails or {}) do
+			if f.b ~= self.start then
+				local d = (Floors.nearest(f.b, self.goalPos, 0) - self.goalPos).Magnitude
+				if d < bestD then best, bestD = f, d end
+			end
+		end
+		if not best then return nil end
+		local a, b = best.a, best.b
+		local p = Floors.nearest(a, b.c, 0)
+		local q = Floors.nearest(b, p, 0)
+		best.rise, best.gap = q.Y - p.Y, Floors.gap(a, b)
+		return best
+	end
+	function Route.whyText(w)
+		if not w then return nil end
+		local name = (w.b and w.b.part and w.b.part.Name) or "the next part"
+		if w.miss == "nomove" then
+			return string.format('"%s" is %.1f studs up and %.1f away: no move reaches it', name, w.rise or 0, math.max(w.gap or 0, 0))
+		end
+		local what = ({ short = "fell short", over = "flew over it", wall = "hit a wall", ceiling = "hit its head" })[w.miss] or w.miss
+		local hit = (w.part and (w.miss == "wall" or w.miss == "ceiling")) and (' on "' .. tostring(w.part.Name) .. '"') or ""
+		return string.format('a %s onto "%s" %s%s', tostring(w.kind or "jump"), name, what, hit)
 	end
 	function Route.lines(steps, body)
 		local up = Vector3.new(0, body.ground or 3, 0)
@@ -16223,6 +16347,9 @@ __mods["world/auto/drive"] = function(import)
 	Drive.WALK_TURN = math.rad(45)
 	Drive.LAG = 0
 	Drive.LOOK_LEAD = 0.45
+	Drive.FLOW = true
+	Drive.FLOW_PAST = 0.3
+	Drive.FLOW_SIDE = 1.2
 	Drive.ALIGN = math.rad(8)
 	Drive.SETTLE = 0.25
 	Drive.TAP = 0.1
@@ -16277,7 +16404,7 @@ __mods["world/auto/drive"] = function(import)
 		return { name = "step", p = step.p, aim = step.q, dir = dir, run = true,
 			script = step.script or { { t = 0, move = dir, tap = step.kind == "jump" or nil } } }
 	end
-	function Drive:enter(i)
+	function Drive:enter(i, landedAt)
 		self.index = i
 		local step = self.steps[i]
 		self.step = step
@@ -16301,6 +16428,16 @@ __mods["world/auto/drive"] = function(import)
 		self.tightNow = step.tight == true or self.face ~= nil or not r.run
 		self.runup = r.run and Floors.nearest(step.from, r.p - self.dir * Drive.RUNUP, 0) or r.p
 		self.phase = "approach"
+		self.flow = false
+		local prev = self.steps[i - 1]
+		if Drive.FLOW and landedAt and prev and prev.kind ~= "walk" and step.from == prev.to and r.run and self.face == nil
+			and not r.squeeze then
+			local along = (landedAt.pos - r.p):Dot(self.dir)
+			local side = flat((landedAt.pos - r.p) - self.dir * along).Magnitude
+			if along <= Drive.FLOW_PAST and along >= -(Drive.RUNUP + Drive.DRIFT) and side <= Drive.FLOW_SIDE then
+				self.flow, self.lined, self.leg, self.tightNow = true, true, 2, false
+			end
+		end
 	end
 	local function cmd(look, w, a, s, d, space, lock)
 		return { w = w or false, a = a or false, s = s or false, d = d or false, space = space or false,
@@ -16392,7 +16529,9 @@ __mods["world/auto/drive"] = function(import)
 				end
 				return nil
 			end
-			return cmd(look, false, false, false, false, false, face ~= nil)
+			local c = cmd(look, false, false, false, false, false, face ~= nil)
+			c.exact = true
+			return c
 		end
 		if phase == "approach" then
 			local along = (pos - r.p):Dot(dir)
@@ -16420,6 +16559,8 @@ __mods["world/auto/drive"] = function(import)
 			end
 			return walkCmd(s, go, dir)
 		end
+		local first = self.fresh
+		self.seedNow = first and CamPlan.seedOf(r.p) or nil
 		if self.fresh then self.fresh = false else self.clock = self.clock + dt end
 		local clock = self.clock
 		if not onFloor then self.airborne, self.phase = true, "air" end
@@ -16435,7 +16576,7 @@ __mods["world/auto/drive"] = function(import)
 			elseif not landed() then return self:fail("replan", "missed the landing", s)
 			elseif self.index >= #self.steps then return self:fail("arrived", nil, s)
 			else
-				self:enter(self.index + 1)
+				self:enter(self.index + 1, s)
 				return nil
 			end
 		end
@@ -16510,8 +16651,12 @@ __mods["world/auto/drive"] = function(import)
 			self.lastFace = face
 			return c
 		end
-		if not want then return cmd(s.look, false, false, false, false, space) end
-		local w, a, sk, d = Sim.walkKeys(want, s.look)
+		if not want then return cmd(seg.look or s.look, false, false, false, false, space) end
+		if seg.look then
+			local w, a, sk, d = Sim.camKeys(want, s.look)
+			return cmd(seg.look, w, a, sk, d, space)
+		end
+		local w, a, sk, d = Sim.camKeys(want, s.look)
 		return cmd(want, w, a, sk, d, space)
 	end
 	function Drive:lookAhead(pos, way, left)
@@ -16565,9 +16710,14 @@ __mods["world/auto/drive"] = function(import)
 	function Drive:update(s)
 		if self.event then return self.event end
 		local dt = s.dt or 1 / 60
+		self.seedNow = nil
 		for _ = 1, 6 do
 			local c = self:frame(s, dt)
-			if c then return c end
+			if c then
+				if self.seedNow and not c.event then c.camSeed = self.seedNow end
+				return c
+			end
+			self.seedNow = nil
 		end
 		return cmd(s.look, false)
 	end
@@ -16659,11 +16809,12 @@ __mods["world/auto/pilot"] = function(import)
 		end
 	end
 	function Pilot:releaseAll()
+		self:setRight(false)
 		for name in pairs(self.held) do self:send(name, false) end
 		self.held, self.tapT = {}, nil
 		if self.phone then self:moveHeld() end
 	end
-	function Pilot:turn(look, dt, pivot, snap)
+	function Pilot:turn(look, dt, pivot, snap, exact, seed)
 		local cam = workspace.CurrentCamera
 		if not (cam and look) then return end
 		local want = Vector3.new(look.X, 0, look.Z)
@@ -16671,20 +16822,33 @@ __mods["world/auto/pilot"] = function(import)
 		cur = Vector3.new(cur.X, 0, cur.Z)
 		if want.Magnitude < 1e-6 or cur.Magnitude < 1e-6 then return end
 		local curYaw, wantYaw = CamPlan.yawOf(cur), CamPlan.yawOf(want)
-		local sp = self.spring
-		if not sp or not self.lastYaw or math.abs(wrapAngle(curYaw - self.lastYaw)) > 1e-3 then sp = CamPlan.newSpring(curYaw) end
-		sp.yaw = curYaw
+		local st = self.aim
+		if seed or not st or not self.lastYaw or math.abs(wrapAngle(curYaw - self.lastYaw)) > 1e-3 then
+			st = CamPlan.newTurn(curYaw, seed or (st and st.seed))
+		end
+		st.yaw = curYaw
 		local yaw
 		if snap then
-			yaw, sp.spin = wantYaw, 0
+			yaw, st.turning, st.hold = wantYaw, false, 0
+			st.yaw = yaw
 		else
-			yaw = CamPlan.spring(sp, wantYaw, dt or 1 / 60)
+			yaw = CamPlan.turn(st, wantYaw, dt or 1 / 60, exact)
 		end
-		self.spring, self.lastYaw = sp, yaw
+		self.aim, self.lastYaw = st, yaw
+		self:setRight(st.turning == true and not self.phone)
 		local ang = wrapAngle(yaw - curYaw)
 		if math.abs(ang) < 1e-9 then return end
 		local p = pivot or cam.Focus.Position
 		cam.CFrame = CFrame.new(p) * CFrame.Angles(0, ang, 0) * CFrame.new(-p) * cam.CFrame
+	end
+	function Pilot:setRight(on)
+		if on and not self.rmb then
+			self.rmb = true
+			if Env.mouse2press then pcall(Env.mouse2press) end
+		elseif not on and self.rmb then
+			self.rmb = false
+			if Env.mouse2release then pcall(Env.mouse2release) end
+		end
 	end
 	function Pilot:watch(onUserKey)
 		local uis = Env.svc("UserInputService")
@@ -16723,6 +16887,7 @@ __mods["world/autocomplete"] = function(import)
 	local Danger = import("world/auto/danger")
 	local Squeeze = import("world/auto/squeeze")
 	local Recipes = import("world/auto/recipes")
+	local Sense = import("world/trajectory/sense")
 	local AutoComplete = { name = "autocomplete", order = 71 }
 	AutoComplete.__index = AutoComplete
 	AutoComplete.BUDGET = 0.003
@@ -16932,8 +17097,30 @@ __mods["world/autocomplete"] = function(import)
 			return false
 		end)
 		local root = hrp.Position
-		local startFloor = map:floorUnder(root, (body.ground or 3) + 4)
-		if not startFloor then self:setStatus("Not standing on a part") return false end
+		local box = body.box or Vector3.new(2, 2, 1)
+		local startFloor, startY = map:floorStanding(hrp.CFrame, box, (body.ground or 3) - box.Y / 2, body.ground, Sense)
+		if not startFloor then
+			startFloor = map:floorUnder(root, (body.ground or 3) + 4)
+			startY = startFloor and Floors.heightAt(startFloor, root.X, root.Z)
+		end
+		local climbStep = nil
+		if not startFloor and body.climb and body.climb.part then
+			local top = map:floorOf(body.climb.part)
+			if top and top.y > root.Y - (body.ground or 3) then
+				startFloor = top
+				local q = Floors.nearest(top, root - body.climb.n * 1.5, 0.5)
+				startY = q.Y
+				local feet = root - Vector3.new(0, body.ground or 3, 0)
+				local mid = Vector3.new(top.c.X, root.Y, top.c.Z)
+				climbStep = { kind = "climb", from = top, to = top, p = feet, q = q, time = 0, climbing = true }
+				climbStep.rec = { name = "climbing", p = feet, aim = q, dir = -body.climb.n, run = false, climb = true, fromNow = true,
+					span = Recipes.CLIMB_MAX, script = { { t = 0, toward = mid } } }
+			end
+		end
+		if not startFloor then
+			self:setStatus(body.climb and "Can't find the top of what you're climbing" or "Not standing on a part")
+			return false
+		end
 		local target = self.target
 		local away = target - root
 		local legEnd, final = target, away.Magnitude <= AutoComplete.SEGMENT
@@ -16943,7 +17130,8 @@ __mods["world/autocomplete"] = function(import)
 		local lo = Vector3.new(math.min(root.X, legEnd.X), math.min(root.Y, legEnd.Y), math.min(root.Z, legEnd.Z)) - Vector3.new(m, m, m)
 		local hi = Vector3.new(math.max(root.X, legEnd.X), math.max(root.Y, legEnd.Y), math.max(root.Z, legEnd.Z)) + Vector3.new(m, m, m)
 		self.box = { lo = lo, hi = hi }
-		local startPos = Vector3.new(root.X, Floors.heightAt(startFloor, root.X, root.Z), root.Z)
+		local startPos = Vector3.new(root.X, Floors.inside(startFloor, root) and Floors.heightAt(startFloor, root.X, root.Z) or startY, root.Z)
+		if climbStep then startPos = climbStep.q end
 		self.startPos = startPos
 		self.planning = true
 		self.model = E.char.model
@@ -16966,7 +17154,19 @@ __mods["world/autocomplete"] = function(import)
 			end
 			if not goalFloor then return nil end
 			local goalPos = final and target or Floors.nearest(goalFloor, target, 0)
-			local search = Route.new(map, startFloor, startPos, goalFloor, goalPos, body, E.trajectory:world(), opts)
+			local world = E.trajectory:world()
+			if climbStep then
+				local r = climbStep.rec
+				climbStep.rec = nil
+				local pts = Recipes.run(climbStep, r, body, world, slice)
+				if not pts then return { steps = {}, reached = false, closest = (target - root).Magnitude, climbFailed = true } end
+				climbStep.script, climbStep.time, climbStep.recipe = r.script, pts.t[#pts], r.name
+				climbStep.recipes, climbStep.index, climbStep.points = { r }, 1, pts
+				local last = pts[#pts]
+				startPos = Vector3.new(last.X, Floors.heightAt(startFloor, last.X, last.Z), last.Z)
+				climbStep.q = startPos
+			end
+			local search = Route.new(map, startFloor, startPos, goalFloor, goalPos, body, world, opts)
 			self.search = search
 			search:run(slice)
 			local tries = 0
@@ -16980,7 +17180,9 @@ __mods["world/autocomplete"] = function(import)
 					search:run(slice)
 				end
 			end
-			return search.result
+			local res = search.result
+			if res and climbStep then table.insert(res.steps, 1, climbStep) end
+			return res
 		end)
 		self.planT, self.lastTap = 0, nil
 		self:showOverlay(true)
@@ -17025,7 +17227,8 @@ __mods["world/autocomplete"] = function(import)
 		elseif res.reached then
 			self:setStatus("Route found: " .. #res.steps .. " moves", true)
 		else
-			self:setStatus(string.format("No way found (closest %d studs)", math.floor(res.closest + 0.5)))
+			local why = Route.whyText(res.why)
+			self:setStatus(string.format("No way found (closest %d studs)", math.floor(res.closest + 0.5)) .. (why and (": " .. why) or ""))
 		end
 		self:drawRoute()
 		if self.running then self:follow() end
@@ -17130,7 +17333,7 @@ __mods["world/autocomplete"] = function(import)
 		if c.event == "correct" then self:correct(c) return end
 		if c.shiftLock then self.lockedByRun = true end
 		pilot:apply(c, s.dt)
-		pilot:turn(c.look, s.dt, hrp.Position + Vector3.new(0, 1.5, 0), c.snap)
+		pilot:turn(c.look, s.dt, hrp.Position + Vector3.new(0, 1.5, 0), c.snap, c.exact, c.camSeed)
 		if self.drive.index ~= self.lastIndex then
 			self.lastIndex, self.replans, self.retries, self.squeezeTries = self.drive.index, 0, 0, 0
 			self.squeezeBest, self.squeezeListed, self.squeezeSize = nil, nil, nil
@@ -24362,6 +24565,7 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = "V3.44", bullets = { "Auto Complete: keeps moving across poles, starts on edges and while climbing, says why there's no way" } },
 		{ heading = "V3.43", bullets = { "Auto Complete: human camera turns, the keys follow the plan, wraparounds seen early" } },
 		{ heading = "V3.42", bullets = { "Pathfinder tab with debug rows, its messages at the bottom like the others" } },
 		{ heading = "V3.41", bullets = { "Auto Complete: squeezes past poles, tried and adjusted in the game" } },
@@ -24622,7 +24826,7 @@ __mods["ui/win/helptext"] = function(import)
 			.. "On a phone it walks with the game's own movement instead of keys; tap the screen twice to stop it while it "
 			.. "plays. Its messages (Arrived, Stopped, No way found...) also show on the status line.\n\n"
 			.. "Then it plays the route with real key presses (W, A, S, D, Space), turning the camera smoothly, and records it "
-			.. "as a normal TAS, at normal speed even with the speed hack on. It stops to line up only before tight jumps.\n\n"
+			.. "as a normal TAS, at normal speed even with the speed hack on. It stops to line up only before tight jumps, and on poles it runs from each landing straight into the next jump.\n\n"
 			.. "Shift-lock wraps turn shift lock on and off by themselves. Knocked off the route or a missed landing: it plans "
 			.. "again from where the character is. A missed landing or a fall first goes back to where that move started "
 			.. "(the TAS keeps no failed try) and tries it again lined up; too many tries in a row and it stops.\n\nA spot more than 200 studs away is "
