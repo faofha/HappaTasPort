@@ -1,4 +1,4 @@
--- TASpectrum V3.44 - records and replays TAS runs on the client (executor script).
+-- TASpectrum V3.45 - records and replays TAS runs on the client (executor script).
 -- Saves to <executor workspace>/TASpectrum/<PlaceId>/. Press M for the menu.
 -- Release build: comments and blank lines removed. The commented source is src2/ (HappaTasPort repository).
 local __mods, __cache, __loading, __stack = {}, {}, {}, {}
@@ -28,8 +28,8 @@ local function import(name)
 end
 __mods["config"] = function(import)
 	return {
-		VERSION = "3.44",
-		LABEL = "V3.44",
+		VERSION = "3.45",
+		LABEL = "V3.45",
 		Debug = false,
 		MaxFileBytes = 512 * 1024 * 1024,
 		MaxFrames = 16777216,
@@ -16257,11 +16257,16 @@ __mods["world/auto/route"] = function(import)
 	end
 	Route.FAILS_KEPT = 400
 	function Route:whyNot(closest)
-		local best, bestD = nil, (closest or math.huge) - 0.5
+		local best, bestD, bestGap = nil, (closest or math.huge) - 0.5, math.huge
 		for _, f in ipairs(self.fails or {}) do
 			if f.b ~= self.start then
 				local d = (Floors.nearest(f.b, self.goalPos, 0) - self.goalPos).Magnitude
-				if d < bestD then best, bestD = f, d end
+				if d < bestD - 1e-3 then
+					best, bestD, bestGap = f, d, Floors.gap(f.a, f.b)
+				elseif d <= bestD + 1e-3 then
+					local g = Floors.gap(f.a, f.b)
+					if g < bestGap then best, bestGap = f, g end
+				end
 			end
 		end
 		if not best then return nil end
@@ -16888,6 +16893,7 @@ __mods["world/autocomplete"] = function(import)
 	local Squeeze = import("world/auto/squeeze")
 	local Recipes = import("world/auto/recipes")
 	local Sense = import("world/trajectory/sense")
+	local CONFIG = import("config")
 	local AutoComplete = { name = "autocomplete", order = 71 }
 	AutoComplete.__index = AutoComplete
 	AutoComplete.BUDGET = 0.003
@@ -17099,9 +17105,11 @@ __mods["world/autocomplete"] = function(import)
 		local root = hrp.Position
 		local box = body.box or Vector3.new(2, 2, 1)
 		local startFloor, startY = map:floorStanding(hrp.CFrame, box, (body.ground or 3) - box.Y / 2, body.ground, Sense)
+		local how = startFloor and "standing rays" or nil
 		if not startFloor then
 			startFloor = map:floorUnder(root, (body.ground or 3) + 4)
 			startY = startFloor and Floors.heightAt(startFloor, root.X, root.Z)
+			how = startFloor and "one ray down" or nil
 		end
 		local climbStep = nil
 		if not startFloor and body.climb and body.climb.part then
@@ -17117,6 +17125,8 @@ __mods["world/autocomplete"] = function(import)
 					span = Recipes.CLIMB_MAX, script = { { t = 0, toward = mid } } }
 			end
 		end
+		self.lastPlan = { map = map, root = root, look = hrp.CFrame.LookVector, body = body, target = self.target, start = startFloor,
+			how = climbStep and "climbing" or how or "none", time = os.clock() }
 		if not startFloor then
 			self:setStatus(body.climb and "Can't find the top of what you're climbing" or "Not standing on a part")
 			return false
@@ -17153,6 +17163,7 @@ __mods["world/autocomplete"] = function(import)
 				end
 			end
 			if not goalFloor then return nil end
+			self.lastPlan.goal = goalFloor
 			local goalPos = final and target or Floors.nearest(goalFloor, target, 0)
 			local world = E.trajectory:world()
 			if climbStep then
@@ -17168,6 +17179,7 @@ __mods["world/autocomplete"] = function(import)
 			end
 			local search = Route.new(map, startFloor, startPos, goalFloor, goalPos, body, world, opts)
 			self.search = search
+			self.lastPlan.search = search
 			search:run(slice)
 			local tries = 0
 			while search.result and not search.result.reached and tries < Route.SQUEEZES do
@@ -17589,6 +17601,69 @@ __mods["world/autocomplete"] = function(import)
 		self.fails = {}
 		self:undraw(false)
 		self:setStatus("")
+	end
+	AutoComplete.REPORT_PARTS = 120
+	local function v3(v) return string.format("%.2f,%.2f,%.2f", v.X, v.Y, v.Z) end
+	local function partLine(p)
+		local ok, line = pcall(function()
+			local rx, ry, rz = p.CFrame:ToOrientation()
+			local shape = p:IsA("Part") and tostring(p.Shape.Name) or "-"
+			return string.format("%s|%s|%s|size %s|pos %s|rot %.1f,%.1f,%.1f|collide %s|parent %s", p.Name, p.ClassName, shape,
+				v3(p.Size), v3(p.Position), math.deg(rx), math.deg(ry), math.deg(rz), tostring(p.CanCollide),
+				p.Parent and p.Parent.Name or "-")
+		end)
+		return ok and line or tostring(p)
+	end
+	function AutoComplete:report()
+		local lp = self.lastPlan
+		if not lp then return nil end
+		local out = {}
+		local function add(...) out[#out + 1] = table.concat({ ... }, " ") end
+		local placeId = 0
+		pcall(function() placeId = game.PlaceId end)
+		add("TASpectrum", tostring(CONFIG.VERSION), "plan report, place", tostring(placeId))
+		local b = lp.body or {}
+		add("root", v3(lp.root), "look", v3(lp.look), "state", tostring(b.state), "climb", tostring(b.climb ~= nil))
+		add("ground", tostring(b.ground), "box", b.box and v3(b.box) or "-", "walk", tostring(b.walkSpeed), "jump",
+			tostring(b.jumpSpeed), "gravity", tostring(b.gravity), "maxSlope", tostring(b.maxSlope))
+		add("target", lp.target and v3(lp.target) or "-")
+		add("start", lp.start and partLine(lp.start.part) or "none", "found by", tostring(lp.how))
+		add("goal", lp.goal and partLine(lp.goal.part) or "none")
+		add("status", tostring(self.status))
+		local search = lp.search
+		local fails = search and search.fails or {}
+		add("fails", tostring(#fails), "sims", tostring(search and search.sims or 0))
+		for i = 1, math.min(#fails, 40) do
+			local f = fails[i]
+			add(" ", f.a and f.a.part and f.a.part.Name or "?", "->", f.b and f.b.part and f.b.part.Name or "?", tostring(f.kind),
+				tostring(f.miss), f.part and f.part.Name or "")
+		end
+		local parts = {}
+		local seen = {}
+		for part in pairs(lp.map and lp.map.byPart or {}) do
+			if typeof(part) == "Instance" and not seen[part] then seen[part] = true; parts[#parts + 1] = part end
+		end
+		local a, t = lp.root, lp.target or lp.root
+		local ab = t - a
+		local function dist(p)
+			local ok, d = pcall(function()
+				local k = ab.Magnitude > 1e-6 and math.clamp((p.Position - a):Dot(ab) / ab:Dot(ab), 0, 1) or 0
+				return (p.Position - (a + ab * k)).Magnitude
+			end)
+			return ok and d or math.huge
+		end
+		table.sort(parts, function(x, y) return dist(x) < dist(y) end)
+		add("parts", tostring(#parts), "(nearest " .. AutoComplete.REPORT_PARTS .. ")")
+		for i = 1, math.min(#parts, AutoComplete.REPORT_PARTS) do add(" ", partLine(parts[i])) end
+		return table.concat(out, "\n")
+	end
+	function AutoComplete:copyReport()
+		local text = self:report()
+		if not text then self:setStatus("Nothing planned yet: press Start first") return false end
+		if not Env.setclipboard then self:setStatus("This executor can't copy to the clipboard") return false end
+		local ok = pcall(Env.setclipboard, text)
+		self:setStatus(ok and "Plan report copied" or "Couldn't copy the plan report")
+		return ok
 	end
 	AutoComplete.DEBUG_ROWS = { "Doing", "Move", "Keys", "Target", "Plan", "Status" }
 	local KIND_DOING = { walk = "Walking", jump = "Jumping", fall = "Dropping down", climb = "Climbing", hop = "Wallhopping",
@@ -24565,6 +24640,7 @@ end
 __mods["ui/updatelog"] = function(import)
 	local UpdateLog = {}
 	UpdateLog.ENTRIES = {
+		{ heading = "V3.45", bullets = { "Auto Complete: Copy report, to send a plan that found no way" } },
 		{ heading = "V3.44", bullets = { "Auto Complete: keeps moving across poles, starts on edges and while climbing, says why there's no way" } },
 		{ heading = "V3.43", bullets = { "Auto Complete: human camera turns, the keys follow the plan, wraparounds seen early" } },
 		{ heading = "V3.42", bullets = { "Pathfinder tab with debug rows, its messages at the bottom like the others" } },
@@ -24824,7 +24900,8 @@ __mods["ui/win/helptext"] = function(import)
 			.. "the screen twice, not on TASpectrum's buttons). The tab's Debug rows show what it is doing: the move, the "
 			.. "keys held, the target and the plan. The sim being tried is drawn in blue.\n\n"
 			.. "On a phone it walks with the game's own movement instead of keys; tap the screen twice to stop it while it "
-			.. "plays. Its messages (Arrived, Stopped, No way found...) also show on the status line.\n\n"
+			.. "plays. Its messages (Arrived, Stopped, No way found...) also show on the status line; No way found says which "
+			.. "move failed and how, and Copy report puts the last plan (the parts around, the failed moves) on the clipboard.\n\n"
 			.. "Then it plays the route with real key presses (W, A, S, D, Space), turning the camera smoothly, and records it "
 			.. "as a normal TAS, at normal speed even with the speed hack on. It stops to line up only before tight jumps, and on poles it runs from each landing straight into the next jump.\n\n"
 			.. "Shift-lock wraps turn shift lock on and off by themselves. Knocked off the route or a missed landing: it plans "
@@ -27077,6 +27154,15 @@ __mods["ui/classic/classic"] = function(import)
 		b["MainMenu.AutoFrame.Status"].Text = E.auto and E.auto.status or ""
 		self.offs[#self.offs + 1] = E.bus:on("autoStatus", function(text) b["MainMenu.AutoFrame.Status"].Text = tostring(text or "") end)
 		self.autoRows = {}
+		do
+			local c = b["MainMenu.AutoFrame.Clear"]:Clone()
+			c.Name = "CopyReport"
+			c.Text = "Copy report"
+			c.Position = UDim2.new(0, 20, 0, 166 + 6 * 19 + 8)
+			c.Parent = b["MainMenu.AutoFrame"]
+			self.autoCopy = c
+			life:connect(c.MouseButton1Click, function() if E.auto then E.auto:copyReport() end end)
+		end
 		local rs = Env.svc("RunService")
 		if rs then
 			local acc = 0
@@ -27144,6 +27230,11 @@ __mods["ui/classic/classic"] = function(import)
 			l.Text = tostring(r[1]) .. ": " .. tostring(r[2])
 		end
 		for i = #rows + 1, #self.autoRows do self.autoRows[i].Text = "" end
+		if self.autoCopy then
+			local n = math.max(#rows, #self.autoRows)
+			self.autoCopy.Position = UDim2.new(0, 20, 0, 166 + n * 19 + 8)
+			frame.CanvasSize = UDim2.new(0, 0, 0, 166 + n * 19 + 8 + 40)
+		end
 	end
 	local STATUS_FADE_IN, STATUS_FADE_OUT = 0.25, 0.35
 	function Classic:statusFade(label, to, time)
@@ -30479,8 +30570,9 @@ __mods["ui/compact/auto"] = function(import)
 		startLabel(E.auto and E.auto:busy())
 		self.offs[#self.offs + 1] = E.bus:on("autoRunning", startLabel)
 		self.clear = button(3, "Clear", function(a) a:clear() end)
+		self.copy = button(4, "Copy report", function(a) a:copyReport() end)
 		local status = K.text("TextLabel", "Status", sec.body)
-		status.LayoutOrder = 4
+		status.LayoutOrder = 5
 		status.Size = UDim2.new(1, 0, 0, 18)
 		status.TextXAlignment = Enum.TextXAlignment.Left
 		status.TextTruncate = Enum.TextTruncate.AtEnd
