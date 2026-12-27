@@ -217,6 +217,7 @@ local TS = C.TweenService.Methods
 TS.Create = function(_, inst, info, goals)
 	local tw = { Completed = M.newSignal("Tween.Completed"), PlaybackState = nil }
 	function tw:Play()
+		if M.tweenLog then table.insert(M.tweenLog, { inst = inst, goals = goals }) end
 		for k, v in pairs(goals) do inst[k] = v end
 		task.defer(function() tw.Completed:Fire(Enum.PlaybackState and Enum.PlaybackState.Completed) end)
 	end

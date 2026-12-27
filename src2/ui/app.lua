@@ -21,7 +21,6 @@ local Tween = import("ui/tween")
 local Windows = import("ui/windows")
 local Layout = import("ui/layout")
 local Toast = import("ui/toast")
-local Sounds = import("ui/sounds")
 local MergeWin = import("ui/win/merge")
 local Classic = import("ui/classic/classic")
 local Compact = import("ui/compact/compact")
@@ -42,7 +41,6 @@ function UI.start(E)
 		return self
 	end
 	self.pointer = Pointer.new(E, self.root, life)
-	self.sounds = Sounds.new(self)
 	Layout.probeParent = self.root.gui
 	self.theme = Theme.new(E, life)
 	self.tween = Tween.new(E, life)

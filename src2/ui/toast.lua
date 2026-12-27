@@ -49,7 +49,6 @@ function Toast:add(text, isError, key)
 			if item.key == key then self:setText(item, text) return item end
 		end
 	end
-	if self.ui.sounds and not key then self.ui.sounds:play("status") end
 	if #self.items >= MAX then
 		-- (the oldest message without a key goes; a kept line only when every one has a key)
 		local old = self.items[1]

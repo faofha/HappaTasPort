@@ -110,6 +110,26 @@ function Classic:modal()
 	return self.shown and (self.menu.Visible == true or self.byPath.Merge.Visible == true)
 end
 
+-- (3.5) moves inst to its goals over secs, or puts it there at once with Smooth Animations off; done() once it is there
+-- (not when another move of the same part took over)
+function Classic:glide(inst, secs, goals, done)
+	local ts = self.ts
+	self.glides = self.glides or setmetatable({}, { __mode = "k" })
+	local old = self.glides[inst]
+	if old and old.tween then pcall(old.tween.Cancel, old.tween) end
+	local g = {}
+	self.glides[inst] = g
+	if ts and self.E.settings:on("smoothAnimations") and pcall(function()
+		g.tween = ts:Create(inst, TweenInfo.new(secs, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goals)
+		g.tween:Play()
+	end) then
+		if done then task.delay(secs, function() if self.glides[inst] == g and not self.dead then done() end end) end
+		return
+	end
+	for k, v in pairs(goals) do inst[k] = v end
+	if done then done() end
+end
+
 -- V2's tab(): the chosen tab's button lighter, its frame shown
 function Classic:tab(name)
 	local b = self.byPath
@@ -272,11 +292,7 @@ end
 -- a message without one shows over them for STATUS_TIME s
 local STATUS_FADE_IN, STATUS_FADE_OUT = 0.25, 0.35
 function Classic:statusFade(label, to, time)
-	local ts = self.ts
-	if not ts then label.TextTransparency = to return end
-	pcall(function()
-		ts:Create(label, TweenInfo.new(time, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { TextTransparency = to }):Play()
-	end)
+	self:glide(label, time, { TextTransparency = to })
 end
 
 function Classic:keptStatus()
@@ -349,16 +365,10 @@ end
 -- "TASpectrum Loaded" slides in, then out (V2's join message)
 function Classic:joinMessage()
 	local jm = self.byPath.JoinMessage
-	local ts = self.ts
-	if not ts then return end
-	pcall(function()
-		ts:Create(jm, TweenInfo.new(1, Enum.EasingStyle.Quad), { Position = u(0, 10, 1, -10) }):Play()
-	end)
+	self:glide(jm, 1, { Position = u(0, 10, 1, -10) })
 	task.delay(5, function()
 		if self.dead then return end
-		pcall(function()
-			ts:Create(jm, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = u(0, 10, 1, 150) }):Play()
-		end)
+		self:glide(jm, 0.5, { Position = u(0, 10, 1, 150) })
 	end)
 end
 

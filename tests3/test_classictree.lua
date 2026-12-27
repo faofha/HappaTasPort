@@ -58,7 +58,7 @@ check(c.byPath["MainMenu.Title"].Text:find(__T3("config").LABEL, 1, true) ~= nil
 section("the lists the menu fills (Task 3 fills Settings and Help)")
 local function rows(path)
 	local n = 0
-	for _, ch in ipairs(c.byPath[path]:GetChildren()) do
+	for _, ch in ipairs((type(path) == "string" and c.byPath[path] or path):GetChildren()) do
 		if not (ch:IsA("UIListLayout") or ch:IsA("UICorner") or ch:IsA("UIStroke")) then n = n + 1 end
 	end
 	return n
@@ -79,7 +79,7 @@ for _, def in ipairs(Settings.SCHEMA) do
 		if not seen[def.section] then seen[def.section] = true; sections = sections + 1 end
 	end
 end
-eq(rows("MainMenu.SettingsFrame.List"), shownN + sections, "a row per setting shown and a header per section")
+eq(rows("MainMenu.SettingsFrame.List") + rows("MainMenu.SettingsFrame.List.Box_NohBoard") - 1, shownN + sections, "a row per setting shown and a header per section (NohBoard's in its drop-down, the row that opens it extra)")
 eq(rows("MainMenu.ControlsFrame.List"), #__T3("engine/controls").LIST, "a row per control (Task 4)")
 local HelpText = __T3("ui/win/helptext")
 eq(rows("MainMenu.HelpFrame.List"), 1 + #HelpText.topics(E), "Help: V2's spacer and a row per topic")

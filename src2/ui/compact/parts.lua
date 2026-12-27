@@ -80,8 +80,7 @@ function P.checkbox(ctx, parent, label, opts)
 	K.rect(self, { gui = gui,
 		onHover = function(on) self.hover = on; paint(ctx.theme); if opts.onHover then opts.onHover(on) end end,
 		onRelease = function(_, clicked)
-			if not clicked then return end
-			K.sound(self, "click")
+			if not clicked then return end
 			self:set(not self.value)
 			if opts.onChange then opts.onChange(self.value) end
 		end })
@@ -211,8 +210,7 @@ function P.dropdown(ctx, parent, label, options, opts)
 					W.set(l, "TextColor3", on and ctx.theme.c.accent or ctx.theme.c.text2)
 				end,
 				onRelease = function(_, clicked)
-					if not clicked then return end
-					K.sound(self, "click")
+					if not clicked then return end
 					self:set(opt)
 					pop:close()
 					if opts.onChange then opts.onChange(opt) end
@@ -288,8 +286,7 @@ function P.button(ctx, parent, label, opts)
 	K.rect(self, { gui = gui,
 		onHover = function(on) hover = on; paint(ctx.theme) end,
 		onRelease = function(_, clicked)
-			if not clicked then return end
-			K.sound(self, "click")
+			if not clicked then return end
 			if self.onClick then self.onClick() end
 		end })
 	return self

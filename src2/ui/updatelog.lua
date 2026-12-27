@@ -18,6 +18,7 @@ UpdateLog.ENTRIES = {
 		"Pathfinder: rests before parts that hurt, warns about fading parts, goes on with Roblox in the background",
 		"Trajectory: lodges, falls onto a truss or ledge that catches you, bounces and slides on walls as in the game",
 		"Idle costs less than before while nothing moves",
+		"HappaTAS: NohBoard's options behind one drop-down button, Smooth Animations switch, no more interface sounds",
 	} },
 	{ heading = "V3.44", bullets = { "Pathfinder: keeps moving across poles, starts on edges and while climbing, says why there's no way" } },
 	{ heading = "V3.43", bullets = { "Pathfinder: human camera turns, the keys follow the plan, wraparounds seen early" } },

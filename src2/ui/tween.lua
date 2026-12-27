@@ -67,7 +67,7 @@ end
 -- seconds a move takes (Off: none)
 function Tween.length(settings)
 	local anim = settings:get("animations")
-	if anim == "Off" then return 0 end
+	if anim == "Off" or not settings:on("smoothAnimations") then return 0 end
 	local len = settings:get("animationLength")
 	if anim == "Snappy" and settings:get("easing") == "Preset" then len = len * 0.6 end
 	return len

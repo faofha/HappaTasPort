@@ -127,7 +127,6 @@ function THelp.build(cp)
 			onHover = function(on) r.hover = on; self:paintRow(r) end,
 			onRelease = function(_, clicked)
 				if not clicked then return end
-				K.sound({ ctx = cp.ctx }, "click")
 				self:show(t.id)
 			end }, 1)
 		self.topicRows[#self.topicRows + 1] = r

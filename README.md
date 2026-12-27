@@ -61,8 +61,7 @@ chat or a text box.
   two side panels docked to it, LIBRARY on the left and INSPECTOR on the right (the frame's live numbers:
   character, camera, inputs, pinned or folded). Square, dark, with the accent colour on its edges and section
   titles. Its SETTINGS tab and KEYS list: checkboxes, value boxes, dropdowns, colour boxes and key boxes in two
-  columns of sections, a RESET per section, descriptions when you hover a row. Its buttons, switches and tabs
-  click (Interface sounds, Sound volume).
+  columns of sections, a RESET per section, descriptions when you hover a row.
 
 Pick one in Settings > Interface > Interface (in HappaTAS, click the box to go to the next one). Both read one
 settings store: a setting changed in one shows in the other at once. Settings saved with the old New or Classic
@@ -227,7 +226,7 @@ key, More button or help topic for them, and the MicroProfiler never starts ther
 | Inputs | Replay Keyboard, Replay Mouse Clicks, Replay Mouse Movement, NohBoard Cursor, Keep Mouse Position (Paused), NohBoard Mouse Speed (at most 1), Window Guarding |
 | NohBoard | Show NohBoard, NohBoard Layout, NohBoard Style, NohBoard Font, NohBoard Show All Keys, NohBoard Mouse Smoothing (ms), Move NohBoard, NohBoard X (%), NohBoard Y (%), NohBoard Size (%), NohBoard Background / Key Transparency (%), NohBoard Own Colours, NohBoard Background / Key / Pressed Key / Text / Pressed Text Colour |
 | World sync | Sync Client Objects (client objects, timed buttons, lighting and the EToH kit; on by default) |
-| Interface | Interface (HappaTAS / Tasability), Show Stats (Idle / Create / Test), Stats Text Size, Show MicroProfiler, MicroProfiler Scale, Interface sounds, Sound volume |
+| Interface | Interface (HappaTAS / Tasability), Show Stats (Idle / Create / Test), Stats Text Size, Show MicroProfiler, MicroProfiler Scale, Smooth Animations |
 | Appearance (Tasability) | Theme (saved looks), Accent / Text / Secondary Text / Recording colours, text size, interface scale |
 | HappaTAS look (HappaTAS only) | Main Colour, 23 colours (Window, Panel, Button, Shade, Scroll Bar, Light Fill, Text, Dark Text, Label Text, Placeholder Text, Section Title, Outline, Field Outline, Divider, Line, Light Outline, Cancel, Warning, Merge OK, Toggle Off, Icon Button, Switch On, Switch Off), Background, Background Transparency, Background Fit |
 
