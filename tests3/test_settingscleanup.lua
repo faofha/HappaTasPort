@@ -79,6 +79,7 @@ eq(found, false, "no per-frame diagnostics handler")
 
 section("the settings file")
 local files = Files.new(Env)
+files:makeFolder("TASpectrum")
 local V3_PATH = "TASpectrum/Settings3.json"
 local function load(settingsTable)
 	files:write(V3_PATH, HttpService:JSONEncode({ format = "TASpectrum settings", version = 1, settings = settingsTable, controls = {} }))

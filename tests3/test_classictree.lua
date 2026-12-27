@@ -79,7 +79,7 @@ for _, def in ipairs(Settings.SCHEMA) do
 		if not seen[def.section] then seen[def.section] = true; sections = sections + 1 end
 	end
 end
-eq(rows("MainMenu.SettingsFrame.List") + rows("MainMenu.SettingsFrame.List.Box_NohBoard") - 1, shownN + sections, "a row per setting shown and a header per section (NohBoard's in its drop-down, the row that opens it extra)")
+eq(rows("MainMenu.SettingsFrame.List") + rows(c.settingsRows["drop:NohBoard"].box) - 2, shownN + sections, "a row per setting shown and a header per section (NohBoard's in its drop-down, the row that opens it and its box extra)")
 eq(rows("MainMenu.ControlsFrame.List"), #__T3("engine/controls").LIST, "a row per control (Task 4)")
 local HelpText = __T3("ui/win/helptext")
 eq(rows("MainMenu.HelpFrame.List"), 1 + #HelpText.topics(E), "Help: V2's spacer and a row per topic")
