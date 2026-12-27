@@ -1,7 +1,7 @@
 -- needs: ui
 -- ================================================================================================
 -- TASpectrum, V3.1: green defaults for the shared kit (Tasability's windows)
---  * accent #3FB950 (was #3F7CF0), glass #232B26 (was #242A38), the switch knob's shine #ECFFF2 (was #ECF2FF)
+--  * accent #3FB950 (was #3F7CF0), glass #232B26 (was #242A38)
 --  * a settings file with the old default blue (exactly #3F7CF0 / #242A38) counts as never customised: it loads
 --    as the new default; any other saved colour stays
 --  * Classic keeps V2's blue
@@ -28,25 +28,17 @@ local fresh = Settings.new(Errors.new(function() end))
 eq(fresh:get("accentColor"), "#3FB950", "a fresh store: green accent")
 eq(fresh:get("glassColor"), "#232B26", "and green-grey glass")
 
-section("the switch knob")
+section("the theme")
 E.settings:set("accentColor", "#3FB950")
 E.settings:set("glassColor", "#232B26")
--- (V3.12: the New Settings window is gone; the kit's switch is built here on Tasability's window, as the Inspector's popovers do)
 E.settings:set("interface", "Tasability")
 M.steps(2)
-local tg = __T3("ui/kit/toggle").new(ui.compact.ctx, ui.compact.gui, {})
-local knobGrad = tg.knob:FindFirstChildOfClass("UIGradient")
-check(knobGrad ~= nil, "a switch knob with its shine")
-if knobGrad then
-	local kps = knobGrad.Color.Keypoints
-	eq(kps[#kps].Value, Color3.fromHex("ECFFF2"), "the shine ends green-white")
-end
-tg.gui:Destroy()
 eq(ui.theme.c.accent, Color3.fromHex("3FB950"), "the theme's accent")
 -- (Tasability draws its own window shade from the accent: the glass colour is the store's, checked above)
 
 section("an old file with the old default blue loads green")
 local files = Files.new(Env)
+files:makeFolder("TASpectrum")
 local V3_PATH = "TASpectrum/Settings3.json"
 local saved = files:read(V3_PATH)
 local function load(t)

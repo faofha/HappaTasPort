@@ -19,7 +19,8 @@ local Physics = import("world/physics")
 local TSettings = {}
 TSettings.__index = TSettings
 
-local SECTIONS = { "Appearance", "Playback", "Create", "Speed hack", "Glide", "Trajectory", "Inputs", "World sync", "Interface", "NohBoard" }
+-- (Glide is on the PHYSICS page, 3.5)
+local SECTIONS = { "Appearance", "Playback", "Create", "Speed hack", "Trajectory", "Inputs", "World sync", "Interface", "NohBoard" }
 local BEZIER = { bezierX1 = true, bezierY1 = true, bezierX2 = true, bezierY2 = true }
 local TITLE, PADT, PADB, GAP, SEC_GAP, STRIP = 22, 4, 6, 5, 7, 18
 
@@ -197,12 +198,7 @@ function TSettings.build(cp, opts)
 	for _, name in ipairs(sections) do
 		local sec = CK.section(ctx, self.columns.left, name)
 		cp.pieces[#cp.pieces + 1] = sec
-		sec.gui.AutomaticSize = Enum.AutomaticSize.None
-		sec.body.AutomaticSize = Enum.AutomaticSize.None
-		sec.body.Size = UDim2.new(1, 0, 1, -TITLE)
-		for _, ch in ipairs(sec.body:GetChildren()) do
-			if ch:IsA("UIListLayout") or ch:IsA("UIPadding") then ch:Destroy() end
-		end
+		CK.fixed(sec)
 		local entry = { name = name, gui = sec.gui, body = sec.body, title = sec.title, rows = {}, column = "left" }
 		local reset = CK.chip(ctx, sec.gui, "RESET", { button = true, onClick = function() self:resetSection(entry) end })
 		reset.gui.AnchorPoint, reset.gui.Position, reset.gui.Size = Vector2.new(1, 0), UDim2.new(1, -4, 0, 4), UDim2.new(0, 44, 0, 14)
@@ -277,15 +273,15 @@ local function matches(def, q)
 	return (def.name or ""):lower():find(q, 1, true) ~= nil or (def.desc or ""):lower():find(q, 1, true) ~= nil
 end
 
--- keeps the rows whose name or description has text in it (empty: every row)
+-- keeps the rows whose name or description has text in it (empty: every row); how many there are
 function TSettings:filter(text)
 	self.query = tostring(text or ""):lower()
-	self:relayout()
+	return self:relayout()
 end
 
 -- places the rows that match in each section, the sections that have any in the shorter column
 function TSettings:relayout()
-	local h = { left = 0, right = 0 }
+	local h, n = { left = 0, right = 0 }, 0
 	for _, entry in ipairs(self.order) do
 		local y = PADT
 		for _, r in ipairs(entry.rows) do
@@ -294,6 +290,7 @@ function TSettings:relayout()
 			if on then
 				W.set(r.gui, "Position", UDim2.new(0, 8, 0, y))
 				y = y + r.h + GAP
+				n = n + 1
 			end
 		end
 		local any = y > PADT
@@ -312,6 +309,7 @@ function TSettings:relayout()
 	W.set(self.columns.left, "Size", UDim2.new(0.5, -4, 0, h.left))
 	W.set(self.columns.right, "Size", UDim2.new(0.5, -4, 0, h.right))
 	W.set(self.scroll, "CanvasSize", UDim2.new(0, 0, 0, tall + 4))
+	return n
 end
 
 -- open dropdown lists close (the window folds, the interface changes)

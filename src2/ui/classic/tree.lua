@@ -326,11 +326,8 @@ do -- (the style / tree helpers are locals of this block, as in V2)
 					{"TextButton","1Model",20,{Position=u(0.25,0,0.5,0),Size=u(1,0,0,30),AnchorPoint=v2(0.5,0.5),Text="Unload TASpectrum",TextSize=16},{ K(21), ST(48) }}
 				}}
 			}},
-			{"ScrollingFrame","HelpFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),Visible=false,CanvasSize=u(0,0,4,0)},{
-				{"Frame","List",19,{Position=u(0,20,0,10),Size=u(0,360,1,-60)},{
-					{"UIListLayout","UIListLayout",44,{}},
-					{"Frame","Spacer",19,{Position=u(0,0,0,0),Size=u(0,0,0,100)}},
-				}}
+			{"ScrollingFrame","HelpFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),Visible=false,CanvasSize=u(0,0,0,0)},{
+				{"Frame","List",19,{Position=u(0,20,0,10),Size=u(0,360,0,0)}}
 			}},
 			ST(17)
 		}}

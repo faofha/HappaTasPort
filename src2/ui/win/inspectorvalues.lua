@@ -7,7 +7,8 @@
 --  values(E, perf, want) works out only the rows in want (all when nil): a collapsed section or a hidden row
 --  reads nothing. Rows marked slow can't change from one frame to the next (the rig, the settings' rows) or
 --  rarely do: the Inspector asks for them 5 times a second, for the others every frame. memo (optional) keeps
---  each live row's last raw value and text: a value that didn't change isn't formatted again.
+--  each live row's last raw value and text: a value that didn't change isn't formatted again. Rows marked closed are
+--  the ones Tasability's small Inspector shows at first (the menu closed).
 -- ================================================================================================
 local Util = import("engine/util")
 
@@ -15,15 +16,15 @@ local IV = {}
 
 IV.SECTIONS = { "Frame", "Character", "Camera & input", "World", "Performance" }
 IV.LIST = {
-	{ section = "Frame", key = "frame", label = "Frame" },
-	{ section = "Frame", key = "frameTime", label = "Frame time" },
-	{ section = "Frame", key = "totalTime", label = "Total time" },
+	{ section = "Frame", key = "frame", label = "Frame", closed = true },
+	{ section = "Frame", key = "frameTime", label = "Frame time", closed = true },
+	{ section = "Frame", key = "totalTime", label = "Total time", closed = true },
 	{ section = "Frame", key = "speed", label = "Speed", slow = true },
 	{ section = "Character", key = "rig", label = "Rig type", slow = true },
-	{ section = "Character", key = "state", label = "State" },
-	{ section = "Character", key = "position", label = "Position" },
+	{ section = "Character", key = "state", label = "State", closed = true },
+	{ section = "Character", key = "position", label = "Position", closed = true },
 	{ section = "Character", key = "rotation", label = "Rotation" },
-	{ section = "Character", key = "velocity", label = "Velocity" },
+	{ section = "Character", key = "velocity", label = "Velocity", closed = true },
 	{ section = "Character", key = "angular", label = "Angular velocity" },
 	{ section = "Character", key = "moveDirection", label = "Move direction" },
 	{ section = "Character", key = "walkJump", label = "Walk / jump", slow = true },
@@ -31,7 +32,7 @@ IV.LIST = {
 	{ section = "Character", key = "floor", label = "Floor" },
 	{ section = "Camera & input", key = "cameraRotation", label = "Camera rotation" },
 	{ section = "Camera & input", key = "zoom", label = "Zoom", slow = true },
-	{ section = "Camera & input", key = "keys", label = "Keys" },
+	{ section = "Camera & input", key = "keys", label = "Keys", closed = true },
 	{ section = "Camera & input", key = "mouse", label = "Mouse" },
 	{ section = "World", key = "clientObjects", label = "Client objects", slow = true },
 	{ section = "World", key = "kit", label = "Kit clock", slow = true },

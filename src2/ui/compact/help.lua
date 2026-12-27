@@ -27,12 +27,7 @@ local function sh(th) return th.shades or {} end
 local function plainSection(cp, parent, title)
 	local sec = CK.section(cp.ctx, parent, title)
 	cp.pieces[#cp.pieces + 1] = sec
-	sec.gui.AutomaticSize = Enum.AutomaticSize.None
-	sec.body.AutomaticSize = Enum.AutomaticSize.None
-	sec.body.Size = UDim2.new(1, 0, 1, -TITLE)
-	for _, ch in ipairs(sec.body:GetChildren()) do
-		if ch:IsA("UIListLayout") or ch:IsA("UIPadding") then ch:Destroy() end
-	end
+	CK.fixed(sec)
 	return sec
 end
 
@@ -110,7 +105,7 @@ function THelp.build(cp)
 	self.fitText = fitText
 
 	-- ---------------------------------------------------------------- the rows (one per topic, made once)
-	for i, t in ipairs(HelpText.topics(E)) do
+	for i, t in ipairs(HelpText.topics(E, "Tasability")) do
 		local gui = K.frame("Topic", list, Color3.new(0, 0, 0))
 		gui.Size = UDim2.new(1, -4, 0, ROW)
 		local mark = K.frame("Mark", gui, Color3.new(1, 1, 1))
@@ -173,7 +168,7 @@ end
 
 -- shows topic id, its text as it is now (keys, missing functions); keep: the page stays where it was scrolled
 function THelp:show(id, keep)
-	for _, t in ipairs(HelpText.topics(self.E)) do
+	for _, t in ipairs(HelpText.topics(self.E, "Tasability")) do
 		if t.id == id then
 			self.shown = id
 			W.set(self.title, "Text", string.upper(t.title))
@@ -196,7 +191,7 @@ end
 function THelp:filter()
 	local q = string.lower(self.query or "")
 	local listed, match = {}, {}
-	for _, t in ipairs(HelpText.topics(self.E)) do
+	for _, t in ipairs(HelpText.topics(self.E, "Tasability")) do
 		if q == "" or string.lower(t.title):find(q, 1, true) or string.lower(t.body):find(q, 1, true) then
 			listed[#listed + 1] = t
 			match[t.id] = true

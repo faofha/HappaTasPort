@@ -12,12 +12,12 @@ local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
 
 section("Help")
-local topics = HelpText.topics(E)
+local topics = HelpText.topics(E, "Tasability")
 local compact
-for _, t in ipairs(topics) do if t.id == "compact" then compact = t end end
-check(compact ~= nil and compact.title == "Tasability interface", "a Tasability interface topic")
+for _, t in ipairs(topics) do if t.id == "menu" then compact = t end end
+check(compact ~= nil and compact.title == "Tasability window", "a topic about the window")
 if compact then
-	for _, word in ipairs({ "title bar", "tabs", "LIBRARY", "INSPECTOR", "minimise" }) do
+	for _, word in ipairs({ "title bar", "SETTINGS", "CONTROLS", "RESET", "search box" }) do
 		check(compact.body:find(word, 1, true) ~= nil, "it names " .. word)
 	end
 end
@@ -30,8 +30,8 @@ for _, t in ipairs(topics) do
 end
 eq(#bad, 0, "New-only lines name the New interface (" .. table.concat(bad, ", ") .. ")")
 local cl
-for _, t in ipairs(topics) do if t.id == "classiclook" then cl = t end end
-check(cl ~= nil and cl.body:find("Tasability", 1, true) ~= nil, "the Interface line lists Compact too")
+for _, t in ipairs(topics) do if t.id == "menu" then cl = t end end
+check(cl ~= nil and cl.body:find("HappaTAS", 1, true) ~= nil, "it says how to switch back")
 
 section("Unload with Compact live, folded, a popover open (Review Focus 5)")
 E.settings:set("interface", "Tasability")

@@ -1,6 +1,6 @@
 -- needs: ui
 -- ================================================================================================
--- TASpectrum, V3.1 Compact (Task 6): the CONTROLS page (RUN, SPEED HACK, KEYS, TOOLS in two columns) and the
+-- TASpectrum, V3.1 Compact (Task 6): the CONTROLS page (RUN and TOOLS, KEYS, in two columns) and the
 -- title bar's status chip (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
@@ -17,15 +17,15 @@ M.steps(2)
 local c = cp.controls
 check(c ~= nil, "the controls page")
 
-section("four sections in two columns")
+section("three sections in two columns")
 eq(c.run.title.Text, "RUN", "RUN")
-eq(c.speed.title.Text, "SPEED HACK", "SPEED HACK")
+eq(UIH.find(cp.pages.controls, "SPEED HACK"), nil, "no speed hack here (3.5: SETTINGS has it)")
+check(cp.settingsPage.rows.speedHack ~= nil and cp.settingsPage.rows.speedHackSpeed ~= nil, "SETTINGS has it")
 eq(cp.keysSection.title.Text, "KEYS", "KEYS")
 eq(c.tools.title.Text, "TOOLS", "TOOLS")
 eq(c.run.gui.Parent, c.left, "RUN on the left")
-eq(c.speed.gui.Parent, c.left, "SPEED HACK on the left")
 eq(cp.keysSection.gui.Parent, c.right, "KEYS on the right")
-eq(c.tools.gui.Parent, c.right, "TOOLS on the right")
+eq(c.tools.gui.Parent, c.left, "TOOLS under it")
 check(c.left.AbsolutePosition.X < c.right.AbsolutePosition.X, "left column left of the right one")
 
 section("RUN")
@@ -58,25 +58,8 @@ M.steps(12)
 eq(E.mode, 1, "the Idle button")
 eq(cp.status.label.Text, "Idle", "status: Idle")
 
-section("SPEED HACK")
 local s = E.settings
-s:set("speedHack", 0)
-M.steps(1)
-UIH.click(c.speedToggle.gui)
-M.steps(1)
-eq(s:get("speedHack"), 1, "the switch turns the speed hack on")
-c.speedSlider.onChange(0.3)
-eq(s:get("speedHackSpeed"), 0.3, "the slider sets the speed")
-s:set("speedHackSpeed", 0.7)
-M.steps(1)
-eq(c.speedSlider.value, 0.7, "and follows the setting")
-check(c.speedToggle.box ~= nil and c.speedToggle.tick ~= nil, "the speed hack switch is a Tasability checkbox (V3.1)")
-eq(c.speedToggle.value, true, "ticked")
-check(c.speedSlider.track ~= nil and c.speedSlider.knob ~= nil, "the speed is a Tasability slider")
-local tr = c.speedSlider.track
-UIH.click(tr.AbsolutePosition + Vector2.new(tr.AbsoluteSize.X / 2, 3))
-near(s:get("speedHackSpeed"), 0.55, 0.01, "a click at the track's middle: 0.55")
-eq(c.speedSlider.valueLabel.Text, "0.55x", "shown as 0.55x")
+section("the buttons' look")
 local roundedButtons = {}
 for name, b in pairs(c.buttons) do
 	for _, d in ipairs(b.gui:GetDescendants()) do
@@ -87,7 +70,6 @@ for name, b in pairs(c.buttons) do
 end
 eq(#roundedButtons, 0, "square Tasability buttons (" .. table.concat(roundedButtons, ", ") .. ")")
 check(c.buttons.create.gui:FindFirstChildOfClass("UIGradient") ~= nil, "with the soft shine")
-s:set("speedHack", 0)
 
 section("TOOLS")
 local function scrollTo(gui)

@@ -1,8 +1,7 @@
 -- ================================================================================================
 --  COMPACT CONTROLS  (TASpectrum ui, V3.1): the Compact interface's CONTROLS page, two columns:
---  left RUN (mode, frame / count, time, the file saved or loaded last; Idle / Create / Test) and SPEED HACK (its
---  switch and speed), right KEYS (the Controls window's list, hosted by ui/compact/compact) and TOOLS
---  (MicroProfiler, Unload TASpectrum). The title bar's status chip says the mode, and paused / recording.
+--  left RUN (mode, frame / count, time, the file saved or loaded last; Idle / Create / Test) and TOOLS
+--  (MicroProfiler, Unload TASpectrum), right KEYS (ui/compact/keys). (3.5: the speed hack is in SETTINGS only.) The title bar's status chip says the mode, and paused / recording.
 --  Values are written 10 times a second, and only when they change, by one handler that runs only while
 --  Compact is live (pipeline "ui.compact"). Sections and rows have fixed places and heights (no list layouts:
 --  the page reads the same in every client and in the headless tests).
@@ -22,25 +21,20 @@ local EVERY = 0.1
 local MODE = { "Idle", "Create", "Test" }
 local GAP, TOP, ROW = 7, 26, 21 -- (between sections; a section's first row; a row's pitch)
 -- section heights: title + rows + padding
-local H = { run = TOP + 4 * ROW + 24 + 8, speed = TOP + 2 * 31 + 4, keys = TOP + TKeys.height() + 8, tools = TOP + 24 + 8 }
+local H = { run = TOP + 4 * ROW + 24 + 8, keys = TOP + TKeys.height() + 8, tools = TOP + 24 + 8 }
 
 local function column(parent, x)
 	local f = K.frame(x == 0 and "Left" or "Right", parent)
 	f.Position = UDim2.new(x, x == 0 and 0 or 5, 0, 0)
-	f.Size = UDim2.new(0.5, -5, 0, H.run + H.speed + GAP)
+	f.Size = UDim2.new(0.5, -5, 0, x == 0 and H.run + H.tools + GAP or H.keys)
 	return f
 end
 
 -- a section at a fixed place and height; its body's list layout gives way to fixed rows
 local function fix(sec, y, h)
-	sec.gui.AutomaticSize = Enum.AutomaticSize.None
+	CK.fixed(sec)
 	sec.gui.Position = UDim2.new(0, 0, 0, y)
 	sec.gui.Size = UDim2.new(1, 0, 0, h)
-	sec.body.AutomaticSize = Enum.AutomaticSize.None
-	sec.body.Size = UDim2.new(1, 0, 1, -22)
-	for _, ch in ipairs(sec.body:GetChildren()) do
-		if ch:IsA("UIListLayout") or ch:IsA("UIPadding") then ch:Destroy() end
-	end
 end
 
 function Controls.build(cp)
@@ -96,41 +90,14 @@ function Controls.build(cp)
 	button("idle", "Idle", brow, 0, nil, function() request("idle") end)
 	button("create", "Create", brow, 0.333, nil, function() request("create") end)
 	button("test", "Test", brow, 0.666, nil, function() if E.tl:count() > 0 then request("test") end end)
-	-- SPEED HACK
-	self.speed = section(self.left, "speed hack", H.run + GAP, H.speed)
-	local s = E.settings
-	local tog = Parts.checkbox(ctx, self.speed.body, "Speed Hack", { onChange = function(on) s:set("speedHack", on and 1 or 0) end })
-	tog.gui.Size = UDim2.new(1, -16, 0, 18)
-	tog.gui.Position = UDim2.new(0, 8, 0, 6)
-	tog:set(s:on("speedHack"))
-	self.speedToggle = tog
-	cp.pieces[#cp.pieces + 1] = tog
-	local sr = K.frame("Row_speedHackSpeed", self.speed.body)
-	sr.Size = UDim2.new(1, -16, 0, 26)
-	sr.Position = UDim2.new(0, 8, 0, 35)
-	local sl = K.text("TextLabel", "Name", sr)
-	sl.Text = "Speed"
-	sl.Size = UDim2.new(0.3, 0, 1, 0)
-	sl.TextXAlignment = Enum.TextXAlignment.Left
-	self.labels[#self.labels + 1] = sl
-	local slider = Parts.slider(ctx, sr, { min = 0.1, max = 1, fmt = function(v) return string.format("%.2fx", v) end,
-		onChange = function(x) s:set("speedHackSpeed", math.floor(x * 100 + 0.5) / 100) end })
-	slider.gui.AnchorPoint = Vector2.new(1, 0.5)
-	slider.gui.Position = UDim2.new(1, 0, 0.5, 0)
-	slider.gui.Size = UDim2.new(0.7, 0, 0, 22)
-	slider:set(s:get("speedHackSpeed"))
-	self.speedSlider = slider
-	cp.pieces[#cp.pieces + 1] = slider
-	cp.offs[#cp.offs + 1] = s:changed("speedHack", function(v) tog:set(v == 1) end)
-	cp.offs[#cp.offs + 1] = s:changed("speedHackSpeed", function(v) slider:set(v) end)
-	-- KEYS (hosted by the compact window) and TOOLS
+	-- KEYS (made by the compact window) and TOOLS
 	cp.keysSection.gui.Parent = self.right
 	fix(cp.keysSection, 0, H.keys)
 	cp.keysFrame.Position = UDim2.new(0, 4, 0, 2)
 	cp.keysFrame.Size = UDim2.new(1, -16, 0, TKeys.height())
 	cp.keysFrame.Position = UDim2.new(0, 8, 0, 4)
-	self.right.Size = UDim2.new(0.5, -5, 0, H.keys + GAP + H.tools)
-	self.tools = section(self.right, "tools", H.keys + GAP, H.tools)
+	local s = E.settings
+	self.tools = section(self.left, "tools", H.run + GAP, H.tools)
 	local trow = K.frame("Buttons", self.tools.body)
 	trow.Size = UDim2.new(1, -16, 0, 24)
 	trow.Position = UDim2.new(0, 8, 0, 4)

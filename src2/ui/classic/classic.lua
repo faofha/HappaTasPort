@@ -28,6 +28,7 @@ Classic.__index = Classic
 
 local NAME = "TASpectrumClassic"
 local DISPLAY_ORDER = 10
+local HELP_ROW, HELP_GAP, HELP_TIME = 40, 5, 0.25 -- (Help: a topic, the gap to the next, how long a box takes to open)
 local TABS = { "Controls", "Settings", "Physics", "Auto", "Saves", "Help", "More" }
 local STATUS_TIME = 2.5
 local u = UDim2.new
@@ -401,58 +402,73 @@ end
 -- one V2-style expandable row per topic (p04_ui.lua H(); V2's own texts described V2)
 function Classic:buildHelp()
 	local list = self.byPath["MainMenu.HelpFrame.List"]
-	local spacer = self.byPath["MainMenu.HelpFrame.List.Spacer"]
-	local topics = {}
-	for _, t in ipairs(HelpText.topics(self.E)) do
-		if not (self.ui.classicOnly and t.id == "profiler") then topics[#topics + 1] = t end -- (a phone has no MicroProfiler)
-	end
-	for i, t in ipairs(topics) do
-		local lines = 0
-		for para in (t.body .. "\n"):gmatch("([^\n]*)\n") do lines = lines + math.max(1, math.ceil(#para / 46)) end
-		local h = lines * 17 + 30
+	for i, t in ipairs(HelpText.topics(self.E, "HappaTAS")) do
 		local name = string.format("H%02d", i)
-		local node = { "TextButton", name, 50, { Position = u(0, 0, 0, 0), Size = u(1, 0, 0, 40), Text = "", TextSize = 8 }, {
+		-- (the text's own frame is far taller than any text, so its measured height is the whole text's)
+		local node = { "TextButton", name, 50, { Size = u(1, 0, 0, HELP_ROW), Text = "", TextSize = 8 }, {
 			{ "UICorner", "UICorner", 5, {} },
 			{ "TextLabel", "N", 47, { Position = u(0, 15, 0, 0), Size = u(0.7, 0, 1, 0), Text = t.title, TextSize = 20 } },
 			{ "TextLabel", "Expand", 51, { Position = u(1, -10, 0.5, 0), Size = u(0, 30, 0, 30), AnchorPoint = Vector2.new(1, 0.5), ZIndex = 2,
 				Text = "+", TextSize = 30 }, { { "UICorner", "UICorner", 5, {} } } },
-			{ "Frame", "Expansion", 52, { Position = u(0, 0, 1, -8), Size = u(1, 0, 0, h), Visible = false }, {
+			{ "Frame", "Expansion", 52, { Position = u(0, 0, 1, -8), Size = u(1, 0, 0, 0), Visible = false, ClipsDescendants = true }, {
 				{ "UICorner", "UICorner", 5, {} },
-				{ "Frame", "InnerBox", 19, { Position = u(0, 10, 0, 15), Size = u(1, -20, 1, -20) }, {
-					{ "TextLabel", "01", 49, { Position = u(0, 0, 0, 0), Size = u(1, 0, 1, 0), Text = t.body, TextSize = 14 } },
-				} },
+				{ "TextLabel", "01", 49, { Position = u(0, 10, 0, 15), Size = u(1, -20, 0, 20000), Text = t.body, TextSize = 14 } },
 			} },
 			{ "UIStroke", "UIStroke", 22, {} },
 		} }
 		local b = ClassicBuild.node(node, ClassicTree.STYLES)
 		b.Parent = list
-		local row = { id = t.id, button = b, expansion = b.Expansion, expand = b.Expand, h = h, name = name }
+		local row = { id = t.id, button = b, expansion = b.Expansion, expand = b.Expand, text = b.Expansion["01"] }
 		self.helpRows[i] = row
 		self.ui.life:connect(b.MouseButton1Click, function() self:openHelpRow(row) end)
+		-- (Roblox measures a new text a frame late: the open box follows)
+		self.ui.life:connect(row.text:GetPropertyChangedSignal("TextBounds"), function()
+			if self.openHelp == row then self:fitHelp() end
+		end)
 	end
-	self.helpSpacer = spacer
+	self.offs[#self.offs + 1] = self.E.controls:changed(function()
+		for i, t in ipairs(HelpText.topics(self.E, "HappaTAS")) do self.helpRows[i].text.Text = t.body end
+	end)
+	self:fitHelp()
 end
 
--- V2's expandable help: one open at a time, a spacer under it as tall as its box
+-- the open topic's box as tall as its text, the topics under it and the scroll length to match; show: it was just
+-- opened, so it comes into view (one above it may have folded)
+function Classic:fitHelp(show)
+	local sf, y = self.byPath["MainMenu.HelpFrame"], 0
+	for _, r in ipairs(self.helpRows) do
+		local h = r == self.openHelp and math.ceil(r.text.TextBounds.Y) + 30 or 0
+		if h ~= r.h or y ~= r.y then
+			local grown = h ~= r.h
+			r.h, r.y = h, y
+			if grown then
+				self:glide(r.expansion, HELP_TIME, { Size = u(1, 0, 0, h) }, function() r.expansion.Visible = r.h > 0 end)
+			end
+			self:glide(r.button, HELP_TIME, { Position = u(0, 0, 0, y) })
+		end
+		y = y + HELP_ROW + math.max(0, h - 8) + HELP_GAP
+	end
+	self.byPath["MainMenu.HelpFrame.List"].Size = u(0, 360, 0, y - HELP_GAP)
+	local goals = { CanvasSize = u(0, 0, 0, 10 + y - HELP_GAP + 10) }
+	if show and self.openHelp then
+		local r, at, view = self.openHelp, sf.CanvasPosition.Y, sf.AbsoluteSize.Y
+		local top, bottom = r.y, r.y + 10 + HELP_ROW + r.h
+		if top < at or bottom - top > view then at = top elseif bottom > at + view then at = bottom - view end
+		goals.CanvasPosition = Vector2.new(0, at)
+	end
+	self:glide(sf, HELP_TIME, goals)
+end
+
+-- a click on a topic: open (V2: one at a time), or folded again
 function Classic:openHelpRow(row)
 	local open = self.openHelp
-	if open then
-		open.expansion.Visible = false
-		open.expand.Text = "+"
-		if open.spacer then open.spacer:Destroy(); open.spacer = nil end
-		self.openHelp = nil
-		if open == row then return end
+	if open then open.expand.Text = "+" end
+	self.openHelp = open ~= row and row or nil
+	if self.openHelp then
+		row.expansion.Visible = true
+		row.expand.Text = "-"
 	end
-	row.expansion.Visible = true
-	row.expand.Text = "-"
-	local sp = self.helpSpacer and self.helpSpacer:Clone()
-	if sp then
-		sp.Name = row.name .. "Spacer"
-		sp.Size = u(0, 0, 0, row.h - 8)
-		sp.Parent = row.button.Parent
-		row.spacer = sp
-	end
-	self.openHelp = row
+	self:fitHelp(true)
 end
 
 -- ------------------------------------------------------------------------------------------------ the engine's questions

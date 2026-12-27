@@ -21,14 +21,14 @@ section("C1: the side panels take clicks")
 cp:setPanel("library", true)
 cp:setPanel("inspector", true)
 M.steps(2)
-local lw = cp.hosted.library.obj
+local lw = cp.panels.library.obj
 local function hits(gui)
 	local r = ui.pointer:over(UIH.center(gui))
 	return r ~= nil and (r.gui == gui or gui:IsDescendantOf(r.gui) or r.gui:IsDescendantOf(gui))
 end
 check(hits(lw.buttons.save.gui), "the Library's Save button")
 check(hits(lw.search.gui), "the Library's search box")
-check(hits(cp.hosted.inspector.obj.options.gui), "the Inspector's Options button")
+check(hits(cp.panels.inspector.obj.edit.gui), "the Inspector's EDIT chip")
 check(ui.pointer:over(UIH.center(cp.panels.library.bar)) ~= nil, "the panel's title bar")
 lw.nameField:set("ClickSaved")
 UIH.click(lw.buttons.save.gui)

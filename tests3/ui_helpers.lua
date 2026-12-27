@@ -73,17 +73,15 @@ function UIH.hosted(E, id)
 	if cp.folded then cp:setFolded(false) end
 	if id == "library" or id == "inspector" then cp:setPanel(id, true) else cp:showTab(id == "about" and "more" or id) end
 	M.steps(2)
-	-- (HELP and MORE are Tasability pages of their own, not hosted windows; "about" is MORE's old name)
+	-- ("about" is MORE's old name)
 	if id == "help" then return cp.helpPage end
 	if id == "more" or id == "about" then return cp.morePage end
-	local h = cp.hosted[id]
-	return h and h.obj, h
+	return UIH.win(E, id)
 end
--- the hosted window object for id once it is built (nil before)
+-- the side panel id's content once it is built (nil before)
 function UIH.win(E, id)
 	local cp = E.ui.compact
-	local h = cp and cp.hosted[id]
-	return h and h.obj
+	return cp and cp.panels[id].obj
 end
 -- the window manager with "library" / "inspector" opening and closing Tasability's side panels (V3.12: they are
 -- only there now); everything else goes to the real one

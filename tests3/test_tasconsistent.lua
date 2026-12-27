@@ -1,7 +1,7 @@
 -- needs: ui
 -- ================================================================================================
 -- TASpectrum, V3.1: the Tasability interface looks the same everywhere: no rounded corners in its window and
--- side panels (the hosted Library, Inspector, Help and About included), and every button, text field and dropdown
+-- side panels (the Library and the Inspector included), and every button, text field and dropdown
 -- has the layered edge; switching back to New gives the rounded look back (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")

@@ -44,7 +44,7 @@ end
 check(aw.page:IsA("ScrollingFrame") and aw.page.CanvasSize.Y.Offset > 0, "the log scrolls as far as its lines")
 
 section("credits and what's new leave Help")
-local topics = HelpText.topics(E)
+local topics = HelpText.topics(E, "Tasability")
 for _, t in ipairs(topics) do
 	check(t.id ~= "credits" and t.id ~= "whatsnew", "not a Help topic: " .. t.id)
 	check(not t.body:find("TestMicrowaveDinner", 1, true), "no credits in " .. t.id)
@@ -86,7 +86,7 @@ end
 eq(c.byPath["MainMenu.MoreFrame.List.0ModelN"].Text, HelpText.PORT, "the More page's title line")
 local helpTitles = {}
 for _, r in ipairs(c.helpRows) do helpTitles[#helpTitles + 1] = r.button.N.Text end
-eq(#c.helpRows, #topics, "HappaTAS's Help: a row per Help topic")
+eq(#c.helpRows, #HelpText.topics(E, "HappaTAS"), "HappaTAS's Help: a row per Help topic")
 for _, title in ipairs(helpTitles) do check(title ~= "Credits" and title ~= "What's new", "TASpectrum Help row: " .. title) end
 E.settings:set("interface", "Tasability")
 M.steps(2)

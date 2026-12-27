@@ -129,6 +129,8 @@ eq(s:get("physAutoRotateOn"), 1, "a click holds it")
 eq(s:get("physAutoRotate"), 0, "off")
 eq(hum.AutoRotate, false, "the character's Auto Rotate is off")
 eq(arBox.value, false, "unticked")
+check(page.rows.glideManipulation ~= nil and page.rows.glideChance ~= nil, "the glide's rows are on this page (3.5)")
+eq(cp.settingsPage.rows.glideManipulation, nil, "and not in SETTINGS")
 local sec = page.sections.Physics
 check(sec and sec.reset ~= nil, "a RESET for the section")
 UIH.click(sec.reset.gui)

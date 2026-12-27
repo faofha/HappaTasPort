@@ -54,7 +54,7 @@ end
 local MAX_RECENT = 8
 local function cleanUi(t)
 	local ui = { themes = {}, layout = {}, recentColors = {}, bar = { lanes = false }, open = {},
-		inspector = { pinned = {}, hidden = {}, collapsed = {} }, classic = { menu = {} } }
+		inspector = { hidden = {}, collapsed = {}, closed = {} }, classic = { menu = {} } }
 	if type(t) ~= "table" then return ui end
 	if type(t.bar) == "table" then ui.bar.lanes = t.bar.lanes == true end
 	-- (the classic menu's place per screen size: { x, y } numbers)
@@ -71,12 +71,23 @@ local function cleanUi(t)
 		end
 	end
 	if type(t.inspector) == "table" then
-		for _, part in ipairs({ "pinned", "hidden", "collapsed" }) do
+		for _, part in ipairs({ "hidden", "collapsed" }) do
 			local src = t.inspector[part]
 			if type(src) == "table" then
 				for key, on in pairs(src) do
 					if type(key) == "string" and on == true then ui.inspector[part][key] = true end
 				end
+			end
+		end
+		-- (closed: what the small Inspector shows, on or off per value; before 3.5 a pinned value)
+		if type(t.inspector.pinned) == "table" then
+			for key, on in pairs(t.inspector.pinned) do
+				if type(key) == "string" and on == true then ui.inspector.closed[key] = true end
+			end
+		end
+		if type(t.inspector.closed) == "table" then
+			for key, on in pairs(t.inspector.closed) do
+				if type(key) == "string" and type(on) == "boolean" then ui.inspector.closed[key] = on end
 			end
 		end
 	end

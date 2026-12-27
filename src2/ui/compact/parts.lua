@@ -80,7 +80,7 @@ function P.checkbox(ctx, parent, label, opts)
 	K.rect(self, { gui = gui,
 		onHover = function(on) self.hover = on; paint(ctx.theme); if opts.onHover then opts.onHover(on) end end,
 		onRelease = function(_, clicked)
-			if not clicked then return end
+			if not clicked then return end
 			self:set(not self.value)
 			if opts.onChange then opts.onChange(self.value) end
 		end })
@@ -88,7 +88,7 @@ function P.checkbox(ctx, parent, label, opts)
 end
 
 -- ------------------------------------------------------------------------------------------------ value box
--- a row: the label on the left 40 %, a box on the right 60 %
+-- a row: the label on the left 40 % (opts.labelW: that many pixels), a box on the rest
 local function boxRow(ctx, self, parent, label, opts)
 	local gui = K.frame(opts.name or "ValueBox", parent)
 	gui.Size = UDim2.new(1, 0, 0, 22)
@@ -98,6 +98,10 @@ local function boxRow(ctx, self, parent, label, opts)
 	self.label = l
 	local holder = K.frame("Holder", gui, Color3.new(0, 0, 0))
 	holder.Position, holder.Size = UDim2.new(0.4, 0, 0, 0), UDim2.new(0.6, 0, 1, 0)
+	if opts.labelW then
+		l.Size = UDim2.new(0, opts.labelW - 4, 1, 0)
+		holder.Position, holder.Size = UDim2.new(0, opts.labelW, 0, 0), UDim2.new(1, -opts.labelW, 1, 0)
+	end
 	self.holder = holder
 	self.holderStroke = CK.border(holder)
 	return gui
@@ -210,7 +214,7 @@ function P.dropdown(ctx, parent, label, options, opts)
 					W.set(l, "TextColor3", on and ctx.theme.c.accent or ctx.theme.c.text2)
 				end,
 				onRelease = function(_, clicked)
-					if not clicked then return end
+					if not clicked then return end
 					self:set(opt)
 					pop:close()
 					if opts.onChange then opts.onChange(opt) end
@@ -274,20 +278,28 @@ function P.button(ctx, parent, label, opts)
 	local l = text(gui, "Label", label, Enum.TextXAlignment.Center)
 	l.Size, l.Position = UDim2.new(1, 0, 1, 0), UDim2.new(0, 0, 0, -1)
 	self.label = l
+	self.enabled = true
 	local hover = false
 	local function paint(th)
 		local s = sh(th)
-		if s.element then W.set(gui, "BackgroundColor3", hover and s.hover or s.element) end
+		local lit = hover and self.enabled
+		if s.element then W.set(gui, "BackgroundColor3", lit and s.hover or s.element) end
 		CK.paintBorder(gui, stroke, th)
-		paintText(l, th, 11, hover and th.c.accent or th.c.text)
+		paintText(l, th, 11, lit and th.c.accent or th.c.text)
+		W.set(l, "TextTransparency", self.enabled and 0 or 0.6)
 	end
 	K.style(self, paint)
 	function self.set(_, t) W.set(l, "Text", tostring(t or "")) end
+	-- (off: dim, and a click does nothing)
+	function self.setEnabled(_, on)
+		if self.enabled == on then return end
+		self.enabled = on
+		paint(ctx.theme)
+	end
 	K.rect(self, { gui = gui,
 		onHover = function(on) hover = on; paint(ctx.theme) end,
 		onRelease = function(_, clicked)
-			if not clicked then return end
-			if self.onClick then self.onClick() end
+			if clicked and self.enabled and self.onClick then self.onClick() end
 		end })
 	return self
 end

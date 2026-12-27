@@ -33,6 +33,7 @@ section("a saved Compact loads as Tasability")
 local files = Files.new(Env)
 local V3_PATH = "TASpectrum/Settings3.json"
 local saved = files:read(V3_PATH)
+if not isfolder("TASpectrum") then makefolder("TASpectrum") end
 files:write(V3_PATH, HttpService:JSONEncode({ format = "TASpectrum settings", version = 1, settings = { interface = "Compact" }, controls = {} }))
 local st = Settings.new(Errors.new(function() end))
 SettingsFile.new(files, st, Controls.new(), Lifecycle.new("name test")):load()
@@ -41,7 +42,7 @@ if saved then files:write(V3_PATH, saved) end
 
 section("no Compact left where players read")
 local bad = {}
-for _, t in ipairs(HelpText.topics(E)) do
+for _, t in ipairs(HelpText.topics(E, "Tasability")) do
 	if t.title:find("Compact", 1, true) or t.body:find("Compact", 1, true) then bad[#bad + 1] = t.id end
 end
 eq(#bad, 0, "Help (" .. table.concat(bad, ", ") .. ")")

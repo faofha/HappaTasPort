@@ -82,7 +82,7 @@ end
 eq(rows("MainMenu.SettingsFrame.List") + rows(c.settingsRows["drop:NohBoard"].box) - 2, shownN + sections, "a row per setting shown and a header per section (NohBoard's in its drop-down, the row that opens it and its box extra)")
 eq(rows("MainMenu.ControlsFrame.List"), #__T3("engine/controls").LIST, "a row per control (Task 4)")
 local HelpText = __T3("ui/win/helptext")
-eq(rows("MainMenu.HelpFrame.List"), 1 + #HelpText.topics(E), "Help: V2's spacer and a row per topic")
+eq(rows("MainMenu.HelpFrame.List"), #HelpText.topics(E, "HappaTAS"), "Help: a row per topic")
 local log = c.byPath["MainMenu.MoreFrame.List.3UpdateLog"]
 check(log ~= nil, "Classic's More tab has an update log again (phase 7)")
 local UL = __T3("ui/updatelog").ENTRIES

@@ -552,6 +552,7 @@ instMt.__newindex = function(self, k, v)
 	if old ~= v then
 		if d.isPart and WORLD_PROPS[k] then M.worldV = M.worldV + 1 end
 		fireProp(self, k)
+		if k == "Text" and d.propSignals and d.propSignals.TextBounds then fireProp(self, "TextBounds") end
 	end
 end
 instMt.__tostring = function(self) return rawInst(self).props.Name end
