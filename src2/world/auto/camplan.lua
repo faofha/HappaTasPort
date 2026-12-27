@@ -1,5 +1,5 @@
 -- ================================================================================================
---  AUTO COMPLETE: CAMPLAN  (TASpectrum world, 3.37, docs/superpowers/specs/2026-12-20-camera-steered-jumps-design.md):
+--  PATHFINDER: CAMPLAN  (TASpectrum world, 3.37, docs/superpowers/specs/2026-12-20-camera-steered-jumps-design.md):
 --  the camera's yaw over a move's time, turned the way a person turns it: one smooth start-stop sweep per corner of the
 --  path (minimum jerk, s(u) = 10u^3 - 15u^4 + 6u^5: a bell-shaped speed, no overshoot), starting LEAD seconds before
 --  the corner, BASE + PER_DEG a degree long, cut short to end before the next corner's sweep starts, to SHORTEST of that

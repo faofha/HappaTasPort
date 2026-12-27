@@ -1,5 +1,5 @@
 -- ================================================================================================
---  AUTO COMPLETE: WEAVE  (TASpectrum world, 3.5): lines for a jump that winds between walls (world/auto/tight). A line round
+--  PATHFINDER: WEAVE  (TASpectrum world, 3.5): lines for a jump that winds between walls (world/auto/tight). A line round
 --  one corner is found by bending a straight one at random; one that has to go left, right and left again through gaps half
 --  a stud wider than the body hardly ever is (live a jump down past five walls: 1 search of 8 found it). Here the jump is
 --  gone through a thirtieth of a second at a time, seen from above with its height known: from every place it can be at,

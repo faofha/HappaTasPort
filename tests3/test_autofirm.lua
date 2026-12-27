@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.5, Auto Complete: the jumps of the way found that only just make it get their steadiest recipe, or a
+-- TASpectrum 3.5, Pathfinder: the jumps of the way found that only just make it get their steadiest recipe, or a
 -- sampled one (headless; the shapes of jumps in a tower whose first planned way missed in the game now and then)
 -- ================================================================================================
 check(boot(30), "boots")

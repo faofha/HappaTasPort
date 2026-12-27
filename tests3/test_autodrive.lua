@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.24, Auto Complete step 3: the follower's decisions (world/auto/drive): walking to each takeoff, lining
+-- TASpectrum 3.24, Pathfinder step 3: the follower's decisions (world/auto/drive): walking to each takeoff, lining
 -- up only before tight moves, playing each move's recipe script (keys, Space, shift lock), landing, drift, stuck
 -- (headless; the character is a small model: 16 studs/s walks, the jump's speed, gravity, the camera turning
 -- with the pilot's strokes, the keys along the camera)

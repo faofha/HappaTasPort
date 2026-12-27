@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.5, Auto Complete: jumps off a truss's side (world/auto/bounce): hanging on it, turned a little, out of the
+-- TASpectrum 3.5, Pathfinder: jumps off a truss's side (world/auto/bounce): hanging on it, turned a little, out of the
 -- body's back through a gap, round its corners, onto another truss
 -- (headless; nothing here is the live game)
 -- ================================================================================================

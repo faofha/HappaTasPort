@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.44, Auto Complete keeps moving across spaced poles (world/auto/drive's flow, Recipes.flow): after a
+-- TASpectrum 3.44, Pathfinder keeps moving across spaced poles (world/auto/drive's flow, Recipes.flow): after a
 -- landing on the next move's floor it runs on into that move, no walk back to a run-up point and no line-up stop; the
 -- camera turns toward the next move before each landing (a `look` segment the sim checked), and the follower's keys
 -- and camera still give the sim's walk every frame (headless; the character is a small model as in test_autodrive:

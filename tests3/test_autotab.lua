@@ -1,6 +1,6 @@
 -- needs: ui
 -- ================================================================================================
--- TASpectrum 3.22: the Auto tab (Auto Complete's Pick target / Start / Clear and its status) in Tasability, in
+-- TASpectrum 3.22: the Auto tab (Pathfinder's Pick target / Start / Clear and its status) in Tasability, in
 -- HappaTAS, and in HappaTAS's touch layout (headless)
 -- ================================================================================================
 check(boot(30), "boots")

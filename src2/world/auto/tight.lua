@@ -1,5 +1,5 @@
 -- ================================================================================================
---  AUTO COMPLETE: TIGHT MOVES  (TASpectrum world, 3.5): a jump with hardly any room beside it and none to spare in length:
+--  PATHFINDER: TIGHT MOVES  (TASpectrum world, 3.5): a jump with hardly any room beside it and none to spare in length:
 --  walked off the edge round a wall or a pole that the body rubs along, jumped in coyote time, one key held (D, or A) and
 --  the camera curving the way between the parts (CamPlan.steer), onto a platform or a truss's side. Random tries
 --  (world/auto/sampler) hardly ever land one: here one way through the air (Air.ways) is improved step by step. First in

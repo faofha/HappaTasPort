@@ -1,5 +1,5 @@
 -- ================================================================================================
---  AUTO COMPLETE: MOVES  (TASpectrum world, 3.22, docs/superpowers/specs/2026-12-14-auto-complete-design.md): how
+--  PATHFINDER: MOVES  (TASpectrum world, 3.22, docs/superpowers/specs/2026-12-14-auto-complete-design.md): how
 --  the character gets from one floor (world/auto/floors) to another. A walk crosses touching floors at most STEP_UP
 --  apart; a fall walks off an edge onto a lower floor; a jump is a running jump from 1 stud inside the edge. The
 --  outlines only say a move might work: Moves.check runs it in the trajectory sim (world/trajectory/sim), so walls,

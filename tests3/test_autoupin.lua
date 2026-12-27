@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.5, Auto Complete: up, then in (world/auto/upin): a headhitter (the platform to get onto is right over the
+-- TASpectrum 3.5, Pathfinder: up, then in (world/auto/upin): a headhitter (the platform to get onto is right over the
 -- head: out from under it, up, back in) and the top of a wall from the ledge along it (straight up, then in)
 -- (headless; nothing here is the live game)
 -- ================================================================================================

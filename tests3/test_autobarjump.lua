@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.5, Auto Complete: a wall of bars with a tall block on top: a player gets onto the bars through a gap hardly wider
+-- TASpectrum 3.5, Pathfinder: a wall of bars with a tall block on top: a player gets onto the bars through a gap hardly wider
 -- than the body, turns away up on the last one (Roblox lets go and stands the body up on it) and jumps off it, round the walls
 -- beside it onto a small step (headless; the frames of a player's recording)
 -- ================================================================================================

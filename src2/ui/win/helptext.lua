@@ -218,8 +218,8 @@ local TOPICS = {
 		.. "Sinking into the wall again (falling fast again, or leaving the wall and coming back) can glide again.\n\n"
 		.. "TASpectrum only moves you by a few tenths of a stud at most. It works in Idle and while recording, with R6 "
 		.. "characters." },
-	{ "auto", "Auto Complete",
-		"Auto Complete takes your character to a spot you pick (the Pathfinder tab).\n\n"
+	{ "auto", "Pathfinder",
+		"Pathfinder takes your character to a spot you pick (the Pathfinder tab).\n\n"
 		.. "Press Pick target and click the spot in the world (Esc cancels). Then press Start: TASpectrum goes into "
 		.. "Create mode, reads the parts around you and the spot, finds the easiest way there and draws it in the TAS "
 		.. "path's colours (walks in blue, jumps and falls in the jump colour).\n\nWhile it looks, \"Pathfinding...\" "
@@ -265,7 +265,7 @@ local TOPICS = {
 		.. "The plan is drawn in the world: walks and jumps in the TAS path's colours, falls orange, climbs purple, "
 		.. "wallhops pink, wraps teal. The move it is doing is thicker; a cross marks the goal.\n\n"
 		.. "While it plans, small marks show where it has looked. A red cross marks where a move failed or the "
-		.. "character died. Show Auto Complete Path (Trajectory settings) turns the drawing off.\n\n"
+		.. "character died. Show Pathfinder Path (Trajectory settings) turns the drawing off.\n\n"
 		.. "It goes on while you use another window, or with Roblox minimised. Stop (the Start button), a pause or any key "
 		.. "you press in Roblox hands control back.\n\n"
 		.. "Headhitters: onto a platform right over its head it walks back (or whichever way is free) until nothing is over "

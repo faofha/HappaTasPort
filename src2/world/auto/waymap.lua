@@ -1,5 +1,5 @@
 -- ================================================================================================
---  AUTO COMPLETE: THE WAY AHEAD  (TASpectrum world, 3.5): how long it still is from anywhere to the target. A tower winds
+--  PATHFINDER: THE WAY AHEAD  (TASpectrum world, 3.5): how long it still is from anywhere to the target. A tower winds
 --  round: the platform nearest the target in a straight line is hardly ever the one to go to next. Every platform gets
 --  fixed standing spots (its middle, the middles of its edges and its corners, more along long edges). Platforms the
 --  character may get between are chained without testing the jump, and from the target back every spot gets the seconds

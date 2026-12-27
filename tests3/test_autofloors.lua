@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.22, Auto Complete step 1: the map of floors (world/auto/floors): the walkable top of each part, its
+-- TASpectrum 3.22, Pathfinder step 1: the map of floors (world/auto/floors): the walkable top of each part, its
 -- outline, height, nearest point and gap, and the map that reads the parts in a box (headless)
 -- ================================================================================================
 check(boot(30), "boots")

@@ -1,5 +1,5 @@
 -- ================================================================================================
---  AUTO COMPLETE: RECIPES  (TASpectrum world, 3.23, docs/superpowers/specs/2026-12-14-auto-complete-design.md): a
+--  PATHFINDER: RECIPES  (TASpectrum world, 3.23, docs/superpowers/specs/2026-12-14-auto-complete-design.md): a
 --  move is a short timed script of keys (world/trajectory/sim's input.script): when Space is pressed, which way the
 --  character walks, when W is let go. Recipes.plain lists the variations of a jump or fall between two floors, in the
 --  order they are tried: the takeoff nearest the landing, farther back (a small landing a full-speed jump flies past),
@@ -640,7 +640,7 @@ function Recipes.joinOf(world, f, n, y0, lo, hi)
 end
 
 -- the wallhops up the wall ahead of step.p toward step.q: flush against the wall facing it (shift lock), jump, turn
--- the camera when the falling feet reach HOP_ABOVE over the join (Auto Complete times it by the legs, world/auto/drive;
+-- the camera when the falling feet reach HOP_ABOVE over the join (Pathfinder times it by the legs, world/auto/drive;
 -- the sim by the jump's arc), hold Space, then walk on to the landing. None on a phone (no shift lock) or without a join
 function Recipes.wallhops(step, body, world)
 	local list = {}

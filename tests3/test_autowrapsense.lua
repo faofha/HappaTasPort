@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.43, Auto Complete: the look along a move before any sim (world/auto/wrapsense): a clear line, a pole to
+-- TASpectrum 3.43, Pathfinder: the look along a move before any sim (world/auto/wrapsense): a clear line, a pole to
 -- go round (a wraparound), a wall too wide to go round, rising onto a ledge from under its side, a clear line beside
 -- the blocked one; and what the route then spends (headless)
 -- ================================================================================================

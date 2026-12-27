@@ -1,5 +1,5 @@
 -- ================================================================================================
---  AUTO COMPLETE: DANGER  (TASpectrum world, 3.33): parts that kill. Two kinds: killers (parts the character died on
+--  PATHFINDER: DANGER  (TASpectrum world, 3.33): parts that kill. Two kinds: killers (parts the character died on
 --  during a run, remembered for the session) and suspects (a name or attribute that looks deadly: kill, lava, spike,
 --  ...). The planner never lands on or walks through a killer; suspects are avoided while another way exists.
 --  Danger.touching lists the parts around the character's body when it died (a box from below its feet to its head).

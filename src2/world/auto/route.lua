@@ -1,5 +1,5 @@
 -- ================================================================================================
---  AUTO COMPLETE: ROUTE  (TASpectrum world, 3.22, docs/superpowers/specs/2026-12-14-auto-complete-design.md): the
+--  PATHFINDER: ROUTE  (TASpectrum world, 3.22, docs/superpowers/specs/2026-12-14-auto-complete-design.md): the
 --  cheapest chain of moves (world/auto/moves) from the character's floor to the target's, searched A*-style over the
 --  map's floors (world/auto/floors). Each reached floor keeps where the character arrives on it; a move's cost is the
 --  walk to its takeoff + its own time + a small penalty (jumps 0.25 s, falls 0.1 s: walking is preferred, the

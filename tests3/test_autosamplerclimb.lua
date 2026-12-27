@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.5, Auto Complete: the sampler (world/auto/sampler): jumps no recipe makes, found by trying many in the
+-- TASpectrum 3.5, Pathfinder: the sampler (world/auto/sampler): jumps no recipe makes, found by trying many in the
 -- sim (a platform right overhead: step off the side and swing back in), steady ones first, and the route using them
 -- (headless)
 -- ================================================================================================

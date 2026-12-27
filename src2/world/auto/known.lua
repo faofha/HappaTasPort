@@ -1,5 +1,5 @@
 -- ================================================================================================
---  AUTO COMPLETE: WHAT IS KNOWN  (TASpectrum world, 3.5): the jumps one plan worked out, kept for the next ones. Every
+--  PATHFINDER: WHAT IS KNOWN  (TASpectrum world, 3.5): the jumps one plan worked out, kept for the next ones. Every
 --  plan (the next piece of a far way, a new way after a miss, the same target again) ran all its sims anew. Here a pair of
 --  platforms keeps what came out: the jump that lands, that no recipe makes it, how often it was looked for by sampling.
 --  It counts as long as nothing around the two platforms changed: each plan compares the parts in its box with the last

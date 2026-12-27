@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.5, Auto Complete: a jump that winds between walls (world/auto/weave), and the tight search and route with it
+-- TASpectrum 3.5, Pathfinder: a jump that winds between walls (world/auto/weave), and the tight search and route with it
 -- (headless; nothing here is the live game)
 -- ================================================================================================
 check(boot(30), "boots")

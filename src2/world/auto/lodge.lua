@@ -1,5 +1,5 @@
 -- ================================================================================================
---  AUTO COMPLETE: OVER A LODGE  (TASpectrum world, 3.5): between two walls closer than the body is wide it wedges when it is
+--  PATHFINDER: OVER A LODGE  (TASpectrum world, 3.5): between two walls closer than the body is wide it wedges when it is
 --  turned across them in the air, and hangs there as long as a key is held (world/trajectory/sim, LODGE_*). That stops a fall
 --  halfway: a jump too long for one flight becomes two, into the slot and, from standing still, out of it onto the platform.
 --  Lodge.spots finds the slots, Lodge.chain the two legs (r.legs: the second, as world/auto/bounce's), Lodge.next the second one

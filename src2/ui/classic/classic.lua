@@ -138,7 +138,7 @@ function Classic:wire()
 		life:connect(b["MainMenu." .. t .. "Toggle"].MouseButton1Click, function() self:tab(t) end)
 	end
 	life:connect(b["MainMenu.PhysicsFrame.Reset"].MouseButton1Click, function() if E.physics then E.physics:reset() end end)
-	-- (3.22: Auto Complete's buttons and its status)
+	-- (3.22: Pathfinder's buttons and its status)
 	life:connect(b["MainMenu.AutoFrame.PickTarget"].MouseButton1Click, function() if E.auto then E.auto:pick() end end)
 	life:connect(b["MainMenu.AutoFrame.Start"].MouseButton1Click, function() if E.auto then E.auto:toggle() end end)
 	-- (3.24: Stop while it plans or follows)

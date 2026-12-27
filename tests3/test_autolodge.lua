@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.5, Auto Complete: jumps over a lodge (world/auto/lodge): the slots between two walls, the end of one it gets
+-- TASpectrum 3.5, Pathfinder: jumps over a lodge (world/auto/lodge): the slots between two walls, the end of one it gets
 -- out at (LIVE: it hung facing the other end than the one picked, and never found a way on), and the two legs of such a
 -- jump (headless)
 -- ================================================================================================

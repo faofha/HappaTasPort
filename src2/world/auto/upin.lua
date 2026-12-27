@@ -1,5 +1,5 @@
 -- ================================================================================================
---  AUTO COMPLETE: UP, THEN IN  (TASpectrum world, 3.5): onto a platform right over the one the character stands on (a
+--  PATHFINDER: UP, THEN IN  (TASpectrum world, 3.5): onto a platform right over the one the character stands on (a
 --  headhitter: its underside is over the head) or right beside it (the top of a wall from the ledge along it). A running
 --  jump hits its head or the side. Players keep the camera still, facing it, and walk back until nothing is over the head,
 --  off the edge if they have to, jump there, wait with no keys until they are high enough, and walk in on top of it.

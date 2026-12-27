@@ -1,4 +1,4 @@
-# Auto Complete step 1 (map of floors, route search, target, blue route) Implementation Plan
+# Pathfinder step 1 (map of floors, route search, target, blue route) Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -20,8 +20,8 @@ spec's build step 1 only: "Floors + route search + target picking + the blue rou
 
 - Conservative Luau: no `+=`, `//`, backtick strings, `continue`, if-expressions; at most 200 locals per function.
 - No network code. No mention of any outside script (code, comments, help, README, update log, commits, PRs).
-- Settings / controls: Auto Complete has no key binds by default; this step adds no settings.
-- Auto Complete off (never started) = TASpectrum behaves exactly as now: nothing scanned, nothing drawn, no frame cost
+- Settings / controls: Pathfinder has no key binds by default; this step adds no settings.
+- Pathfinder off (never started) = TASpectrum behaves exactly as now: nothing scanned, nothing drawn, no frame cost
   beyond one boolean check.
 - Planning never takes more than **3 ms of a frame** (the budget dzr accepted for the trajectory); it continues next
   frame.
@@ -30,7 +30,7 @@ spec's build step 1 only: "Floors + route search + target picking + the blue rou
   thickness, false)`).
 - Every jump / fall in a route is checked with the trajectory sim (`Sim.run`) before it is accepted.
 - Tests headless only until dzr says the Real MCP is connected; say so in every report.
-- Version 3.22, update log entry "Auto Complete: route preview".
+- Version 3.22, update log entry "Pathfinder: route preview".
 
 ## Review Focus
 
@@ -101,7 +101,7 @@ spec's build step 1 only: "Floors + route search + target picking + the blue rou
 - [ ] **Step 4: Run it to make sure it passes** (same command). Expected: `RESULT N passed, 0 failed`.
 
 - [ ] **Step 5: Commit** `git add src2/world/auto/floors.lua src2/modules.txt tests3/test_autofloors.lua` with message
-  "Auto Complete: the map of floors".
+  "Pathfinder: the map of floors".
 
 ### Task 2: Moves between floors, checked with the trajectory sim
 
@@ -210,7 +210,7 @@ spec's build step 1 only: "Floors + route search + target picking + the blue rou
 - [ ] **Step 5: Commit** `src2/world/auto/route.lua src2/modules.txt tests3/test_autoroute.lua`, message "Auto
   Complete: the route search".
 
-### Task 4: The Auto Complete module (target, planning in slices, drawing, status)
+### Task 4: The Pathfinder module (target, planning in slices, drawing, status)
 
 **Files:**
 - Create: `src2/world/autocomplete.lua`
@@ -269,12 +269,12 @@ spec's build step 1 only: "Floors + route search + target picking + the blue rou
   tests3; timeout 600 luau run_autocomplete.lua | grep -a 'FAIL\|RESULT'`. Expected: FAIL / error (no `E.auto`).
 
 - [ ] **Step 3: Implement `src2/world/autocomplete.lua`** and the `main.lua` / `frame.lua` lines per the Interfaces
-  block. The pipe handler is added by `start()` and removed when planning ends, `clear()` or Unload (Auto Complete off
+  block. The pipe handler is added by `start()` and removed when planning ends, `clear()` or Unload (Pathfinder off
   costs nothing per frame).
 
 - [ ] **Step 4: Run it to make sure it passes.** Expected: `RESULT N passed, 0 failed`.
 
-- [ ] **Step 5: Commit** the four files and the test, message "Auto Complete: target, planning in slices, the blue
+- [ ] **Step 5: Commit** the four files and the test, message "Pathfinder: target, planning in slices, the blue
   route".
 
 ### Task 5: The Auto tab in both interfaces
@@ -316,13 +316,13 @@ spec's build step 1 only: "Floors + route search + target picking + the blue rou
 - [ ] **Step 4: Run `autotab`, `classictree`, `physicstab`, `touch` and every pinned test found.** Expected: all
   `0 failed`.
 
-- [ ] **Step 5: Commit** message "Auto Complete: the Auto tab in both interfaces".
+- [ ] **Step 5: Commit** message "Pathfinder: the Auto tab in both interfaces".
 
 ### Task 6: Version 3.22, help, README, release
 
 **Files:**
 - Modify: `src2/config.lua` (VERSION "3.22", LABEL "V3.22"), `src2/ui/updatelog.lua` (`{ heading = "V3.22", bullets
-  = { "Auto Complete: route preview" } }` first), the help text (`src2/ui/win/helptext.lua`: a topic "Auto Complete":
+  = { "Pathfinder: route preview" } }` first), the help text (`src2/ui/win/helptext.lua`: a topic "Pathfinder":
   pick a spot, Start plans and draws the route in blue, it doesn't move yet, walks / jumps / falls only, no danger
   checks yet), `README.md` (Latest version, an Auto tab paragraph, a history bullet), the version pins
   (`tests3/test_bundle.lua`, `test_help.lua`, `test_main.lua`, `test_updatelog.lua`: same pattern as 3.21), `wow`,
@@ -333,7 +333,7 @@ spec's build step 1 only: "Floors + route search + target picking + the blue rou
 - [ ] **Step 2: Make the version / help / README / update log changes; rerun those four.** Expected: `0 failed`.
 - [ ] **Step 3: Full gate in the background:** `timeout 3600 bash tools/test_all3.sh > ../gate322.log 2>&1`. Expected:
   every suite passes except the bench's "idle" / "idle moving" SLOWER lines (they fail on main too); the bench shows no
-  new SLOWER line (Auto Complete off costs nothing).
+  new SLOWER line (Pathfinder off costs nothing).
 - [ ] **Step 4: Release:** `bash tools/release3.sh`, `bash tools/check_release3.sh`, `python3 tools/check_readme3.py`.
   Expected: `check_release3: OK (wow = wow1 = TASpectrum 3.22)`, `check_readme3: OK`.
 - [ ] **Step 5: Commit** "TASpectrum 3.22: version, update log, help, README, release build".

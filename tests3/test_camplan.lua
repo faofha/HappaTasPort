@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.37, Auto Complete: the human camera (world/auto/camplan): minimum-jerk sweeps, their length and lead,
+-- TASpectrum 3.37, Pathfinder: the human camera (world/auto/camplan): minimum-jerk sweeps, their length and lead,
 -- the short way round, close corners, and the same yaw whatever the frame rate (headless)
 -- ================================================================================================
 check(boot(30), "boots")

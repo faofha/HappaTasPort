@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.37, Auto Complete: curved jumps between blockers (threads): the sim playing a camera plan (keys picked
+-- TASpectrum 3.37, Pathfinder: curved jumps between blockers (threads): the sim playing a camera plan (keys picked
 -- around the camera), the thread recipes through a cage of poles, and the follower agreeing with the sim (headless)
 -- ================================================================================================
 check(boot(30), "boots")

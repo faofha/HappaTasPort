@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.5, Auto Complete: the sampler (world/auto/sampler) on jumps built from a hard tower's own parts: each
+-- TASpectrum 3.5, Pathfinder: the sampler (world/auto/sampler) on jumps built from a hard tower's own parts: each
 -- must be found, landing in the sim (headless; apart from test_autosampler so both run side by side)
 -- ================================================================================================
 check(boot(30), "boots")

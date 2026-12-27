@@ -1,5 +1,5 @@
 -- ================================================================================================
---  AUTO COMPLETE  (TASpectrum world, 3.22, docs/superpowers/specs/2026-12-14-auto-complete-design.md), step 1: the
+--  PATHFINDER  (TASpectrum world, 3.22, docs/superpowers/specs/2026-12-14-auto-complete-design.md), step 1: the
 --  target is a spot the user clicks; Start plans a route of walks, jumps and falls from the floor under the character
 --  to it (world/auto/route over world/auto/floors, every jump / fall checked in the trajectory sim) and draws it in the
 --  TAS path's colours. 3.24: Start enters Create (paused), plans, then unpauses and follows the route with real key
@@ -7,7 +7,7 @@
 --  TAS; drifting, a missed landing or getting stuck plans again from where the character is (MAX_REPLANS in a row at
 --  most); Stop, a pause, a key the user presses or a respawn hand control back. Planning runs in a coroutine resumed
 --  once a frame for at most BUDGET seconds; the pipe handlers exist only while planning / following, so an unused
---  Auto Complete costs nothing per frame.
+--  Pathfinder costs nothing per frame.
 -- ================================================================================================
 local Env = import("platform/env")
 local Draw = import("world/trajectory/draw")
@@ -96,7 +96,7 @@ function AutoComplete.new(E)
 	local self = setmetatable({ E = E, uis = Env.svc("UserInputService"), target = nil, status = "", route = nil,
 		picking = false, planning = false, co = nil, off = nil, gui = nil, draw = nil, lastSlice = 0 }, AutoComplete)
 	E.life:own(function() self:stopRun(nil, true); self:stop(); self:undraw(true) end)
-	-- (3.36: Show Auto Complete Path switched: everything hidden, or drawn again)
+	-- (3.36: Show Pathfinder Path switched: everything hidden, or drawn again)
 	if E.settings and E.settings.changed then
 		for _, key in ipairs({ "showAutoPath", "autoPathColor", "autoPathJumpColor", "autoPlanColor" }) do
 			E.life:own(E.settings:changed(key, function() self:redraw() end))
@@ -109,7 +109,7 @@ function AutoComplete.new(E)
 	return self
 end
 
--- the status (Auto Complete's own text); also on the status line (toast / bottom text) unless quiet (progress)
+-- the status (Pathfinder's own text); also on the status line (toast / bottom text) unless quiet (progress)
 function AutoComplete:setStatus(text, quiet)
 	self.status = text
 	if self.E.bus then
@@ -708,7 +708,7 @@ function AutoComplete:step(dt)
 	self.slice.spent = (self.slice.spent or 0) + self.lastSlice
 	if not ok then
 		if self.running then self:stopRun("Planning failed") else self:stop(); self:setStatus("Planning failed") end
-		warn("TASpectrum Auto Complete: " .. tostring(res))
+		warn("TASpectrum Pathfinder: " .. tostring(res))
 		return
 	end
 	if coroutine.status(co) ~= "dead" then self:drawDots() return end
@@ -995,7 +995,7 @@ function AutoComplete:followStep(dt)
 	if not self.following then return end
 	local ok, err = pcall(self.followFrame, self, dt)
 	if not ok then
-		warn("TASpectrum Auto Complete: " .. tostring(err))
+		warn("TASpectrum Pathfinder: " .. tostring(err))
 		self:stopRun("Following failed")
 	end
 end
@@ -1365,7 +1365,7 @@ function AutoComplete:fixStep(dt)
 	local ok, res = coroutine.resume(co, dt)
 	self.slice.spent = (self.slice.spent or 0) + os.clock() - t0
 	if not ok then
-		warn("TASpectrum Auto Complete: " .. tostring(res))
+		warn("TASpectrum Pathfinder: " .. tostring(res))
 		res = nil
 	elseif coroutine.status(co) ~= "dead" then
 		return
@@ -1724,7 +1724,7 @@ function AutoComplete:colors()
 		s:get("trajectoryThickness")
 end
 
--- (3.36) whether Show Auto Complete Path is on
+-- (3.36) whether Show Pathfinder Path is on
 function AutoComplete:showing()
 	local s = self.E.settings
 	return not s or s:on("showAutoPath")
@@ -1819,7 +1819,7 @@ function AutoComplete:drawFails()
 	d:line("autoFail", pts, AutoComplete.FAIL_COLOR, self:thickness(), false)
 end
 
--- (3.36) after Show Auto Complete Path changed: everything drawn again, or hidden
+-- (3.36) after Show Pathfinder Path changed: everything drawn again, or hidden
 function AutoComplete:redraw()
 	if not self:showing() then
 		if self.draw then self.draw:hide() end

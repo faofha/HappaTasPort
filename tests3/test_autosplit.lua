@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.5, Auto Complete: a platform with a wall right across it is two platforms, with a jump round the
+-- TASpectrum 3.5, Pathfinder: a platform with a wall right across it is two platforms, with a jump round the
 -- wall between them (headless)
 -- ================================================================================================
 check(boot(30), "boots")

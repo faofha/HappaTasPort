@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.41, Auto Complete: squeezes past poles (world/auto/squeeze). The guide's cost, the truss face whose
+-- TASpectrum 3.41, Pathfinder: squeezes past poles (world/auto/squeeze). The guide's cost, the truss face whose
 -- climb reaches the top, a squeeze found where the straight jump hits a pole (smooth camera sweeps, shift lock), the
 -- route searching without squeezes and trying the noted ones after, the follower's line and its correction event,
 -- and Sim's `below` cut (headless)

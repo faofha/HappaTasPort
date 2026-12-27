@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.5, Auto Complete: a ladder of plain bars whose lowest one is a jump over the platform: a jump into the
+-- TASpectrum 3.5, Pathfinder: a ladder of plain bars whose lowest one is a jump over the platform: a jump into the
 -- slot, caught, then up the bars onto the top one (headless; the shapes of a tower's stairs and the wall over them)
 -- ================================================================================================
 check(boot(30), "boots")

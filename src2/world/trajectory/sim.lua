@@ -20,7 +20,7 @@
 --              turning speed, rad/s about +Y), fallTime?, fallY? (3.5: seconds since it began to fall, its height then), walkKept?, turnKept?, cameFrom? (3.5: the walk (a speed) and the angle left
 --              to turn on the last frame with a floor, the state it was in before this one) }
 --    input = { move (horizontal, length up to 1), jump (held the whole time), tap (one jump at the start, if it can:
---              the red line) }, or input = { script = { seg, ... } } (Auto Complete's moves, 3.23): seg = { t (seconds
+--              the red line) }, or input = { script = { seg, ... } } (Pathfinder's moves, 3.23): seg = { t (seconds
 --              from the start, ascending, the first 0), move? (as above; none: no keys), toward? (a point: the move is
 --              the flat direction to it, worked out each frame), tap? (Space pressed at the segment's start), jump?
 --              (Space held through the segment), face? (shift lock: the body faces this flat direction), stop? (3.5: the
@@ -96,7 +96,7 @@ function Sim.besideOf(pos, look, n, mid, wide)
 	return wide + (s < 0 and -1 or 1) * (pos - mid):Dot(u)
 end
 Sim.SLIP, Sim.SLIP_UNDER, Sim.SLIP_IN = 0.1, 0.2, 0.75 -- (3.5: a plain ledge turned away from while hanging on it, see Sim.run)
--- a script's walk the way the follower can make it (Auto Complete): without shift lock the camera turns toward the way
+-- a script's walk the way the follower can make it (Pathfinder): without shift lock the camera turns toward the way
 -- with CamPlan.turn (3.44's strokes; before, at most SCRIPT_TURN a second) and the walk is the nearest of the 8 W / A / S / D
 -- directions around it; with shift lock (`face`) the 8 directions around the facing, switched at once like keys
 Sim.SCRIPT_TURN = math.rad(360)

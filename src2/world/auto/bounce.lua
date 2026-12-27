@@ -1,5 +1,5 @@
 -- ================================================================================================
---  AUTO COMPLETE: OFF A TRUSS  (TASpectrum world, 3.5): a truss with a block over its top is no way up, but a place to jump
+--  PATHFINDER: OFF A TRUSS  (TASpectrum world, 3.5): a truss with a block over its top is no way up, but a place to jump
 --  from. The body hangs on one of its sides, climbs to a height, turns the camera up to 40 degrees and jumps: it goes out of
 --  its back at 33 to 44 studs/s (climbing down first: further out, less up; measured live), then one key held and the camera
 --  steering, as a tight move (world/auto/tight), takes it between the parts onto another truss or a platform. Or it lets go

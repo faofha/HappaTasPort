@@ -1,5 +1,5 @@
 -- ================================================================================================
---  AUTO COMPLETE: SQUEEZE  (TASpectrum world, 3.41, docs/superpowers/specs/2026-12-14-auto-complete-design.md): a move
+--  PATHFINDER: SQUEEZE  (TASpectrum world, 3.41, docs/superpowers/specs/2026-12-14-auto-complete-design.md): a move
 --  past poles that no plain jump, thread or wrap makes (the body is pushed round a pole's corner by the camera, shift
 --  lock on: the body faces the camera). Planned DT at a time: from each of the WIDTH best scripts so far, every camera
 --  turn in OFFS with every key set in KEYS (and a jump, until one was made) is run in the sim with ROLL more of W toward the goal; the

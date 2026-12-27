@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.5, Auto Complete: turned and tilted parts (a ramp with walls standing square on it, Tower of True Skill's),
+-- TASpectrum 3.5, Pathfinder: turned and tilted parts (a ramp with walls standing square on it, Tower of True Skill's),
 -- the run-up beside a wall, and the straight jump instead of the way back over another platform
 -- (headless; nothing here is the live game)
 -- ================================================================================================

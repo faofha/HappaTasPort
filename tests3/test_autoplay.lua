@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.43, Auto Complete: the follower plays what the planner simulated. The sim's script (world/trajectory/sim)
+-- TASpectrum 3.43, Pathfinder: the follower plays what the planner simulated. The sim's script (world/trajectory/sim)
 -- and the follower (world/auto/drive) with the pilot's camera (world/auto/pilot: CamPlan.turn) are run frame by frame
 -- from the same places: the keys and the camera give the same walk every frame. Plus: the camera strokes, a wrap's
 -- corners passed by position (the wall hug), the takeoff half a frame early, and the pilot's measured input lag

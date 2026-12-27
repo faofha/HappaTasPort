@@ -1,5 +1,5 @@
 -- ================================================================================================
---  AUTO COMPLETE: SAMPLER  (TASpectrum world, 3.5): a jump no recipe makes. The next platform right over this one (step
+--  PATHFINDER: SAMPLER  (TASpectrum world, 3.5): a jump no recipe makes. The next platform right over this one (step
 --  off its side and swing back in), a bar one stud wide with no room for a run-up, a corner to bend round: instead of
 --  one more recipe for each shape, many different jumps are tried in the sim: a takeoff anywhere the body can stand on
 --  a (past its edge too), none to two corners, a landing on b, facing the way or side on with shift lock, Space at once

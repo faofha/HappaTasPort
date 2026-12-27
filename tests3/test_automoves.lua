@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.22, Auto Complete step 1: moves between floors (world/auto/moves): how far a running jump reaches,
+-- TASpectrum 3.22, Pathfinder step 1: moves between floors (world/auto/moves): how far a running jump reaches,
 -- which move links two floors (walk, jump, fall), and the trajectory sim's check that it really lands (headless)
 -- ================================================================================================
 check(boot(30), "boots")

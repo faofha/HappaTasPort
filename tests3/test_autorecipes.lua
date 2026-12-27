@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.23, Auto Complete step 2: moves as recipes (world/auto/recipes): the variations tried for a jump (the
+-- TASpectrum 3.23, Pathfinder step 2: moves as recipes (world/auto/recipes): the variations tried for a jump (the
 -- takeoff nearest the landing first), a headhitter found by a later variation, tight and easy jumps, and the cap on
 -- sims per move (headless)
 -- ================================================================================================

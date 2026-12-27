@@ -1,5 +1,5 @@
 -- ================================================================================================
---  AUTO COMPLETE: PILOT  (TASpectrum world, 3.24, docs/superpowers/specs/2026-12-14-auto-complete-design.md): what
+--  PATHFINDER: PILOT  (TASpectrum world, 3.24, docs/superpowers/specs/2026-12-14-auto-complete-design.md): what
 --  world/auto/drive decides, done for real: W / A / S / D / Space pressed and released with the executor's keypress /
 --  keyrelease (only on a change; nothing is pressed while another window is in front: setAway), shift lock switched with a
 --  LeftShift tap (Roblox's own shift lock key), the camera turned about the character's head the way a hand turns a

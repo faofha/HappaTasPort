@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.5, Auto Complete: tight moves (world/auto/tight): off a platform round a wall the body rubs along, jumped in
+-- TASpectrum 3.5, Pathfinder: tight moves (world/auto/tight): off a platform round a wall the body rubs along, jumped in
 -- coyote time, one key held, onto a platform or the side of a truss with a block on its top
 -- (headless; nothing here is the live game)
 -- ================================================================================================

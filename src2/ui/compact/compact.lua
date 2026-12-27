@@ -60,7 +60,7 @@ function Compact.new(ui)
 	self.physicsPage = TSettings.build(self, { page = self.pages.physics, sections = { "Physics" }, live = true,
 		shown = function(def) return def.physics == true and not def.switchFor end })
 	self.pieces[#self.pieces + 1] = self.physicsPage
-	-- (AUTO: Auto Complete's buttons and status, 3.22)
+	-- (AUTO: Pathfinder's buttons and status, 3.22)
 	self.autoPage = TAuto.build(self)
 	self.pieces[#self.pieces + 1] = self.autoPage
 	-- (KEYS: its own key boxes, V3.1)

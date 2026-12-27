@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.5, Auto Complete: curved jumps the way players make them (world/auto/camplan's steering): one key held (D, A
+-- TASpectrum 3.5, Pathfinder: curved jumps the way players make them (world/auto/camplan's steering): one key held (D, A
 -- or W) and the camera turning smoothly along the way, the same in the sim and the quick flight; and a still camera's keys
 -- let go in time (headless)
 -- ================================================================================================

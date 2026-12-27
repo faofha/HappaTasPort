@@ -1,5 +1,5 @@
 -- ================================================================================================
---  AUTO COMPLETE: QUICK FLIGHT  (TASpectrum world, 3.5): a jump in a small part of a sim's time. The body is a box seen
+--  PATHFINDER: QUICK FLIGHT  (TASpectrum world, 3.5): a jump in a small part of a sim's time. The body is a box seen
 --  from above, pushed around by the walk with Roblox's limits (world/trajectory/force); its height is the jump's own.
 --  Walls push it out (in the air in shift lock as world/trajectory/contact has it, else Force.wall), a ceiling knocks it back down,
 --  a floor's top holds it. No ladders, slopes, launchers or moving parts, the body's turning left out: it only says which

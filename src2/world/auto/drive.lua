@@ -1,5 +1,5 @@
 -- ================================================================================================
---  AUTO COMPLETE: DRIVE  (TASpectrum world, 3.24, docs/superpowers/specs/2026-12-14-auto-complete-design.md): the
+--  PATHFINDER: DRIVE  (TASpectrum world, 3.24, docs/superpowers/specs/2026-12-14-auto-complete-design.md): the
 --  follower's decisions, with no engine calls. Each frame it takes where the character is and answers which keys to
 --  hold (W / A / S / D, Space), where the camera should look, and whether shift lock should be on. It walks to each
 --  move's takeoff, lines up there only when the move is tight (or needs shift lock, or has no running start), plays the

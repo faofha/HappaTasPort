@@ -1,6 +1,6 @@
 -- needs: ui
 -- ================================================================================================
--- TASpectrum 3.36, Auto Complete's path display (world/autocomplete, world/auto/route): lines coloured by move type,
+-- TASpectrum 3.36, Pathfinder's path display (world/autocomplete, world/auto/route): lines coloured by move type,
 -- the current move thicker, the goal, at most 300 planning dots, red crosses where moves failed, a setting that turns
 -- it all off, thicker lines on phones, redrawn only when something changes (headless)
 -- ================================================================================================

@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.23, Auto Complete step 2: the trajectory sim runs timed input scripts (world/trajectory/sim
+-- TASpectrum 3.23, Pathfinder step 2: the trajectory sim runs timed input scripts (world/trajectory/sim
 -- input.script): a one-segment script is the old input, turning and letting go of W in the air, steering toward a
 -- point, a shift lock facing, and the wall / truss flags in info (headless)
 -- ================================================================================================

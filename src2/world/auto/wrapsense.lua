@@ -1,5 +1,5 @@
 -- ================================================================================================
---  AUTO COMPLETE: WRAPSENSE  (TASpectrum world, 3.43): knows before any sim whether a jump or fall is straight, goes
+--  PATHFINDER: WRAPSENSE  (TASpectrum world, 3.43): knows before any sim whether a jump or fall is straight, goes
 --  round something (a wraparound) or can't be made. Rays are cast along the move's arc, cut into two straight pieces
 --  (takeoff -> the top of the jump -> landing; a fall: takeoff -> landing), at the feet and at the root, through the
 --  middle of the body and its two sides:

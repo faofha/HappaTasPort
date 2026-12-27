@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.5, Auto Complete: off a ladder of plain bars: turned away from while hanging on it Roblox lets go, stands
+-- TASpectrum 3.5, Pathfinder: off a ladder of plain bars: turned away from while hanging on it Roblox lets go, stands
 -- the body up on the bar under its middle, and it can jump from there (headless; the frames of a player's recording)
 -- ================================================================================================
 check(boot(30), "boots")

@@ -1,6 +1,6 @@
 -- needs: ui follow
 -- ================================================================================================
--- TASpectrum 3.24, Auto Complete step 3: following in Create mode (world/autocomplete + world/auto/drive +
+-- TASpectrum 3.24, Pathfinder step 3: following in Create mode (world/autocomplete + world/auto/drive +
 -- world/auto/pilot): Start enters Create, plans while paused, unpauses and drives the route with the pilot's keys at
 -- 1x, records it as a normal TAS, plans again when the character drifts, and hands control back on Stop, the Pause
 -- key, a key the user presses, a lost window, a respawn and Unload (headless; the game's controls and physics are a

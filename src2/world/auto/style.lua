@@ -1,5 +1,5 @@
 -- ================================================================================================
---  AUTO COMPLETE: STYLE  (TASpectrum world, 3.5): how a finished route is played, as players do it: shift lock stays on,
+--  PATHFINDER: STYLE  (TASpectrum world, 3.5): how a finished route is played, as players do it: shift lock stays on,
 --  each move and each long walk is made with the key that leaves the camera the least to turn (D before the others), and
 --  the camera is on its way to the next move before the landing. Measured on a player's run up a tower (361 jumps): shift
 --  lock 99 % of the time, 122 jumps with D held alone, 24 with A, 16 with W, the camera turned 26 degrees over a jump

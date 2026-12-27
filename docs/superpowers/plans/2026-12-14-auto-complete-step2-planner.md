@@ -1,4 +1,4 @@
-# Auto Complete Step 2: A Smarter Planner Implementation Plan
+# Pathfinder Step 2: A Smarter Planner Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -63,7 +63,7 @@ section("info.wall / info.climbed")
 - [ ] **Step 2: Run** `bash tools/build_test3.sh simscript >/dev/null 2>&1; cd tests3; timeout 600 luau run_simscript.lua | grep -a 'FAIL\|RESULT'`. Expected: FAILs (script ignored).
 - [ ] **Step 3: Implement** in sim.lua.
 - [ ] **Step 4: Run** simscript, then the trajectory suites unchanged: trajectory, trajforce, trajframes, trajsense, trajstates, trajbeats, trajclear, physics, physicsmore — all `0 failed`. Mutations: segment picked once (not per frame); `face` ignored; `info.wall` never set. Each fails a check.
-- [ ] **Step 5: Commit** `git commit -m "Trajectory sim: timed input scripts (for Auto Complete's moves)"` (sim.lua, test_simscript.lua).
+- [ ] **Step 5: Commit** `git commit -m "Trajectory sim: timed input scripts (for Pathfinder's moves)"` (sim.lua, test_simscript.lua).
 
 ### Task 2: Round tops and wall-checked walks
 
@@ -80,7 +80,7 @@ section("info.wall / info.climbed")
 - [ ] **Step 2: Run** autofloors and autoroute: FAILs.
 - [ ] **Step 3: Implement.** In the mock, cylinders collide as their boxes (svc.lua's casts are box-only): tests that need the round shape test Floors directly, not the sim.
 - [ ] **Step 4: Run** autofloors, autoroute, automoves, autocomplete: `0 failed`. Mutations: round ignored in inside; clearWalk always true.
-- [ ] **Step 5: Commit** `git commit -m "Auto Complete: round cylinder tops, walks checked for walls"`.
+- [ ] **Step 5: Commit** `git commit -m "Pathfinder: round cylinder tops, walks checked for walls"`.
 
 ### Task 3: Recipes, plain variations and tight moves
 
@@ -111,7 +111,7 @@ section("at most MAX_SIMS sims")            -- an impossible jump: Sim.run calle
 - [ ] **Step 2: Run** autorecipes: FAILs (module missing).
 - [ ] **Step 3: Implement** recipes.lua and the delegation.
 - [ ] **Step 4: Run** autorecipes, automoves, autoroute, autocomplete: `0 failed`. Mutations: no standing / let-go variations (headhitter fails); tight never set; MAX_SIMS ignored.
-- [ ] **Step 5: Commit** `git commit -m "Auto Complete: moves as recipes, plain variations, tight moves"`.
+- [ ] **Step 5: Commit** `git commit -m "Pathfinder: moves as recipes, plain variations, tight moves"`.
 
 ### Task 4: Wraps (simple, stickout, around cylinders) and shift lock
 
@@ -127,7 +127,7 @@ section("at most MAX_SIMS sims")            -- an impossible jump: Sim.run calle
 - [ ] **Step 2: Run**: FAILs.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** autorecipes, autoroute, automoves, autocomplete: `0 failed`; mutations: wraps tried without a wall hit; shift lock variation removed (the shift lock section fails); wrap penalty 0 (plain-beats-technique fails).
-- [ ] **Step 5: Commit** `git commit -m "Auto Complete: wraps around blocks, stickouts and cylinders, shift lock"`.
+- [ ] **Step 5: Commit** `git commit -m "Pathfinder: wraps around blocks, stickouts and cylinders, shift lock"`.
 
 ### Task 5: Truss climbs
 
@@ -143,7 +143,7 @@ section("at most MAX_SIMS sims")            -- an impossible jump: Sim.run calle
 - [ ] **Step 2: Run**: FAILs.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** autorecipes, autoroute, automoves, autocomplete, trajectory: `0 failed`; mutation: span without the climb time (the tall truss fails).
-- [ ] **Step 5: Commit** `git commit -m "Auto Complete: truss climbs"`.
+- [ ] **Step 5: Commit** `git commit -m "Pathfinder: truss climbs"`.
 
 ### Task 6: The Pathfinding text and cancelling
 
@@ -159,14 +159,14 @@ section("at most MAX_SIMS sims")            -- an impossible jump: Sim.run calle
 - [ ] **Step 2: Run**: FAILs.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** autocomplete, autotab, touch: `0 failed`; mutations: no dot cycling; phone cancel on the first tap.
-- [ ] **Step 5: Commit** `git commit -m "Auto Complete: the Pathfinding text and cancelling with a key or a double tap"`.
+- [ ] **Step 5: Commit** `git commit -m "Pathfinder: the Pathfinding text and cancelling with a key or a double tap"`.
 
 ### Task 7: 3.23
 
-**Files:** `src2/config.lua` (VERSION "3.23", LABEL "V3.23"), `src2/ui/updatelog.lua` (first entry `{ heading = "V3.23", bullets = { "Auto Complete: wraps, stickout and cylinder wraps, headhitters, truss climbs", "Auto Complete: walks checked for walls, round cylinder tops", "Auto Complete: Pathfinding text, any key (or two taps) cancels" } }`), `src2/ui/win/helptext.lua` (the "auto" topic), `README.md`, version pins in tests3/test_bundle, test_help, test_main, test_updatelog, `wow` / `wow1`.
+**Files:** `src2/config.lua` (VERSION "3.23", LABEL "V3.23"), `src2/ui/updatelog.lua` (first entry `{ heading = "V3.23", bullets = { "Pathfinder: wraps, stickout and cylinder wraps, headhitters, truss climbs", "Pathfinder: walks checked for walls, round cylinder tops", "Pathfinder: Pathfinding text, any key (or two taps) cancels" } }`), `src2/ui/win/helptext.lua` (the "auto" topic), `README.md`, version pins in tests3/test_bundle, test_help, test_main, test_updatelog, `wow` / `wow1`.
 
 - [ ] **Step 1:** Change the pins in the four tests to 3.23 and run them: FAIL.
-- [ ] **Step 2:** Version, update log, help (no line over 330 characters: split paragraphs), README (latest version, the Auto Complete bullet, update log line, history bullet).
+- [ ] **Step 2:** Version, update log, help (no line over 330 characters: split paragraphs), README (latest version, the Pathfinder bullet, update log line, history bullet).
 - [ ] **Step 3:** `bash tools/release3.sh`; `bash tools/check_release3.sh` -> "OK (wow = wow1 = TASpectrum 3.23)"; `python3 tools/check_readme3.py` OK; the four suites + pages + help pass; full gate in the background `timeout 3600 bash tools/test_all3.sh > ../gate323.log 2>&1` (only the known bench "idle" lines may fail; traces SAME).
 - [ ] **Step 4: Commit** `git commit -m "TASpectrum 3.23: version, update log, help, README, release build"`.
 

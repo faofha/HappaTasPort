@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.5, Auto Complete: a sampled jump along a wall with the camera sweeping slowly: the sim keeps the body
+-- TASpectrum 3.5, Pathfinder: a sampled jump along a wall with the camera sweeping slowly: the sim keeps the body
 -- outside the wall, as the game does (headless)
 -- ================================================================================================
 check(boot(30), "boots")

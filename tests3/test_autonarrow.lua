@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.5, Auto Complete: a jump through a window exactly as wide as the body (headless)
+-- TASpectrum 3.5, Pathfinder: a jump through a window exactly as wide as the body (headless)
 -- ================================================================================================
 check(boot(30), "boots")
 local E = getgenv().__TASpectrum_T.engine

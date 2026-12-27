@@ -99,7 +99,7 @@ Settings.SCHEMA = {
 	row("showTasPath", nil, "Trajectory", 1, { classicToo = true, desc = "Draws the whole run's path while testing or paused, a tick where each jump starts" }),
 	row("tasPathColor", nil, "Trajectory", "#00AAFF", { kind = "color", classicToo = true, desc = "The colour of the TAS path" }),
 	row("tasPathJumpColor", nil, "Trajectory", "#FFDC00", { kind = "color", classicToo = true, desc = "The colour of the ticks where the TAS path's jumps start" }),
-	-- (3.36, no V2 name: Auto Complete's path display, world/autocomplete.lua)
+	-- (3.36, no V2 name: Pathfinder's path display, world/autocomplete.lua)
 	row("showAutoPath", nil, "Trajectory", 1, { classicToo = true, desc = "Draws Pathfinder's plan by move type, with red crosses where moves failed" }),
 	-- (3.5: its own colours, not the TAS path's)
 	row("autoPathColor", nil, "Trajectory", "#00AAFF", { kind = "color", classicToo = true, desc = "The colour of Pathfinder's path" }),

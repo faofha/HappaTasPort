@@ -1,7 +1,7 @@
 -- ================================================================================================
---  TASABILITY AUTO  (TASpectrum ui, 3.22): the Tasability interface's AUTO page: Auto Complete's Pick target, Start
+--  TASABILITY AUTO  (TASpectrum ui, 3.22): the Tasability interface's AUTO page: Pathfinder's Pick target, Start
 --  and Clear (world/autocomplete) in one section, and its status line, which follows the "autoStatus" event. 3.24:
---  Start reads Stop while Auto Complete plans or follows ("autoRunning"), and stops it then. 3.42: the tab reads
+--  Start reads Stop while Pathfinder plans or follows ("autoRunning"), and stops it then. 3.42: the tab reads
 --  PATHFINDER; a Debug section beside it shows the pathfinder's rows (AutoComplete:debugRows), 5 times a second while
 --  the page is shown. 3.5: a card on top (what it is doing, a line about it, how far along it is), the buttons
 --  side by side, Search Power's levels (the setting searchPower) side by side, the rows as Details.

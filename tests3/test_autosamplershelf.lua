@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.5, Auto Complete: a tower's shelves: a pull-up stopped by a ceiling, ended by turning round (shift lock),
+-- TASpectrum 3.5, Pathfinder: a tower's shelves: a pull-up stopped by a ceiling, ended by turning round (shift lock),
 -- and the walk to a takeoff round a block standing on the platform (headless)
 -- ================================================================================================
 check(boot(30), "boots")

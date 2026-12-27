@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.5, Auto Complete: the flight map (world/auto/airpath): the ways through the air between two platforms, and
+-- TASpectrum 3.5, Pathfinder: the flight map (world/auto/airpath): the ways through the air between two platforms, and
 -- the jumps the sampler makes of them (headless)
 -- ================================================================================================
 check(boot(30), "boots")

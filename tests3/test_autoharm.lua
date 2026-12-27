@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.5, Auto Complete: damage bricks (world/auto/danger, world/auto/route): the EToH kit's kill bricks cost
+-- TASpectrum 3.5, Pathfinder: damage bricks (world/auto/danger, world/auto/route): the EToH kit's kill bricks cost
 -- health for each touch. Floors with a price: a way without them when there is one near, over them when there isn't,
 -- never along their sides when the jump goes another way too (headless)
 -- ================================================================================================

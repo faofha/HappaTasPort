@@ -1,5 +1,5 @@
 -- ================================================================================================
---  AUTO COMPLETE: FLOORS  (TASpectrum world, 3.22, docs/superpowers/specs/2026-12-14-auto-complete-design.md): the
+--  PATHFINDER: FLOORS  (TASpectrum world, 3.22, docs/superpowers/specs/2026-12-14-auto-complete-design.md): the
 --  map the route search walks on. A floor is the walkable top of a part: of the part's three axes the most upright
 --  one is "up" (a block stood on its side has its thin face on top), a wedge gives its slope. Its outline is the
 --  top's rectangle seen from above: centre c, horizontal axes u / v, half extents hu / hv (an approximation for parts

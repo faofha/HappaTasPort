@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.24, Auto Complete step 3: the pilot (world/auto/pilot): real key presses for W / A / S / D / Space,
+-- TASpectrum 3.24, Pathfinder step 3: the pilot (world/auto/pilot): real key presses for W / A / S / D / Space,
 -- shift lock taps (LeftShift), the camera turned at most 360 degrees a second, and the keys the user presses (headless)
 -- ================================================================================================
 check(boot(30), "boots")

@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.22, Auto Complete step 1: the route search (world/auto/route): the cheapest chain of walks, jumps and
+-- TASpectrum 3.22, Pathfinder step 1: the route search (world/auto/route): the cheapest chain of walks, jumps and
 -- falls from the character's floor to the target, walking preferred, the closest floor when there's no way, the
 -- line to draw, and the search spread over frames (headless)
 -- ================================================================================================

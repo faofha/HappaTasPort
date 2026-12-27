@@ -361,7 +361,7 @@ function Frame.start(E)
 	E.life:connect(uis.InputBegan, function(inp, proc)
 		if E.typing:active(inp) then return end -- typing in chat / a text box, the Roblox menu, binding a key
 		if E.inputs:isOverOwnUI(inp) then return end -- a click on a TASpectrum window is for the window
-		if E.auto and E.auto:takesClick(inp, proc) then return end -- (Auto Complete picking its target)
+		if E.auto and E.auto:takesClick(inp, proc) then return end -- (Pathfinder picking its target)
 		if E.auto and E.auto:cancelInput(inp) then return end -- (any key asks to cancel its planning, another one does)
 		if proc and not E.settings:on("ignoreGameProcessed") then return end
 		if not E.char.hum then return end

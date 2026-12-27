@@ -1,5 +1,5 @@
 -- ================================================================================================
---  AUTO COMPLETE: FLIGHT MAP  (TASpectrum world, 3.5): is there a way through the air from one floor to another, and
+--  PATHFINDER: FLIGHT MAP  (TASpectrum world, 3.5): is there a way through the air from one floor to another, and
 --  which one. A grid seen from above, CELL studs a square; each square knows the heights the parts there take up. A
 --  jump's height is the same arc whatever the keys do, so a square is open during some times of the flight and shut
 --  during others: the search starts on every square of the first floor, walks the grid at walking speed, waits where it

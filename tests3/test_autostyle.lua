@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.5, Auto Complete: how a route is played (world/auto/style): shift lock on all the way, the key of each move
+-- TASpectrum 3.5, Pathfinder: how a route is played (world/auto/style): shift lock on all the way, the key of each move
 -- and long walk that leaves the camera the least to turn, the camera on its way to the next move before the landing; plus
 -- the parts that play it: the sim's locked legs, the follower's stop on an exact spot, the pitch's arc, first person
 -- (headless; nothing here is the live game)

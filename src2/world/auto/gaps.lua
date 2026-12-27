@@ -1,5 +1,5 @@
 -- ================================================================================================
---  AUTO COMPLETE: GAPS  (TASpectrum world, 3.37, docs/superpowers/specs/2026-12-20-camera-steered-jumps-design.md):
+--  PATHFINDER: GAPS  (TASpectrum world, 3.37, docs/superpowers/specs/2026-12-20-camera-steered-jumps-design.md):
 --  the ways between blockers seen from above. Each blocker's footprint is its top-view rectangle (a ball or an
 --  upright cylinder as its square) grown by half the body's width; a path from p to q runs straight between
 --  footprint corners and never through a footprint's inside (touching a corner or running along an edge is fine).

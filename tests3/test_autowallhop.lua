@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.35, Auto Complete: the wallhop (world/auto/recipes Recipes.joinOf / Recipes.wallhops, world/auto/moves
+-- TASpectrum 3.35, Pathfinder: the wallhop (world/auto/recipes Recipes.joinOf / Recipes.wallhops, world/auto/moves
 -- kind "hop", world/auto/drive's turn timed by the legs). A wall of two parts, one on top of the other: walking into
 -- it, jumping and turning the camera ~90 degrees while falling with the legs at the join lands the body on the lower
 -- part's top inside the wall (the floor rays start inside the upper part) and the held Space jumps again (headless)

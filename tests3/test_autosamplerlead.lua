@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.5, Auto Complete: a tower's platform with two blocks on it: the way to the takeoff leads round one, through
+-- TASpectrum 3.5, Pathfinder: a tower's platform with two blocks on it: the way to the takeoff leads round one, through
 -- the gap between them, the whole route (headless; its own suite so it runs beside the others)
 -- ================================================================================================
 check(boot(30), "boots")

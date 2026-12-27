@@ -1,6 +1,6 @@
 -- needs: ui
 -- ================================================================================================
--- TASpectrum 3.22, Auto Complete step 1 (world/autocomplete): a clicked target, Start plans a route a slice per
+-- TASpectrum 3.22, Pathfinder step 1 (world/autocomplete): a clicked target, Start plans a route a slice per
 -- frame within the 3 ms budget, the route drawn in the TAS path's colours, Clear and Unload stop it (headless)
 -- ================================================================================================
 check(boot(30), "boots")
@@ -428,7 +428,7 @@ do
 	check(has("Pick a target first"), "a refused Start")
 	slowPlan()
 	M.step(1 / 60)
-	check(not has("Planning..."), "progress stays in Auto Complete's own text")
+	check(not has("Planning..."), "progress stays in Pathfinder's own text")
 	E.auto:cancel()
 	check(has("Cancelled"), "Cancelled")
 	fastAgain()
