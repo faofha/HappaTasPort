@@ -4,6 +4,7 @@
 -- frame within the 3 ms budget, the route drawn in the TAS path's colours, Clear and Unload stop it (headless)
 -- ================================================================================================
 check(boot(30), "boots")
+__T3("world/autocomplete").FREE_MOST = 0 -- (Search Power on its own; what a frame has left over: test_autoshare)
 local E = getgenv().__TASpectrum_T.engine
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end

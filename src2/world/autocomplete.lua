@@ -68,6 +68,8 @@ AutoComplete.PICK_RANGE = 1000
 AutoComplete.DOT_TIME = 0.4 -- (seconds per step of the "Pathfinding." dots)
 AutoComplete.FOCUS_CLICK = 0.3 -- (3.5: seconds after the Roblox window came to the front in which a click only did that)
 AutoComplete.TAP_WINDOW = 1 -- (seconds: two taps within it cancel on a phone, as Test's quit)
+AutoComplete.FREE_MOST, AutoComplete.FREE_STEP, AutoComplete.FREE_FRAMES = 0.012, 0.001, 6 -- (3.5: AutoComplete:share)
+AutoComplete.FREE_SLOWER, AutoComplete.FREE_LOOK = 1.05, 2
 AutoComplete.MAX_REPLANS = 5
 AutoComplete.SEGMENT = 200 -- (3.30: studs: a target further away is planned a piece this long at a time)
 AutoComplete.LEG = 20 -- (3.5: seconds of the way ahead a piece covers at most)
@@ -124,6 +126,39 @@ function AutoComplete:power()
 	local levels = Pilot.isPhone() and AutoComplete.POWER_PHONE or AutoComplete.POWER
 	local p = levels[self.E.settings:get("searchPower")] or levels.Normal
 	return p[1], p[2]
+end
+
+-- (3.5) the seconds this frame's planning may take (now: os.clock): Search Power's, and what the frame has left over. At a frame
+-- rate cap most of a frame is waiting: it takes FREE_STEP more every FREE_FRAMES frames until they get longer than they are without
+-- (looked at first, soon again, then every FREE_LOOK s), then less at once. What it learnt goes for the next plan too
+function AutoComplete:share(now)
+	local base, f = self:power(), self.free
+	if not f then
+		f = { extra = 0, most = AutoComplete.FREE_MOST, again = 0, look = -math.huge, every = AutoComplete.FREE_LOOK / 8 }
+		self.free = f
+	end
+	if not f.at or now - f.at > 0.5 or now < f.at then
+		f.t, f.n, f.at = 0, 0, now
+		f.plain = f.frame == nil or f.at > f.look
+		return base + (f.plain and 0 or f.extra)
+	end
+	f.t, f.n, f.at = f.t + now - f.at, f.n + 1, now
+	if f.n >= AutoComplete.FREE_FRAMES then
+		local frame = f.t / f.n
+		f.t, f.n = 0, 0
+		if f.plain then
+			f.frame, f.plain, f.look = frame, false, now + f.every
+			f.every = math.min(AutoComplete.FREE_LOOK, f.every * 2)
+		elseif frame > f.frame * AutoComplete.FREE_SLOWER then
+			f.most, f.again = f.extra * 0.8, now + 2 * AutoComplete.FREE_LOOK
+			f.extra = f.extra > AutoComplete.FREE_STEP and f.extra * 0.6 or 0
+		else
+			if now > f.again then f.most = AutoComplete.FREE_MOST end
+			f.extra = math.min(f.most, f.extra + AutoComplete.FREE_STEP)
+		end
+		if now > f.look then f.plain = true end
+	end
+	return base + (f.plain and 0 or f.extra)
 end
 
 -- true while Start's run plans or follows (the interfaces' Start button reads Stop then)
@@ -702,7 +737,7 @@ function AutoComplete:step(dt)
 		return
 	end
 	local t0 = os.clock()
-	self.slice.sliceEnd = t0 + self:power()
+	self.slice.sliceEnd = t0 + self:share(t0)
 	local ok, res = coroutine.resume(co)
 	self.lastSlice = os.clock() - t0
 	self.slice.spent = (self.slice.spent or 0) + self.lastSlice
@@ -1361,7 +1396,7 @@ function AutoComplete:fixStep(dt)
 	local co = self.co
 	if not co then return end
 	local t0 = os.clock()
-	self.slice.sliceEnd = t0 + self:power()
+	self.slice.sliceEnd = t0 + self:share(t0)
 	local ok, res = coroutine.resume(co, dt)
 	self.slice.spent = (self.slice.spent or 0) + os.clock() - t0
 	if not ok then

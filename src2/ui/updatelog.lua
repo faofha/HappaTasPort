@@ -20,6 +20,7 @@ UpdateLog.ENTRIES = {
 		"Idle costs less than before while nothing moves",
 		"HappaTAS: NohBoard's options behind one drop-down button, Smooth Animations switch, no more interface sounds",
 		"Tasability: a small inspector while the menu is closed, new library and inspector, glide settings in Physics",
+			"Pathfinder plans in the time each frame has left over: hard jumps are found sooner and the FPS stay",
 			"Help is written again: short, and only about what is in each interface. It scrolls exactly as far as its text",
 	} },
 	{ heading = "V3.44", bullets = { "Pathfinder: keeps moving across poles, starts on edges and while climbing, says why there's no way" } },

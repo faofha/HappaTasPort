@@ -159,18 +159,23 @@ function Contact.boxes(ax, ay, az, a, ha, B, margin, out, mx, my, mz)
 	local sg = (O[bi] * fx + O[bi + 3] * fy + O[bi + 6] * fz) > 0 and -ho[bi] or ho[bi]
 	local cx, cy, cz = ox + O[bi] * sg, oy + O[bi + 3] * sg, oz + O[bi + 6] * sg
 	local k1, k2 = bi % 3 + 1, (bi + 1) % 3 + 1
-	local n = 0
-	for q = 1, 4 do
-		local s1 = (q == 1 or q == 4) and ho[k1] or -ho[k1]
-		local s2 = (q <= 2) and ho[k2] or -ho[k2]
-		poly[n + 1], poly[n + 2], poly[n + 3] = cx + O[k1] * s1 + O[k2] * s2 - rx, cy + O[k1 + 3] * s1 + O[k2 + 3] * s2 - ry, cz + O[k1 + 6] * s1 + O[k2 + 6] * s2 - rz
-		n = n + 3
-	end
+	local h1, h2, n = ho[k1], ho[k2], 12
+	local ux, uy, uz, vx, vy, vz = O[k1] * h1, O[k1 + 3] * h1, O[k1 + 6] * h1, O[k2] * h2, O[k2 + 3] * h2, O[k2 + 6] * h2
+	poly[1], poly[2], poly[3] = cx + ux + vx - rx, cy + uy + vy - ry, cz + uz + vz - rz
+	poly[4], poly[5], poly[6] = cx - ux + vx - rx, cy - uy + vy - ry, cz - uz + vz - rz
+	poly[7], poly[8], poly[9] = cx - ux - vx - rx, cy - uy - vy - ry, cz - uz - vz - rz
+	poly[10], poly[11], poly[12] = cx + ux - vx - rx, cy + uy - vy - ry, cz + uz - vz - rz
 	for q = 1, 2 do
 		local k = (ri + q - 1) % 3 + 1
-		local ex, ey, ez = R[k], R[k + 3], R[k + 6]
-		for side = -1, 1, 2 do
-			local m, lim = 0, hr[k]
+		local ex, ey, ez, lim = R[k], R[k + 3], R[k + 6], hr[k]
+		-- (all of it between these two sides, as mostly: nothing to cut)
+		local cut = false
+		for p = 1, n, 3 do
+			local d = poly[p] * ex + poly[p + 1] * ey + poly[p + 2] * ez
+			if d > lim or d < -lim then cut = true break end
+		end
+		for side = -1, cut and 1 or -2, 2 do
+			local m = 0
 			for p = 1, n, 3 do
 				local p2 = p + 3 > n and 1 or p + 3
 				local x1, y1, z1, x2, y2, z2 = poly[p], poly[p + 1], poly[p + 2], poly[p2], poly[p2 + 1], poly[p2 + 2]
@@ -334,7 +339,7 @@ function Contact.solve(s, h, vx, vy, vz, turn)
 	local wx, wy, wz = w0x * keep - r[8] * Contact.BALANCE, w0y * keep + Contact.TURN_GAIN * max(-Contact.TURN_CAP, min(Contact.TURN_CAP, turn)), w0z * keep + r[2] * Contact.BALANCE
 	if n > 0 then
 		local I = Contact.INERTIA
-		local i1, i2, i3 = 1 / I[1], 1 / I[2], 1 / I[3]
+		local i1, i2, i3, least, settled = 1 / I[1], 1 / I[2], 1 / I[3], min(I[1], I[2], I[3]), Contact.SETTLED
 		-- (the inverse inertia in the world: R diag R^T)
 		local m11 = r[1] * r[1] * i1 + r[2] * r[2] * i2 + r[3] * r[3] * i3
 		local m12 = r[1] * r[4] * i1 + r[2] * r[5] * i2 + r[3] * r[6] * i3
@@ -352,7 +357,8 @@ function Contact.solve(s, h, vx, vy, vz, turn)
 			c.goal = un < -Contact.BOUNCE_SPEED and -un * c.wall.el or 0
 			local kx, ky, kz = py * c.nz - pz * c.ny, pz * c.nx - px * c.nz, px * c.ny - py * c.nx
 			c.kn = 1 + kx * (m11 * kx + m12 * ky + m13 * kz) + ky * (m12 * kx + m22 * ky + m23 * kz) + kz * (m13 * kx + m23 * ky + m33 * kz)
-			c.kt = 1 + (px * px + py * py + pz * pz) / min(I[1], I[2], I[3]) * 0.5
+			c.kt = 1 + (px * px + py * py + pz * pz) / least * 0.5
+			c.mu = c.wall.mu
 		end
 		for _ = 1, Contact.SWEEPS do
 			local most = 0
@@ -361,22 +367,22 @@ function Contact.solve(s, h, vx, vy, vz, turn)
 				local px, py, pz, nx, ny, nz = c.px, c.py, c.pz, c.nx, c.ny, c.nz
 				local ux, uy, uz = vx + wy * pz - wz * py, vy + wz * px - wx * pz, vz + wx * py - wy * px
 				local un = ux * nx + uy * ny + uz * nz
-				local j = max(0, c.jn + (c.goal - un) / c.kn)
-				local d = j - c.jn
+				local jn, ox, oy, oz, kt = c.jn, c.tx, c.ty, c.tz, c.kt
+				local j = max(0, jn + (c.goal - un) / c.kn)
+				local d = j - jn
 				c.jn = j
-				local fx, fy, fz = nx * d, ny * d, nz * d
 				-- (friction: against the way the point slides, no more than its share of the push)
-				local tx, ty, tz = c.tx - (ux - nx * un) / c.kt, c.ty - (uy - ny * un) / c.kt, c.tz - (uz - nz * un) / c.kt
-				local lt, lim = sqrt(tx * tx + ty * ty + tz * tz), c.wall.mu * j
+				local tx, ty, tz = ox - (ux - nx * un) / kt, oy - (uy - ny * un) / kt, oz - (uz - nz * un) / kt
+				local lt, lim = sqrt(tx * tx + ty * ty + tz * tz), c.mu * j
 				if lt > lim then local k = lim / lt; tx, ty, tz = tx * k, ty * k, tz * k end
-				fx, fy, fz = fx + tx - c.tx, fy + ty - c.ty, fz + tz - c.tz
+				local fx, fy, fz = nx * d + tx - ox, ny * d + ty - oy, nz * d + tz - oz
 				c.tx, c.ty, c.tz = tx, ty, tz
 				most = max(most, abs(fx), abs(fy), abs(fz))
 				vx, vy, vz = vx + fx, vy + fy, vz + fz
 				local qx, qy, qz = py * fz - pz * fy, pz * fx - px * fz, px * fy - py * fx
 				wx, wy, wz = wx + m11 * qx + m12 * qy + m13 * qz, wy + m12 * qx + m22 * qy + m23 * qz, wz + m13 * qx + m23 * qy + m33 * qz
 			end
-			if most < Contact.SETTLED then break end
+			if most < settled then break end
 		end
 	end
 	s.wx, s.wy, s.wz = wx, wy, wz

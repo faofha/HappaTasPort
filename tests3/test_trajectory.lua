@@ -3179,7 +3179,7 @@ do
 	for _, t in ipairs(__T3("ui/win/helptext").topics(E)) do
 		if t.body:find("Show Trajectory", 1, true) then body = t.body end
 	end
-	check(body ~= nil and body:find("red", 1, true) ~= nil and body:find("green", 1, true) ~= nil, "a Help topic explains Show Trajectory")
+	check(body ~= nil and body:find("Red", 1, true) ~= nil and body:find("Green", 1, true) ~= nil, "a Help topic explains Show Trajectory")
 end
 
 finish()
