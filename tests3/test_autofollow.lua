@@ -232,10 +232,17 @@ do
 	check(rows[3][2]:find("W") ~= nil or rows[3][2]:find("A") ~= nil or rows[3][2]:find("S") ~= nil or rows[3][2]:find("D") ~= nil,
 		"debug: the keys held (" .. tostring(rows[3][2]) .. ")")
 	check(rows[1][2]:find("Walk") ~= nil or rows[1][2]:find("Travel") ~= nil, "debug: doing (" .. tostring(rows[1][2]) .. ")")
+	local said = {}
+	local off = E.bus:on("status", function(x) said[#said + 1] = tostring(x) end)
 	M.pressKey(Enum.KeyCode.K); M.releaseKey(Enum.KeyCode.K)
 	M.step(1 / 60)
-	eq(E.auto.running, false, "stopped")
-	eq(E.auto.status, "Stopped: you pressed a key", "status")
+	eq(E.auto.running, true, "(3.5) the first key only asks")
+	eq(said[#said], "Cancel Pathfinder? Press again to confirm", "in words")
+	M.pressKey(Enum.KeyCode.K); M.releaseKey(Enum.KeyCode.K)
+	M.step(1 / 60)
+	if type(off) == "function" then off() end
+	eq(E.auto.running, false, "the second stops it")
+	eq(E.auto.status, "Cancelled", "status")
 	eq(E.paused, true, "paused")
 	eq(held(), false, "keys released")
 	toIdleEmpty()

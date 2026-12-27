@@ -67,7 +67,7 @@ cls("CollectionService", "Instance")
 cls("PhysicsService", "Instance")
 cls("UserGameSettings", "Instance", { MouseSensitivity = 1, RotationType = Enum.RotationType.MovementRelative,
 	ComputerCameraMovementMode = Enum.ComputerCameraMovementMode.Default, SavedQualityLevel = nil, MasterVolume = 1,
-	GamepadCameraSensitivity = 1, ComputerMovementMode = nil, ControlMode = nil }, {}, { "FullscreenChanged" })
+	GamepadCameraSensitivity = 1, ComputerMovementMode = nil, ControlMode = Enum.ControlMode.MouseLockSwitch }, {}, { "FullscreenChanged" })
 cls("MarketplaceService", "Instance")
 cls("VirtualUser", "Instance")
 cls("Debris", "Instance")

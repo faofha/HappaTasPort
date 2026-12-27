@@ -254,6 +254,46 @@ do
 	floor:Destroy()
 end
 
+section("a long reason shows whole (3.5)")
+do
+	local long = 'No way found (closest 36 studs): a jump onto "Part" hit a wall on "BigWall": the gap beside it is too small for the body'
+	s:set("interface", "HappaTAS")
+	M.steps(2)
+	ui.classic.byPath["MainMenu.AutoToggle"].MouseButton1Click:Fire()
+	ui.classic:show(true)
+	M.steps(1)
+	E.auto:setStatus(long, true)
+	local b, F = ui.classic.byPath, "MainMenu.AutoFrame."
+	local st = b[F .. "Card.Status"]
+	eq(st.Text, long, "HappaTAS: all of it")
+	eq(st.TextWrapped, true, "over more lines")
+	eq(st.AutomaticSize, Enum.AutomaticSize.Y, "as tall as it needs")
+	eq(st.TextTruncate, Enum.TextTruncate.None, "not cut off")
+	local names = { "PickTarget", "PowerTitle", "Power", "PowerHint", "Details" }
+	local was, card, bar, canvas = {}, b[F .. "Card"].Size.Y.Offset, b[F .. "Card.Bar"].Position.Y.Offset, b["MainMenu.AutoFrame"].CanvasSize.Y.Offset
+	for _, n in ipairs(names) do was[n] = b[F .. n].Position.Y.Offset end
+	local size = st.Size
+	st.Size = UDim2.new(1, -24, 0, 48) -- (as Roblox sizes it: three lines)
+	M.steps(20, 1 / 60)
+	eq(b[F .. "Card"].Size.Y.Offset, card + 32, "the card grows with it")
+	eq(b[F .. "Card.Bar"].Position.Y.Offset, bar + 32, "its bar under it")
+	for _, n in ipairs(names) do eq(b[F .. n].Position.Y.Offset, was[n] + 32, n .. " moves down") end
+	eq(b["MainMenu.AutoFrame"].CanvasSize.Y.Offset, canvas + 32, "and it scrolls that much further")
+	st.Size = size
+	M.steps(20, 1 / 60)
+	eq(b[F .. "Card"].Size.Y.Offset, card, "back after")
+	eq(b[F .. "Details"].Position.Y.Offset, was.Details, "all of it")
+	s:set("interface", "Tasability")
+	M.steps(2)
+	local page = ui.compact.autoPage
+	eq(page.status.TextWrapped, true, "Tasability: over more lines too")
+	eq(page.status.AutomaticSize, Enum.AutomaticSize.Y, "as tall as it needs")
+	eq(page.status.TextTruncate, Enum.TextTruncate.None, "not cut off")
+	E.auto:clear()
+	s:set("interface", "HappaTAS")
+	M.steps(2)
+end
+
 section("HappaTAS on a touch screen: six tabs at sixths, Auto third")
 do
 	local uis = M.services.UserInputService

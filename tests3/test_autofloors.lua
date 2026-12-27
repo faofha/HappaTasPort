@@ -254,4 +254,29 @@ do
 	fl:Destroy(); pl:Destroy()
 end
 
+section("trim: slivers beside each other are one floor (3.5)")
+do
+	local made = {}
+	local function p(name, size, pos) local x = part(name, size, pos) made[#made + 1] = x return x end
+	local base = p("Base", Vector3.new(4, 1, 1), Vector3.new(0, 20, 0))
+	local flush = p("Flush", Vector3.new(0.1, 0.1, 0.8), Vector3.new(0, 20.5, 0)) -- (on the platform, 0.05 higher)
+	local frame = {}
+	for i = 0, 5 do frame[i] = p("Trim" .. i, Vector3.new(0.13, 0.1, 0.8), Vector3.new(i * 0.4, 22 + i * 0.05, 0)) end
+	local far = p("Far", Vector3.new(0.13, 0.1, 0.8), Vector3.new(6, 22, 0))
+	local high = p("High", Vector3.new(0.13, 0.1, 0.8), Vector3.new(6, 23, 0)) -- (a rung over it)
+	local wide = p("Wide", Vector3.new(0.6, 0.1, 0.8), Vector3.new(2.4, 22, 0.9)) -- (no sliver: stays)
+	local m = Floors.Map.new({ E.char.model }, 89)
+	m:scan(Vector3.new(-5, 15, -5), Vector3.new(10, 30, 5))
+	local names = {}
+	for _, f in ipairs(m.floors) do names[#names + 1] = f.part.Name end
+	table.sort(names)
+	eq(table.concat(names, " "), "Base Far High Trim1 Trim3 Trim5 Wide", "the highest of each bunch, what stands apart and the platforms")
+	eq(m:floorOf(flush).over, m:floorOf(base), "the platform stands for the sliver on it")
+	eq(m:floorUnder(Vector3.new(0.8, 23, 0), 2).part.Name, "Trim3", "standing on a dropped one: on the one that stands for it")
+	local seen = false
+	for _, g in ipairs(m:near(m:floorOf(base), 5)) do if g == m:floorOf(flush) then seen = true end end
+	eq(seen, false, "not a neighbour any more")
+	for _, x in ipairs(made) do x:Destroy() end
+end
+
 finish()

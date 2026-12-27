@@ -341,6 +341,7 @@ function Mountables:onBeginRecording(tl, n) self:follow(tl, n) end
 function Mountables:onPlayTo(tl, f) self:follow(tl, f, true) end
 
 function Mountables:onFrameStart() self:guard() end
+function Mountables:rests() return self.list == nil or #self.list == 0 end
 function Mountables:onAfterPhysics() self:guard() end
 
 return Mountables

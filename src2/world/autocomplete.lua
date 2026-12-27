@@ -33,7 +33,9 @@ AutoComplete.__index = AutoComplete
 -- (3.5: Search Power: seconds of planning a frame gets, and how many times as long it looks before it gives up; less on a
 -- phone. Planning in a run has the game paused, and none is done while it moves)
 AutoComplete.POWER = { Normal = { 0.003, 1 }, High = { 0.008, 2 }, Max = { 0.015, 4 } }
-AutoComplete.POWER_PHONE = { Normal = { 0.0015, 1 }, High = { 0.003, 2 }, Max = { 0.005, 4 } }
+-- (a phone: its frames are longer, its processor slower: more seconds of looking, or the ones on the hard moves come too late.
+-- The game stands paused meanwhile)
+AutoComplete.POWER_PHONE = { Normal = { 0.004, 1.5 }, High = { 0.007, 3 }, Max = { 0.012, 5 } }
 AutoComplete.MAX_DEATHS = 5 -- (3.33: deaths in one run before it stops)
 AutoComplete.RESPAWN_WAIT = 20 -- (3.33: seconds to wait for Roblox's respawn after a death)
 AutoComplete.HARM_MOST = 0.5 -- (3.5: a damage brick that takes this share of the health or more is never stepped on)
@@ -96,7 +98,9 @@ function AutoComplete.new(E)
 	E.life:own(function() self:stopRun(nil, true); self:stop(); self:undraw(true) end)
 	-- (3.36: Show Auto Complete Path switched: everything hidden, or drawn again)
 	if E.settings and E.settings.changed then
-		E.life:own(E.settings:changed("showAutoPath", function() self:redraw() end))
+		for _, key in ipairs({ "showAutoPath", "autoPathColor", "autoPathJumpColor", "autoPlanColor" }) do
+			E.life:own(E.settings:changed(key, function() self:redraw() end))
+		end
 	end
 	if self.uis then
 		pcall(function() E.life:connect(self.uis.WindowFocused, function() self.focusAt = os.clock() end) end)
@@ -214,10 +218,23 @@ function AutoComplete:ownInput(inp)
 	return false
 end
 
--- a key pressed while planning cancels it (frame.lua calls this before the key's own control, which still runs; not
--- while typing; 3.42: not the menu key). Returns nothing: the key isn't eaten
+-- (3.5) a key pressed while planning asks first, a second one within ASK_WINDOW s cancels it (as Delete TAS asks). frame.lua
+-- calls this before the key's own control; not while typing; 3.42: not the menu key. true: the key only asked or
+-- cancelled, its control isn't run (it would leave the frame the plan starts from)
+AutoComplete.ASK_WINDOW = 2
 function AutoComplete:cancelInput(inp)
-	if self.planning and inp.UserInputType == Enum.UserInputType.Keyboard and not self:ownInput(inp) then self:cancel() end
+	if not self.planning or inp.UserInputType ~= Enum.UserInputType.Keyboard or self:ownInput(inp) then return false end
+	if self:askCancel() then self:cancel() end
+	return true
+end
+
+-- true: asked just before, go on; else it asks
+function AutoComplete:askCancel()
+	local now = os.clock()
+	if self.askedAt and now - self.askedAt <= AutoComplete.ASK_WINDOW then self.askedAt = nil return true end
+	self.askedAt = now
+	if self.E.bus then self.E.bus:emit("status", "Cancel Pathfinder? Press again to confirm") end
+	return false
 end
 
 -- a tap on a phone while planning or following (not one the game took: thumbstick, jump button): the first asks, the
@@ -276,6 +293,7 @@ function AutoComplete:start()
 	local E = self.E
 	self:stopRun(nil, true)
 	self:stop()
+	self.askedAt = nil
 	if not self.target then self:setStatus("Pick a target first") return false end
 	if E.mode == 3 then self:setStatus("Leave Test first") return false end
 	-- (3.5: Roblox takes no movement keys while its menu is open: the run would only say "stuck")
@@ -299,9 +317,10 @@ end
 
 -- true when shift lock can't be used in this game (or the player's settings turned it off)
 function AutoComplete:noLock()
-	if Pilot.isPhone() then return true end -- (3.32: phones have no shift lock, and without keypress it can't be switched)
 	local ok, v = pcall(function() return Env.svc("Players").LocalPlayer.DevEnableMouseLock end)
 	if ok and v == false then return true end
+	-- (3.5: a phone has it too, switched through the camera script, not with a key: the jumps between walls need it)
+	if Pilot.isPhone() then return false end
 	local ok2, mode = pcall(function() return UserSettings():GetService("UserGameSettings").ControlMode end)
 	return ok2 and mode == Enum.ControlMode.Classic
 end
@@ -779,7 +798,7 @@ function AutoComplete:follow()
 	self.pilot = self.pilot or Pilot.new(E)
 	self.pilot.phone = Pilot.isPhone()
 	if not self.unwatch then
-		self.unwatch = self.pilot:watch(function() if self.running then self:stopRun("Stopped: you pressed a key") end end)
+		self.unwatch = self.pilot:watch(function() if self.running and self:askCancel() then self:stopRun("Cancelled") end end)
 	end
 	self.following, self.selfPaused, self.waitWindow, self.lastIndex, self.offT = true, false, false, 1, 0
 	-- (3.41: a new plan, new tries: the counts and the best live try go with the old one)
@@ -989,6 +1008,7 @@ function AutoComplete:followFrame(dt)
 	local pilot = self.pilot
 	if E.paused then
 		self.hpWas, self.upT = nil, 0
+		pilot:letCamera()
 		if self.heal then self:healing(dt or 0) return end
 		if self.waitWindow then
 			if Pilot.windowActive() then
@@ -1023,6 +1043,7 @@ function AutoComplete:followFrame(dt)
 		if self:runHealth() < 1 and self:restBefore() then return end
 	end
 	self.hpWas = hp
+	pilot:holdCamera(hrp.Position + Vector3.new(0, 1.5, 0))
 	local cam = workspace.CurrentCamera
 	local state = hum:GetState()
 	local onFloor = not Trajectory.airborne(state, hum.FloorMaterial, hrp.AssemblyLinearVelocity.Y)
@@ -1545,7 +1566,7 @@ function AutoComplete:drawDots()
 	if Squeeze.last and (Squeeze.lastT or 0) > (Recipes.lastT or 0) then try = Squeeze.last end
 	if try and try ~= self.tryDrawn and #try > 1 then
 		self.tryDrawn = try
-		d:line("autoTry", try, AutoComplete.TRY_COLOR, self:thickness(), false)
+		d:line("autoTry", try, Trajectory.colorOf(self.E.settings, "autoPlanColor", AutoComplete.TRY_COLOR), self:thickness(), false)
 	end
 end
 
@@ -1699,7 +1720,7 @@ end
 
 function AutoComplete:colors()
 	local s = self.E.settings
-	return Trajectory.colorOf(s, "tasPathColor", PATH_COLOR), Trajectory.colorOf(s, "tasPathJumpColor", PATH_JUMP),
+	return Trajectory.colorOf(s, "autoPathColor", PATH_COLOR), Trajectory.colorOf(s, "autoPathJumpColor", PATH_JUMP),
 		s:get("trajectoryThickness")
 end
 
@@ -1709,7 +1730,7 @@ function AutoComplete:showing()
 	return not s or s:on("showAutoPath")
 end
 
--- (3.36) a move type's colour: walk and jump the TAS path's, the rest their own (KIND_COLORS)
+-- (3.36) a move type's colour: walk and jump the settings' (3.5: Pathfinder's own), the rest their own (KIND_COLORS)
 function AutoComplete:kindColor(kind)
 	local walk, jump = self:colors()
 	if kind == "walk" then return walk end

@@ -238,7 +238,7 @@ local function slowPlan()
 	M.clockStep = 1e-4
 	return E.auto:start()
 end
-local function fastAgain() AC.POWER.Normal[1], AC.POWER_PHONE.Normal[1] = 0.003, 0.0015; M.clockStep = 0 end
+local function fastAgain() AC.POWER.Normal[1], AC.POWER_PHONE.Normal[1] = 0.003, 0.004; M.clockStep = 0 end
 -- (3.42: the Pathfinding line and the hint are kept bottom messages: the bus's "status" with a key)
 local kept = {}
 E.bus:on("status", function(t, _, key) if key then kept[key] = tostring(t) end end)
@@ -325,12 +325,18 @@ do
 	M.steps(2)
 end
 
-section("any key cancels; the key still does its own job")
+section("a key asks first, a second one cancels; neither does its own job (3.5)")
 do
+	local said = {}
+	local off = E.bus:on("status", function(x) said[#said + 1] = tostring(x) end)
 	slowPlan()
 	M.step(1 / 60)
 	M.pressKey(Enum.KeyCode.Q); M.releaseKey(Enum.KeyCode.Q)
-	eq(E.auto.planning, false, "cancelled")
+	eq(E.auto.planning, true, "the first key: still planning")
+	eq(said[#said], "Cancel Pathfinder? Press again to confirm", "it asks")
+	M.step(1 / 60)
+	M.pressKey(Enum.KeyCode.Q); M.releaseKey(Enum.KeyCode.Q)
+	eq(E.auto.planning, false, "the second: cancelled")
 	eq(E.auto.status, "Cancelled", "status")
 	eq(label("AutoPathfinding"), nil, "the text is gone")
 	eq(planEntry(), nil, "handler gone")
@@ -339,12 +345,20 @@ do
 	M.steps(2)
 	slowPlan()
 	M.step(1 / 60)
-	eq(E.controls:get("create"), "2", "Create is on 2")
-	local key = Enum.KeyCode.Two
-	M.pressKey(key or Enum.KeyCode.Two); M.releaseKey(key or Enum.KeyCode.Two)
+	eq(E.controls:get("test"), "3", "Test is on 3")
+	local mode = E.mode
+	M.pressKey(Enum.KeyCode.Three); M.releaseKey(Enum.KeyCode.Three)
 	M.steps(2)
-	eq(E.auto.planning, false, "the Create key cancels")
-	eq(E.mode, 2, "and still enters Create")
+	eq(E.auto.planning, true, "a control's key only asks too")
+	eq(E.mode, mode, "without what it does")
+	M.steps(130, 1 / 60)
+	eq(E.auto.planning, true, "(over 2 s later, still planning)")
+	M.pressKey(Enum.KeyCode.Three); M.releaseKey(Enum.KeyCode.Three)
+	eq(E.auto.planning, true, "too late to count: it asks again")
+	M.pressKey(Enum.KeyCode.K); M.releaseKey(Enum.KeyCode.K)
+	eq(E.auto.planning, false, "any key confirms")
+	eq(E.mode, mode, "the mode is as it was")
+	if type(off) == "function" then off() end
 	fastAgain()
 	E.modes:request("idle")
 	M.steps(2)
@@ -476,7 +490,7 @@ do
 	M.steps(2)
 end
 
-section("a phone plans at most 1.5 ms a frame (PR 4)")
+section("a phone plans at most 4 ms a frame (3.5)")
 do
 	local uis = M.services.UserInputService
 	uis.TouchEnabled, uis.KeyboardEnabled, uis.PreferredInput = true, false, Enum.PreferredInput.Touch
@@ -491,12 +505,12 @@ do
 		frames = frames + 1
 		worst = math.max(worst, E.auto.lastSlice)
 	end
-	check(worst <= 0.0018, "no frame plans longer than the phone budget (worst " .. string.format("%.4f", worst) .. " s)")
-	check(worst > 0.00075, "and it uses it")
+	check(worst <= 0.0043, "no frame plans longer than the phone budget (worst " .. string.format("%.4f", worst) .. " s)")
+	check(worst > 0.002, "and it uses it (" .. worst .. ", " .. frames .. ")")
 	eq(E.auto.planning, false, "it finishes")
 	-- (3.5: Search Power: less than on a PC on every level)
 	for _, l in ipairs(E.settings.byKey and E.settings.byKey.searchPower.options or { "Normal", "High", "Max" }) do
-		check(AC.POWER_PHONE[l][1] < AC.POWER[l][1] and AC.POWER_PHONE[l][2] == AC.POWER[l][2], l .. ": less a frame on a phone, as long a search")
+		check(AC.POWER_PHONE[l][1] <= 0.012 and AC.POWER_PHONE[l][2] > AC.POWER[l][2], l .. ": never most of a phone's frame, a longer search (its processor is slower)")
 	end
 	E.settings:set("searchPower", "Max")
 	putHome()
@@ -516,12 +530,12 @@ do
 	M.steps(2)
 end
 
-section("no shift-lock moves planned on a phone (PR 5)")
+section("shift-lock moves planned on a phone too (3.5)")
 do
 	local uis = M.services.UserInputService
 	eq(E.auto:noLock(), false, "a PC may use shift lock")
 	uis.TouchEnabled, uis.KeyboardEnabled, uis.PreferredInput = true, false, Enum.PreferredInput.Touch
-	eq(E.auto:noLock(), true, "a phone has no shift lock")
+	eq(E.auto:noLock(), false, "a phone may use it too")
 	uis.TouchEnabled, uis.KeyboardEnabled, uis.PreferredInput = false, true, nil
 end
 

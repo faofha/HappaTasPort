@@ -8,9 +8,13 @@
 --    Heartbeat 90       arms the deferred step of a transition made before this frame
 --    LateRender 50      paused camera hold, plugins' late work, mouse rules
 --  plus the key dispatch (InputBegan / InputEnded / JumpRequest).
+--  Idle at rest (3.5): once Idle has let everything go and no plugin has anything to do there (Plugins:rests),
+--  these handlers return at once. A changed setting, the mode, the character, an open menu or the MicroProfiler
+--  wakes them in the same frame: nothing is done less often, the looks that found nothing are gone.
 -- ================================================================================================
 local Env = import("platform/env")
 local Util = import("engine/util")
+local Plugins = import("engine/plugins")
 
 local round = Util.round
 local Frame = {}
@@ -32,7 +36,29 @@ function Frame.start(E)
 
 	local lastRate = 1
 	local kitCur = E.kitObjects.cur -- (the kit objects' state: Idle has nothing to release once they are off)
+	-- ---------------------------------------------------------------------------------------- Idle at rest
+	local ch0, inputs0 = E.plugins:get("character"), E.plugins:get("inputs")
+	local cursor0 = E.plugins:get("cursor")
+	local rest, restChar = false, nil
+	E.life:own(E.settings:onAny(function() rest = false end))
+	-- (asked at the end of an Idle frame that did everything: the cheapest looks first)
+	local function tryRest()
+		if E.modal == true or E.deferred or E.timeIdle or E.currentFrameInput or Plugins.prof or kitCur.on then return end
+		if E.guardFrames > 0 or lastRate ~= 1 or inputs0:isReplaying() or not cursor0:rests() then return end
+		if E.settings:on("speedHack") and E.settings:has("speedHackModes", "Idle") then return end
+		if not E.plugins:rests() then return end
+		rest, restChar = true, ch0.hrp
+	end
+	E.atRest = function() return rest end
+
 	local function preRender(dt)
+		if rest then
+			if E.mode == 1 and E.modal ~= true and not E.deferred and not E.currentFrameInput and not Plugins.prof and ch0.hrp == restChar then
+				if #inputs0.queue > 0 then inputs0:clear() end
+				return
+			end
+			rest = false
+		end
 		E.plugins:call("onFrameStart")
 		local mode = E.mode
 		if not (mode == 2 and (not E.paused or E.firstFrame)) then E.inputs:clear() end
@@ -104,6 +130,7 @@ function Frame.start(E)
 	end
 
 	local function preSimulation(dt)
+		if rest and E.mode == 1 then return end
 		E.time:thaw() -- (Frame Step: the humanoid was frozen while Roblox worked it out for a held step)
 		E.plugins:call("onPreSimulation", dt)
 		local ch = E.char
@@ -208,6 +235,7 @@ function Frame.start(E)
 	end
 
 	local function heartbeat(dt)
+		if rest and E.mode == 1 then E.lastFrameTime = dt return end
 		E.time:stepEnd() -- (Frame Step: whatever was held for the physics step goes on)
 		local mode = E.mode
 		if mode ~= 3 and E.inputs:isReplaying() then E.inputs:replayEnd() end
@@ -282,6 +310,10 @@ function Frame.start(E)
 	end
 
 	local function lateRender(dt)
+		if rest and E.mode == 1 then
+			if E.nohboardOn then E.nohboard:update(tl, nil) end
+			return
+		end
 		if E.mode == 2 then
 			if E.paused and not E.firstFrame and tl:count() > 0 and M_:setCam() and not E.lookAround then
 				E.cam:holdPaused()
@@ -301,6 +333,7 @@ function Frame.start(E)
 			and f >= 1 and f <= tl:count()
 		E.cursor:update(tl, shown and f or nil)
 		if E.nohboardOn then E.nohboard:update(tl, shown and f or nil) end -- (NohBoard: the same frame; off: not called)
+		if E.mode == 1 then tryRest() end
 	end
 
 	pipe:add("PreRender", 0, "engine.deferred", function() M_:resumeDeferred() end, MOD)
@@ -329,7 +362,7 @@ function Frame.start(E)
 		if E.typing:active(inp) then return end -- typing in chat / a text box, the Roblox menu, binding a key
 		if E.inputs:isOverOwnUI(inp) then return end -- a click on a TASpectrum window is for the window
 		if E.auto and E.auto:takesClick(inp, proc) then return end -- (Auto Complete picking its target)
-		if E.auto then E.auto:cancelInput(inp) end -- (any key cancels its planning; the key still does its job)
+		if E.auto and E.auto:cancelInput(inp) then return end -- (any key asks to cancel its planning, another one does)
 		if proc and not E.settings:on("ignoreGameProcessed") then return end
 		if not E.char.hum then return end
 		-- the first control this key is bound to whose transition is allowed now (V2.38.16's order)

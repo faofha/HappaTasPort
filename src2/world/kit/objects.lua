@@ -1151,6 +1151,7 @@ end
 function KitObjectsPlugin:frame(mode, tl, f, t, rec) KO.Frame(mode, framesOf(tl), f, t, rec) end
 function KitObjectsPlugin:onPreSimulation() KO.Reassert() end
 function KitObjectsPlugin:lateRender() KO.Reassert() end
+function KitObjectsPlugin:rests() return not KO.cur.on end
 function KitObjectsPlugin:onAfterPhysics(tl, n) KO.AfterPhysics(framesOf(tl), n) end
 function KitObjectsPlugin:onUnpause(tl, n) KO.FadingHint(framesOf(tl)) KO.Unpause(framesOf(tl), n) end
 function KitObjectsPlugin:onDataChanged() KO.Invalidate() end

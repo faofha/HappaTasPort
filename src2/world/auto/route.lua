@@ -725,6 +725,13 @@ end
 -- (3.5) the next pair to look at on the way ahead: with what is known by now, the one the quickest way from the start goes
 -- over that nothing made yet. nil: none (left)
 Route.DETOUR_TIME = 12 -- (seconds more than from where the route ends now that may be left after it)
+-- (a bit of trim right beside where it stands already, as high: the body covers both. Live a checkpoint's own trim got
+-- 5 s of looking, twice, before the real jump off it had its first)
+Route.TRIM, Route.TRIM_GAP = 1, 0.6 -- (studs: half as wide at most; from the other one's edge, and up or down)
+function Route.beneath(a, b)
+	return math.max(b.round or b.hu, b.round or b.hv) < Route.TRIM and Floors.gap(a, b) <= Route.TRIM_GAP and math.abs(Floors.rise(a, b)) <= Route.TRIM_GAP
+end
+
 function Route:ahead(slice)
 	local way, barred = self.way, self.opts.barred
 	way:solve(slice)
@@ -751,7 +758,7 @@ function Route:ahead(slice)
 				if left < most and key < bestKey then best, bestKey = { a = a, t = l.b, l = l, hang = true }, key end
 			elseif b and not reached[b] and l.cost < math.huge then
 				local done, now = self:looked(a, b)
-				local tries = way:stands(l.b) and Sampler.worth(a, b, self.body)
+				local tries = way:stands(l.b) and Sampler.worth(a, b, self.body) and not Route.beneath(a, b)
 				if not self:untried(a, b) and not (tries and now < #Route.SAMPLE_PASS and done < math.huge) then
 					-- (nothing makes this one, once a plan)
 					if not self.none[l] then self.none[l] = true; way:none(l) end
@@ -796,7 +803,8 @@ function Route:sample(slice)
 		for _, b in ipairs(self.map:near(a, Sampler.reach(-Sampler.DROP, self.body))) do
 			local done, now, had = 0, 0, nil
 			if not reached[b] then done, now, had = self:looked(a, b) end
-			if not reached[b] and now < #Route.SAMPLE_PASS and done < math.huge and not (b.truss and b.covered) and Sampler.worth(a, b, self.body) and roomy(b)
+			if not reached[b] and now < #Route.SAMPLE_PASS and done < math.huge and not (b.truss and b.covered) and Sampler.worth(a, b, self.body)
+				and not Route.beneath(a, b) and roomy(b)
 				and not (barred and barred(a, b) >= 2) then
 				local d = self:distance(Floors.nearest(b, self.goalPos, 0))
 				-- (the floor nearest the target first; of the floors it could be jumped to from, the nearest)

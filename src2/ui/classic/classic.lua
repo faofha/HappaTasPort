@@ -220,6 +220,26 @@ function Classic:autoCard()
 	b["MainMenu.AutoFrame.Card.Doing"].Text = c.title
 	b["MainMenu.AutoFrame.Card.Status"].Text = c.line
 	b["MainMenu.AutoFrame.Card.Bar.Fill"].Size = u(c.done or 0, 0, 1, 0)
+	self:autoFit()
+end
+
+-- (3.5) a line about it that needs more than one line: the card grows, what is under it moves down
+local CARD_LINE = 16
+function Classic:autoFit()
+	local b, F = self.byPath, "MainMenu.AutoFrame"
+	local card, status = b[F .. ".Card"], b[F .. ".Card.Status"]
+	local scale = card.AbsoluteSize.X / card.Size.X.Offset -- (the interface scale)
+	if scale <= 0 then return end
+	local more = math.max(0, math.floor(status.AbsoluteSize.Y / scale + 0.5) - CARD_LINE)
+	if more == (self.cardMore or 0) then return end
+	local by = u(0, 0, 0, more - (self.cardMore or 0))
+	self.cardMore = more
+	card.Size = card.Size + by
+	b[F .. ".Card.Bar"].Position = b[F .. ".Card.Bar"].Position + by
+	for _, n in ipairs({ "PickTarget", "Start", "Clear", "PowerTitle", "Power", "PowerHint", "Details" }) do
+		b[F .. "." .. n].Position = b[F .. "." .. n].Position + by
+	end
+	b[F].CanvasSize = b[F].CanvasSize + by
 end
 
 -- its details: a name and a value a row

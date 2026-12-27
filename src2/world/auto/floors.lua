@@ -328,6 +328,49 @@ function Map:scan(lo, hi, slice, from)
 		end
 		if slice and os.clock() > slice.sliceEnd then coroutine.yield() end
 	end
+	self:thin(slice)
+end
+
+-- (3.5) trim: slivers no wider than 0.2 and 2 long at most, a hand's width from another one or from a platform. A body standing on one
+-- stands over its neighbours too: only the highest of them stays a floor of its own (f.over: the floor that stands for it).
+-- Live a checkpoint's 34 bits of trim took every search its whole time, each one tried with each other one
+Map.TRIM_WIDE, Map.TRIM_LONG = 0.1, 1 -- (studs, half as wide and long)
+Map.TRIM_GAP, Map.TRIM_FLUSH = 0.6, 0.1 -- (studs between two bits of trim, or up and down; and to a platform)
+local function sliver(f)
+	return not f.round and not f.truss and math.min(f.hu, f.hv) <= Map.TRIM_WIDE and math.max(f.hu, f.hv) <= Map.TRIM_LONG
+end
+function Map:thin(slice)
+	local list = {}
+	for i = (self.thinned or 0) + 1, #self.floors do
+		local f = self.floors[i]
+		if sliver(f) then list[#list + 1] = f end
+	end
+	if #list > 0 then
+		table.sort(list, function(a, b) if a.y ~= b.y then return a.y > b.y end return a.hu * a.hv > b.hu * b.hv end)
+		local gone, waiting = {}, {}
+		for _, f in ipairs(list) do waiting[f] = true end
+		for _, f in ipairs(list) do
+			waiting[f] = nil
+			for _, g in ipairs(self:near(f, Map.TRIM_GAP)) do
+				local most = sliver(g) and Map.TRIM_GAP or Map.TRIM_FLUSH
+				if g ~= f and not waiting[g] and not gone[g] and not g.harm == not f.harm and math.abs(Floors.rise(f, g)) <= most and Floors.gap(f, g) <= most then
+					f.over, gone[f] = g, true
+					break
+				end
+			end
+			if slice and os.clock() > slice.sliceEnd then coroutine.yield() end
+		end
+		if next(gone) then
+			local function keep(from)
+				local out = {}
+				for _, f in ipairs(from) do if not gone[f] then out[#out + 1] = f end end
+				return out
+			end
+			self.floors = keep(self.floors)
+			for f in pairs(gone) do cellsOf(f, 0, function(k) if self.grid[k] then self.grid[k] = keep(self.grid[k]) end end) end
+		end
+	end
+	self.thinned = #self.floors
 end
 
 -- (3.5: a wall standing right across a platform makes two platforms of it: a walk from one side to the other is no walk.
@@ -582,7 +625,8 @@ end
 -- the floor of the part a ray straight down from pos hits within `below` studs (nil: none, or not a floor)
 function Map:floorUnder(pos, below)
 	local r = workspace:Raycast(pos, Vector3.new(0, -below, 0), self.ray)
-	return r and self:pieceAt(self:floorOf(r.Instance), r.Position)
+	local f = r and self:pieceAt(self:floorOf(r.Instance), r.Position)
+	return f and f.over or f
 end
 
 -- the floor a spot is on, or the one nearest to it within `most` studs (a spot on a wall, or on a part that is no floor)
@@ -612,7 +656,7 @@ function Map:floorStanding(cf, torso, legs, hip, sense)
 	local f = sense.floor(world, cf.Position, cf, torso, 1, true, 0, 0, nil, legs, hip)
 	if f.found then
 		local fl = self:floorOf(f.part)
-		if fl then return fl, f.y end
+		if fl then return fl.over or fl, f.y end
 		tried[f.part] = true
 	end
 	-- (the sensor's own pick isn't a floor: any other part its rays hit that is)
@@ -624,7 +668,7 @@ function Map:floorStanding(cf, torso, legs, hip, sense)
 			if h and not tried[h.part] then
 				tried[h.part] = true
 				local fl = self:floorOf(h.part)
-				if fl then return fl, h.pos.Y end
+				if fl then return fl.over or fl, h.pos.Y end
 			end
 		end
 	end

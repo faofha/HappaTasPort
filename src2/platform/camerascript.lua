@@ -616,7 +616,9 @@ function CameraScript.new(life, errs, hooks)
 	end
 
 	local mouseObj
+	local ownLock = false -- (a game whose camera script has no shift lock to switch, on a phone: see cs:setOwnLock)
 	function cs:isShiftlocked()
+		if ownLock then return true end
 		local ctrl = lockController()
 		if ctrl then
 			if type(ctrl.GetIsMouseLocked) == "function" then
@@ -657,7 +659,14 @@ function CameraScript.new(life, errs, hooks)
 		return ctrl ~= nil and (type(ctrl.DoMouseLockSwitch) == "function" or type(ctrl.OnMouseLockToggled) == "function")
 	end
 
+	-- (3.5: the character faces the camera, as in shift lock, without the camera script: cs:guardMouse keeps it so)
+	function cs:setOwnLock(on)
+		ownLock = on and true or false
+		cs:turnFree()
+	end
+
 	function cs:shiftlockSwitch()
+		if ownLock then cs:setOwnLock(false) return end
 		local ctrl = lockController()
 		if not ctrl then return end
 		if type(ctrl.DoMouseLockSwitch) == "function" then
@@ -812,7 +821,7 @@ function CameraScript.new(life, errs, hooks)
 		freeMouse = false
 		camFreeze = false
 		forceLockCenter = false
-		holdCursor = false
+		holdCursor, ownLock = false, false
 		for i = #originals, 1, -1 do
 			local o = originals[i]
 			pcall(function()

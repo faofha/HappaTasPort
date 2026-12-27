@@ -1844,6 +1844,7 @@ function Buttons:fill(tl, n)
 end
 function Buttons:onStep(t) B.Step(t) end
 function Buttons:lateRender() B.RenderStep() end
+function Buttons:rests() return not enabled or control == "none" end
 function Buttons:onShowFrame(tl, i) B.ShowFrame(tl, i) end
 function Buttons:onBeginRecording(tl, n) B.Resume(tl, n) end
 function Buttons:onPause(t) B.Pause(t) end

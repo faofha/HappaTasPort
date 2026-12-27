@@ -265,6 +265,8 @@ function Lighting:lateRender()
 	if (self.control == "paused" or self.control == "test") and self.curSnap then self:apply(self.curSnap) end
 end
 
+function Lighting:rests() return not self.enabled or (self.control ~= "paused" and self.control ~= "test") end
+
 function Lighting:onPause()
 	if not self.enabled then return end
 	self.control = "paused"

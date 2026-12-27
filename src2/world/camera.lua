@@ -142,6 +142,8 @@ function Camera:onFrameEnd()
 	E.cs:setZoom(g.zoom, true)
 end
 
+function Camera:rests() return self.guard == nil end
+
 function Camera:holdPaused()
 	local E = self.E
 	if E.mode ~= 2 or not E.paused or E.firstFrame or E.lookAround or not E.modes:setCam() then return end

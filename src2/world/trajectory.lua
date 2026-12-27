@@ -965,6 +965,12 @@ function Trajectory:updatePath()
 	self.pathShown = true
 end
 
+function Trajectory:rests()
+	local s = self.E.settings
+	return not self.pathShown and not self.job and next(self.lines) == nil
+		and not (s:on("showTrajectory") and s:has("showTrajectoryIn", "Idle"))
+end
+
 function Trajectory:onFrameEnd(dt)
 	local mode = self.E.mode
 	if self.pathShown or mode == 3 or (mode == 2 and self.E.paused) then self:updatePath() end

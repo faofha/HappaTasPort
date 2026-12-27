@@ -202,6 +202,12 @@ function Cursor:testStep(tl, f)
 end
 
 -- once a frame after the camera has updated: f = the frame shown (Test, or paused with a locked camera)
+-- (nothing of its own shown or hidden: Idle has nothing to put back)
+function Cursor:rests()
+	local st = self.st
+	return not (st.fake or st.realHidden or st.test or st.auto)
+end
+
 function Cursor:update(tl, f)
 	local E, st = self.E, self.st
 	self.frameNo = self.frameNo + 1

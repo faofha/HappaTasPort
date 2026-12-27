@@ -271,7 +271,7 @@ do -- (the style / tree helpers are locals of this block, as in V2)
 			{"ScrollingFrame","AutoFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),Visible=false,CanvasSize=u(0,0,0,330)},{
 				{"Frame","Card",42,{Position=u(0,20,0,12),Size=u(0,360,0,68)},{ UC, ST(33),
 					{"TextLabel","Doing",3,{Position=u(0,12,0,9),Size=u(1,-24,0,20),Text="",TextSize=16,TextWrapped=false,TextTruncate=1}},
-					{"TextLabel","Status",35,{Position=u(0,12,0,30),Size=u(1,-24,0,16),Text="",TextSize=13,TextTruncate=1}},
+					{"TextLabel","Status",35,{Position=u(0,12,0,30),Size=u(1,-24,0,16),Text="",TextSize=13,TextWrapped=true,AutomaticSize=Enum.AutomaticSize.Y}},
 					{"Frame","Bar",45,{Position=u(0,12,0,53),Size=u(1,-24,0,5)},{ K(37), {"Frame","Fill",26,{Size=u(0,0,1,0)},{ K(37) }} }}
 				}},
 				{"TextButton","PickTarget",20,{Position=u(0,20,0,92),Size=u(0,112,0,34),Text="Pick target",TextSize=15},{ K(21), ST(48) }},

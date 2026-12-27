@@ -5,7 +5,8 @@
 --  LeftShift tap (Roblox's own shift lock key), the camera turned about the character's head the way a hand turns a
 --  mouse (3.44: CamPlan.turn's strokes, the turn the planner's sim checked the moves with), and the keys the user presses watched so following can hand
 --  control back. On a phone (ui/touch's Touch.wanted, or no keypress at all) the keys become Humanoid:Move along the
---  camera and Humanoid.Jump, written every frame after the game's own touch controls (they write them every frame too).
+--  camera and Humanoid.Jump, written every frame after the game's own touch controls (they write them every frame too);
+--  3.5: its camera is held against Roblox's touch camera (holdCamera) and shift lock goes through the camera script.
 -- ================================================================================================
 local Env = import("platform/env")
 local Sim = import("world/trajectory/sim")
@@ -86,9 +87,17 @@ function Pilot:send(name, down)
 	if self.away then self.E.inputs:own(name, down) return end
 	self.recent[name] = os.clock()
 	if down then self.sentAt[name] = self.frames end
-	if self.phone and name ~= "LeftShift" then return end -- (moveHeld does it)
+	if self.phone then return end -- (moveHeld and phoneLock do it)
 	local f = down and Env.keypress or Env.keyrelease
 	if f then pcall(f, Pilot.VK[name]) end
+end
+
+-- (3.5, a phone: Roblox's own shift lock, or where its camera script has none to switch, the character turned with the
+-- camera all the same)
+function Pilot:phoneLock(on)
+	local cs = self.E.cs
+	if not cs then return end
+	if cs:canShiftlock() then pcall(cs.shiftlockSwitch, cs) else pcall(cs.setOwnLock, cs, on) end
 end
 
 function Pilot:shiftLocked()
@@ -139,13 +148,32 @@ function Pilot:apply(c, dt)
 	end
 	if (c.shiftLock == true) ~= now and not self.pendT and not self.tapT and on and not self:firstPerson() then
 		self:send("LeftShift", true)
-		if self.away then pcall(self.E.cs.shiftlockSwitch, self.E.cs) end
+		if self.phone then self:phoneLock(c.shiftLock == true) elseif self.away then pcall(self.E.cs.shiftlockSwitch, self.E.cs) end
 		self.held.LeftShift, self.tapT, self.pendT, self.pendFrom = true, 0, 0, now
 	end
 end
 
+-- (3.5, a phone) Roblox's touch camera ("Follow") turns the camera by itself while the character walks, every frame back to
+-- the way from where it last put it to the character: the pilot's turns were undone and the keys, which go along the
+-- camera, led the wrong way. The camera goes back to where the pilot left it before anything is worked out from it.
+function Pilot:holdCamera(pivot)
+	local cam, yaw = workspace.CurrentCamera, self.heldYaw
+	if not (self.phone and yaw and cam) then return end
+	local l = cam.CFrame.LookVector
+	local flat = Vector3.new(l.X, 0, l.Z)
+	if flat.Magnitude < 1e-6 then return end
+	local ang = wrapAngle(yaw - CamPlan.yawOf(flat))
+	if math.abs(ang) < 1e-6 then return end
+	local p = pivot or cam.Focus.Position
+	local turn = CFrame.new(p) * CFrame.Angles(0, ang, 0) * CFrame.new(-p)
+	cam.CFrame, cam.Focus = turn * cam.CFrame, turn * cam.Focus
+end
+-- (paused, rewound or done: the camera is the player's or the shown frame's)
+function Pilot:letCamera() self.heldYaw = nil end
+
 -- lets go of every key the pilot holds (safe to call again)
 function Pilot:releaseAll()
+	self:letCamera()
 	self:setRight(false)
 	for name in pairs(self.held) do self:send(name, false) end
 	self.held, self.tapT = {}, nil -- (pendT stays: a tap sent may still be on its way)
@@ -179,7 +207,7 @@ function Pilot:turn(look, dt, pivot, snap, exact, seed)
 	else
 		yaw = CamPlan.turn(st, wantYaw, dt or 1 / 60, exact)
 	end
-	self.aim, self.lastYaw = st, yaw
+	self.aim, self.lastYaw, self.heldYaw = st, yaw, yaw
 	self:setRight(st.turning == true and not self.phone and not self:shiftLocked())
 	local ang = wrapAngle(yaw - curYaw)
 	-- (no further up or down than the camera goes)

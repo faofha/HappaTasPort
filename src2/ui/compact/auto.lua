@@ -39,6 +39,8 @@ function TAuto.build(cp)
 	-- the card
 	self.doing = label("Doing", 1, 18)
 	self.status = label("Status", 2, 14)
+	self.status.TextWrapped, self.status.AutomaticSize = true, Enum.AutomaticSize.Y -- (a long reason: all of it)
+	self.status.TextTruncate = Enum.TextTruncate.None
 	local bar = K.frame("Bar", sec.body, Color3.new(0, 0, 0))
 	bar.LayoutOrder, bar.Size = 3, UDim2.new(1, 0, 0, 4)
 	bar.BackgroundTransparency = 0.5
