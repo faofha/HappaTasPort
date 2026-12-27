@@ -62,10 +62,12 @@ local ID_M1, ID_M2, ID_M3 = 96, 97, 98
 Inputs.ID_M1, Inputs.ID_M2, Inputs.ID_M3 = ID_M1, ID_M2, ID_M3
 
 local KEY_BY_ENUM, KEY_VK, KEY_SHORT = {}, {}, {}
+Inputs.BY_SHORT = {} -- (a key's short name in small letters -> its id)
 -- every key id's Windows key code, the never-replayed ones too (NohBoard's layouts name keys by it)
 Inputs.VK = {}
 for id, k in ipairs(KEYLIST) do
 	KEY_SHORT[id] = k[3]
+	Inputs.BY_SHORT[string.lower(k[3])] = id
 	if k[1] then
 		local ok, item = pcall(function() return Enum.KeyCode[k[1]] end)
 		if ok and item then

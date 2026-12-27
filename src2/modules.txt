@@ -84,6 +84,7 @@ world/kit/objects
 world/kit/zipline
 world/kit/mountables
 engine/merge
+engine/editor
 engine/modes
 engine/frame
 ui/write
