@@ -119,14 +119,34 @@ do
 	local pts = Moves.check(step, body, world)
 	eq(step.recipe, "thread", "a thread")
 	eq(step.technique, true, "a technique")
+	-- (3.5: as players wrap: in shift lock, D held round the right side, A round the left)
+	local rec = step.recipes and step.recipes[step.index]
+	check(rec and rec.lock == true and rec.side == (rec.points[2].Z > step.p.Z and 1 or -1), "in shift lock, facing the pole (" .. tostring(rec and rec.side) .. ")")
+	local plainAt = nil
+	for i, r in ipairs(step.recipes or {}) do
+		if r.side == 0 then plainAt = plainAt or i elseif plainAt and r.rank > step.recipes[plainAt].rank then plainAt = -1 end
+	end
+	check(plainAt ~= 1, "facing the way after that (" .. tostring(plainAt) .. ")")
 	clearOfPoles(pts, poles, "cage")
 	if pts then
 		local last = pts[#pts]
 		check(Floors.inside(Floors.of(b, 89), last, 0), "lands on B")
 	end
-	local hasCam = false
-	for _, sg in ipairs(step.script or {}) do if sg.cam then hasCam = true end end
-	check(hasCam, "the script carries the camera plan")
+	check(step.script and step.script[1].path and #step.script[1].path >= 3 and step.script[1].side == rec.side, "the script carries the way to steer along")
+	-- (and past it with one key: the camera turns smoothly, nothing snaps: 3.5)
+	local fastest, last = 0, nil
+	local real = Sim.run
+	Sim.run = function(st, input, w, o)
+		o = table.clone(o)
+		o.trace = function(t, _, _, yaw)
+			if last and t > last[1] then fastest = math.max(fastest, math.abs(wrap(yaw - last[2])) / (t - last[1])) end
+			last = { t, yaw }
+		end
+		return real(st, input, w, o)
+	end
+	Recipes.run(step, rec, body, world)
+	Sim.run = real
+	check(fastest > math.rad(60) and fastest <= CamPlan.RATE + 1e-6, "the camera turns at most RATE a second (" .. math.deg(fastest) .. ")")
 	clear()
 end
 
@@ -160,11 +180,32 @@ do
 	end
 	local real, n = Sim.run, 0
 	Sim.run = function(...) n = n + 1; return real(...) end
+	step.noLock = true
 	local pts = Moves.check(step, body, world)
-	Sim.run, Recipes.threadHook = real, nil
 	clearOfPoles(pts, poles, "retry")
 	check((step.retries or 0) >= 1, "landed after a retry (" .. tostring(step.retries) .. ")")
 	check(n <= Recipes.MAX_SIMS, "sims counted (" .. n .. ")")
+	for _, r in ipairs(step.recipes or {}) do if r.lock or r.side ~= 0 then check(false, "none in shift lock without it") break end end
+	-- (3.5: side on it is narrower: every path pulled right to the pole clips it; the retry is side on too)
+	n = 0
+	Recipes.threadHook = function(path)
+		local best, at = math.huge, nil
+		for i = 2, #path.points - 1 do
+			local d = path.points[i] - poles[1].Position
+			d = Vector3.new(d.X, 0, d.Z)
+			if d.Magnitude < best then best, at = d.Magnitude, i end
+		end
+		if at then
+			local c = Vector3.new(poles[1].Position.X, path.points[at].Y, poles[1].Position.Z)
+			path.points[at] = c + (path.points[at] - c).Unit * 0.3
+		end
+	end
+	local step2 = link(a, b)
+	pts = Moves.check(step2, body, world)
+	Sim.run, Recipes.threadHook = real, nil
+	clearOfPoles(pts, poles, "side on")
+	local rec = step2.recipes and step2.recipes[step2.index]
+	check((step2.retries or 0) >= 1 and rec and rec.lock and rec.side ~= 0, "a retry, still side on (" .. tostring(step2.retries) .. ", " .. tostring(rec and rec.side) .. ")")
 	clear()
 end
 
@@ -209,43 +250,90 @@ do
 	local Drive = __T3("world/auto/drive")
 	local a, b = cage()
 	local world = E.trajectory:world()
-	local step = link(a, b)
-	local pts = Moves.check(step, body, world)
-	eq(step.recipe, "thread", "a thread to follow")
-	for _, dt in ipairs({ 1 / 60, 1 / 240 }) do
+	for _, run in ipairs({ { 1 / 60, false }, { 1 / 240, false }, { 1 / 60, true }, { 1 / 240, true } }) do
+		local dt, lock = run[1], run[2]
+		local step = link(a, b)
+		step.noLock = not lock or nil
+		local pts = Moves.check(step, body, world)
+		eq(step.recipe, "thread", "a thread to follow")
 		local d = Drive.new({ step }, body)
 		d.phase, d.clock, d.fresh = "script", 0, true
-		local script = step.script
+		-- (the sim's own frames at this frame rate: where the body was, its keys' walk, its camera)
+		local rec, seen = step.recipes[step.index], {}
+		local real, frameSteps = Sim.run, body.frameSteps
+		body.frameSteps = { math.floor(240 * dt + 0.5) }
+		Sim.run = function(st, input, w, o)
+			o = table.clone(o)
+			o.trace = function(t, pos, move, yaw, _, vel) seen[#seen + 1] = { pos = pos, move = move, yaw = yaw, vel = vel } end
+			return real(st, input, w, o)
+		end
+		Recipes.run(step, rec, body, world)
+		Sim.run, body.frameSteps = real, frameSteps
 		local okKeys, okLook, okSnap, frames = true, true, true, 0
-		local look = CamPlan.dir(CamPlan.yaw(script[1].cam, 0))
-		local t = 0
-		while pts and t < pts.t[#pts] - 1e-9 do
-			-- (the body where the sim had it at this time: the nearest earlier point)
-			local k = 1
-			while pts.t[k + 1] and pts.t[k + 1] <= t + 1e-9 do k = k + 1 end
-			local pos = pts[k]
-			local c = d:frame({ pos = pos, look = look, onFloor = k == 1, vy = -1, shiftLocked = false }, dt)
+		local look = rec.look
+		for i, f in ipairs(seen) do
+			local c = d:frame({ pos = f.pos, vel = f.vel, lag = 0, look = look, onFloor = i == 1, vy = -1, shiftLocked = lock }, dt)
 			if not c or not c.look then break end
 			frames = frames + 1
-			local seg = script[1]
-			for _, sg in ipairs(script) do if sg.t <= t + 1e-9 then seg = sg end end
-			local camDir = CamPlan.dir(CamPlan.yaw(seg.cam, t))
-			local tw = seg.toward - pos
-			local want = Vector3.new(tw.X, 0, tw.Z)
-			want = want.Magnitude > 1e-6 and want.Unit or nil
-			local w, aa, ss, dd = Sim.camKeys(want, camDir)
-			if c.w ~= w or c.a ~= aa or c.s ~= ss or c.d ~= dd then okKeys = false end
 			local cl = Vector3.new(c.look.X, 0, c.look.Z).Unit
-			if cl:Dot(camDir) < 1 - 1e-9 then okLook = false end
-			if c.snap ~= true or c.shiftLock == true then okSnap = false end
+			if (Sim.keyDir(c.w, c.a, c.s, c.d, cl) - f.move).Magnitude > 1e-6 then okKeys = false end
+			if cl:Dot(CamPlan.dir(f.yaw)) < 1 - 1e-9 then okLook = false end
+			if c.snap ~= true or c.shiftLock ~= lock then okSnap = false end
+			-- (3.5: side on it is D (or A) all the way, else W)
+			if c.s or (lock and (c.w or c.a and c.d)) or (not lock and (c.a or c.d)) then okSnap = false end
 			look = c.look
-			t = t + dt
 		end
-		local tag = dt == 1 / 60 and "60" or "240"
+		local tag = (lock and "shift lock, " or "") .. (dt == 1 / 60 and "60" or "240")
 		check(frames > 10, tag .. " FPS: followed for a while (" .. frames .. ")")
-		check(okKeys, tag .. " FPS: the same keys as the sim's rule")
+		check(okKeys, tag .. " FPS: the same walk as the sim's")
 		check(okLook, tag .. " FPS: the camera on its plan")
-		check(okSnap, tag .. " FPS: set exactly each frame, no shift lock")
+		check(okSnap, tag .. " FPS: set exactly each frame, " .. (lock and "shift lock on and D or A held" or "no shift lock"))
+	end
+	clear()
+end
+
+section("a long jump past a wall's edge: walk off, Space in coyote time, side on (Tower of True Skill's second)")
+do
+	-- (the parts as in the game, the floor's top at Y: a 4x1x4 platform 6 up, a 4x1x4 block on a 4x11x4 pillar 11.8 up
+	-- 13 studs on, a 4x34x1 wall between them in line with both; 9 studs edge to edge, 5.8 up: past a running jump's
+	-- 7.2. A player strafed off the platform's corner side on (shift lock), jumped 0.13 s later and passed the wall's
+	-- edge 0.5 out, landing on the block's corner)
+	local Floors = __T3("world/auto/floors")
+	local Moves = __T3("world/auto/moves")
+	part("Ground", Vector3.new(60, 1, 60), Vector3.new(0, Y - 0.5, 0))
+	local plat = part("Platform", Vector3.new(4, 1, 4), Vector3.new(0, Y + 5.5, 0))
+	part("Wall", Vector3.new(4, 34, 1), Vector3.new(0, Y + 22, 6.5))
+	-- (and the 6x1x1 bar sticking out 1 stud each side of the wall 21 up: far over the jump's head, no blocker)
+	part("Bar", Vector3.new(6, 1, 1), Vector3.new(0, Y + 21.5, 5.5))
+	part("Pillar", Vector3.new(4, 11, 4), Vector3.new(0, Y + 5.3, 13))
+	local block = part("Block", Vector3.new(4, 1, 4), Vector3.new(0, Y + 11.3, 13))
+	local a, b = Floors.of(plat, 89), Floors.of(block, 89)
+	local s = Moves.link(a, b, a.c, body, b.c + Vector3.new(0, 0.5, 0))
+	eq(s and s.kind, "jump", "a jump, not a wallhop")
+	check(s and s.long, "marked long: past a running jump's reach")
+	local pts = s and Moves.check(s, body, E.trajectory:world())
+	check(pts ~= nil, "the sim lands it (" .. tostring(s and s.recipe) .. ", " .. tostring(s and s.miss) .. ", sims " .. tostring(s and s.sims) .. ")")
+	if pts then
+		near(pts[#pts].Y, b.y + ground, 0.5, "standing on the block")
+		local r = s.recipes[s.index]
+		check(r.late ~= nil, "Space after walking off the edge (late " .. tostring(r.late) .. ")")
+		check(r.side ~= nil and r.lock, "side on, with shift lock")
+		-- (live: 0.6 from the wall's corner the body, not yet turned fully side on, hit it; a player passed 1.05 out)
+		local out = math.huge
+		for i = 2, #r.points - 1 do out = math.min(out, math.abs(r.points[i].X) - 2) end
+		check(out >= 0.95, string.format("the path passes the wall's corner a stud out (%.2f)", out))
+		-- (live: a landing aimed at the block's very edge, the root over its corner, fell off when the body drifted 0.3)
+		check(Floors.inside(b, r.aim, 0.5), "aimed half a stud inside the block (" .. tostring(r.aim) .. ")")
+		-- (3.5: wraps are done holding D (side +1), round the right side (here -X), as players do with shift lock's
+		-- camera offset on the right; the left only when clearly shorter, A only after every D way)
+		eq(r.side, 1, "holding D (side on, the camera a quarter turn left of the way)")
+		check(r.points[2].X < 0, "round the wall's right side (" .. tostring(r.points[2]) .. ")")
+		local firstA, lastD = nil, nil
+		for i, rr in ipairs(s.recipes) do
+			if rr.side == -1 and not firstA then firstA = i end
+			if rr.side == 1 then lastD = i end
+		end
+		check(firstA == nil or lastD == nil or lastD < firstA, "every D way before any A way")
 	end
 	clear()
 end

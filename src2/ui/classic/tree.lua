@@ -267,11 +267,24 @@ do -- (the style / tree helpers are locals of this block, as in V2)
 					ST(33),
 				}}
 			}},
-			{"ScrollingFrame","AutoFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),Visible=false,CanvasSize=u(0,0,0,0)},{
-				{"TextButton","PickTarget",20,{Position=u(0,20,0,12),Size=u(0,360,0,30),Text="Pick target",TextSize=16},{ K(21), ST(48) }},
-				{"TextButton","Start",20,{Position=u(0,20,0,52),Size=u(0,360,0,30),Text="Start",TextSize=16},{ K(21), ST(48) }},
-				{"TextButton","Clear",20,{Position=u(0,20,0,92),Size=u(0,360,0,30),Text="Clear",TextSize=16},{ K(21), ST(48) }},
-				{"TextLabel","Status",30,{Position=u(0,20,0,132),Size=u(0,360,0,30),Text="",TextSize=14}}
+			-- (3.5: a card saying what it does, the three buttons side by side, Search Power's levels, the details)
+			{"ScrollingFrame","AutoFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),Visible=false,CanvasSize=u(0,0,0,330)},{
+				{"Frame","Card",42,{Position=u(0,20,0,12),Size=u(0,360,0,68)},{ UC, ST(33),
+					{"TextLabel","Doing",3,{Position=u(0,12,0,9),Size=u(1,-24,0,20),Text="",TextSize=16,TextWrapped=false,TextTruncate=1}},
+					{"TextLabel","Status",35,{Position=u(0,12,0,30),Size=u(1,-24,0,16),Text="",TextSize=13,TextTruncate=1}},
+					{"Frame","Bar",45,{Position=u(0,12,0,53),Size=u(1,-24,0,5)},{ K(37), {"Frame","Fill",26,{Size=u(0,0,1,0)},{ K(37) }} }}
+				}},
+				{"TextButton","PickTarget",20,{Position=u(0,20,0,92),Size=u(0,112,0,34),Text="Pick target",TextSize=15},{ K(21), ST(48) }},
+				{"TextButton","Start",20,{Position=u(0,140,0,92),Size=u(0,140,0,34),Text="Start",TextSize=17,FontFace=G7,BackgroundTransparency=0.25},{ K(21), ST(48) }},
+				{"TextButton","Clear",20,{Position=u(0,288,0,92),Size=u(0,92,0,34),Text="Clear",TextSize=15},{ K(21), ST(48) }},
+				{"TextLabel","PowerTitle",3,{Position=u(0,22,0,140),Size=u(0,356,0,18),Text="Search Power",TextSize=14}},
+				{"Frame","Power",42,{Position=u(0,20,0,162),Size=u(0,360,0,30)},{ K(21), ST(33),
+					{"TextButton","Normal",28,{Position=u(0,3,0,3),Size=u(1/3,-4,1,-6),Text="Normal",TextSize=14},{ K(21) }},
+					{"TextButton","High",28,{Position=u(1/3,2,0,3),Size=u(1/3,-4,1,-6),Text="High",TextSize=14},{ K(21) }},
+					{"TextButton","Max",28,{Position=u(2/3,1,0,3),Size=u(1/3,-4,1,-6),Text="Max",TextSize=14},{ K(21) }}
+				}},
+				{"TextLabel","PowerHint",35,{Position=u(0,22,0,195),Size=u(0,356,0,16),Text="",TextSize=12,TextTransparency=0.25}},
+				{"Frame","Details",42,{Position=u(0,20,0,220),Size=u(0,360,0,96)},{ UC, ST(33) }}
 			}},
 			{"ScrollingFrame","SavesFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),Visible=false,CanvasSize=u(0,0,4,0)},{
 				{"Frame","YourSlots",42,{Position=u(0,20,0,20),Size=u(0,360,0,30)},{

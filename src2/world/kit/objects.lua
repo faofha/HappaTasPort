@@ -972,6 +972,20 @@ do
 		end
 	end
 
+	-- 3.5: fading parts that won't follow the run are said once when it is recorded: with Sync Client Objects off
+	-- the kit's own timer runs on while paused and a part stays gone after going back (measured live), and a run
+	-- made without them (saved with it off, or before version 2) keeps the kit's fading
+	local FADING_TAG = "CO_Interactables/Vanisher"
+	local saidOff, saidOld = false, false
+	function KO.FadingHint(data)
+		local on = engine.settings:on("syncKitObjects")
+		if on and (saidOld or KO.VersionOf(data) >= 2) or not on and saidOff then return end
+		if #CS:GetTagged(FADING_TAG) == 0 then return end
+		if on then saidOld = true else saidOff = true end
+		engine.modes:status(on and "Fading parts keep the game's own timing in this run: it was saved without them"
+			or "Fading parts won't follow the TAS: turn on Sync Client Objects", true)
+	end
+
 	-- every PreRender after the frame was recorded. mode: 1 Idle, 2 Create, 3 Test; f / t: the frame shown and
 	-- its TAS time (testing: the playback time); rec: frame f is being recorded now
 	function KO.Frame(mode, data, f, t, rec)
@@ -1138,7 +1152,7 @@ function KitObjectsPlugin:frame(mode, tl, f, t, rec) KO.Frame(mode, framesOf(tl)
 function KitObjectsPlugin:onPreSimulation() KO.Reassert() end
 function KitObjectsPlugin:lateRender() KO.Reassert() end
 function KitObjectsPlugin:onAfterPhysics(tl, n) KO.AfterPhysics(framesOf(tl), n) end
-function KitObjectsPlugin:onUnpause(tl, n) KO.Unpause(framesOf(tl), n) end
+function KitObjectsPlugin:onUnpause(tl, n) KO.FadingHint(framesOf(tl)) KO.Unpause(framesOf(tl), n) end
 function KitObjectsPlugin:onDataChanged() KO.Invalidate() end
 -- (Idle, the end of a Test, a new run: the kit gets its objects and sounds back, V2 KitObjects.Release)
 function KitObjectsPlugin:onRelease() KO.Release() end

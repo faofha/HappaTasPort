@@ -50,6 +50,34 @@ do
 	clear()
 end
 
+section("walked off an edge: held level when the floor rises that way, however little (3.5, live)")
+do
+	M.exactParts = true
+	local p = part("Floor", Vector3.new(8, 1, 8), Vector3.new(0, Y - 0.5, 0))
+	local function off(tilt, dir, want)
+		p.CFrame = CFrame.new(0, Y - 0.5, 0) * CFrame.Angles(0, 0, tilt)
+		local n = p.CFrame.UpVector
+		local st = start(dir * 3, dir)
+		st.pos = Vector3.new(st.pos.X, Y + (body.ground or 3) + dir.X * 3 * math.tan(tilt), st.pos.Z)
+		st.vel = (dir - n * dir:Dot(n)).Unit * 16
+		st.floorNormal = n
+		local pts, info = run(st, { move = dir }, 0.4)
+		-- (how far below the walk's line it is 0.1 s past the edge)
+		local out, last = 0, nil
+		for i = 1, #pts do
+			local along = pts[i]:Dot(dir)
+			if along > 5.9 and not last then last = pts[i] end
+		end
+		return last and last.Y - (Y + (body.ground or 3) + last:Dot(dir) * dir.X * math.tan(tilt)) or 99
+	end
+	check(math.abs(off(1.3e-5, X)) < 0.05, "up a millionth of a slope: level (" .. off(1.3e-5, X) .. ")")
+	check(off(1.3e-5, -X) < -0.2, "down it: falls at once (" .. off(1.3e-5, -X) .. ")")
+	check(off(0, X) < -0.2, "exactly flat: falls at once (" .. off(0, X) .. ")")
+	check(off(0.2, Z) < -0.2, "along a slope: falls at once (" .. off(0.2, Z) .. ")")
+	M.exactParts = nil
+	clear()
+end
+
 section("turning in the air")
 do
 	part("Floor", Vector3.new(80, 1, 80), Vector3.new(0, Y - 30, 0))
@@ -175,12 +203,14 @@ do
 	part("Floor", Vector3.new(80, 1, 80), Vector3.new(0, Y - 0.5, 0))
 	part("Wall", Vector3.new(1, 10, 10), Vector3.new(0.95, Y + 5, 0)) -- (face at x 0.45)
 	local deep = run(still(Vector3.new(0, Y, 0)), { script = { { t = 0, face = X }, { t = 0.1, face = Z } } }, 0.4)
-	check(math.abs(deep[#deep].X) < 0.05, "flicked 0.475 into it: stays (3.35), x " .. string.format("%.3f", deep[#deep].X))
+	-- (3.5: live 9 of 9 flicks of 0.35 - 0.55 into a wall were pushed out within 3 frames, here to x -0.501 .. -0.505)
+	check(math.abs(deep[#deep].X + 0.503) < 0.07, "flicked 0.475 into it: out as live (3.5), x " .. string.format("%.3f", deep[#deep].X))
 	-- (3.40: the same turn swept over 8 frames: out at every step of it)
 	local sweep = { { t = 0, face = X } }
 	for k = 1, 8 do local a = k / 8 * math.pi / 2 sweep[#sweep + 1] = { t = 0.1 + k / 60, face = Vector3.new(math.cos(a), 0, math.sin(a)) } end
 	local swept = run(still(Vector3.new(0, Y, 0)), { script = sweep }, 0.5)
-	check(swept[#swept].X < -0.4 and swept[#swept].X > -0.6, "swept 0.475 into it: out (3.40), x " .. string.format("%.3f", swept[#swept].X))
+	-- (3.5: live to x -0.617, 3 of 3: the corner that sweeps past pushes it further than the flat side)
+	check(math.abs(swept[#swept].X + 0.617) < 0.07, "swept 0.475 into it: out as live (3.5), x " .. string.format("%.3f", swept[#swept].X))
 	-- (a wallhop's flick: deeper than PUSH_OUT it stays, 3.35)
 	local flick = run(still(Vector3.new(0, Y, 0)), { script = { { t = 0, face = X }, { t = 0.1, face = Z, hop = Y + 50 } } }, 0.4)
 	check(math.abs(flick[#flick].X) < 0.05, "a wallhop flick 0.475 into it: stays, x " .. string.format("%.3f", flick[#flick].X))
@@ -226,6 +256,137 @@ do
 	local _, info = run(still(Vector3.new(0, Y, 0)), { script = { { t = 0, move = X, face = X } } }, 1.2)
 	eq(info.climbed, true, "grabbed the truss")
 	clear()
+end
+
+section("a jump under a low ceiling does nothing (live: dead up to 3.10 over the root, a jump from 3.20)")
+do
+	for _, c in ipairs({ { 3.0, true }, { 3.1, true }, { 3.2, false }, { 4, false } }) do
+		clear()
+		part("Floor", Vector3.new(80, 1, 80), Vector3.new(0, Y - 0.5, 0))
+		part("Lid", Vector3.new(80, 1, 80), Vector3.new(0, Y + 3 + c[1] + 0.5, 0))
+		local pts = run(start(Vector3.new(0, Y, 0), X), { move = X, jump = true, script = { { t = 0, dir = X, jump = true, tap = true } } }, 0.5)
+		local up = 0
+		for _, q in ipairs(pts) do up = math.max(up, q.Y - Y - 3) end
+		check((up < 0.05) == c[2], c[1] .. " studs: " .. (c[2] and "stays down" or "jumps") .. " (rise " .. up .. ")")
+	end
+	clear()
+end
+
+section("a climb on a ledge ends when the game's ladder rule ends it (3.5)")
+do
+	-- (live, a 2 stud thick ledge over an opening: let go with the root 0.27 over its top, 0.3 more, then down: it hung there
+	-- while the sim had stood up on top)
+	for _, c in ipairs({ { 1, true }, { 2, false } }) do
+		clear()
+		part("Floor", Vector3.new(80, 1, 80), Vector3.new(0, Y - 0.5, 0))
+		part("Ledge", Vector3.new(40, c[1], 20), Vector3.new(21.2, Y + 9.5 - c[1] / 2, 0)) -- (its face at x 1.2, its top 9.5 up)
+		local pts, info = run(still(Vector3.new(0.4, Y, 0)), { script = { { t = 0, face = X, tap = true }, { t = 0.2, move = X, face = X } } }, 1.4)
+		local up = 0
+		for _, q in ipairs(pts) do up = math.max(up, q.Y - Y - 9.5) end
+		check(info.climbed, c[1] .. " thick: grabbed")
+		if c[2] then
+			check(up > 1.2 and pts[#pts].Y > Y + 11.5, string.format("%d thick: over it, on top (%.2f)", c[1], up))
+		else
+			check(up > 0.2 and up < 0.8 and pts[#pts].Y < Y + 11.5, string.format("%d thick: not over it (%.2f)", c[1], up))
+		end
+	end
+	clear()
+end
+
+section("a ladder of 2 stud thick bars: the torso stays in front of them, the head clears the next bar (3.5)")
+do
+	-- (live, bars of 1 with gaps of 1, their face at x 167.18: grabbed at a jump's height, held 0.53 out, up past bar after
+	-- bar at 8 - 16 stud/s; the sim's body went in to 0.33 and hung under the next bar for good)
+	part("Floor", Vector3.new(80, 1, 80), Vector3.new(0, Y - 0.5, 0))
+	part("Wall", Vector3.new(2, 9, 16), Vector3.new(2.2, Y + 4.5, 0))
+	for k = 0, 4 do part("Bar" .. k, Vector3.new(2, 1, 16), Vector3.new(2.2, Y + 10.5 + 2 * k, 0)) end
+	local st = still(Vector3.new(-0.3, Y, 0))
+	local pts, info = run(st, { script = { { t = 0, face = X, tap = true }, { t = 0.2, move = X, face = X } } }, 1.6)
+	local up, near = 0, 9
+	for i, q in ipairs(pts) do up = math.max(up, q.Y - 3 - Y); if pts.t[i] > 0.4 and q.Y - 3 - Y < 13 then near = math.min(near, 1.2 - q.X) end end
+	check(info.climbed, "grabbed")
+	check(near > 0.45 and near < 0.6, string.format("held in front of the bars (%.2f out)", near))
+	check(up > 14, string.format("up the bars (%.2f)", up))
+	-- (heading for a point the body reaches while climbing: it keeps going up, as the follower does)
+	local pts2, info2 = run(st, { script = { { t = 0, face = X, tap = true }, { t = 0.2, toward = Vector3.new(0.68, Y, 0), face = X } } }, 1.6)
+	local up2 = 0
+	for _, q in ipairs(pts2) do up2 = math.max(up2, q.Y - 3 - Y) end
+	check(info2.climbed and up2 > 14, string.format("up them past the point too (%.2f)", up2))
+	clear()
+end
+
+-- (live 2026-12-23, 34 runs off a ledge: the keys changed on the last frame with a floor went on steering in the air (143),
+-- changed one frame later or more they did nothing, the speed stayed 16.00 until it fell (0.125 s off the floor))
+section("3.5: off an edge the last floor frame's keys go on until it falls")
+do
+	part("Ledge", Vector3.new(8, 1, 40), Vector3.new(-4, Y - 0.5, 0)) -- (its edge at x 0)
+	local function fine(script, st, t) return Sim.run(st or start(Vector3.new(-2, Y, 0), X), { script = script }, E.trajectory:world(), { time = t or 0.6, every = 1 / 240 }) end
+	local plain = fine({ { t = 0, move = X } })
+	local off
+	for i = 2, #plain do if plain[i].Y < plain[i - 1].Y - 1e-6 then off = i break end end
+	check(off ~= nil and plain[off].X > 0.3 and plain[off].X < 1, "off the edge at x " .. tostring(off and plain[off].X))
+	local tOff = plain.t[off] -- (the first step that falls ends here)
+	local function vx(pts, i) return (pts[i].X - pts[i - 1].X) * 240 end
+	for _, c in ipairs({ { "turned round", -X }, { "let go" }, { "sideways", Z } }) do
+		-- (one frame past the edge)
+		local pts = fine({ { t = 0, move = X }, { t = tOff + 1 / 60, move = c[2] } })
+		local kept, z = 0, 0
+		for i = off + 1, #pts do
+			if math.abs(vx(pts, i) - 16) < 0.01 then kept = i - off else break end
+		end
+		for i = off + 1, off + 28 do z = math.max(z, math.abs(pts[i].Z)) end
+		check(kept >= 26 and kept <= 33, c[1] .. ": 16 kept for 0.11 - 0.14 s off the floor (" .. kept / 240 .. " s)")
+		check(z < 0.01, c[1] .. ": nothing sideways meanwhile")
+		local i = off + kept + 6
+		local a = (Vector3.new(pts[i + 1].X - pts[i].X, 0, pts[i + 1].Z - pts[i].Z) - Vector3.new(pts[i].X - pts[i - 1].X, 0, pts[i].Z - pts[i - 1].Z)).Magnitude * 240 * 240
+		check(math.abs(a - 143) < 2, c[1] .. ": falling it steers again (" .. a .. ")")
+	end
+	-- (turned round while a floor is still there: that goes on in the air)
+	local early = fine({ { t = 0, move = X }, { t = tOff - 2 / 60, move = -X } }, start(Vector3.new(-2, Y, 0), X))
+	check(early[#early].X < plain[#plain].X - 3, "turned round before the edge: it comes back (" .. early[#early].X .. ")")
+	clear()
+end
+
+section("3.5: off an edge a body still turning goes on turning as it did")
+do
+	part("Ledge", Vector3.new(8, 1, 40), Vector3.new(-4, Y - 0.5, 0))
+	local function look(script, t)
+		local _, info = Sim.run(start(Vector3.new(-1, Y, 0), X), { script = script }, E.trajectory:world(), { time = t, every = 1 / 60 })
+		return math.deg(math.atan2(-info.look.Z, info.look.X))
+	end
+	-- (off the edge at about 0.09 s)
+	check(math.abs(look({ { t = 0, move = X }, { t = 0.15, move = Z } }, 0.2)) < 0.01, "keys sideways past the edge: it doesn't turn")
+	check(math.abs(look({ { t = 0, move = X }, { t = 0.15, move = Z } }, 0.4)) > 10, "falling it does")
+	-- (turned sideways on the last frame with a floor, let go of after: Roblox goes on turning it by the angle left then)
+	local way = (X + Z).Unit
+	local on = look({ { t = 0, move = X }, { t = 0.083, move = way }, { t = 0.12 } }, 0.2)
+	local off = look({ { t = 0, move = X }, { t = 0.083, move = way }, { t = 0.12, move = way } }, 0.2)
+	check(math.abs(on) > 10 and math.abs(on - off) < 1e-6, "turning already: the same turn with or without the keys (" .. on .. ", " .. off .. ")")
+	clear()
+end
+
+section("3.5: just let go of a ladder: the keys steer without a floor too")
+do
+	part("Ledge", Vector3.new(8, 1, 40), Vector3.new(-4, Y - 0.5, 0))
+	local st = start(Vector3.new(-2, Y, 0), X)
+	st.cameFrom = "Climbing"
+	local pts = Sim.run(st, { script = { { t = 0, move = X }, { t = 0.2, move = -X } } }, E.trajectory:world(), { time = 0.28, every = 1 / 240 })
+	local n = #pts
+	check((pts[n].X - pts[n - 1].X) * 240 < 10, "it brakes (" .. (pts[n].X - pts[n - 1].X) * 240 .. ")")
+	clear()
+end
+
+section("3.5: started in the air, still Running: the walk it left the floor with, or the speed it has")
+do
+	local function air(more)
+		local st = start(Vector3.new(0, Y, 0), X)
+		st.onFloor, st.offTime, st.floorNormal = false, 0.02, nil
+		for k, v in pairs(more or {}) do st[k] = v end
+		local pts = Sim.run(st, { move = -X }, E.trajectory:world(), { time = 0.08, every = 1 / 240 })
+		return (pts[#pts].X - pts[#pts - 1].X) * 240
+	end
+	check(math.abs(air() - 16) < 0.01, "the speed kept (" .. air() .. ")")
+	check(math.abs(air({ walkKept = Vector3.zero }) - (16 - 143 * 0.08)) < 1, "let go before the edge: it brakes on (" .. air({ walkKept = Vector3.zero }) .. ")")
 end
 
 finish()

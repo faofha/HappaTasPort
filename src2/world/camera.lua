@@ -189,20 +189,23 @@ function Camera:updateMouseMode()
 	-- (a locked frame leaves the mouse free while it is on TASpectrum's interface (or a press there isn't released:
 	-- dragging the timeline across shift lock / first person frames), or Ctrl is held. Asked only on such frames.)
 	if camFreeze and lockedView and not modal and self:pointerFree() then lockedView = false end
+	-- (3.5: Pathfinder runs with a fake mouse: the real one is free, shift lock or not)
+	local fake = E.inputs.fake == true and E.mode == 2
+	if fake then lockedView, modal = false, false end
 	local forceLock = camFreeze and lockedView
 	cs:setCameraFreeze(camFreeze, forceLock, camFreeze)
 	-- (paused, right / middle button held: the cursor stays locked, see cs:setHoldCursor)
 	local hold = camFreeze and not lockedView and E.inputs:camButtonHeld()
 	cs:setHoldCursor(hold)
 	local free = false
-	if modal then
+	if modal or fake then
 		free = true
 	elseif E.mode == 3 and E.settings:on("lockCameraTest") then
 		free = true
 	elseif camFreeze and not lockedView then
 		free = not hold
 	end
-	cs:setFreeMouse(free)
+	cs:setFreeMouse(free, fake)
 	if not free and E.mode ~= 3 then
 		if E.mode == 2 or E.guardFrames > 0 then
 			if E.guardFrames > 0 then E.guardFrames = E.guardFrames - 1 end

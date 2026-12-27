@@ -114,8 +114,9 @@ do
 	near(c.desiredVel3.Z, 16 * math.cos(math.rad(30)), 1e-6, "and 13.86 across")
 	local off = Control.frame("Running", noFloor, { move = Vector3.new(0, 0, 1) }, st)
 	off.hold, off.holdVel = true, c.desiredVel3
-	local v = Force.step("Running", off, Vector3.new(0, 5, c.desiredVel3.Z), Vector3.new(0, 10, 0), H, G, 53, UP)
-	near(v.Y, 5 + 3 * 0.625, 1e-6, "62.5 % of the gap a step, in 3D, no gravity")
+	local v = Force.step("Running", off, Vector3.new(0, 7.5, c.desiredVel3.Z), Vector3.new(0, 10, 0), H, G, 53, UP)
+	near(v.Y, 7.5 + 0.5 * 0.625, 1e-6, "62.5 % of the gap a step, in 3D, no gravity")
+	near(Force.step("Running", off, Vector3.new(0, 5, c.desiredVel3.Z), Vector3.new(0, 10, 0), H, G, 53, UP).Y, 5 + 143 / 240, 1e-6, "within the air cap (live: stopped by a wall in it, 0.6 a step)")
 	near(v.Z, c.desiredVel3.Z, 1e-6, "the speed across already right")
 	local at = Force.step("Running", off, c.desiredVel3, Vector3.new(0, 10, 0), H, G, 53, UP)
 	near((at - c.desiredVel3).Magnitude, 0, 1e-9, "at the target: kept exactly (live: 13.86 out / 8.00 up for 26 steps)")

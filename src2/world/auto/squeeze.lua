@@ -305,6 +305,8 @@ local function start(step, body, dir)
 	return st
 end
 
+Squeeze.TIME = 5
+
 -- the recipes for a squeeze from step.p, best first (KEEP at most; none that got there -> the closest one alone, its
 -- score how far it still was); guides = thread recipes (their .points) to follow. nil when there is no goal
 function Squeeze.search(step, body, world, slice, span, guides)
@@ -333,7 +335,10 @@ function Squeeze.search(step, body, world, slice, span, guides)
 	table.sort(more, function(x, y) return x.len < y.len end)
 	for i = 1, math.min(#more, Squeeze.GUIDES - 1) do gs[#gs + 1] = more[i] end
 	local found, best, sims, st, dir, g = {}, nil, 0, nil, nil, nil
+	-- (3.5: no more guides after TIME s of planning: one that can't be made isn't looked at for a minute)
+	local till = slice and slice.spent and slice.spent + Squeeze.TIME or nil
 	for _, gi in ipairs(gs) do
+		if till and slice.spent > till then break end
 		local d = (gi[2] and (gi[2] - gi[1]).Magnitude > 1e-6) and (gi[2] - gi[1]).Unit or Vector3.xAxis
 		local sti = start(step, body, d)
 		local f, b, n = beam(sti, goal, gi, step, world, slice, Squeeze.WIDTH, Squeeze.DEPTH, span, d)

@@ -40,6 +40,38 @@ do
 	eq(next(p.held), nil, "nothing held")
 end
 
+section("the focus turns with the camera (Roblox turns the body toward it in shift lock)")
+do
+	local cam = workspace.CurrentCamera
+	local was, wasF = cam.CFrame, cam.Focus
+	local head = Vector3.new(10, 5, 10)
+	-- (pulled right in beside a wall, over the right shoulder)
+	local base = CFrame.new(head) * CFrame.Angles(math.rad(-20), 0, 0) * CFrame.new(1.75, 0, 0)
+	cam.Focus = CFrame.new(base.Position)
+	cam.CFrame = base * CFrame.new(0, 0, 0.2)
+	local p = Pilot.new(E)
+	for i = 1, 60 do
+		p:turn(CamPlan.dir(math.rad(150)), 1 / 60, head)
+		local d = cam.Focus.Position - cam.CFrame.Position
+		local off = d.Unit:Dot(cam.CFrame.LookVector)
+		if off < 0.999999 or i == 60 then
+			check(off >= 0.999999, "the way from the camera to its focus is where it looks, frame " .. i .. ": " .. off)
+			break
+		end
+	end
+	near(math.deg(CamPlan.yawOf(cam.CFrame.LookVector)), 150, 3, "turned")
+	near((cam.Focus.Position - cam.CFrame.Position).Magnitude, 0.2, 1e-3, "as far from it as before")
+	-- (its pitch goes with it too: the arc of a turn, 5 - 8 degrees here)
+	check(math.abs(math.deg(math.asin(cam.CFrame.LookVector.Y)) + 20) > 1, "the turn has an arc: " .. math.deg(math.asin(cam.CFrame.LookVector.Y)))
+	-- (turned about a spot under the focus)
+	cam.Focus, cam.CFrame = CFrame.new(base.Position), base * CFrame.new(0, 0, 0.2)
+	local p2 = Pilot.new(E)
+	for _ = 1, 60 do p2:turn(CamPlan.dir(math.rad(150)), 1 / 60, head - Vector3.new(0, 2, 0)) end
+	local d2 = cam.Focus.Position - cam.CFrame.Position
+	check(d2.Unit:Dot(cam.CFrame.LookVector) >= 0.99999, "about a spot under it too: " .. d2.Unit:Dot(cam.CFrame.LookVector))
+	cam.CFrame, cam.Focus = was, wasF
+end
+
 section("shift lock")
 do
 	M.inputLog = {}
@@ -103,9 +135,7 @@ do
 	end
 	setCam(0)
 	local p = Pilot.new(E)
-	local before = cam.CFrame
 	local dist0 = (cam.CFrame.Position - pivot).Magnitude
-	local pitch0 = cam.CFrame.LookVector.Y
 	-- (3.44: the turn is CamPlan.turn's stroke, frame by frame, from the camera's yaw: a soft start, no overshoot)
 	local sp = CamPlan.newTurn(CamPlan.yawOf(cam.CFrame.LookVector), 12345)
 	p:turn(Vector3.new(-1, 0, 0), 1 / 60, pivot, false, false, 12345)
@@ -114,8 +144,10 @@ do
 	near(yaw(), want1, 1e-3, "the first frame is the stroke's (" .. yaw() .. ")")
 	check(yaw() > 0 and yaw() < 6, "a soft start: less than 3.42's flat 6 degrees")
 	near((cam.CFrame.Position - pivot).Magnitude, dist0, 1e-4, "same distance")
-	near(cam.CFrame.LookVector.Y, pitch0, 1e-6, "same pitch")
-	near(cam.CFrame.UpVector:Dot(Vector3.yAxis), before.UpVector:Dot(Vector3.yAxis), 1e-6, "no roll")
+	-- (3.5: a little down while it turns left or right, as a hand moves a mouse: CamPlan.arc)
+	local function pitch() return math.deg(math.asin(cam.CFrame.LookVector.Y)) end
+	near(pitch(), -20 + math.deg(CamPlan.arc(0, math.rad(yaw()))), 1e-3, "the pitch goes with the turn (" .. pitch() .. ")")
+	near(cam.CFrame.RightVector.Y, 0, 1e-6, "no roll")
 	local rmb = M.inputLog[#M.inputLog]
 	check(p.rmb == true, "the right mouse button is held while it turns")
 	local last, mono, over, top = yaw(), true, false, 0
@@ -130,7 +162,9 @@ do
 	near(yaw(), 90, math.deg(CamPlan.DONE), "gets there in 1.5 s")
 	check(mono, "never turns back")
 	check(not over, "no overshoot")
-	check(top < 360 and top > 150, "a hand's speed (" .. top .. " degrees a second at most)")
+	check(top < 495 and top > 300, "a hand's speed (" .. top .. " degrees a second at most)")
+	check(math.abs(pitch() + 20) > 2 and math.abs(pitch() + 20) < 5, "the pitch moved 2 - 5 degrees with it (" .. pitch() .. ")")
+	near(cam.CFrame.RightVector.Y, 0, 1e-6, "still no roll")
 	check(p.rmb ~= true, "the right mouse button let go once there")
 	setCam(0)
 	local look = CFrame.Angles(0, math.rad(4), 0):VectorToWorldSpace(Vector3.new(0, 0, -1))
@@ -228,6 +262,73 @@ do
 	eq(hum.Jump, false, "released: no jump")
 	uis.PreferredInput = nil
 	eq(Pilot.new(E).phone, false, "a PC keeps keys")
+end
+
+section("another window in front (3.5): the character moved by Humanoid:Move, the keys still recorded")
+do
+	local cs, hum, inputs = E.cs, E.char.hum, E.inputs
+	local can, switch, icon, switched = cs.canShiftlock, cs.shiftlockSwitch, M.mouseIcon, 0
+	local LOCK = "rbxasset://textures/MouseLockedCursor.png"
+	cs.canShiftlock = function() return true end
+	cs.shiftlockSwitch = function() switched = switched + 1; M.mouseIcon = M.mouseIcon == LOCK and "" or LOCK end
+	M.mouseIcon = ""
+	M.inputLog, M.windowActive = {}, true
+	inputs:clear()
+	local W, D = 23, 4 -- (the keys' ids in a TAS)
+	local p = Pilot.new(E)
+	p:apply(cmd({ w = true }), 1 / 60)
+	eq(logOf("keypress", 0x57), 1, "in front: a key press")
+	local moves = M.moveCalls
+	M.windowActive = false
+	inputs.uis.WindowFocusReleased:Fire()
+	inputs:clear()
+	p:apply(cmd({ w = true, d = true }), 1 / 60)
+	eq(logOf("keyrelease", 0x57), 1, "away: the real W let go (another program would get it)")
+	eq(logOf("keypress", 0x44), 0, "D not pressed for real")
+	check(M.moveCalls > moves, "moved by hand")
+	check((hum.MoveDirection - Vector3.new(1, 0, -1).Unit).Magnitude < 1e-6, "W + D")
+	eq(p:inputLag(), 0, "no key delay")
+	check(inputs.held[W] and inputs.held[D], "both held for the recording")
+	local q = inputs:take() or {}
+	local seen = {}
+	for _, e in ipairs(q) do seen[e] = true end
+	check(seen[W] and seen[D], "both keys go in the TAS")
+	p:apply(cmd({ d = true, space = true }), 1 / 60)
+	eq(hum.Jump, true, "Space = Jump")
+	q = inputs:take() or {}
+	seen = {}
+	for _, e in ipairs(q) do seen[e] = true end
+	check(seen[-W] and seen[37], "W up and Space down in the TAS")
+	p:apply(cmd({ d = true, shiftLock = true }), 1 / 60)
+	eq(switched, 1, "shift lock through the camera script")
+	eq(logOf("keypress", 0xA0), 0, "no LeftShift press")
+	for _ = 1, 40 do p:apply(cmd({ d = true, shiftLock = true }), 1 / 60) end
+	eq(switched, 1, "once")
+	p:setRight(true)
+	eq(logOf("mouse2press"), 0, "no right click in the other program")
+	-- (the user comes back in the middle of a move: goes on by hand until no key is down, then real keys)
+	M.windowActive = true
+	p:apply(cmd({ d = true, shiftLock = true }), 1 / 60)
+	eq(logOf("keypress", 0x44), 0, "back during a move: still by hand")
+	local got = {}
+	local off = p:watch(function(k) got[#got + 1] = k.Name end)
+	M.pressKey(Enum.KeyCode.D); M.releaseKey(Enum.KeyCode.D)
+	eq(got[1], "D", "a key the user presses then is the user's, also one held by hand")
+	check(inputs.held[D], "and letting it go leaves the one held by hand")
+	off()
+	p:apply(cmd({ shiftLock = true }), 1 / 60)
+	eq(inputs.held[D], nil, "D up")
+	p:apply(cmd({ w = true, shiftLock = true }), 1 / 60)
+	eq(logOf("keypress", 0x57), 2, "real keys again")
+	p:releaseAll()
+	M.windowActive = false
+	p:apply(cmd({ a = true }), 1 / 60)
+	p:releaseAll()
+	eq(hum.MoveDirection, Vector3.zero, "let go: no move left")
+	eq(next(inputs.held), nil, "nothing held")
+	M.windowActive = true
+	cs.canShiftlock, cs.shiftlockSwitch, M.mouseIcon = can, switch, icon
+	inputs:clear()
 end
 
 finish()

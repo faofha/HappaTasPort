@@ -118,7 +118,8 @@ key, More button or help topic for them, and the MicroProfiler never starts ther
   cancels. Start goes into Create mode first; once the route is found it plays it with real key presses (W, A, S, D,
   Space, shift lock for shift-lock wraps) and a smoothly turned camera at normal speed, recorded as a normal TAS,
   lining up only before tight jumps and planning again when the character drifts or misses a landing. Stop, a
-  pause or any key you press hands control back; it waits while the Roblox window isn't active. Clear removes it.
+  pause or any key you press hands control back; it goes on while another window is in front or Roblox is
+  minimised (the character is moved directly then, the keys are still recorded). Clear removes it.
   It knows nothing about kill bricks, moving parts or buttons yet.
 - **Speed hack** (Settings > Speed hack): slow motion while recording (0.1x - 1x), like a video played
   slower. The character (walking, turning, jumps, coyote time), gravity, animations, the camera's
@@ -155,7 +156,9 @@ key, More button or help topic for them, and the MicroProfiler never starts ther
 - **Show Trajectory** (Settings > Trajectory): a green line where the held keys take you and a red one where a jump
   right now would, in Idle, Create and / or Test (Show Trajectory In). **Show TAS Path** draws the whole run, start
   to finish, in blue while testing or paused in Create, with a yellow tick where each jump starts: the recorded path
-  itself (thinned to its turns, within 0.05 stud), not a prediction. Every line has its own colour setting. The lines
+  itself (thinned to its turns, within 0.05 stud), not a prediction. The lines know lodges (in shift lock, side-on between two
+  walls closer than the body is wide, it hangs while a key is held), uplodges (pressed in the air against a wall leaning
+  back, it floats up) and falls onto something climbable with no key held. Every line has its own colour setting. The lines
   are worked out within a small time budget each frame, over as many frames as the device needs (a phone's take a
   few), and are never cut short. On a phone they are drawn as thin boxes (phones didn't render line adornments). It runs Roblox's own character rules ahead, the way the game runs them: once a frame the
   humanoid's state (Running, Jumping, Freefall, Landed, Climbing, at most one change a frame), its floor sensor (rays

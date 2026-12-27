@@ -55,7 +55,7 @@ end
 section("the sim: a turn while falling with the legs at the join jumps again (live: 0.25 - 0.40 s, 60 and 240 FPS)")
 base(); stacked(6, 12)
 local plain = hop(nil)
-near(plain, 7.27, 0.05, "no turn: one jump, 7.27 studs")
+near(plain, 6.63, 0.15, "no turn: one jump, 6.63 studs up along the wall (live; 7.27 clear of one, 3.5's rub)")
 for _, t in ipairs({ 0.25, 0.3, 0.35, 0.4 }) do
 	check(hop(t, 4) > 12, string.format("turned at %.2f s, 60 FPS: a second jump (%.1f studs)", t, hop(t, 4)))
 	check(hop(t, 1) > 12, string.format("turned at %.2f s, 240 FPS: a second jump (%.1f studs)", t, hop(t, 1)))
@@ -68,7 +68,10 @@ check(hop(0.6, 4, FLOOR + 6) > 12, "the same turn tied to the join (hop): when t
 section("the sim: a wall of one part never hops (live: ~590 tries)")
 clear(); base()
 part("Wall", Vector3.new(5, 12, 1), Vector3.new(0, FLOOR + 6, 2.5))
-for _, t in ipairs({ 0.25, 0.3, 0.35, 0.4 }) do near(hop(t, 4), plain, 0.3, string.format("turned at %.2f s: one jump", t)) end
+for _, t in ipairs({ 0.25, 0.3, 0.35, 0.4 }) do
+	local top = hop(t, 4)
+	check(top > plain - 0.1 and top < 7.3, string.format("turned at %.2f s: one jump (%.2f)", t, top))
+end
 
 section("Recipes.joinOf: the top hidden in the wall")
 do

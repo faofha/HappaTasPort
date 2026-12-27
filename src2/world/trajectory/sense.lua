@@ -45,8 +45,12 @@ function Sense.rayLength(tilt, hadFloor, vy, legs, hip)
 end
 
 -- the floor sensor: { found, y, normal, part, vel, carry, hits }; minUp: a hit steeper than that is no floor (a wall:
--- live, a face leaning back 5 - 30 degrees stops the character, it is never walked up)
-function Sense.floor(world, pos, rot, torso, tilt, hadFloor, vy, t, minUp, legs, hip)
+-- live, a face leaning back 5 - 30 degrees stops the character, it is never walked up). lean (3.5, an uplodge, coming from the air): with no
+-- floor at all a face leaning back is one, when the rays reach it LEAN studs under the torso's lower edge: the torso
+-- touches the wall 0.2 studs before the rays do side-on, 0.1 front-on. Live, falling onto a wall leaning back 6 degrees or more it lands on it,
+-- stands there with no key and floats up it at up to 16 stud/s with one into it)
+Sense.LEAN = 3.1
+function Sense.floor(world, pos, rot, torso, tilt, hadFloor, vy, t, minUp, legs, hip, lean)
 	local len = Sense.rayLength(tilt, hadFloor, vy, legs, hip)
 	-- (3.19: the first 5 rays all start in a floor's checked-empty space and reach its flat top: each meets the top,
 	-- the answer without a ray. Live the floor sensor was ~80 % of a line's rays)
@@ -55,16 +59,22 @@ function Sense.floor(world, pos, rot, torso, tilt, hadFloor, vy, t, minUp, legs,
 		local look = rot.LookVector
 		local c = pos + rot:VectorToWorldSpace(Vector3.new(0, -half(torso.Y) * tilt, 0))
 		local R = world.flatFloor(c, Vector3.new(math.abs(look.X) * hz, math.abs(look.Y) * hz, math.abs(look.Z) * hz), len, t)
-		if R then return { found = true, y = R.top, normal = UP, part = R.part, hits = #ROUND1 } end
+		if R then return { found = true, y = R.top, normal = R.normal or UP, part = R.part, hits = #ROUND1 } end
 	end
 	local rays = Sense.floorRays(rot, pos, torso, tilt)
 	local down = -UP * len
 	local sumP, sumN, hits = Vector3.zero, Vector3.zero, 0
-	local best = nil
+	local best, steep, leans = nil, lean and {}, false
 	local function cast(list, pick)
 		for i, o in ipairs(list) do
 			local h = world.ray(o, down, t)
-			if h and minUp and h.normal.Y < minUp then h = nil end
+			if h and minUp and h.normal.Y < minUp then
+				if steep and i <= pick and h.normal.Y > 0 then
+					local gap = (0.5 - SCALE) * (torso.X * math.abs(rot.RightVector:Dot(h.normal)) + torso.Z * math.abs(rot.LookVector:Dot(h.normal)))
+					if gap <= Sense.LEAN * h.normal.Y then steep[#steep + 1] = h end
+				end
+				h = nil
+			end
 			if h then
 				hits = hits + 1
 				sumP = sumP + h.pos
@@ -75,13 +85,17 @@ function Sense.floor(world, pos, rot, torso, tilt, hadFloor, vy, t, minUp, legs,
 	end
 	cast(rays.round1, 3)
 	if not best then cast(rays.round2, 4) end
+	if not best and steep and steep[1] then
+		best, hits, leans = steep[1], #steep, true
+		for _, h in ipairs(steep) do sumP = sumP + h.pos; sumN = sumN + h.normal end
+	end
 	if not best then return { found = false, hits = hits, y = 0, normal = UP } end
 	local n = sumN.Magnitude > 1e-6 and sumN.Unit or UP
 	-- (the floor's height: the mean height of every hit, as Roblox's humanoid takes it. Near a slope's top edge the rays
 	-- in front pass it one by one and the mean drops behind the root: live the vertical speed dipped at each one, 8 ->
 	-- 5.5 -> 4.3 at 30 degrees, and the line now dips with it)
 	local P = sumP / hits
-	return { found = true, y = P.Y, normal = n, part = best.part, vel = best.vel, carry = best.carry, hits = hits }
+	return { found = true, y = P.Y, normal = n, part = best.part, vel = best.vel, carry = best.carry, hits = hits, at = best.pos, lean = leans }
 end
 
 -- is the ladder sensor due this frame: due, the next countdown
@@ -111,8 +125,20 @@ end
 -- 1 .. 3 and a second follows a space fewer than 18 rays up. Not asked while Jumping)
 Sense.RUNG_RAYS, Sense.RUNG_STEP, Sense.RUNG_BASE, Sense.RUNG_LEN, Sense.RUNG_NEAR = 27, 1 / 7, -2.7, 1.05, 0.7
 
+-- the rule itself: hits[k] = ray k counts
+function Sense.isLadder(hits)
+	local first, space, second = 0, 0, 0
+	for k = 1, Sense.RUNG_RAYS do
+		if first == 0 and hits[k] then first = k end
+		if first ~= 0 and space == 0 and not hits[k] then space = k end
+		if space ~= 0 and second == 0 and hits[k] then second = k end
+	end
+	return (first > 3 and first < 18 and space ~= 0 and space - first < 18)
+		or (first >= 1 and first <= 3 and second ~= 0 and space - first < 18)
+end
+
 -- a ladder in front of the root along look: { hit (the lowest counting ray's), truss? (a truss was hit: the truss
--- rules apply) }, nil when the rays see none
+-- rules apply) }, nil when the rays see none. near: other than NEAR
 function Sense.ladderRule(world, pos, look, t)
 	local effect = world.effect
 	local d = look * Sense.RUNG_LEN
@@ -128,15 +154,7 @@ function Sense.ladderRule(world, pos, look, t)
 			end
 		end
 	end
-	local first, space, second = 0, 0, 0
-	for k = 1, Sense.RUNG_RAYS do
-		if first == 0 and hits[k] then first = k end
-		if first ~= 0 and space == 0 and not hits[k] then space = k end
-		if space ~= 0 and second == 0 and hits[k] then second = k end
-	end
-	local ok = (first > 3 and first < 18 and space ~= 0 and space - first < 18)
-		or (first >= 1 and first <= 3 and second ~= 0 and space - first < 18)
-	if not ok then return nil end
+	if not Sense.isLadder(hits) then return nil end
 	return { hit = low }
 end
 

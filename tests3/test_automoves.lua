@@ -124,4 +124,37 @@ do
 	clear()
 end
 
+section("a platform 6 studs over the floor, the character close to it (Tower of True Skill's first jump)")
+do
+	-- (live: a 4x1x4 platform, its top 6 over a 101x101 floor; from 1-4 studs off its edge the takeoff just outside the
+	-- edge hit the platform's side, and the takeoff from further back was only tried after a jump that flew over)
+	local a = floorOf(part("Ground", Vector3.new(101, 1, 101), Vector3.new(0, Y, 0)))
+	local b = floorOf(part("Platform", Vector3.new(4, 1, 4), Vector3.new(7, Y + 6, 0))) -- (top 6 over the floor's top, underside 5)
+	local w = E.trajectory:world()
+	for _, x in ipairs({ 6, 4, 2 }) do
+		local s = Moves.link(a, b, Vector3.new(x, Y + 0.5, 0), body, Vector3.new(7, Y + 6.5, 0))
+		eq(s and s.kind, "jump", "from x " .. x .. ": a jump")
+		local pts = s and Moves.check(s, body, w)
+		check(pts ~= nil, "from x " .. x .. ": the sim lands it (" .. tostring(s and s.miss) .. ", " .. tostring(s and s.recipe) .. ")")
+		if pts then near(pts[#pts].Y, b.y + body.ground, 0.5, "from x " .. x .. ": standing on the platform") end
+	end
+	-- (live every takeoff just outside the edge hit the platform's side (the sim caught it there; the mock's doesn't):
+	-- as there, every recipe but the one from further back hits the wall; that one must be tried after a wall)
+	local Recipes = __T3("world/auto/recipes")
+	local run = Recipes.run
+	local tried = {}
+	Recipes.run = function(step, r, ...)
+		tried[#tried + 1] = r.name
+		if r.name ~= "back" then return nil, false, { wall = true, wallPart = b.part } end
+		return run(step, r, ...)
+	end
+	local s = Moves.link(a, b, Vector3.new(4, Y + 0.5, 0), body, Vector3.new(7, Y + 6.5, 0))
+	local pts = s and Moves.check(s, body, w)
+	Recipes.run = run
+	check(pts ~= nil, "after a wall hit the takeoff from further back is tried (" .. table.concat(tried, " ") .. ")")
+	eq(s and s.recipe, "back", "and it makes it")
+	check(s and s.p and (b.part.Position.X - 2) - s.p.X > 2.5, "taking off well outside the edge (" .. tostring(s and s.p) .. ")")
+	clear()
+end
+
 finish()

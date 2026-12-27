@@ -92,6 +92,46 @@ do
 	-- (measured live, 3.22: a 4 x 4 x 8 wedge at y 302 is 300.5 at z -3, 302 in the middle, 303.5 at z +3)
 	near(Floors.heightAt(f, 0, -3), 0.5, 1e-6, "low at -Z (live: 300.5 of 302)")
 	near(Floors.heightAt(f, 0, 3), 3.5, 1e-6, "high at +Z, the wedge's back (live: 303.5)")
+	eq(f.hv, 4, "its whole length")
+	-- (a Part with the shape: the same, not a block)
+	local p = part("Shaped", Vector3.new(4, 4, 8), Vector3.new(0, 2, 0))
+	p.Shape = Enum.PartType.Wedge
+	local s = Floors.of(p, 89)
+	check(s and s.normal.Y < 0.95, "a Part of the shape is one too")
+	near(Floors.heightAt(s, 0, 3), 3.5, 1e-6, "as high")
+	near(Floors.of(p, 20) and 1 or 0, 0, 0, "steeper than one can stand: none")
+	-- (turned: what points up)
+	local function turned(rot)
+		p.CFrame = CFrame.new(0, 10, 0) * rot
+		return Floors.of(p, 89)
+	end
+	local down = turned(CFrame.Angles(math.pi, 0, 0))
+	near(down.normal.Y, 1, 1e-6, "upside down: flat")
+	near(down.y, 12, 1e-6, "its bottom's height")
+	near(down.hu, 2, 1e-6, "as wide")
+	near(down.hv, 4, 1e-6, "and as long as the box")
+	local back = turned(CFrame.Angles(-math.pi / 2, 0, 0))
+	near(back.y, 14, 1e-6, "standing on its thin end: its back, half its length up")
+	near(back.normal.Y, 1, 1e-6, "flat")
+	near(back.hv, 2, 1e-6, "as deep as it was high")
+	local side = turned(CFrame.Angles(0, 0, math.pi / 2))
+	near(side.y, 12, 1e-6, "on its side: the side")
+	near(side.normal.Y, 1, 1e-6, "flat, not a slope that isn't there")
+	near(side.hu * side.hv, 1 * 2, 1e-6, "a quarter of the box: the biggest rectangle in the triangle")
+	-- (that rectangle is on the wedge: every corner of it over the solid half)
+	local inv = p.CFrame:Inverse()
+	for _, a in ipairs({ -1, 1 }) do
+		for _, b in ipairs({ -1, 1 }) do
+			local q = inv * (side.c + side.u * side.hu * a + side.v * side.hv * b)
+			check(q.Y <= q.Z / 8 * 4 + 1e-6, "a corner of it on the solid half")
+		end
+	end
+	for _, d in ipairs({ 1, 2, 3, 5, 7 }) do
+		local g = turned(CFrame.Angles(d, d * 1.7, d * 0.6))
+		local h = g and Floors.heightAt(g, g.c.X + g.hu * 0.9, g.c.Z)
+		check(not g or (h == h and math.abs(h) < 1e6 and math.abs(h - 10) < 100), "any turn: a height that is one (" .. tostring(h) .. ")")
+	end
+	p:Destroy()
 	near(Floors.heightAt(f, 0, 0), 2, 1e-6, "half way up at the middle")
 	w:Destroy()
 end
@@ -196,6 +236,22 @@ do
 	up2.CFrame = CFrame.new(12, 2, 40) * CFrame.Angles(0, 0, math.pi / 2)
 	near(Floors.gap(f, Floors.of(up2, 89)), 2, 1e-3, "the gap between two round tops 12 apart: 2")
 	up:Destroy(); lying:Destroy(); ball:Destroy(); up2:Destroy()
+end
+
+section("the takeoff beside a platform over a big floor, from far away on it (3.5)")
+do
+	-- (live, Tower of True Skill: 101x101 floor, 4x4 platform 5 up; from 15 studs off the takeoff was a grid point of the
+	-- floor next to the character, a 30-stud "jump": no way found)
+	local fl = part("BigFloor", Vector3.new(101, 1, 101), Vector3.new(0, 0, 0))
+	local pl = part("Plat", Vector3.new(4, 1, 4), Vector3.new(20, 6, 0))
+	local a, b = Floors.of(fl, 89), Floors.of(pl, 89)
+	for _, from in ipairs({ Vector3.new(-30, 0.5, 3), Vector3.new(5, 0.5, 0), Vector3.new(20, 0.5, 40), Vector3.new(18.5, 0.5, -1) }) do
+		local p = Floors.outside(a, b, from, 1, 1.25)
+		local q = Floors.nearest(b, p, 0)
+		local d = Vector3.new(p.X - q.X, 0, p.Z - q.Z).Magnitude
+		check(d <= 1.3, string.format("from %s: the takeoff %.2f from the platform (%s)", tostring(from), d, tostring(p)))
+	end
+	fl:Destroy(); pl:Destroy()
 end
 
 finish()

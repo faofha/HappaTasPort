@@ -9,6 +9,8 @@ M.inset = 36
 M.propWrites = 0
 M.writeLog = nil -- set to a table to record {inst, prop}
 M.logs = {}
+M.worldV = 0 -- goes up with every change to a part's place, shape or flags and to the tree: the spatial queries (svc.lua) keep
+-- their lists of parts until then
 
 M.clockStep = 1e-6 -- simulated CPU time per os.clock() call
 -- M.jobMs: when set, os.clock() runs (frame - jobMs) ahead from PreAnimation to the end of the frame, so the
@@ -454,6 +456,7 @@ local function setParent(self, p)
 	if p == self then error("Attempt to set parent to self", 3) end
 	local old = d.parent
 	if old == p then return end
+	M.worldV = M.worldV + 1
 	if p ~= nil then
 		-- cycle check
 		local a = p
@@ -505,6 +508,7 @@ local function setParent(self, p)
 	fireProp(self, "Parent")
 end
 
+local WORLD_PROPS = { CFrame = true, Size = true, Shape = true, CanCollide = true, CanQuery = true }
 instMt.__newindex = function(self, k, v)
 	local d = rawInst(self)
 	if k == "Parent" then
@@ -545,7 +549,10 @@ instMt.__newindex = function(self, k, v)
 	if M.writeLog then M.writeLog[#M.writeLog + 1] = { self, M.inBulk and k .. "@bulk" or k } end
 	local old = d.props[k]
 	d.props[k] = v
-	if old ~= v then fireProp(self, k) end
+	if old ~= v then
+		if d.isPart and WORLD_PROPS[k] then M.worldV = M.worldV + 1 end
+		fireProp(self, k)
+	end
 end
 instMt.__tostring = function(self) return rawInst(self).props.Name end
 

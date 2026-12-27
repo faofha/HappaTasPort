@@ -145,15 +145,49 @@ do
 	check(step.recipe and step.recipe:sub(1, 4) == "wrap", "a wrap (" .. tostring(step.recipe) .. ")")
 	eq(step.technique, true, "marked a technique")
 	outside(pts, blk, "simple wrap")
-	-- (live 3.23: shift-lock wraps sorted first by their tighter clearance; they come only after every plain wrap)
-	local ws, lastPlain, firstLock = Recipes.wraps(step, body, blk), 0, math.huge
+	-- (3.5: in shift lock first, as players wrap, round the right side (+Z, moving +X) with D held)
+	eq(step.recipe, "wrap lock", "in shift lock")
+	local ws, firstPlain, lastLock = Recipes.wraps(step, body, blk), math.huge, 0
 	for i, r in ipairs(ws) do
-		if r.name == "wrap" then lastPlain = i elseif firstLock == math.huge then firstLock = i end
+		if r.lock then lastLock = i elseif firstPlain == math.huge then firstPlain = i end
 	end
-	local none = true
-	for _, r in ipairs(Recipes.wraps(step, body, blk, true)) do if r.lock then none = false end end
+	check(lastLock > 0 and lastLock < firstPlain, "every shift-lock wrap before the plain ones (" .. lastLock .. ", " .. firstPlain .. ")")
+	check(ws[1].lock and ws[1].points[2].Z > 0, "the first wrap goes round the right side (" .. tostring(ws[1].points[2]) .. ")")
+	-- (facing the block: moving +X with the camera a quarter turn to the left of it is D)
+	check(ws[1].side == 1 and ws[1].look:Dot(ws[1].dir:Cross(Vector3.yAxis)) < -0.999, "with D held (" .. tostring(ws[1].look) .. ")")
+	check((blk.Position - ws[1].points[2]):Dot(ws[1].look) > 0, "facing the block")
+	-- (round its left side: A, facing it too: 3.5)
+	local left = nil
+	for _, r in ipairs(ws) do if r.lock and r.points[2].Z < 0 then left = left or r end end
+	check(left and left.side == -1 and (blk.Position - left.points[2]):Dot(left.look) > 0, "round the left with A held, facing it (" .. tostring(left and left.look) .. ")")
+	check(ws[firstPlain].side == 0 and ws[firstPlain].points[2].Z > 0, "the first plain one round the right too")
+	-- (a plain one much shorter than any in shift lock comes first)
+	local cost = Recipes.W_COST
+	Recipes.W_COST = -10
+	check(not Recipes.wraps(step, body, blk)[1].lock, "a plain one that saves W_COST comes first")
+	Recipes.W_COST = cost
+	local none = Recipes.wraps(step, body, blk, true)
+	check(#none > 0, "noLock: wraps")
+	for _, r in ipairs(none) do if r.lock or r.side ~= 0 or not r.free then none = nil break end end
 	check(none, "noLock: no shift-lock wraps (3.24)")
-	check(lastPlain > 0 and lastPlain < firstLock, "every plain wrap before the shift-lock ones (" .. lastPlain .. ", " .. firstLock .. ")")
+	-- (a platform a stud deep has one takeoff: each way once)
+	local thin = Recipes.wraps(link(part("Thin", Vector3.new(1, 1, 6), Vector3.new(-1.5, Y, 0)), b), body, blk)
+	local keys = {}
+	for _, r in ipairs(thin) do
+		local key = string.format("%s %.2f %.2f %.1f", tostring(r.lock), r.p.X, r.p.Z, r.points[2].Z)
+		keys[key] = (keys[key] or 0) + 1
+	end
+	local twice = nil
+	for key, n in pairs(keys) do if n > 1 then twice = key end end
+	check(#thin > 0 and twice == nil, "no way twice (" .. #thin .. ", " .. tostring(twice) .. ")")
+	-- (the block 0.4 toward the right: the left a little shorter, by less than LEFT_COST: still the right first)
+	blk.Position = blk.Position + Vector3.new(0, 0, 0.4)
+	local ws2 = Recipes.wraps(step, body, blk)
+	check(ws2[1].points[2].Z > 0, "a little shorter on the left: still the right (" .. tostring(ws2[1].points[2]) .. ")")
+	-- (much shorter on the left: the left)
+	blk.Position = blk.Position + Vector3.new(0, 0, 2)
+	local ws3 = Recipes.wraps(step, body, blk)
+	check(ws3[1].points[2].Z < 0, "much shorter on the left: the left (" .. tostring(ws3[1].points[2]) .. ")")
 	clear()
 end
 
@@ -204,9 +238,8 @@ do
 	step.kind = "jump"
 	local pts = Moves.check(step, body, world)
 	check(pts ~= nil, "found through the slot")
-	local faced = false
-	for _, seg in ipairs(step.script or {}) do if seg.face then faced = true end end
-	check(faced, "with shift lock (" .. tostring(step.recipe) .. ")")
+	local rec = step.recipes and step.recipes[step.index]
+	check(rec and rec.lock and rec.side ~= 0, "with shift lock, side on (" .. tostring(step.recipe) .. ")")
 	local step2 = link(a, b)
 	step2.kind, step2.noLock = "jump", true
 	eq(Moves.check(step2, body, world), nil, "planned without shift-lock wraps: none through the slot (3.24)")

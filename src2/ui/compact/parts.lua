@@ -295,6 +295,28 @@ function P.button(ctx, parent, label, opts)
 	return self
 end
 
+-- ------------------------------------------------------------------------------------------------ segments
+-- (3.5) a few choices side by side, the chosen one underlined: { set(v), tabs[option] }
+function P.segments(ctx, parent, options, opts)
+	opts = opts or {}
+	local self = K.new(ctx, Part)
+	local gui = K.frame("Segments", parent)
+	gui.BackgroundTransparency = 1
+	gui.Size = UDim2.new(1, 0, 0, 22)
+	self.gui, self.tabs = gui, {}
+	local n = #options
+	for i, o in ipairs(options) do
+		local t = CK.tab(ctx, gui, o, function() if opts.onChange then opts.onChange(o) end end)
+		t.gui.Size = UDim2.new(1 / n, i < n and -4 or 0, 1, 0)
+		t.gui.Position = UDim2.new((i - 1) / n, 0, 0, 0)
+		self.tabs[o] = t
+	end
+	function self.set(_, v) for o, t in pairs(self.tabs) do t:setActive(o == v) end end
+	local destroy = self.destroy
+	function self.destroy(q) for _, t in pairs(self.tabs) do t:destroy() end destroy(q) end
+	return self
+end
+
 -- ------------------------------------------------------------------------------------------------ key box
 function P.keyBox(ctx, parent, label, opts)
 	opts = opts or {}

@@ -10,6 +10,7 @@
 --  new interface's windows.
 -- ================================================================================================
 local Env = import("platform/env")
+local Settings = import("engine/settings")
 local ClassicTree = import("ui/classic/tree")
 local ClassicBuild = import("ui/classic/build")
 local Look = import("ui/classic/look")
@@ -145,20 +146,21 @@ function Classic:wire()
 	startLabel(E.auto and E.auto:busy())
 	self.offs[#self.offs + 1] = E.bus:on("autoRunning", startLabel)
 	life:connect(b["MainMenu.AutoFrame.Clear"].MouseButton1Click, function() if E.auto then E.auto:clear() end end)
-	b["MainMenu.AutoFrame.Status"].Text = E.auto and E.auto.status or ""
-	self.offs[#self.offs + 1] = E.bus:on("autoStatus", function(text) b["MainMenu.AutoFrame.Status"].Text = tostring(text or "") end)
-	-- (3.42) the pathfinder's debug rows under its status: copies of the status label, 5 times a second while shown
-	self.autoRows = {}
-	-- (3.45) Copy report, placed under the debug rows by autoDebug: the last plan as text on the clipboard
-	do
-		local c = b["MainMenu.AutoFrame.Clear"]:Clone()
-		c.Name = "CopyReport"
-		c.Text = "Copy report"
-		c.Position = UDim2.new(0, 20, 0, 166 + 6 * 19 + 8)
-		c.Parent = b["MainMenu.AutoFrame"]
-		self.autoCopy = c
-		life:connect(c.MouseButton1Click, function() if E.auto then E.auto:copyReport() end end)
+	-- (3.5: Search Power: its three levels side by side, the chosen one darker, as the tabs)
+	local power, s = Settings.byKey.searchPower, E.settings
+	local function showPower(v)
+		for _, o in ipairs(power.options) do b["MainMenu.AutoFrame.Power." .. o].BackgroundTransparency = o == v and 0.5 or 1 end
+		b["MainMenu.AutoFrame.PowerHint"].Text = E.auto and E.auto.POWER_HINT[v] or ""
 	end
+	showPower(s:get(power.key))
+	for _, o in ipairs(power.options) do
+		life:connect(b["MainMenu.AutoFrame.Power." .. o].MouseButton1Click, function() s:set(power.key, o) end)
+	end
+	self.offs[#self.offs + 1] = s:changed(power.key, showPower)
+	self:autoCard()
+	for _, ev in ipairs({ "autoStatus", "autoRunning" }) do self.offs[#self.offs + 1] = E.bus:on(ev, function() self:autoCard() end) end
+	-- (3.42) the pathfinder's details, 5 times a second while shown
+	self.autoRows = {}
 	local rs = Env.svc("RunService")
 	if rs then
 		local acc = 0
@@ -210,32 +212,40 @@ function Classic:wire()
 end
 
 -- (3.42) the Pathfinder tab's debug rows (AutoComplete:debugRows), left aligned under its status
+-- (3.5) the Pathfinder tab's card: what it is doing, a line about it, how far along the way it is
+function Classic:autoCard()
+	local a, b = self.E.auto, self.byPath
+	if not (a and a.card) then return end
+	local c = a:card()
+	b["MainMenu.AutoFrame.Card.Doing"].Text = c.title
+	b["MainMenu.AutoFrame.Card.Status"].Text = c.line
+	b["MainMenu.AutoFrame.Card.Bar.Fill"].Size = u(c.done or 0, 0, 1, 0)
+end
+
+-- its details: a name and a value a row
 function Classic:autoDebug()
+	self:autoCard()
 	local E, b = self.E, self.byPath
-	local rows = E.auto and E.auto.debugRows and E.auto:debugRows() or {}
-	local status, frame = b["MainMenu.AutoFrame.Status"], b["MainMenu.AutoFrame"]
+	local rows = E.auto and E.auto.detailRows and E.auto:detailRows() or {}
+	local frame, from = b["MainMenu.AutoFrame.Details"], b["MainMenu.AutoFrame.Card.Status"]
 	for i, r in ipairs(rows) do
 		local l = self.autoRows[i]
 		if not l then
-			l = status:Clone()
-			l.Name = "Debug" .. i
-			l.TextXAlignment = Enum.TextXAlignment.Left
-			l.TextSize = 13
-			l.Size = UDim2.new(0, 360, 0, 18)
-			l.Position = UDim2.new(0, 20, 0, 166 + (i - 1) * 19)
-			l.Parent = frame
+			local function label(name, x, w, dim)
+				local q = from:Clone()
+				q.Name, q.Text, q.TextTransparency = name .. i, "", dim
+				q.Position, q.Size = u(0, x, 0, 8 + (i - 1) * 20), u(0, w, 0, 20)
+				q.Parent = frame
+				return q
+			end
+			l = { name = label("Name", 12, 64, 0.4), value = label("Value", 80, 268, 0) }
 			self.autoRows[i] = l
-			frame.CanvasSize = UDim2.new(0, 0, 0, 176 + i * 19)
+			frame.Size = u(0, 360, 0, 16 + i * 20)
+			b["MainMenu.AutoFrame"].CanvasSize = u(0, 0, 0, frame.Position.Y.Offset + 16 + i * 20 + 14)
 		end
-		l.Text = tostring(r[1]) .. ": " .. tostring(r[2])
+		l.name.Text, l.value.Text = tostring(r[1]), tostring(r[2])
 	end
-	for i = #rows + 1, #self.autoRows do self.autoRows[i].Text = "" end
-	-- (3.44) under the rows: Copy report, the last plan as text on the clipboard (AutoComplete:copyReport)
-	if self.autoCopy then
-		local n = math.max(#rows, #self.autoRows)
-		self.autoCopy.Position = UDim2.new(0, 20, 0, 166 + n * 19 + 8)
-		frame.CanvasSize = UDim2.new(0, 0, 0, 166 + n * 19 + 8 + 40)
-	end
+	for i = #rows + 1, #self.autoRows do self.autoRows[i].name.Text, self.autoRows[i].value.Text = "", "" end
 end
 
 -- 3.42: it fades in and out; a message with a key stays (joined with the other kept ones) until statusClear(key),

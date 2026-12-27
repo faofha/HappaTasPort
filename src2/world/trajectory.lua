@@ -8,6 +8,7 @@
 --  draw: they never move the character, touch the world or change the run.
 -- ================================================================================================
 local Env = import("platform/env")
+local Contact = import("world/trajectory/contact")
 local Sim = import("world/trajectory/sim")
 local Draw = import("world/trajectory/draw")
 local Beats = import("world/trajectory/beats")
@@ -49,6 +50,8 @@ local CAND_MOVE = 16 -- (studs the character may move before the list of parts i
 -- 5 a frame on the same floor)
 Trajectory.CLEAR = true
 local CLEAR_HALF, CLEAR_UP, CLEAR_SKIN, CLEAR_KEEP = 6, 10, 1e-3, 8
+
+local LODGED_SPEED, LODGED_TIME = 0.5, 0.03 -- (3.5: a lodge: under this many stud/s up or down for this long in the air)
 
 function Trajectory.new(E)
 	local self = setmetatable({ E = E, uis = Env.svc("UserInputService"), n = 0, air = 0, key = nil, draw = nil,
@@ -335,7 +338,7 @@ function Trajectory:world(movers, beats)
 	local o = OverlapParams.new()
 	o.FilterType = Enum.RaycastFilterType.Exclude
 	o.FilterDescendantsInstances = { self.E.char.model, workspace.CurrentCamera }
-	local effects, launchers, surfaces = {}, {}, {}
+	local effects, launchers, surfaces, wallOf = {}, {}, {}, {}
 	-- ---------------------------------------------------------------- the checked-empty space over floors
 	local regions, failed = {}, {}
 	local bcache = {} -- (3.19: the beat blocks' looks for this prediction, see Beats.hit)
@@ -396,7 +399,7 @@ function Trajectory:world(movers, beats)
 			return
 		end
 		if #regions >= CLEAR_KEEP then table.remove(regions, 1) end
-		regions[#regions + 1] = { part = P, top = top, x0 = x0, x1 = x1, z0 = z0, z1 = z1, y1 = top + CLEAR_SKIN + hgt }
+		regions[#regions + 1] = { part = P, top = top, normal = r.Normal, x0 = x0, x1 = x1, z0 = z0, z1 = z1, y1 = top + CLEAR_SKIN + hgt }
 	end
 	-- (the still world's answer to a ray: from the checked space when it can, else asked)
 	local function staticRay(origin, d)
@@ -408,7 +411,7 @@ function Trajectory:world(movers, beats)
 				local R = over(origin)
 				if R then
 					if e.Y > R.top then return nil end
-					return { pos = Vector3.new(origin.X, R.top, origin.Z), normal = Vector3.yAxis, part = R.part, dist = origin.Y - R.top }
+					return { pos = Vector3.new(origin.X, R.top, origin.Z), normal = R.normal, part = R.part, dist = origin.Y - R.top }
 				end
 				local r = workspace:Raycast(origin, d, p)
 				if r then learn(origin, r) end
@@ -560,6 +563,43 @@ function Trajectory:world(movers, beats)
 			end
 			return false
 		end,
+		-- (3.5: the solid parts in this box, for the flight map: world/auto/airpath)
+		solids = function(cf, size)
+			local list = {}
+			for _, hit in ipairs(workspace:GetPartBoundsInBox(cf, size, o)) do
+				if hit.CanCollide and hit.Name ~= "HappaTASIgnore" and not hit:IsA("Terrain") then list[#list + 1] = hit end
+			end
+			return list
+		end,
+		-- (3.5: the solid boxes near c, half = how far each way, as world/trajectory/contact takes them; false when something
+		-- else is there: a truss, a round or a wedge or a mesh, a kit part that throws or carries, a part that moves)
+		walls = function(c, half)
+			local lo, hi = c - half, c + half
+			if clearOn and #regions > 0 and #movers == 0 and #beats == 0 and within(lo, hi) then return {} end
+			if #beats > 0 and Beats.touches(beats, lo, hi, bcache) then return false end
+			for _, m in ipairs(movers) do
+				if touches(m, 0, lo, hi) then return false end
+			end
+			local list = {}
+			for _, hit in ipairs(workspace:GetPartBoundsInBox(CFrame.new(c), half * 2, o)) do
+				if hit.CanCollide then
+					local b = wallOf[hit]
+					if b == nil then
+						b = false
+						local e = effects[hit]
+						if e == nil then e = effectOf(hit) or false; effects[hit] = e end
+						if not e and hit:IsA("Part") and hit.Shape == Enum.PartType.Block then
+							local ok, pp = pcall(function() return hit.CurrentPhysicalProperties end)
+							b = Contact.wall(hit.CFrame, hit.Size, ok and pp or nil, hit)
+						end
+						wallOf[hit] = b
+					end
+					if not b then return false end
+					list[#list + 1] = b
+				end
+			end
+			return Contact.sorted(list)
+		end,
 		-- (asked only while a jump is wanted: one box query at the body)
 		launcher = function(pos, box, rot)
 			for _, hit in ipairs(workspace:GetPartBoundsInBox(rot + pos, box, o)) do
@@ -598,7 +638,7 @@ function Trajectory:trussAhead(cf, anyPart)
 	if not r then return nil end
 	local n = Vector3.new(r.Normal.X, 0, r.Normal.Z)
 	if n.Magnitude < 1e-6 then return nil end
-	return { n = n.Unit, top = topOf(r.Instance), part = r.Instance }
+	return { n = n.Unit, top = topOf(r.Instance), part = r.Instance, plain = not r.Instance:IsA("TrussPart") or nil }
 end
 
 -- the floor's normal right under the root (nil when nothing is there within a stud of the feet): on a wedge's top edge
@@ -667,6 +707,13 @@ function Trajectory:start(paused)
 		st.onFloor = Trajectory.pausedOnFloor(cy, state, vel.Y, hum.WalkSpeed)
 		st.offTime = (type(cy) == "table" and tonumber(cy[1])) or (st.onFloor and 0 or 1)
 		st.airJumped = (type(cy) == "table" and cy[2] == 1) or state == JUMPING.Value
+		-- (3.5: a lodge: it hung there over the last LODGED_TIME)
+		local n, t = E.frame, 0
+		while n >= 1 and t < LODGED_TIME and E.tl:get("State", n, 1) == FREEFALL.Value and math.abs(ch:linAt(E.tl, n).Y) < LODGED_SPEED do
+			t = t + (tonumber(E.tl:get("FrameTime", n, 1)) or 0)
+			n = n - 1
+		end
+		st.lodged = t >= LODGED_TIME
 	else
 		cf, vel = hrp.CFrame, hrp.AssemblyLinearVelocity
 		local state = hum:GetState()
@@ -675,8 +722,11 @@ function Trajectory:start(paused)
 		-- (the state's timer, from the frames seen in it: one frame in, Roblox has already counted that frame)
 		if seed and self.lastState == state then st.timer = seed - (self.stateSince or 0) - ((self.frameLog and self.frameLog[#self.frameLog] or 0) / 240) end
 		st.onFloor = not Trajectory.airborne(state, hum.FloorMaterial, vel.Y)
+		st.lodged = (self.hang or 0) >= LODGED_TIME
 		st.jumping = Trajectory.jumpPending(state, vel.Y)
 		st.offTime = st.onFloor and 0 or self.air
+		if state == FREEFALL and self.lastState == FREEFALL then st.fallTime, st.fallY = self.stateSince, self.fallY end
+		st.walkKept, st.turnKept, st.cameFrom = self.walkKept, self.turnKept, STATE_NAMES[self.cameFrom]
 		st.airJumped = not st.onFloor and (self.jumped or hum:GetState() == JUMPING or (hum:GetState() == FREEFALL and vel.Y > 1))
 		-- (the slope walked on, kept while the ray under the root misses: on a wedge's top edge only the footprint is on
 		-- it, and a line started there left a "flat" floor with no upward speed, landing 2.5 studs short live. Off a
@@ -689,8 +739,8 @@ function Trajectory:start(paused)
 		end
 		if st.onFloor then
 			st.floorNormal = under or self.slope
-		elseif (state == RUNNING or state == RUNNING_NP) and self.slope and self.slope.Y < 0.9999 and self.air < Sim.SLOPE_HOLD then
-			st.slopeHold = Sim.SLOPE_HOLD - self.air
+		elseif (state == RUNNING or state == RUNNING_NP) and self.slope and (self.slope.X ~= 0 or self.slope.Z ~= 0) and self.air < Sim.SLOPE_HOLD then
+			st.slopeHold, st.floorNormal = Sim.SLOPE_HOLD - self.air, self.slope
 		end
 	end
 	local climbing = (paused and E.frame >= 1 and E.frame <= E.tl:count() and E.tl:get("State", E.frame, 1) == CLIMBING.Value) or (not paused and hum:GetState() == CLIMBING)
@@ -732,9 +782,16 @@ function Trajectory:noteFrame(dt, rate)
 	end
 	local s = self.E.char.hum:GetState()
 	if s ~= self.lastState then
-		self.lastState, self.stateSince = s, 0
+		self.cameFrom, self.lastState, self.stateSince = self.lastState, s, 0
+		self.fallY = s == FREEFALL and self.E.char.hrp.Position.Y or nil -- (3.5: for the unstick rule, world/trajectory/contact)
 	else
 		self.stateSince = (self.stateSince or 0) + (dt or 0) * (rate or 1)
+	end
+	-- (3.5: hanging in the air, a lodge: Freefall and not falling, longer than the top of a jump takes)
+	if s == FREEFALL and math.abs(self.E.char.hrp.AssemblyLinearVelocity.Y) < LODGED_SPEED then
+		self.hang = (self.hang or 0) + (dt or 0) * (rate or 1)
+	else
+		self.hang = 0
 	end
 end
 
@@ -927,6 +984,18 @@ function Trajectory:onFrameEnd(dt)
 	local rate = E.time and E.time.rate and E.time:rate() or 1
 	self:noteFrame(dt, rate)
 	self.clock = self.clock + (dt or 0) * rate -- (game time: anchored movers' speeds are measured on it)
+	-- (3.5: the walk and the angle left to turn that Roblox took on the last frame it found a floor: off an edge they go on
+	-- until it jumps or falls, see world/trajectory/sim. FloorMaterial now is the last frame's)
+	if hum.FloorMaterial ~= Air then self.walkKept, self.turnKept = self.walkNow, self.turnNow end
+	local md = hum.MoveDirection
+	if md.Magnitude > 1e-6 then
+		local lv = E.char.hrp.CFrame.LookVector
+		local d = math.atan2(-md.X, -md.Z) - math.atan2(-lv.X, -lv.Z)
+		self.walkNow = Vector3.new(md.X, 0, md.Z) * (self:stickScale() * hum.WalkSpeed)
+		self.turnNow = (d + math.pi) % (2 * math.pi) - math.pi
+	else
+		self.walkNow, self.turnNow = Vector3.zero, 0
+	end
 	-- (time off the floor in game time: the speed hack slows it like Roblox's own timer; a jump since the floor)
 	if hum.FloorMaterial == Air then
 		self.air = self.air + (dt or 0) * rate

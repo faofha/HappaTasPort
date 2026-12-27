@@ -94,7 +94,7 @@ local function newAxis() return { n = 0, st = 0, sr = 0, stt = 0, str = 0, lo = 
 local CAL_SPREAD = 150 -- px between the lowest and highest sample before the fit is used
 
 function Inputs.new(E)
-	local self = setmetatable({ E = E, held = {}, camButtons = {}, queue = {}, ownWindows = {}, mouseOverOwn = nil,
+	local self = setmetatable({ E = E, held = {}, owned = {}, camButtons = {}, queue = {}, ownWindows = {}, mouseOverOwn = nil,
 		controlIds = nil, controlKey = nil, lastVX = nil, lastVY = nil,
 		replay = { active = false, applied = 0, injected = {}, state = {}, lastMX = nil, lastMY = nil },
 		cal = { x = newAxis(), y = newAxis(), vx = 0, vy = 0, pend = nil },
@@ -179,6 +179,7 @@ function Inputs:start()
 		if proc and not E.settings:on("ignoreGameProcessed") then return end
 		local id = Inputs.idOf(inp)
 		if not id or self:getControlIds()[id] or E.typing:active(inp) then return end
+		if self.fake and isClick(id) then return end -- (the real mouse is free: only the fake one is recorded)
 		if isClick(id) and self:overOwnUI() then return end
 		if self.held[id] then return end
 		self.held[id] = true
@@ -187,7 +188,7 @@ function Inputs:start()
 	E.life:connect(uis.InputEnded, function(inp)
 		if CAM_BUTTON[inp.UserInputType] then self.camButtons[inp.UserInputType] = nil end
 		local id = Inputs.idOf(inp)
-		if id and self.held[id] then
+		if id and self.held[id] and not self.owned[id] and not (self.fake and id == ID_M2) then
 			self.held[id] = nil
 			self:pushEvent(-id)
 		end
@@ -202,6 +203,8 @@ function Inputs:start()
 			for id in pairs(self.held) do self:pushEvent(-id) end
 			self.held = {}
 			self.camButtons = {}
+			if self.fake then self:holdFake() end
+			for id in pairs(self.owned) do self.held[id] = true; self:pushEvent(id) end
 		end)
 	end)
 	E.life:own(function() self:replayEnd() end)
@@ -219,6 +222,40 @@ function Inputs:clear()
 	if #self.queue > 0 then self.queue = {} end
 end
 
+-- (3.5) Pathfinder's fake mouse: while it runs, the recorded mouse stays in the middle of the screen with the right
+-- button down, whatever the real one does, which is free (Camera:updateMouseMode; Cursor draws the fake one)
+function Inputs:setFake(on)
+	on = on and true or false
+	if on == (self.fake == true) then return end
+	self.fake = on
+	if on then
+		for id in pairs(self.held) do
+			if isClick(id) then self.held[id] = nil; self:pushEvent(-id) end
+		end
+		self:holdFake()
+	elseif self.held[ID_M2] then
+		self.held[ID_M2] = nil
+		self:pushEvent(-ID_M2)
+	end
+end
+
+-- (3.5) a key Pathfinder holds without pressing it (another window is in front): recorded like a pressed one
+function Inputs:own(name, down)
+	local id = KEY_BY_ENUM[Enum.KeyCode[name]]
+	if not id or self:getControlIds()[id] then return end
+	self.owned[id] = down or nil
+	if down ~= (self.held[id] == true) then
+		self.held[id] = down or nil
+		self:pushEvent(down and id or -id)
+	end
+end
+
+function Inputs:holdFake()
+	if self:getControlIds()[ID_M2] then return end -- (a TASpectrum control: never recorded)
+	self.held[ID_M2] = true
+	self:pushEvent(ID_M2)
+end
+
 -- mouse position in window pixels + the same position normalised to the viewport (0..1)
 function Inputs:mouse()
 	local v = self.uis:GetMouseLocation()
@@ -226,6 +263,7 @@ function Inputs:mouse()
 	local vp = cam and cam.ViewportSize or Vector2.new(1920, 1080)
 	local mx, my = floor(v.X + 0.5), floor(v.Y + 0.5)
 	local vx, vy = vp.X, vp.Y
+	if self.fake then mx, my = floor(vx / 2 + 0.5), floor(vy / 2 + 0.5) end
 	local uvx = vx > 0 and clamp(mx / vx, 0, 1) or 0.5
 	local uvy = vy > 0 and clamp(my / vy, 0, 1) or 0.5
 	return mx, my, uvx, uvy, vx, vy
@@ -451,6 +489,7 @@ end
 -- when the camera had the mouse on that frame (shift lock, first person): it is in the middle then.
 function Inputs:putMouseBack(tl, i)
 	self.back = nil
+	if self.fake then return end -- (the real mouse is the user's)
 	if not self.E.settings:on("pausedMouse") or i < 1 or i > tl:count() then return end
 	if tl:get("ShiftLock", i, 1) == 1 or tl:get("Zoom", i, 1) <= 0.55 then return end
 	if self:camButtonHeld() then return end -- (the cursor is locked: moving it would turn the camera)

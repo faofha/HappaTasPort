@@ -66,7 +66,6 @@ function Env.httpGet(url)
 	return pcall(function() return game:HttpGet(url) end)
 end
 Env.identifyexecutor = fn(identifyexecutor, getexecutorname)
-Env.setclipboard = fn(setclipboard, toclipboard)
 Env.getfpscap = fn(getfpscap)
 Env.gethiddenproperty, Env.sethiddenproperty = fn(gethiddenproperty), fn(sethiddenproperty)
 if not Env.gethui then Env.gethui = fn(synT.gethui) end

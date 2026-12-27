@@ -138,6 +138,17 @@ do
 	check(list and #list >= 1, "recipes (" .. tostring(sims) .. " sims)")
 	local r = list and list[1]
 	eq(r and r.score, -2, "the first got there in the sim")
+	-- (3.5: the guides stop once its time is up)
+	local late = { sliceEnd = math.huge, spent = 0 }
+	local DEPTH, TIME = Squeeze.DEPTH, Squeeze.TIME
+	local ways = { { points = { Vector3.new(5, Y, 4) } }, { points = { Vector3.new(5, Y, -4) } } }
+	Squeeze.DEPTH, Squeeze.TIME = 1, -1
+	local _, none = Squeeze.search(step, body, E.trajectory:world(), late, 2.2, ways)
+	Squeeze.TIME = 5
+	local _, some = Squeeze.search(step, body, E.trajectory:world(), late, 2.2, ways)
+	Squeeze.DEPTH, Squeeze.TIME = DEPTH, TIME
+	eq(none, 0, "no time: no guide")
+	check(some > 0, "with time: them all (" .. some .. " sims)")
 	eq(r and r.name, "squeeze", "named squeeze")
 	check(r and r.squeeze and r.squeeze.goal and r.squeeze.guide, "it keeps its goal and guide (for corrections)")
 	if r then
@@ -233,6 +244,34 @@ do
 	check(by and by.risky and by.technique, "kept as a try for the game, lined up")
 	eq(search:squeeze(nil), false, "nothing left to try after")
 	Recipes.threads, Recipes.wraps, Squeeze.search = threads, wraps, search0
+	clear()
+end
+
+section("in the game: a squeeze that never comes near is given up, a close one goes on (3.5)")
+do
+	local AC = __T3("world/autocomplete")
+	local a, b = part("A", Vector3.new(6, 1, 6), Vector3.new(0, Y, 0)), part("B", Vector3.new(6, 1, 6), Vector3.new(10, Y, 0))
+	local function run(score)
+		local rec = { squeeze = {}, script = { { t = 0, move = Vector3.xAxis, face = Vector3.zAxis, squeeze = true } } }
+		local st = { kind = "jump", from = { part = a, c = a.Position }, to = { part = b, c = b.Position }, recipes = { rec }, index = 1, recipe = "squeeze" }
+		local me = setmetatable({ E = setmetatable({ modes = { request = function() end }, tl = { n = 5 } }, { __index = E }), stepFrames = { 1 }, tries = {}, lastIndex = 1, stepFrame = 1,
+			pilot = { releaseAll = function() end }, drive = { index = 1, steps = { st }, tryScore = score, retry = function() end } }, { __index = AC })
+		me.rewindTo, me.go, me.setStatus = function() end, function() end, function() end
+		local planned = nil
+		me.replan = function(_, why) planned = why end
+		for i = 1, 40 do
+			me.tries = {}
+			me:recover("missed the landing")
+			if planned then return i, me:barLevel(st.from, st.to) end
+		end
+		return nil, me:barLevel(st.from, st.to)
+	end
+	local n, level = run(13)
+	eq(n, 13, "13 studs off each time: 12 tries, then another way")
+	eq(level, 2, "and not planned again")
+	n, level = run(0.8)
+	eq(n, nil, "0.8 studs off: it goes on trying")
+	eq(level, 0, "and stays a move")
 	clear()
 end
 

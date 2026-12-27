@@ -11,6 +11,8 @@
 --   * Paused in Create ("Keep Mouse Position (Paused)", whether NohBoard Cursor is on or not): a see-through
 --     cursor image on the mouse position of the frame shown; it follows Back / Forward. The real cursor stays
 --     visible and free for the menus (unpausing puts it back on that position: Inputs:putMouseBack).
+--   * Pathfinder runs (3.5): a see-through cursor stays in the middle of the screen, the mouse the recording gets
+--     (Inputs:setFake); the real one is free.
 --  Its overlay is a ScreenGui of its own (CoreGui, else gethui()), owned by the engine's lifecycle.
 -- ================================================================================================
 local Env = import("platform/env")
@@ -211,6 +213,21 @@ function Cursor:update(tl, f)
 		local n = tl:count()
 		if n > 0 and E.frame >= 1 and E.frame <= n then pf = E.frame end
 	end
+	-- (3.5: Pathfinder's fake mouse: see-through, in the middle of the screen, while it runs; the real one is free)
+	if mode == 2 and E.inputs.fake then
+		if not (st.fake or self:ensure()) then return end
+		if st.realHidden then self:showReal() end
+		st.hideAt, st.test, st.wasLocked, st.ghostFrame = nil, false, false, nil
+		if not st.auto or self.frameNo >= st.autoAt then
+			st.auto, st.autoAt = true, self.frameNo + 30
+			local cx, cy = viewportCenter()
+			self:setIcon(ARROW)
+			self:setGhost(true)
+			self:showFakeAt(cx, cy)
+		end
+		return
+	end
+	st.auto = false
 	if not (nohboard or pf) or not self.uis.MouseEnabled then
 		if st.fake or st.realHidden then self:onCursorReset() end
 		return

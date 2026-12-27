@@ -135,18 +135,33 @@ do
 	eq(kinds(r), "jump,jump,jump,jump,jump,jump,jump,jump,jump,jump,walk", "ten jumps")
 	check(calls <= 45, "a few sim checks, not every jump in the grid (" .. calls .. ")")
 	-- (live, 900 blocks: 1920 sims of ~5 ms each when the search fans out over every block as close as the target;
-	-- after PATIENCE sims it leans towards the target instead, a route that may be a little longer than the cheapest)
+	-- after PATIENCE sims it stops for the way ahead to be made, and goes on along that)
 	clear()
 	for i = 0, 5 do for j = 0, 5 do parts[i .. "," .. j] = part("G" .. i .. j, Vector3.new(3, 1, 3), Vector3.new(i * 10, Y, j * 10)) end end
 	s, g = parts["0,0"], parts["5,5"]
 	Route.PATIENCE = 5
-	calls = 0
-	Moves.check = function(...) calls = calls + 1; return real(...) end
-	r = plan(map(), s, Vector3.new(0, top(s), 0), g, Vector3.new(50, top(g), 50))
-	Moves.check = real
+	local known, Way = __T3("world/auto/known").new(), __T3("world/auto/waymap")
+	local m = map()
+	known:look(m, Vector3.new(-100, Y - 60, -100), Vector3.new(100, Y + 60, 100))
+	local function go(way)
+		local search = Route.new(m, m.byPart[s], Vector3.new(0, top(s), 0), m.byPart[g], Vector3.new(50, top(g), 50), body, E.trajectory:world(),
+			{ known = known, patience = true })
+		search.way = way
+		calls = 0
+		Moves.check = function(...) calls = calls + 1; return real(...) end
+		search:run()
+		Moves.check = real
+		return search.result
+	end
+	r = go(nil)
+	check(not r.reached and calls <= 7, "impatient: gives up early (" .. calls .. ")")
+	local way = Way.new(m, body, m.byPart[g], Vector3.new(50, top(g), 50), E.trajectory:world(), { known = known })
+	way:solve()
+	r = go(way)
+	eq(r.reached, true, "with the way ahead: reached")
+	eq(#r.steps, 11, "as short as before")
+	check(calls <= 12, "only the jumps on it (" .. calls .. ")")
 	Route.PATIENCE = patience
-	eq(r.reached, true, "impatient: reached")
-	check(calls <= 16, "impatient: only near the way there (" .. calls .. ")")
 	clear()
 end
 

@@ -1078,6 +1078,42 @@ steps(3)
 eq(vPart.Transparency, 0.7, "a run made with version 1: the vanisher is the kit's")
 idle()
 vPart.Transparency = 0
+
+section("fading parts with Sync Client Objects off: said once, when a run starts (3.5)")
+do
+	-- (measured live: with it off the kit's timer runs on while paused, and the part stays gone after going back)
+	local said = {}
+	local off = E.bus:on("status", function(text) if tostring(text):find("ading part") then said[#said + 1] = text end end)
+	local function run(n)
+		newTAS(); create(); click(); steps(n or 5); click(); steps(1)
+	end
+	vCfg:AddTag("CO_Interactables/Vanisher")
+	run()
+	eq(#said, 0, "with it on: nothing to say")
+	E.settings:set("syncClientObjects", 0)
+	steps(2)
+	vCfg:RemoveTag("CO_Interactables/Vanisher")
+	run()
+	eq(#said, 0, "off, but no fading part in the place: nothing")
+	vCfg:AddTag("CO_Interactables/Vanisher")
+	run()
+	eq(#said, 1, "off, with one: said when the run starts")
+	check(said[1] and said[1]:find("Sync Client Objects", 1, true) ~= nil, "it names the setting (" .. tostring(said[1]) .. ")")
+	run()
+	eq(#said, 1, "said once only")
+	E.settings:set("syncClientObjects", 1)
+	steps(2)
+	-- a run made without it keeps the kit's fading, also with the setting on now
+	idle()
+	Core.SetTAS(old)
+	create()
+	click(); steps(3); click(); steps(1)
+	eq(#said, 2, "a run made without it, gone on with: said too")
+	check(said[2] and said[2]:find("in this run", 1, true) ~= nil, "that this run keeps the game's timing (" .. tostring(said[2]) .. ")")
+	off()
+	vCfg:RemoveTag("CO_Interactables/Vanisher")
+	idle()
+end
 vFolder:Destroy()
 end
 -- ------------------------------------------------------------------------------------------------ the world
