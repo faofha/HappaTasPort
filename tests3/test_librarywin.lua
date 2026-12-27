@@ -136,7 +136,7 @@ end
 eq(table.concat(after, "|"), "Run (3)|Run (2)", "attempts nested under Run, newest first")
 select("Tower run")
 check(rowOf("Tower run").sub.Text:find("40 frames", 1, true) ~= nil, "its line under the name (" .. rowOf("Tower run").sub.Text .. ")")
-check(lw.info.Text:find("file v6", 1, true) ~= nil, "the info line (" .. lw.info.Text .. ")")
+check(lw.info.Text:find("file v7", 1, true) ~= nil, "the info line (" .. lw.info.Text .. ")")
 eq(lw.run.Text, "No run yet", "no run in use")
 eq(lw.nameField.box.Text, "Tower run", "the name field takes the selection")
 

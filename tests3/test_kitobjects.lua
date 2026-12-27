@@ -211,7 +211,7 @@ local Store = {
 	SaveSlot = function(name)
 		local ok, why = E.persist:save(name)
 		if ok then task.wait(); waitIdle() end
-		return ok, why, nil, { version = 6 }
+		return ok, why, nil, { version = 7 }
 	end,
 	LoadSlot = function(name)
 		local ok, why = E.persist:load(name .. ".tas")
@@ -651,7 +651,7 @@ end
 
 end
 do
-section("turrets / kit events: save and load (file version 6), ids by key")
+section("turrets / kit events: save and load, ids by key")
 local okS, nS, bS, info = (function()
 	local res
 	M.resume(coroutine.create(function() res = table.pack(Store.SaveSlot("kit", C.data)) end))
@@ -660,7 +660,7 @@ local okS, nS, bS, info = (function()
 	return table.unpack(res or {})
 end)()
 check(okS, "saved")
-eq(info and info.version, 6, "file version 6")
+eq(info and info.version, 7, "file version 7")
 local loaded
 M.resume(coroutine.create(function() local ok, fr = Store.LoadSlot("kit"); loaded = ok and fr end))
 g2 = 0

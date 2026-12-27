@@ -254,7 +254,7 @@ old folder is deleted only when all of them match; then `TASpectrum/.migrated` i
 - `src2/`: TASpectrum's commented source, one module per file, built in the order of `src2/modules.txt`:
   `platform/` (executor functions), `kernel/` (lifecycle, pipeline, state, events), `engine/` (modes,
   timeline, settings, controls, plugins, merge), `world/` (character, camera, inputs, animations, tools,
-  client objects, buttons, lighting, the EToH kit, time control), `persist/` (file format v6, the v1 - v5
+  client objects, buttons, lighting, the EToH kit, time control), `persist/` (file formats v7 and v6, the v1 - v5
   readers, library, settings file), `ui/` (both interfaces), `profiler/` (the MicroProfiler).
 - `tests3/`: TASpectrum's test suites (headless), `tests3/trace/` the frame-by-frame comparisons with V2.
 - `tools/`: build and test scripts.
@@ -304,12 +304,15 @@ there stay on your own computer and are never pushed to GitHub.
 
 ## File format
 
-`.tas` files start with `HTAS` and a version byte. Version 6 (TASpectrum) has a small uncompressed header
+`.tas` files start with `HTAS` and a version byte. Version 7 (TASpectrum 3.5) and version 6 (before it) have a small uncompressed header
 (frame count, length, created / saved time, script version, PlaceId, kit and speed hack use) so the library
 never unpacks a whole file, then the frames column by column, deflate compressed (pure Luau: about a
 third smaller than LZ4; LZ4 files from older versions still load): numbers are stored as changes of
 their 1/1000 value (times 1/1000000), an unchanged value in one byte. A 10-minute run at 240 FPS is about 80 %
-of V2's size. Versions 1 - 5 are V2's (v5: kit events and the speed hack factor, v4: client object clocks).
+of V2's size.
+Version 7 holds, for every number, how far it is from what it most likely was (the mouse going on, a zoom slowing down, the
+place the speed leads to, the camera behind the body): 21 - 34 % smaller than version 6 for real runs, a moving mouse
+much more, saved and loaded as fast. TASpectrum 3.45 and older can't read it. Versions 1 - 5 are V2's (v5: kit events and the speed hack factor, v4: client object clocks).
 
 ## Version history (short)
 

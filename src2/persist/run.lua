@@ -1,5 +1,5 @@
 -- ================================================================================================
---  RUN  (TASpectrum persist): any file into a timeline, and a timeline into a v6 file.
+--  RUN  (TASpectrum persist): any file into a timeline, and a timeline into a v7 file.
 --  V2 files (v1-v5, the V2.34 wrap, legacy JSON) go through V2Reader and the timeline's V2 conversion.
 --  Their data that no TASpectrum plugin records yet (client objects CO, button events BT, kit events
 --  KE, speed factors SK, mobile thumbsticks Mobile) stays in carry columns ("v2CO", ...), and the
@@ -25,8 +25,8 @@ function Run.registerCarry(tl)
 	end
 end
 
-local function isV6(data)
-	return string.sub(data, 1, 4) == "HTAS" and string.byte(data, 5) == 6
+local function isV6(data) -- (or v7)
+	return string.sub(data, 1, 4) == "HTAS" and string.byte(data, 5) >= 6
 end
 
 -- replaces tl's frames with the file's; returns its header (V2 files: frames, length, kit, version)
@@ -41,7 +41,7 @@ function Run.load(tl, data, progress)
 	return { frames = n, length = (n > 0) and res.frames[n].TotalTime or 0, kit = res.kitVersion, version = res.version }
 end
 
--- the v6 file of the run (tl.meta.created set the first time)
+-- the file of the run (tl.meta.created set the first time)
 function Run.build(tl, name, progress)
 	local n = tl:count()
 	local now = os.time()

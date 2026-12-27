@@ -1,7 +1,11 @@
 -- ================================================================================================
---  CODEC6  (TASpectrum persist): file format v6, the timeline's columns written directly.
+--  CODEC6  (TASpectrum persist): file formats v7 (what is saved, since 3.5) and v6, the timeline's columns written directly.
 --
---  "HTAS"  u8 6  u8 packing (0: the body as it is, 1: LZ4, 2: deflate, persist/deflate: what is saved now,
+--  v7 is v6 with one byte more before each of a f64 column's numbers: the way (persist/predict) what a frame's number most
+--  likely is was worked out. The changes below count from that instead of from the frame before, and code 3 is that very
+--  number. About a quarter smaller than v6, a moving mouse a tenth.
+--
+--  "HTAS"  u8 7  u8 packing (0: the body as it is, 1: LZ4, 2: deflate, persist/deflate: what is saved now,
 --      about a third smaller than LZ4; LZ4 and unpacked files still load)
 --  varint headerLen, header (Value table: frames, length, created, saved, script, tool, place, kit,
 --      speedHack, name): readable without unpacking the body (the library only reads this)
@@ -23,11 +27,14 @@ local Bytes = import("persist/bytes")
 local Value = import("persist/value")
 local Lz4 = import("persist/lz4")
 local Deflate = import("persist/deflate")
+local Predict = import("persist/predict")
 
 local Codec6 = {}
 
-local VERSION = 6
+local VERSION = 7
+local OLDEST = 6
 local CHUNK = 2000
+local LOOKS, LOOK = 4, 500 -- (frames looked at to pick each number's way: so many stretches of so many)
 local MAX_COLUMNS = 512
 local MAX_WIDTH = 64
 local KIND = { f64 = 1, u8 = 2, list = 3 }
@@ -54,6 +61,7 @@ end
 local function encodeRange(st, buf, stride, off, lo, hi)
 	local ob, on, cap = st.ob, st.on, st.cap
 	local prev, pmode, pk = st.prev, st.pmode, st.pk
+	local pred, share, fine = st.pred, st.way == Predict.SHARE, st.fine
 	for i = lo, hi do
 		if on + 16 > cap then
 			cap = cap * 2
@@ -62,14 +70,21 @@ local function encodeRange(st, buf, stride, off, lo, hi)
 			ob = nb
 		end
 		local v = buffer.readf64(buf, (i - 1) * stride + off)
-		if v == prev and pmode == 0 and (v ~= 0 or 1 / v > 0) then
+		if pred then
+			-- (the changes count from what it most likely is)
+			prev, pmode = pred(i), -1
+		end
+		if share and v == prev and (v ~= 0 or 1 / v > 0) then
+			buffer.writeu8(ob, on, 3)
+			on = on + 1
+		elseif v == prev and pmode == 0 and (v ~= 0 or 1 / v > 0) then
 			buffer.writeu8(ob, on, 0)
 			on = on + 1
 		else
 			local code = nil
-			local k = math.floor(v * 1000 + 0.5)
-			if k == k and k <= LIMIT and k >= -LIMIT and k / 1000 == v and (v ~= 0 or 1 / v > 0) then
-				local d = k - ((pmode == 0) and pk or base(prev, 1000))
+			local k = math.floor(v * fine + 0.5)
+			if k == k and k <= LIMIT and k >= -LIMIT and k / fine == v and (v ~= 0 or 1 / v > 0) then
+				local d = k - ((pmode == 0) and pk or base(prev, fine))
 				if d < DELTA_LIMIT and d > -DELTA_LIMIT then
 					code = ((d >= 0) and d * 2 or -d * 2 - 1) * 4
 					pmode, pk = 0, k
@@ -109,6 +124,7 @@ end
 local function decodeRange(c, rb, buf, stride, off, lo, hi)
 	local p, last = c.p, c.last
 	local prev, pmode, pk = c.prev, c.pmode, c.pk
+	local pred, fine = c.pred, c.fine
 	for i = lo, hi do
 		if p > last then damaged("column ends early") end
 		local b = buffer.readu8(rb, p)
@@ -132,10 +148,11 @@ local function decodeRange(c, rb, buf, stride, off, lo, hi)
 		end
 		local mode = code % 4
 		local v
+		if pred then prev, pmode = pred(i), -1 end
 		if mode == 0 or mode == 1 then
 			local z = (code - mode) / 4
 			local d = (z % 2 == 0) and z / 2 or -(z + 1) / 2
-			local scale = (mode == 0) and 1000 or 1000000
+			local scale = (mode == 0) and fine or 1000000
 			local k = ((pmode == mode) and pk or base(prev, scale)) + d
 			v = k / scale
 			pmode, pk = mode, k
@@ -144,6 +161,8 @@ local function decodeRange(c, rb, buf, stride, off, lo, hi)
 			v = buffer.readf64(rb, p)
 			p = p + 8
 			pmode = 2
+		elseif code == 3 and pred then
+			v = prev
 		else
 			damaged("number code")
 		end
@@ -151,6 +170,45 @@ local function decodeRange(c, rb, buf, stride, off, lo, hi)
 		prev = v
 	end
 	c.p, c.prev, c.pmode, c.pk = p, prev, pmode, pk
+end
+
+-- the column of that name in cols (a list or map of them), of that shape
+local function finder(byName)
+	return function(name, kind, width)
+		local c = byName[name]
+		return c and c.kind == kind and c.width == width and c or nil
+	end
+end
+
+local function writer(way, pred, cap)
+	return { way = way, pred = pred, fine = Predict.scale(way), ob = buffer.create(cap), on = 0, cap = cap, prev = 0, pmode = -1, pk = 0 }
+end
+
+-- the way that takes the fewest bits for number k of col, by the bytes a few stretches of it come out as
+local function pick(col, k, have, n)
+	local best, least, made = Predict.LAST, math.huge, nil
+	for _, way in ipairs(Predict.ways(col, k)) do
+		local pred = Predict.make(way, col, k, have)
+		if pred then
+			local counts, all = table.create(256, 0), 0
+			for look = 1, LOOKS do
+				local lo = math.floor((look - 1) * n / LOOKS) + 1
+				local hi = math.min(n, lo + LOOK - 1)
+				local st = writer(way, pred, 1100)
+				encodeRange(st, col.buf, col.stride, (k - 1) * 8, lo, hi)
+				for p = 0, st.on - 1 do
+					local b = buffer.readu8(st.ob, p) + 1
+					counts[b] = counts[b] + 1
+				end
+				all = all + st.on
+			end
+			local bits = 0
+			for _, c in ipairs(counts) do if c > 0 then bits = bits - c * math.log(c / all) end end
+			if bits < least - 1e-6 then best, least, made = way, bits, pred end
+		end
+	end
+	-- (from the frame before: without a function, as v6)
+	return best, best ~= Predict.LAST and made or nil
 end
 
 -- ------------------------------------------------------------------------------------------------ encode
@@ -161,14 +219,22 @@ function Codec6.encode(tl, header, progress)
 		-- (a column marked save = false lives in memory only: lighting snapshots, the coyote state)
 		if col.name ~= "_filled" and not (col.v2 and col.v2.save == false) then cols[#cols + 1] = col end
 	end
+	-- (a way may use what is read before it)
+	local byName, place = {}, {}
+	for k, col in ipairs(cols) do byName[col.name], place[col] = col, k + #Predict.ORDER end
+	for k, name in ipairs(Predict.ORDER) do if byName[name] then place[byName[name]] = k end end
+	table.sort(cols, function(p, q) return place[p] < place[q] end)
+	local have = finder(byName)
 	-- per f64 component a writer and the value before
 	local state = {}
 	for ci, col in ipairs(cols) do
 		if col.kind == "f64" then
 			local comps = {}
 			for k = 1, col.width do
-				comps[k] = { ob = buffer.create(n + 64), on = 0, cap = n + 64, prev = 0, pmode = -1, pk = 0 }
+				local way, pred = pick(col, k, have, n)
+				comps[k] = writer(way, pred, n + 64)
 			end
+			if n > CHUNK and coroutine.isyieldable() then task.wait() end
 			state[ci] = comps
 		elseif col.kind == "list" then
 			state[ci] = { writer = Bytes.writer(), count = 0, last = 0 }
@@ -207,6 +273,7 @@ function Codec6.encode(tl, header, progress)
 		if col.kind == "f64" then
 			local p = Bytes.writer()
 			for k = 1, col.width do
+				p:u8(st[k].way)
 				p:varint(st[k].on)
 				p:rawBuffer(st[k].ob, 0, st[k].on)
 			end
@@ -258,7 +325,7 @@ local function prefix(data)
 	local r = Bytes.reader(data)
 	if #data < 6 or r:raw(4) ~= "HTAS" then error("not a TASpectrum file", 0) end
 	local version = r:u8()
-	if version ~= VERSION then error("unsupported file version " .. tostring(version), 0) end
+	if version < OLDEST or version > VERSION then error("unsupported file version " .. tostring(version), 0) end
 	local flags = r:u8()
 	local hl = r:varint()
 	if hl > r:left() then damaged("header longer than the file") end
@@ -266,10 +333,10 @@ local function prefix(data)
 	local header = Value.read(hr)
 	if hr:left() ~= 0 or type(header) ~= "table" then damaged("header") end
 	r:raw(hl)
-	return header, flags, r
+	return header, flags, r, version
 end
 
--- the header without unpacking the body; nil and a message when it isn't a readable v6 file
+-- the header without unpacking the body; nil and a message when it isn't one of these
 function Codec6.readHeader(data)
 	local ok, header = pcall(prefix, data)
 	if ok then return header end
@@ -278,7 +345,7 @@ end
 
 -- replaces tl's frames (and meta) with the file's; returns the header
 function Codec6.decode(data, tl, progress)
-	local header, flags, r = prefix(data)
+	local header, flags, r, version = prefix(data)
 	local n = header.frames
 	if type(n) ~= "number" or n ~= math.floor(n) or n < 0 or n > CONFIG.MaxFrames then damaged("frame count") end
 	local rawLen = r:varint()
@@ -322,6 +389,10 @@ function Codec6.decode(data, tl, progress)
 		end
 	end
 	tl:resize(n)
+	-- (only what the file holds itself, and before the column that uses it)
+	local byName = {}
+	local have = finder(byName)
+	for _, d in ipairs(descs) do if d.kind == "list" then byName[d.name] = tl.cols[d.name] end end
 	-- f64 components and lists: readers, decoded in steps of CHUNK frames
 	local work = {}
 	local rb = buffer.fromstring(raw)
@@ -331,14 +402,19 @@ function Codec6.decode(data, tl, progress)
 		if d.kind == "f64" then
 			local comps = {}
 			for k = 1, d.width do
+				local way = version >= 7 and pr:u8() or Predict.LAST
 				local len = pr:varint()
 				if len > pr:left() then damaged("column " .. d.name) end
+				local pred = way ~= Predict.LAST and (Predict.make(way, col, k, have) or damaged("a way it doesn't know")) or nil
 				-- (0-based positions in rb)
-				comps[k] = { p = pr:pos() - 1, last = pr:pos() + len - 2, prev = 0, pmode = -1, pk = 0 }
+				comps[k] = { k = k, pred = pred, fine = Predict.scale(way), p = pr:pos() - 1, last = pr:pos() + len - 2, prev = 0, pmode = -1, pk = 0 }
 				pr:raw(len)
 			end
 			if pr:left() ~= 0 then damaged("column " .. d.name) end
-			work[#work + 1] = { col = col, comps = comps }
+			byName[d.name] = col
+			local order = {}
+			for i, k in ipairs(Predict.parts(col)) do order[i] = comps[k] end
+			work[#work + 1] = { col = col, comps = order }
 		elseif d.kind == "u8" then
 			buffer.writestring(col.buf, 0, string.sub(raw, d.start, d.last))
 		else
@@ -356,7 +432,7 @@ function Codec6.decode(data, tl, progress)
 	while lo <= n do
 		local hi = math.min(n, lo + CHUNK - 1)
 		for _, wk in ipairs(work) do
-			for k, c in ipairs(wk.comps) do decodeRange(c, rb, wk.col.buf, wk.col.stride, (k - 1) * 8, lo, hi) end
+			for _, c in ipairs(wk.comps) do decodeRange(c, rb, wk.col.buf, wk.col.stride, (c.k - 1) * 8, lo, hi) end
 		end
 		pace(progress, hi, n)
 		lo = hi + 1
