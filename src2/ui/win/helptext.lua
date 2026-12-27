@@ -49,6 +49,15 @@ local TOPICS = {
 		"Optimize TAS {key:optimize} (in Idle): takes out frames where you stood still and nothing changed.",
 		"Delete TAS {key:deleteTas}: removes the whole run you have now. Saved files stay.",
 	} },
+	{ "editor", "Editing frames", {
+		"The Editor tab changes frames you already recorded: position, camera, zoom, keys, mouse, frame time, animation and more. Pause in Create to use it.",
+		"1. Go to a frame. It is the one you edit. For more at once, type the first and last frame in From and to.\n2. Click a value, type a new one and press Enter.",
+		"Only those frames change, the ones around them stay as they were. In \"x, y, z\", leave a number out to keep it: \", 5,\" only changes y.",
+		"Set to puts the value on every frame. Add adds it to what each frame has, so \"0, 1, 0\" moves the whole part of your TAS up by 1.",
+		"Keys held: click a key, or type them, like \"W D Space\". Frames long: 3 makes the frame last for three.",
+		"Animation: pick one, then type the time it starts at and its speed. Over a range it goes on from there by itself.",
+		"Undo and Redo take back and repeat your edits. The file doesn't change until you save.",
+	} },
 	{ "test", "Watching your TAS", {
 		"{set:playbackSpeed}: how fast it plays. 1 is normal.",
 		"{set:restartWhenTesting}: on, it always starts from the first frame. Off, from the frame you are on.",

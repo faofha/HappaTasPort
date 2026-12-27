@@ -131,9 +131,9 @@ function P.valueBox(ctx, parent, label, opts)
 		if not focused then box.Text = tostring(t or "") end
 	end
 	K.connect(self, box.Focused, function() focused = true; paint(ctx.theme) end)
-	K.connect(self, box.FocusLost, function()
+	K.connect(self, box.FocusLost, function(enter)
 		focused = false
-		local ok = opts.commit and opts.commit(box.Text)
+		local ok = opts.commit and opts.commit(box.Text, enter == true)
 		if opts.current then box.Text = tostring(opts.current()) end
 		paint(ctx.theme)
 		return ok

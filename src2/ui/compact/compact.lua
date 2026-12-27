@@ -20,6 +20,7 @@ local TKeys = import("ui/compact/keys")
 local THelp = import("ui/compact/help")
 local TMore = import("ui/compact/more")
 local TAuto = import("ui/compact/auto")
+local TEditor = import("ui/compact/editor")
 local TLibrary = import("ui/compact/library")
 local TInspector = import("ui/compact/inspector")
 
@@ -30,7 +31,8 @@ Compact.W, Compact.H, Compact.MIN_W, Compact.MIN_H = 700, 500, 560, 400
 Compact.TITLE_H = 28
 Compact.SEARCH_W, Compact.SEARCH_MIN, Compact.STATUS_W, Compact.STATUS_MIN = 160, 90, 118, 70
 Compact.LIB_W, Compact.INS_W, Compact.GAP = 320, 270, 8
-Compact.TABS = { "controls", "settings", "physics", "auto", "help", "more" }
+Compact.TABS = { "controls", "settings", "physics", "auto", "editor", "help", "more" }
+Compact.TAB_W = { controls = 78, settings = 76, physics = 72, auto = 90, editor = 66, help = 56, more = 56 }
 Compact.LABELS = { auto = "pathfinder" } -- (3.42: the AUTO tab reads PATHFINDER; its id stays "auto", saved in settings)
 local Z = 20 -- (pointer z: under every New window, so the shared Merge window is above it)
 
@@ -200,11 +202,13 @@ function Compact:buildBody()
 	inline.ZIndex = 1
 	self.inline = inline
 	self.inlineStroke = CK.border(inline)
-	for i, id in ipairs(Compact.TABS) do
+	local x = 7
+	for _, id in ipairs(Compact.TABS) do
 		local t = CK.tab(ctx, inline, Compact.LABELS[id] or id, function() self:showTab(id) end)
-		-- (3.22: six tabs, 86 apart and 82 wide, fit the narrowest window)
-		t.gui.Position = UDim2.new(0, 7 + (i - 1) * 86, 0, 7)
-		t.gui.Size = UDim2.new(0, 82, 0, 22)
+		-- (3.5: seven tabs, each as wide as its word needs, fit the narrowest window)
+		t.gui.Position = UDim2.new(0, x, 0, 7)
+		t.gui.Size = UDim2.new(0, Compact.TAB_W[id], 0, 22)
+		x = x + Compact.TAB_W[id] + 4
 		t.gui.ZIndex = 2
 		self.tabs[id] = t
 		self.pieces[#self.pieces + 1] = t
@@ -400,6 +404,17 @@ end
 -- the CONTROLS page's handler runs while Tasability is live and shown
 function Compact:followControls()
 	if self.controls then self.controls:follow(self.live and self.ui.shown ~= false) end
+	self:syncEditor()
+end
+
+-- (3.5) the EDITOR page works only while it is on screen, and is made the first time it is
+function Compact:syncEditor()
+	local on = self.tab == "editor" and self.live and self.ui.shown ~= false and not self.folded and not self.dead
+	if on and not self.editorPage then
+		self.editorPage = TEditor.build(self)
+		self.pieces[#self.pieces + 1] = self.editorPage
+	end
+	if self.editorPage then self.editorPage:setOpen(on) end
 end
 
 -- each side panel's content open while it shows (its per-frame work and its list follow that)
@@ -427,6 +442,7 @@ function Compact:showTab(id)
 	for name, page in pairs(self.pages) do W.set(page, "Visible", name == id) end
 	for name, t in pairs(self.tabs) do t:setActive(name == id) end
 	if id == "help" and self.helpPage then self.helpPage:refresh() end
+	self:syncEditor()
 	self:save()
 end
 
@@ -446,6 +462,7 @@ function Compact:setFolded(on)
 	self:place(self.x, self.y, self.w, self.h)
 	self:applyVisible()
 	self:syncPanels()
+	self:syncEditor()
 	self.closedInspector:refresh()
 	self.ui:updateModal()
 	self:save()

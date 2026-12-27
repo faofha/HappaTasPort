@@ -121,7 +121,8 @@ end
 local PICK_ROWS, PICK_H = 8, 22
 
 -- the open list of a picked row: under MainMenu (the settings list would clip it), at the box, in the box's colours
-local function openPick(classic, r, key, options, labelOf)
+-- (onPick(v): instead of writing the setting key)
+local function openPick(classic, r, key, options, labelOf, onPick)
 	local s, life = classic.E.settings, classic.ui.life
 	local main = classic.byPath["MainMenu"] or r.frame
 	local btn = r.pick
@@ -164,7 +165,7 @@ local function openPick(classic, r, key, options, labelOf)
 		life:connect(b.MouseEnter, function() b.BackgroundTransparency = 0.85 end)
 		life:connect(b.MouseLeave, function() b.BackgroundTransparency = 1 end)
 		life:connect(b.MouseButton1Click, function()
-			s:set(key, v)
+			if onPick then onPick(v) else s:set(key, v) end
 			if r.list == holder then r.list = nil end
 			holder:Destroy()
 		end)
@@ -172,6 +173,7 @@ local function openPick(classic, r, key, options, labelOf)
 	holder.Parent = main
 	return holder
 end
+SettingsRows.openPick = openPick
 
 -- every row into classic's Settings list; returns { [key] = row } (row: frame, label, and switch / knob / on,
 -- or input, or cycle)

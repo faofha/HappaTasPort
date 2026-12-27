@@ -17,6 +17,7 @@ local Look = import("ui/classic/look")
 local Background = import("ui/classic/background")
 local SettingsRows = import("ui/classic/settingsrows")
 local ControlsRows = import("ui/classic/controlsrows")
+local CEditor = import("ui/classic/editor")
 local Saves = import("ui/classic/saves")
 local ClassicStats = import("ui/classic/stats")
 local ClassicMobile = import("ui/classic/mobile")
@@ -29,7 +30,7 @@ Classic.__index = Classic
 local NAME = "TASpectrumClassic"
 local DISPLAY_ORDER = 10
 local HELP_ROW, HELP_GAP, HELP_TIME = 40, 5, 0.25 -- (Help: a topic, the gap to the next, how long a box takes to open)
-local TABS = { "Controls", "Settings", "Physics", "Auto", "Saves", "Help", "More" }
+local TABS = { "Controls", "Settings", "Physics", "Auto", "Editor", "Saves", "Help", "More" }
 local STATUS_TIME = 2.5
 local u = UDim2.new
 
@@ -77,11 +78,14 @@ function Classic.new(ui)
 	pcall(function() gui.Parent = parent end)
 	self.touch = self.uis ~= nil and self.uis.TouchEnabled and not self.uis.KeyboardEnabled
 	if self.touch then
-		-- (touch screens: no Controls tab, the other six in a row: V2's p19_menu.lua, plus Physics and Auto)
+		-- (touch screens: no Controls tab, the others in a row over the whole width: V2's p19_menu.lua)
 		byPath["MainMenu.ControlsToggle"].Visible = false
-		for i, t in ipairs({ "Settings", "Physics", "Auto", "Saves", "Help", "More" }) do
-			byPath["MainMenu." .. t .. "Toggle"].Position = u((i - 1) / 6, 0, 0.108, 0)
-			byPath["MainMenu." .. t .. "Toggle"].Size = u(1 / 6, 0, 0, 30)
+		local at, all = 0, 1 - byPath["MainMenu.ControlsToggle"].Size.X.Scale
+		for i = 2, #TABS do
+			local tb = byPath["MainMenu." .. TABS[i] .. "Toggle"]
+			local w = tb.Size.X.Scale / all
+			tb.Position, tb.Size = u(at, 0, 0.108, 0), u(w, 0, 0, 30)
+			at = at + w
 		end
 		self:tab("Settings")
 	else
@@ -140,6 +144,14 @@ function Classic:tab(name)
 	self.tabName = name
 	self:paintTabs()
 	if name == "Saves" and self.saves then self.saves.refresh() end
+	self:syncEditor()
+end
+
+-- (3.5) the Editor tab works only while it is on screen, and is made the first time it is
+function Classic:syncEditor()
+	local on = self.tabName == "Editor" and self.menu.Visible and self.gui.Enabled and not self.dead
+	if on and not self.editor then self.editor = CEditor.build(self) end
+	if self.editor then self.editor:setOpen(on) end
 end
 
 -- the tab buttons: the chosen one lighter, in the accent colour (a restyle calls this, never tab(): choosing
@@ -158,6 +170,8 @@ function Classic:wire()
 	for _, t in ipairs(TABS) do
 		life:connect(b["MainMenu." .. t .. "Toggle"].MouseButton1Click, function() self:tab(t) end)
 	end
+	life:connect(self.menu:GetPropertyChangedSignal("Visible"), function() self:syncEditor() end)
+	life:connect(self.gui:GetPropertyChangedSignal("Enabled"), function() self:syncEditor() end)
 	life:connect(b["MainMenu.PhysicsFrame.Reset"].MouseButton1Click, function() if E.physics then E.physics:reset() end end)
 	-- (3.22: Pathfinder's buttons and its status)
 	life:connect(b["MainMenu.AutoFrame.PickTarget"].MouseButton1Click, function() if E.auto then E.auto:pick() end end)

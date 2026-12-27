@@ -94,6 +94,34 @@ function Editor:stamp()
 	return a .. ":" .. b .. ":" .. E.tl:count() .. ":" .. E.tl.version .. ":" .. (self:ready() and 1 or 0) .. ":" .. #self.undos .. ":" .. #self.redos
 end
 
+-- the page's first line, and the one under it: what the last click did, else why nothing can be edited, or a hint
+function Editor:title()
+	local n = self.E.tl:count()
+	local a, b = self:range()
+	if n == 0 then return "No frames" end
+	return a == b and ("Frame " .. a .. " of " .. n) or ("Frames " .. a .. " - " .. b .. " of " .. n)
+end
+function Editor:line()
+	local ok, why = self:ready()
+	if not ok then return why end
+	if self.said and self.said.stamp == self:stamp() then return self.said.text end
+	return self.add and "What you type is added to every frame's own" or "What you type goes into these frames only"
+end
+
+-- one of the edits below by its name, its answer kept for the page's line
+function Editor:act(name, ...)
+	local ok, text = self[name](self, ...)
+	self.said = { text = text or "", stamp = self:stamp() }
+	return ok, text
+end
+
+-- a number typed for the first (from) or the last (to) frame, the other one kept when it can be
+function Editor:type(from, to)
+	local a, b = self:range()
+	if from then return self:setRange(from, self.from and math.max(b, tonumber(from) or 0) or from) end
+	return self:setRange(math.min(a, tonumber(to) or a), to)
+end
+
 -- ------------------------------------------------------------------------------------------------ text and numbers
 local function show(v, digits)
 	local s = string.format("%." .. (digits or 3) .. "f", v)
@@ -292,6 +320,22 @@ function Editor:read(key)
 	local a = self:range()
 	if a < 1 or not self.E.tl:isFilled(a) then return "" end
 	return READ[key](self.E, self.E.tl, a)
+end
+
+-- what a field's box shows: its text, and what stands in an empty one (Add: empty, the value there in grey)
+function Editor:shown(key)
+	if not self:ready() then return "", "" end
+	local text, f = self:read(key), Editor.byKey[key]
+	if self.add and f.kind == "text" and key ~= "framesLong" then return "", text end
+	return text, f.hint or ""
+end
+
+-- a box left with this text in it (enter: with Enter, which writes even what was there: the first frame's value into
+-- the whole range)
+function Editor:commit(key, text, enter)
+	local was = self:shown(key)
+	if text == was and (not enter or text == "" or key == "framesLong") then return true, "" end
+	return self:act("write", key, text)
 end
 
 -- whether key (a name of QUICK_KEYS) is held on the first frame

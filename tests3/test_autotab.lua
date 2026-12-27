@@ -17,7 +17,7 @@ do
 	eq(Compact.TABS[4], "auto", "the fourth tab")
 	eq(Compact.LABELS.auto, "pathfinder", "reads PATHFINDER (3.42)")
 	eq(Compact.TABS[3], "physics", "after PHYSICS")
-	eq(#Compact.TABS, 6, "six tabs")
+	eq(#Compact.TABS, 7, "seven tabs (3.5: EDITOR)")
 	s:set("interface", "Tasability")
 	M.steps(2)
 	local cp = ui.compact
@@ -74,21 +74,24 @@ do
 		.. (last.Position.X.Offset + last.Size.X.Offset) .. ")")
 end
 
-section("HappaTAS: an Auto tab after Physics, seven a seventh wide each")
+section("HappaTAS: an Auto tab after Physics, side by side over the whole width")
 do
 	s:set("interface", "HappaTAS")
 	M.steps(2)
 	local c = ui.classic
 	local b = c.byPath
-	local order = { "Controls", "Settings", "Physics", "Auto", "Saves", "Help", "More" }
+	local order = { "Controls", "Settings", "Physics", "Auto", "Editor", "Saves", "Help", "More" }
+	local at = 0
 	for i, t in ipairs(order) do
 		local tb = b["MainMenu." .. t .. "Toggle"]
 		check(tb ~= nil, t .. " tab")
 		if tb then
-			near(tb.Size.X.Scale, 1 / 7, 1e-9, t .. " is a seventh wide")
-			near(tb.Position.X.Scale, (i - 1) / 7, 1e-9, t .. " is number " .. i)
+			near(tb.Position.X.Scale, at, 1e-9, t .. " is number " .. i .. ", beside the one before it")
+			check(tb.Size.X.Scale * 400 >= #tb.Text * tb.TextSize * 0.5, t .. " has room for its word")
+			at = at + tb.Size.X.Scale
 		end
 	end
+	near(at, 1, 1e-9, "they fill the menu")
 	eq(b["MainMenu.AutoToggle"].Text, "Pathfinder", "labelled Pathfinder (3.42)")
 	c.menu.Visible = true
 	b["MainMenu.AutoToggle"].MouseButton1Click:Fire()
@@ -303,10 +306,13 @@ do
 	M.steps(2)
 	local b = E.ui.classic.byPath
 	eq(b["MainMenu.ControlsToggle"].Visible, false, "no Controls tab")
-	local want = { Settings = 0, Physics = 1 / 6, Auto = 2 / 6, Saves = 3 / 6, Help = 4 / 6, More = 5 / 6 }
-	for t, x in pairs(want) do
-		near(b["MainMenu." .. t .. "Toggle"].Position.X.Scale, x, 1e-9, t .. " at " .. string.format("%.3f", x))
+	local at = 0
+	for _, n in ipairs({ "Settings", "Physics", "Auto", "Editor", "Saves", "Help", "More" }) do
+		local tb = b["MainMenu." .. n .. "Toggle"]
+		near(tb.Position.X.Scale, at, 1e-9, n .. " beside the one before it")
+		at = at + tb.Size.X.Scale
 	end
+	near(at, 1, 1e-9, "over the whole width")
 	uis.TouchEnabled, uis.KeyboardEnabled = false, true
 end
 

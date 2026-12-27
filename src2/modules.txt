@@ -122,6 +122,7 @@ ui/classic/stats
 ui/classic/icondata
 ui/classic/icons
 ui/classic/mobile
+ui/classic/editor
 ui/classic/classic
 ui/compact/kit
 ui/compact/square
@@ -140,6 +141,7 @@ ui/compact/controls
 ui/compact/help
 ui/compact/more
 ui/compact/auto
+ui/compact/editor
 ui/compact/compact
 ui/app
 profiler/profiler
