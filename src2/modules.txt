@@ -85,6 +85,7 @@ world/kit/zipline
 world/kit/mountables
 engine/merge
 engine/editor
+engine/lanes
 engine/modes
 engine/frame
 ui/write
@@ -109,6 +110,7 @@ ui/win/merge
 ui/updatelog
 ui/win/helptext
 ui/touch
+ui/lanes
 ui/classic/tree
 ui/classic/build
 ui/classic/palette

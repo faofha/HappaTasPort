@@ -275,8 +275,8 @@ section("Help and the update log")
 do
 	local inputs
 	for _, t in ipairs(__T3("ui/win/helptext").topics(E)) do if t.id == "inputs" then inputs = t.body end end
-	check(inputs and inputs:find("Replay Chat", 1, true) ~= nil and inputs:find("/e dance2", 1, true) ~= nil,
-		"the Keyboard and Mouse Inputs topic explains chat replay")
+	check(inputs and inputs:find("Replay Chat", 1, true) ~= nil and inputs:find("other players see it", 1, true) ~= nil,
+		"the Keys, mouse and chat topic explains chat replay")
 end
 
 section("no chat bar: no errors, nothing recorded")

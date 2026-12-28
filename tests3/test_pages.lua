@@ -58,7 +58,7 @@ for _, t in ipairs(topics) do
 	end
 end
 eq(#long, 0, "no line over 330 characters (" .. table.concat(long, ", ") .. ")")
-check(#topics <= 20, "at most 20 sections (" .. #topics .. ")")
+check(#topics <= 22, "at most 22 sections (" .. #topics .. ")")
 local start
 for _, t in ipairs(topics) do if t.id == "start" then start = t end end
 check(start ~= nil and start.body:find("1. Press [2] for Create", 1, true) ~= nil, "Getting started: numbered steps, the keys bound now")

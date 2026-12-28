@@ -1,7 +1,7 @@
 -- ================================================================================================
 --  TASABILITY EDITOR  (TASpectrum ui, 3.5): the Tasability interface's EDITOR page: engine/editor's fields in a section
 --  each, two columns, beside a Frames section with the frames to edit (from .. to, This frame, All, Set / Add, Undo, Redo)
---  and a line saying what happened or why nothing can be edited. Built the first time the tab is opened; it looks for
+--  and a line saying what happened or why nothing can be edited; the timeline (ui/lanes) over both columns. Built the first time the tab is opened; it looks for
 --  changes 10 times a second while it is shown, and is disconnected otherwise (setOpen).
 -- ================================================================================================
 local W = import("ui/write")
@@ -9,6 +9,7 @@ local K = import("ui/kit/base")
 local CK = import("ui/compact/kit")
 local P = import("ui/compact/parts")
 local Env = import("platform/env")
+local Timeline = import("ui/lanes")
 
 local TEditor = {}
 TEditor.__index = TEditor
@@ -31,7 +32,7 @@ function TEditor.build(cp)
 	self.offs[#self.offs + 1] = function() conn:Disconnect() end
 	-- (everything placed here, like the rest of the interface: no list layouts, fixed heights)
 	local function keep(p) self.parts[#self.parts + 1] = p return p end
-	local secs, columns = {}, { left = {}, right = {} }
+	local secs, columns = {}, { wide = {}, left = {}, right = {} }
 	local function section(title, column)
 		local sec = keep(CK.section(ctx, scroll, title))
 		CK.fixed(sec)
@@ -68,6 +69,19 @@ function TEditor.build(cp)
 		part.gui.Position, part.gui.Size = UDim2.new(at, 0, 0, 0), UDim2.new(w, at + w < 0.999 and -4 or 0, 0, 22)
 		return keep(part)
 	end
+	-- the timeline, over both columns
+	local wide = section("Timeline", "wide")
+	local holder = strip(wide, Timeline.H)
+	local rect = { gui = holder }
+	K.rect(wide, rect)
+	self.lines = Timeline.new({ E = E, gui = holder, scroller = scroll, onSelect = function() self:refresh() end,
+		style = function()
+			local s = th.shades or {}
+			return { font = th.font("text"), text = th.c.text, dim = th.c.text2, key = th.c.accent, value = th.c.text2,
+				button = s.element or th.c.text2, back = s.deep or Color3.new(0, 0, 0), now = Color3.fromRGB(255, 190, 60) }
+		end,
+		hit = function(p) return ui.pointer:over(p) == rect end })
+	self.offs[#self.offs + 1] = th:changed(function() self.lines:paint() end)
 	-- the frames
 	local sec = section("Frames", "left")
 	self.title = label(sec, "Title", 16, "bold", 12, "text")
@@ -113,14 +127,16 @@ function TEditor.build(cp)
 			end
 		end
 	end
-	local most = 0
-	for name, list in pairs(columns) do
-		local y = 1
-		for _, sec2 in ipairs(list) do
+	local most, top = 0, 1
+	for _, name in ipairs({ "wide", "left", "right" }) do
+		local y = top
+		for _, sec2 in ipairs(columns[name]) do
 			local h = TITLE + sec2.h + 1
-			sec2.gui.Position, sec2.gui.Size = UDim2.new(name == "left" and 0 or 0.5, name == "left" and 1 or 4, 0, y), UDim2.new(0.5, -8, 0, h)
+			sec2.gui.Position = UDim2.new(name == "right" and 0.5 or 0, name == "right" and 4 or 1, 0, y)
+			sec2.gui.Size = name == "wide" and UDim2.new(1, -5, 0, h) or UDim2.new(0.5, -8, 0, h)
 			y = y + h + GAP
 		end
+		if name == "wide" then top = y end
 		most = math.max(most, y)
 	end
 	scroll.CanvasSize = UDim2.new(0, 0, 0, most)
@@ -153,6 +169,7 @@ function TEditor:refresh()
 		local on = ed:holds(name)
 		if t.active ~= on then t:setActive(on) end
 	end
+	self.lines:update(0)
 end
 
 -- shown or not: only then it looks for changes
@@ -161,6 +178,7 @@ function TEditor:setOpen(on)
 	self.open = on
 	if self.conn then self.conn:Disconnect() end
 	self.conn = nil
+	self.lines:setOpen(on)
 	if not on then
 		for _, r in pairs(self.rows) do if r.part.close then r.part.close() end end
 		return
@@ -168,6 +186,7 @@ function TEditor:setOpen(on)
 	self:refresh()
 	local acc = 0
 	self.conn = Env.svc("RunService").Heartbeat:Connect(function(dt)
+		self.lines:update(dt)
 		acc = acc + dt
 		if acc < 0.1 then return end
 		acc = 0

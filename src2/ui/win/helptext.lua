@@ -51,7 +51,10 @@ local TOPICS = {
 	} },
 	{ "editor", "Editing frames", {
 		"The Editor tab changes frames you already recorded: position, camera, zoom, keys, mouse, frame time, animation and more. Pause in Create to use it.",
-		"1. Go to a frame. It is the one you edit. For more at once, type the first and last frame in From and to.\n2. Click a value, type a new one and press Enter.",
+		"1. On the timeline, click the frame to edit, or drag over several.\n2. Click a value below it, type a new one and press Enter.",
+		"The timeline shows your whole TAS from left to right. A bar in a key's row: that key is held. The other rows are graphs: higher is a higher value, and they are brighter where it changes. Position shows how high you are, Rotation and Camera which way they turn. The orange line is the frame you are on.",
+		"Point at a frame to read its exact values above the timeline. The mouse wheel, or - and +, zoom from the whole TAS (All) down to single frames, and the bar under it scrolls. On a phone: tap, drag, and use two fingers to zoom and move.",
+		"From and to do the same as picking frames on the timeline. This frame goes back to editing the one you are on.",
 		"Only those frames change, the ones around them stay as they were. In \"x, y, z\", leave a number out to keep it: \", 5,\" only changes y.",
 		"Set to puts the value on every frame. Add adds it to what each frame has, so \"0, 1, 0\" moves the whole part of your TAS up by 1.",
 		"Keys held: click a key, or type them, like \"W D Space\". Frames long: 3 makes the frame last for three.",

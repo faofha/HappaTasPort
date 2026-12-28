@@ -68,7 +68,7 @@ for name, list in pairs({ Tasability = topics, HappaTAS = happa }) do
 	for _, t in ipairs(list) do
 		all = all .. t.body
 		if t.body:find("?", 1, true) or t.body:find("{", 1, true) then bad[#bad + 1] = t.id end
-		for _, word in ipairs({ "imeline", "Dock", "Classic", "New interface", "Compact", "sounds", "Diagnostics" }) do
+		for _, word in ipairs({ "TAS Timeline", "Dock", "Classic", "New interface", "Compact", "sounds", "Diagnostics" }) do
 			if (t.title .. t.body):find(word, 1, true) then bad[#bad + 1] = t.id .. ":" .. word end
 		end
 	end

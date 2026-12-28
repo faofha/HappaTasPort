@@ -338,6 +338,19 @@ function Editor:commit(key, text, enter)
 	return self:act("write", key, text)
 end
 
+-- frame i's exact values, four lines (the timeline: the frame under the mouse or the finger)
+function Editor:describe(i)
+	local E, tl = self.E, self.E.tl
+	if i < 1 or i > tl:count() then return { "", "", "", "" } end
+	local function v(key) return READ[key](E, tl, i) end
+	return {
+		"Frame " .. i .. " of " .. tl:count() .. ", " .. show(tl:get("TotalTime", i, 1)) .. " s in, " .. v("frameTime") .. " s long",
+		"Keys " .. v("keys") .. ", " .. v("animation") .. " at " .. v("animTime") .. " s, speed " .. v("animSpeed"),
+		"Position " .. v("position") .. "   Rotation " .. v("rotation"),
+		"Camera " .. v("cameraRotation") .. "   Zoom " .. v("zoom"),
+	}
+end
+
 -- whether key (a name of QUICK_KEYS) is held on the first frame
 function Editor:holds(name)
 	local a = self:range()
@@ -455,8 +468,10 @@ local function changed(self, a, b, moved, retime)
 	local E = self.E
 	local tl = E.tl
 	if retime then tl:retime(a) end
+	local was = tl.version
 	tl:touch()
 	self.version = tl.version
+	self.last = { from = was, to = tl.version, a = a, b = b, moved = moved } -- (what the timeline reads again: engine/lanes)
 	if moved ~= 0 then
 		if E.frame > b then E.frame = E.frame + moved end
 		if E.lastPause > b then E.lastPause = E.lastPause + moved end
@@ -526,7 +541,7 @@ local function repeatFrames(E, a, b, times)
 	for name, src in pairs(rows.bufs) do
 		local stride = tl.cols[name].stride
 		local to = buffer.create(out.n * stride)
-		for i = 0, out.n - 1 do buffer.copy(to, i * stride, src, i // times * stride, stride) end
+		for i = 0, out.n - 1 do buffer.copy(to, i * stride, src, floor(i / times) * stride, stride) end
 		out.bufs[name] = to
 	end
 	for name, src in pairs(rows.lists) do

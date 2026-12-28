@@ -18,6 +18,7 @@ UpdateLog.ENTRIES = {
 		"Pathfinder: rests before parts that hurt, warns about fading parts, goes on with Roblox in the background",
 		"Trajectory: lodges, falls onto a truss or ledge that catches you, bounces and slides on walls as in the game",
 		"TAS editor: change any frame or a range of frames (position, camera, zoom, keys, mouse, time, animation), with undo",
+		"The editor's timeline: every frame's keys and values in rows. Click or drag to pick frames, zoom from the whole TAS down to one frame",
 		"Idle costs less than before while nothing moves",
 		"HappaTAS: NohBoard's options behind one drop-down button, Smooth Animations switch, no more interface sounds",
 		"Tasability: a small inspector while the menu is closed, new library and inspector, glide settings in Physics",

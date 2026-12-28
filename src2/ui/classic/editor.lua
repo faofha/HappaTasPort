@@ -1,19 +1,21 @@
 -- ================================================================================================
 --  HAPPATAS EDITOR  (TASpectrum ui, 3.5): the HappaTAS interface's Editor tab: engine/editor's fields as rows in one
 --  list, in V2's style, under a card with the frames to edit (from .. to, This frame, All, Set / Add, Undo, Redo) and a
---  line saying what happened or why nothing can be edited. Built the first time the tab is opened; it looks for changes
+--  line saying what happened or why nothing can be edited, and the timeline (ui/lanes). Built the first time the tab is opened; it looks for changes
 --  10 times a second while it is shown, and is disconnected otherwise (setOpen).
 -- ================================================================================================
 local Env = import("platform/env")
 local ClassicTree = import("ui/classic/tree")
 local ClassicBuild = import("ui/classic/build")
 local SettingsRows = import("ui/classic/settingsrows")
+local Timeline = import("ui/lanes")
 
 local CEditor = {}
 CEditor.__index = CEditor
 
 local u, v2 = UDim2.new, Vector2.new
-local TOP, HEADER_H = 148, 28
+local LINES_Y, HEADER_H = 148, 28
+local TOP = LINES_Y + Timeline.H + 26
 local CORNER = { "UICorner", "UICorner", 5, {} }
 local LINE = { "UIStroke", "UIStroke", 41, {} }
 
@@ -59,6 +61,32 @@ function CEditor.build(classic)
 	self.add = button(card, "Add", "Add", 96, 88, 80, 28, function() ed.add = true end)
 	self.undo = button(card, "Undo", "Undo", 192, 88, 75, 28, function() ed:act("undo") end)
 	self.redo = button(card, "Redo", "Redo", 273, 88, 75, 28, function() ed:act("redo") end)
+	-- the timeline
+	local look = classic.look
+	local lines = make(page, { "Frame", "Timeline", 42, { Position = u(0, 20, 0, LINES_Y), Size = u(0, 360, 0, Timeline.H + 16) }, { CORNER, { "UIStroke", "UIStroke", 33, {} } } })
+	local inner = Instance.new("Frame")
+	inner.Name, inner.BackgroundTransparency = "Lines", 1
+	inner.Position, inner.Size = u(0, 8, 0, 8), u(1, -16, 1, -16)
+	inner:SetAttribute("TASpectrumNoLook", true) -- (it paints itself)
+	inner.Parent = lines
+	local function over(gui, p)
+		local a, s = gui.AbsolutePosition, gui.AbsoluteSize
+		return p.X >= a.X and p.X <= a.X + s.X and p.Y >= a.Y and p.Y <= a.Y + s.Y
+	end
+	local prof = E.profiler
+	self.lines = Timeline.new({ E = E, gui = inner, scroller = page, onSelect = function() self:refresh() end,
+		style = function()
+			return { font = Font.new("rbxasset://fonts/families/GothamSSm.json"), text = look:color("classicText"), dim = look:color("classicText"),
+				key = look:color("classicFieldOutline"), value = look:color("classicSectionTitle"), button = look:color("classicButton"),
+				back = look:color("classicShade"), now = Color3.fromRGB(255, 190, 60) }
+		end,
+		hit = function(p)
+			if not over(page, p) then return false end
+			for _, r in pairs(self.rows) do if r.list and over(r.list, p) then return false end end
+			prof = E.profiler
+			return not (prof and prof.active and prof.IsMouseOver(Env.svc("UserInputService"):GetMouseLocation()))
+		end })
+	classic.offs[#classic.offs + 1] = look:changed(function() self.lines:paint() end)
 	-- the rows
 	local list = make(page, { "Frame", "List", 31, { Position = u(0, 20, 0, TOP), Size = u(0, 360, 0, 0) }, { { "UIListLayout", "UIListLayout", 32, {} }, CORNER, { "UIStroke", "UIStroke", 33, {} } } })
 	self.list = list
@@ -74,7 +102,6 @@ function CEditor.build(classic)
 			last = f.section
 			order, height = order + 1, height + HEADER_H
 			local h = make(list, { "TextLabel", "Section_" .. f.section, 16, { Size = u(1, 0, 0, HEADER_H), Text = f.section, TextSize = 14, LayoutOrder = order } })
-			local look = classic.look
 			look:own(h, "TextColor3")
 			local function paint() h.TextColor3 = look:color("classicSectionTitle") end
 			paint()
@@ -153,6 +180,7 @@ function CEditor:refresh()
 		end
 	end
 	for name, q in pairs(self.quick) do put(q, "BackgroundTransparency", ed:holds(name) and 0.25 or 0.75) end
+	self.lines:update(0)
 end
 
 -- shown or not: only then it looks for changes
@@ -161,10 +189,12 @@ function CEditor:setOpen(on)
 	self.open = on
 	if self.conn then self.conn:Disconnect() end
 	self.conn = nil
+	self.lines:setOpen(on)
 	if not on then return self:closeLists() end
 	self:refresh()
 	local acc = 0
 	self.conn = self.classic.ui.life:connect(Env.svc("RunService").Heartbeat, function(dt)
+		self.lines:update(dt)
 		acc = acc + dt
 		if acc < 0.1 then return end
 		acc = 0

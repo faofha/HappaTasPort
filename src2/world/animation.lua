@@ -725,6 +725,13 @@ local function timeBack(tl, top, start)
 	return t
 end
 
+-- the number of the animation that plays on frame i (Animation.NAMES), without its time
+function Animation:numberAt(tl, i)
+	local start = lastStart(self, tl, i)
+	local anims = start and animsAt(tl, start)
+	return anims and anims[#anims][1] or 1
+end
+
 -- what plays on frame i: { number (Animation.NAMES), time } (3.5: the TAS editor)
 function Animation:stateAt(tl, i)
 	local start = lastStart(self, tl, i)
