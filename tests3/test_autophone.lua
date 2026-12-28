@@ -83,6 +83,36 @@ do
 	end
 end
 
+section("an executor that says the phone's window isn't in front")
+do
+	-- (its keys go to no window: live in the PC's client with another window in front the character stood still, "stuck")
+	M.windowActive = false
+	toIdleEmpty()
+	local s = part("S", Vector3.new(8, 1, 8), Vector3.new(0, Y, 0))
+	local g = part("G", Vector3.new(8, 1, 8), Vector3.new(13, Y, 0))
+	place(Vector3.new(-2, top(s) + G, 0), Vector3.xAxis)
+	E.auto.target = Vector3.new(13, top(g), 0)
+	statuses, replanPaused = {}, {}
+	check(E.auto:start(), "started")
+	local n = run(900)
+	eq(E.auto.status, "Arrived", "arrives (" .. n .. " frames, " .. table.concat(statuses, " | ") .. ")")
+	eq(vkCount("keypress", 0x57), 0, "no keys")
+	toIdleEmpty()
+	E.modes:request("create")
+	M.steps(3)
+	E.modes:request("unpause")
+	M.steps(3)
+	local p = Pilot.new(E)
+	p:apply({ w = true, shiftLock = true }, 1 / 60)
+	M.step(1 / 60)
+	eq(p:shiftLocked(), true, "shift lock too")
+	p:releaseAll()
+	for _ = 1, 40 do p:apply({}, 1 / 60); M.step(1 / 60) end
+	M.windowActive = true
+	toIdleEmpty()
+	clear()
+end
+
 section("shift lock on a phone")
 do
 	eq(E.auto:noLock(), false, "planned with: the game's camera script switches it")

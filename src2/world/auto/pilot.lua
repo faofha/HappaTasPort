@@ -122,7 +122,7 @@ function Pilot:apply(c, dt)
 	if not self.phone then
 		if not on and self:canAway() then self:setAway(true) elseif on and next(self.held) == nil then self:setAway(false) end
 	end
-	on = on or self.away
+	on = on or self.away or self.phone -- (a phone's go to no window: whatever the executor says is in front)
 	for _, k in ipairs(KEYS) do
 		local name, want = k[1], c[k[2]] == true
 		if want ~= (self.held[name] == true) then
