@@ -22,7 +22,7 @@ local HIDDEN = { "glass", "glassColor", "glassTransparency", "blurStrength", "ed
 	"windowCorners", "buttonShape", "shadows", "animations", "animationLength", "easing", "easingDirection",
 	"bezierX1", "bezierY1", "bezierX2", "bezierY2" }
 local SHOWN = { "theme", "accentColor", "textColor", "secondaryTextColor", "recordingColor", "textSize",
-	"interfaceScale", "uiSounds", "uiSoundVolume" }
+	"interfaceScale" }
 for _, k in ipairs(HIDDEN) do eq(Settings.byKey[k].newOnly, true, k .. " is shown nowhere (the New interface's)") end
 for _, k in ipairs(SHOWN) do check(not Settings.byKey[k].newOnly, k .. " is used by Tasability") end
 
@@ -40,9 +40,6 @@ ui.wm:open("merge")
 M.steps(1)
 eq(ui.wm.windows.merge.holder.Visible, true, "the Merge window shows")
 ui.wm:close("merge")
-ui.sounds.last = nil
-ui.sounds:play("click")
-check(ui.sounds.last ~= nil or ui.sounds.sounds.click == nil, "interface sounds play in Tasability")
 eq(E.settings:set("interface", "Bogus"), false, "the setting refuses an unknown value")
 ui:setInterface("Bogus")
 M.steps(2)

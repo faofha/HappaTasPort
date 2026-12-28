@@ -132,7 +132,7 @@ section("Tasability: save, load and merge through its Library panel")
 E.modes:request("pause")
 M.steps(3)
 local saved = E.tl:count()
-local lw = cp.hosted.library.obj
+local lw = cp.panels.library.obj
 UIH.typeInto(lw.nameField.box, "Together")
 UIH.click(lw.buttons.save.gui)
 check(waitIdle(), "saved")

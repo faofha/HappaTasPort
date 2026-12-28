@@ -44,12 +44,22 @@ function Glide.new(E)
 	local only = OverlapParams.new()
 	only.FilterType = Enum.RaycastFilterType.Include
 	self.only = only
-	if E.pipe then
-		E.life:own(E.pipe:add("PostSimulation", 60, "glide.check", function(dt) self:check(dt) end, "glide"))
+	-- (the look after each physics step only while the setting is on)
+	local off = nil
+	local function follow()
+		local on = E.settings:on("glideManipulation")
+		if on and not off and E.pipe then
+			off = E.pipe:add("PostSimulation", 60, "glide.check", function(dt) self:check(dt) end, "glide")
+		elseif not on and off then
+			off(); off = nil
+			self.pend = nil
+		end
 	end
+	follow()
+	E.life:own(function() if off then off(); off = nil end end)
 	-- (a changed setting is a new roll)
 	E.life:own(E.settings:changed("glideChance", function() self.hug = nil end))
-	E.life:own(E.settings:changed("glideManipulation", function() self.hug = nil end))
+	E.life:own(E.settings:changed("glideManipulation", function() self.hug = nil; follow() end))
 	E.life:own(function()
 		if self.probe then pcall(function() self.probe:Destroy() end) end
 	end)
@@ -149,6 +159,8 @@ function Glide:decide(part)
 	self.hug = { part = part, t = now, want = want, done = false, rearm = false }
 	return want
 end
+
+function Glide:rests() return self.pend == nil and not self.E.settings:on("glideManipulation") end
 
 -- PreSimulation (before the frame is filled): the torso's depth where the roll wants it
 function Glide:onPreSimulation()

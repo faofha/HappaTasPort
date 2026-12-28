@@ -18,7 +18,6 @@ cp:showTab("controls")
 M.steps(2)
 local keys = cp.keys
 check(keys ~= nil, "the KEYS list")
-eq(cp.hosted.controls, nil, "not the New Controls window")
 
 section("a key box per control, in order")
 local lastY = -1

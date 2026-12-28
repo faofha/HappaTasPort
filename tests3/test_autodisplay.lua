@@ -1,6 +1,6 @@
 -- needs: ui
 -- ================================================================================================
--- TASpectrum 3.36, Auto Complete's path display (world/autocomplete, world/auto/route): lines coloured by move type,
+-- TASpectrum 3.36, Pathfinder's path display (world/autocomplete, world/auto/route): lines coloured by move type,
 -- the current move thicker, the goal, at most 300 planning dots, red crosses where moves failed, a setting that turns
 -- it all off, thicker lines on phones, redrawn only when something changes (headless)
 -- ================================================================================================
@@ -45,13 +45,13 @@ do
 		check(key and not seen[key], k .. ": its own colour (" .. tostring(key) .. ")")
 		if key then seen[key] = true end
 	end
-	-- (the walk and jump colours stay the TAS path's settings)
-	E.settings:set("tasPathColor", "#112233")
-	E.settings:set("tasPathJumpColor", "#445566")
-	eq(A:kindColor("walk"), Color3.fromRGB(0x11, 0x22, 0x33), "walk = TAS Path Colour")
-	eq(A:kindColor("jump"), Color3.fromRGB(0x44, 0x55, 0x66), "jump = TAS Path Jump Colour")
-	E.settings:set("tasPathColor", "#00AAFF")
-	E.settings:set("tasPathJumpColor", "#FFDC00")
+	-- (3.5: the walk and jump colours are settings of their own, not the TAS path's)
+	E.settings:set("autoPathColor", "#112233")
+	E.settings:set("autoPathJumpColor", "#445566")
+	eq(A:kindColor("walk"), Color3.fromRGB(0x11, 0x22, 0x33), "walk = Pathfinder Colour")
+	eq(A:kindColor("jump"), Color3.fromRGB(0x44, 0x55, 0x66), "jump = Pathfinder Jump Colour")
+	E.settings:set("autoPathColor", "#00AAFF")
+	E.settings:set("autoPathJumpColor", "#FFDC00")
 	-- (Route.lines: the run-up to each takeoff on the walk line, each move's own points on its kind's line)
 	local v = Vector3.new
 	local steps = {
@@ -179,6 +179,21 @@ do
 	M.steps(1)
 	check(shown("autoTarget") > 0, "back on: the goal again")
 	check(shown("autoFail") > 0, "and the crosses")
+	-- (3.5: a new colour shows at once)
+	local st = { kind = "walk", at = Vector3.new(0, Y, 0), p = Vector3.new(0, Y, 0), q = Vector3.new(8, Y, 0) }
+	A.route = { steps = { st } }
+	A:drawRoute()
+	E.settings:set("autoPathColor", "#FF00FF")
+	M.steps(1)
+	local seen, other = 0, 0
+	for _, a in ipairs(A.draw.pools.autoWalk or {}) do if a.Visible then if a.Color3 == Color3.fromRGB(255, 0, 255) then seen = seen + 1 else other = other + 1 end end end
+	check(seen > 0 and other == 0, "the picked colour on the path already drawn (" .. seen .. ", " .. other .. ")")
+	E.settings:set("autoPathColor", "#00AAFF")
+	local S = __T3("engine/settings")
+	for key, hex in pairs({ autoPathColor = "#00AAFF", autoPathJumpColor = "#FFDC00", autoPlanColor = "#288CFF" }) do
+		local d = S.byKey[key]
+		check(d ~= nil and d.kind == "color" and d.default == hex and d.classicToo == true, key .. ": the Settings tab's colour picker (" .. hex .. ")")
+	end
 end
 
 section("phones: thicker")

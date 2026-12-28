@@ -99,8 +99,14 @@ Settings.SCHEMA = {
 	row("showTasPath", nil, "Trajectory", 1, { classicToo = true, desc = "Draws the whole run's path while testing or paused, a tick where each jump starts" }),
 	row("tasPathColor", nil, "Trajectory", "#00AAFF", { kind = "color", classicToo = true, desc = "The colour of the TAS path" }),
 	row("tasPathJumpColor", nil, "Trajectory", "#FFDC00", { kind = "color", classicToo = true, desc = "The colour of the ticks where the TAS path's jumps start" }),
-	-- (3.36, no V2 name: Auto Complete's path display, world/autocomplete.lua)
-	row("showAutoPath", nil, "Trajectory", 1, { classicToo = true, desc = "Draws Auto Complete's plan by move type, with red crosses where moves failed" }),
+	-- (3.36, no V2 name: Pathfinder's path display, world/autocomplete.lua)
+	row("showAutoPath", nil, "Trajectory", 1, { classicToo = true, desc = "Draws Pathfinder's plan by move type, with red crosses where moves failed" }),
+	-- (3.5: its own colours, not the TAS path's)
+	row("autoPathColor", nil, "Trajectory", "#00AAFF", { kind = "color", classicToo = true, desc = "The colour of Pathfinder's path" }),
+	row("autoPathJumpColor", nil, "Trajectory", "#FFDC00", { kind = "color", classicToo = true, desc = "The colour of the jumps on Pathfinder's path" }),
+	row("autoPlanColor", nil, "Trajectory", "#288CFF", { kind = "color", classicToo = true, desc = "The colour of the line Pathfinder tries out while it plans" }),
+	-- (3.5, no V2 name: shown in the Pathfinder tab only, world/autocomplete's POWER)
+	row("searchPower", nil, "Pathfinder", "Normal", with(choice({ "Normal", "High", "Max" }), "How much Pathfinder looks for: more finds more, with less FPS while it plans")),
 
 	row("replayKeyboard", "Replay Keyboard", "Inputs", 1, { desc = "Presses the recorded keys while testing" }),
 	row("replayMouseClicks", "Replay Mouse Clicks", "Inputs", 1, { desc = "Presses the recorded mouse buttons while testing" }),
@@ -149,9 +155,12 @@ Settings.SCHEMA = {
 	row("showStatsIdle", "Show Stats (Idle)", "Interface", 1, { desc = "Shows the stats in Idle" }),
 	row("showStatsCreate", "Show Stats (Create)", "Interface", 1, { desc = "Shows the stats in Create" }),
 	row("showStatsTest", "Show Stats (Test)", "Interface", 1, { desc = "Shows the stats while testing" }),
-	-- (the Tasability interface's sounds: no V2 name, not in TASpectrum)
-	row("uiSounds", nil, "Interface", 1, { desc = "Clicks, windows opening / closing and status messages make a sound" }),
-	row("uiSoundVolume", nil, "Interface", 50, { kind = NUM, min = 0, max = 100, integer = true, desc = "How loud the interface sounds are" }),
+	-- (3.5: off = everything the interface moves is there at once)
+	row("smoothAnimations", nil, "Interface", 1, { classicToo = true, desc = "Switches, messages and drop-downs move smoothly; off: at once" }),
+	-- (3.5, Tasability: the small Inspector while the menu is closed, ui/compact/inspector)
+	row("inspectorClosed", nil, "Interface", 1, { desc = "Shows a small inspector while the menu is closed" }),
+	row("inspectorCorner", nil, "Interface", "Bottom right", { kind = "choice", options = { "Top left", "Top right", "Bottom left", "Bottom right" },
+		desc = "Where the small inspector is" }),
 	row("statsTextSize", "Stats Text Size", "Interface", 11, { kind = NUM, min = 6, max = 30, integer = true, desc = "The size of the stats text" }),
 	row("showMicroProfiler", "Show MicroProfiler", "Interface", 0, { pcOnly = true, desc = "Shows the MicroProfiler" }),
 	row("microProfilerScale", "MicroProfiler Scale", "Interface", 1, { pcOnly = true, kind = NUM, min = 0.5, max = 4, desc = "The size of the MicroProfiler" }),
@@ -227,11 +236,11 @@ local NAMES = {
 	textSize = "Text size", interfaceScale = "Interface scale", windowCorners = "Window corners", buttonShape = "Button shape",
 	shadows = "Shadows", animations = "Animations", animationLength = "Animation length", easing = "Easing",
 	easingDirection = "Easing direction", bezierX1 = "Curve x1", bezierY1 = "Curve y1", bezierX2 = "Curve x2", bezierY2 = "Curve y2",
-	interface = "Interface", speedHackModes = "Speed Hack In", uiSounds = "Interface sounds", uiSoundVolume = "Sound volume",
+	interface = "Interface", speedHackModes = "Speed Hack In", smoothAnimations = "Smooth Animations", inspectorClosed = "Inspector With Menu Closed", inspectorCorner = "Inspector Corner",
 	pausedMouse = "Keep Mouse Position (Paused)", replayChat = "Replay Chat", showTrajectory = "Show Trajectory", trajectoryTime = "Trajectory Time", trajectoryThickness = "Trajectory Thickness", trajectoryColor = "Trajectory Colour", trajectoryJumpColor = "Jump Line Colour", showTrajectoryIn = "Show Trajectory In", showTasPath = "Show TAS Path", tasPathColor = "TAS Path Colour", tasPathJumpColor = "TAS Path Jump Colour", smoothSlowMotion = "Smooth Slow Motion", invisibleMouseSpeed = "NohBoard Mouse Speed",
 	showNohBoard = "Show NohBoard", nohboardLayout = "NohBoard Layout", nohboardStyle = "NohBoard Style", nohboardFont = "NohBoard Font", nohboardAllKeys = "NohBoard Show All Keys", nohboardMouseSmoothing = "NohBoard Mouse Smoothing (ms)", nohboardMove = "Move NohBoard",
 	nohboardX = "NohBoard X (%)", nohboardY = "NohBoard Y (%)", nohboardSize = "NohBoard Size (%)", nohboardBackgroundTransparency = "NohBoard Background Transparency (%)", nohboardKeyTransparency = "NohBoard Key Transparency (%)", nohboardRemoveGreen = "NohBoard Remove Green Screen", nohboardOwnColors = "NohBoard Own Colours", nohboardBackgroundColor = "NohBoard Background Colour", nohboardKeyColor = "NohBoard Key Colour", nohboardPressedColor = "NohBoard Pressed Key Colour", nohboardTextColor = "NohBoard Text Colour", nohboardPressedTextColor = "NohBoard Pressed Text Colour",
-	glideManipulation = "Glide Manipulation", glideChance = "Glide Chance (%)", showAutoPath = "Show Auto Complete Path",
+	glideManipulation = "Glide Manipulation", glideChance = "Glide Chance (%)", showAutoPath = "Show Pathfinder Path", autoPathColor = "Pathfinder Colour", autoPathJumpColor = "Pathfinder Jump Colour", autoPlanColor = "Pathfinder Planning Colour", searchPower = "Search Power",
 	physWalkSpeedOn = "Walk Speed", physWalkSpeed = "Walk Speed", physJumpPowerOn = "Jump Power", physJumpPower = "Jump Power",
 	physGravityOn = "Gravity", physGravity = "Gravity", physHipHeightOn = "Hip Height", physHipHeight = "Hip Height",
 	physMaxSlopeOn = "Max Slope Angle", physMaxSlope = "Max Slope Angle", physAutoRotateOn = "Auto Rotate", physAutoRotate = "Auto Rotate",

@@ -43,6 +43,8 @@ local AnimToNumber = {
 }
 local NumberToAnim = { "idle", "walk", "fall", "jump", "climb", "sit", "dance1", "dance2", "dance3", "wave", "cheer", "point", "laugh" }
 
+Animation.NAMES = NumberToAnim
+
 local PoseToNumber = {
 	Running = 1, Standing = 2, Jumping = 3, Climbing = 4, GettingUp = 5, FreeFall = 6, FallingDown = 7,
 	Seated = 8, PlatformStanding = 9,
@@ -721,6 +723,20 @@ local function timeBack(tl, top, start)
 		if k == start then break end
 	end
 	return t
+end
+
+-- the number of the animation that plays on frame i (Animation.NAMES), without its time
+function Animation:numberAt(tl, i)
+	local start = lastStart(self, tl, i)
+	local anims = start and animsAt(tl, start)
+	return anims and anims[#anims][1] or 1
+end
+
+-- what plays on frame i: { number (Animation.NAMES), time } (3.5: the TAS editor)
+function Animation:stateAt(tl, i)
+	local start = lastStart(self, tl, i)
+	local anims = start and animsAt(tl, start)
+	return { number = anims and anims[#anims][1] or 1, time = timeAt(tl, i) or timeBack(tl, i, start) }
 end
 
 -- paused on frame i (or unpausing from it); backtrack = the animation back to where it was then

@@ -1,9 +1,10 @@
 -- needs: ui
 -- ================================================================================================
--- TASpectrum 3.22, Auto Complete step 1 (world/autocomplete): a clicked target, Start plans a route a slice per
+-- TASpectrum 3.22, Pathfinder step 1 (world/autocomplete): a clicked target, Start plans a route a slice per
 -- frame within the 3 ms budget, the route drawn in the TAS path's colours, Clear and Unload stop it (headless)
 -- ================================================================================================
 check(boot(30), "boots")
+__T3("world/autocomplete").FREE_MOST = 0 -- (Search Power on its own; what a frame has left over: test_autoshare)
 local E = getgenv().__TASpectrum_T.engine
 local guard = 0
 while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
@@ -168,9 +169,42 @@ do
 		if E.auto.lastSlice > worst then worst = E.auto.lastSlice end
 	end
 	check(frames > 1, "a big map takes more than one frame (" .. frames .. ")")
-	check(worst <= 0.0035, "no frame plans longer than the budget (worst " .. string.format("%.4f", worst) .. " s)")
+	check(worst <= 0.0035, "no frame plans longer than 3 ms (worst " .. string.format("%.4f", worst) .. " s)")
 	eq(E.auto.planning, false, "and it finishes")
 	check(E.auto.status:find("^No way found") ~= nil, "out of reach: " .. E.auto.status)
+	-- (3.5: Search Power: more a frame, so fewer frames for the same, and longer looks: opts.more)
+	local before = frames
+	local Route = __T3("world/auto/route")
+	local new, more = Route.new, nil
+	Route.new = function(...) more = select(8, ...).more return new(...) end
+	for _, l in ipairs({ { "High", 0.008, 2 }, { "Max", 0.015, 4 } }) do
+		E.settings:set("searchPower", l[1])
+		putHome()
+		E.auto.known = nil
+		E.auto:start()
+		frames, worst = 0, 0
+		while E.auto.planning and frames < 4000 do
+			M.step(1 / 60)
+			frames = frames + 1
+			if E.auto.lastSlice > worst then worst = E.auto.lastSlice end
+		end
+		check(worst <= l[2] + 0.0005 and worst > l[2] * 0.6, l[1] .. ": " .. l[2] * 1000 .. " ms a frame (worst " .. string.format("%.4f", worst) .. " s)")
+		check(frames < before, "in fewer frames (" .. frames .. ", before " .. before .. ")")
+		eq(more, l[3], "and every limit " .. l[3] .. " times as far")
+		before = frames
+	end
+	Route.new = new
+	-- (switched while it plans: from the next frame on)
+	putHome()
+	E.auto.known = nil
+	E.auto:start()
+	M.step(1 / 60)
+	E.settings:set("searchPower", "Normal")
+	worst = 0
+	for _ = 1, 5 do M.step(1 / 60) worst = math.max(worst, E.auto.lastSlice) end
+	eq(E.auto.planning, true, "still planning")
+	check(worst <= 0.0035, "back to 3 ms at once (" .. string.format("%.4f", worst) .. ")")
+	E.auto:stopRun("Stopped")
 	M.clockStep = step0
 end
 
@@ -201,11 +235,11 @@ local Sense = __T3("world/trajectory/sense")
 local function slowPlan()
 	E.auto.target = gridFar
 	putHome()
-	AC.BUDGET, AC.BUDGET_PHONE = 1e-6, 1e-6
+	AC.POWER.Normal[1], AC.POWER_PHONE.Normal[1] = 1e-6, 1e-6
 	M.clockStep = 1e-4
 	return E.auto:start()
 end
-local function fastAgain() AC.BUDGET, AC.BUDGET_PHONE = 0.003, 0.0015; M.clockStep = 0 end
+local function fastAgain() AC.POWER.Normal[1], AC.POWER_PHONE.Normal[1] = 0.003, 0.004; M.clockStep = 0 end
 -- (3.42: the Pathfinding line and the hint are kept bottom messages: the bus's "status" with a key)
 local kept = {}
 E.bus:on("status", function(t, _, key) if key then kept[key] = tostring(t) end end)
@@ -292,12 +326,18 @@ do
 	M.steps(2)
 end
 
-section("any key cancels; the key still does its own job")
+section("a key asks first, a second one cancels; neither does its own job (3.5)")
 do
+	local said = {}
+	local off = E.bus:on("status", function(x) said[#said + 1] = tostring(x) end)
 	slowPlan()
 	M.step(1 / 60)
 	M.pressKey(Enum.KeyCode.Q); M.releaseKey(Enum.KeyCode.Q)
-	eq(E.auto.planning, false, "cancelled")
+	eq(E.auto.planning, true, "the first key: still planning")
+	eq(said[#said], "Cancel Pathfinder? Press again to confirm", "it asks")
+	M.step(1 / 60)
+	M.pressKey(Enum.KeyCode.Q); M.releaseKey(Enum.KeyCode.Q)
+	eq(E.auto.planning, false, "the second: cancelled")
 	eq(E.auto.status, "Cancelled", "status")
 	eq(label("AutoPathfinding"), nil, "the text is gone")
 	eq(planEntry(), nil, "handler gone")
@@ -306,12 +346,20 @@ do
 	M.steps(2)
 	slowPlan()
 	M.step(1 / 60)
-	eq(E.controls:get("create"), "2", "Create is on 2")
-	local key = Enum.KeyCode.Two
-	M.pressKey(key or Enum.KeyCode.Two); M.releaseKey(key or Enum.KeyCode.Two)
+	eq(E.controls:get("test"), "3", "Test is on 3")
+	local mode = E.mode
+	M.pressKey(Enum.KeyCode.Three); M.releaseKey(Enum.KeyCode.Three)
 	M.steps(2)
-	eq(E.auto.planning, false, "the Create key cancels")
-	eq(E.mode, 2, "and still enters Create")
+	eq(E.auto.planning, true, "a control's key only asks too")
+	eq(E.mode, mode, "without what it does")
+	M.steps(130, 1 / 60)
+	eq(E.auto.planning, true, "(over 2 s later, still planning)")
+	M.pressKey(Enum.KeyCode.Three); M.releaseKey(Enum.KeyCode.Three)
+	eq(E.auto.planning, true, "too late to count: it asks again")
+	M.pressKey(Enum.KeyCode.K); M.releaseKey(Enum.KeyCode.K)
+	eq(E.auto.planning, false, "any key confirms")
+	eq(E.mode, mode, "the mode is as it was")
+	if type(off) == "function" then off() end
 	fastAgain()
 	E.modes:request("idle")
 	M.steps(2)
@@ -381,7 +429,7 @@ do
 	check(has("Pick a target first"), "a refused Start")
 	slowPlan()
 	M.step(1 / 60)
-	check(not has("Planning..."), "progress stays in Auto Complete's own text")
+	check(not has("Planning..."), "progress stays in Pathfinder's own text")
 	E.auto:cancel()
 	check(has("Cancelled"), "Cancelled")
 	fastAgain()
@@ -433,8 +481,7 @@ do
 	check(most > 0, "dots drawn while planning (" .. most .. ")")
 	check(tries > 0, "3.43: the sim being tried drawn too (" .. tries .. " segments)")
 	eq(blue, AC.TRY_COLOR, "in blue, as Baritone's")
-	check(most <= 8, "at most MAX_DOTS dots (" .. most .. ")")
-	check(#(E.auto.lastOrder or {}) > 8, "more floors finished than dots shown (" .. #(E.auto.lastOrder or {}) .. ")")
+	eq(most, 8, "and as many as that when there are more spots")
 	AC.MAX_DOTS = cap0
 	eq(shown("autoDots"), 0, "gone once the planning ends")
 	eq(shown("autoTry"), 0, "the blue line too")
@@ -444,7 +491,7 @@ do
 	M.steps(2)
 end
 
-section("a phone plans at most 1.5 ms a frame (PR 4)")
+section("a phone plans at most 4 ms a frame (3.5)")
 do
 	local uis = M.services.UserInputService
 	uis.TouchEnabled, uis.KeyboardEnabled, uis.PreferredInput = true, false, Enum.PreferredInput.Touch
@@ -459,9 +506,22 @@ do
 		frames = frames + 1
 		worst = math.max(worst, E.auto.lastSlice)
 	end
-	check(worst <= AC.BUDGET_PHONE + 0.0003, "no frame plans longer than the phone budget (worst " .. string.format("%.4f", worst) .. " s)")
-	check(worst > AC.BUDGET_PHONE * 0.5, "and it uses it")
+	check(worst <= 0.0043, "no frame plans longer than the phone budget (worst " .. string.format("%.4f", worst) .. " s)")
+	check(worst > 0.002, "and it uses it (" .. worst .. ", " .. frames .. ")")
 	eq(E.auto.planning, false, "it finishes")
+	-- (3.5: Search Power: less than on a PC on every level)
+	for _, l in ipairs(E.settings.byKey and E.settings.byKey.searchPower.options or { "Normal", "High", "Max" }) do
+		check(AC.POWER_PHONE[l][1] <= 0.012 and AC.POWER_PHONE[l][2] > AC.POWER[l][2], l .. ": never most of a phone's frame, a longer search (its processor is slower)")
+	end
+	E.settings:set("searchPower", "Max")
+	putHome()
+	E.auto.known = nil
+	E.auto:start()
+	worst = 0
+	for _ = 1, 10 do M.step(1 / 60) worst = math.max(worst, E.auto.lastSlice) end
+	check(worst <= AC.POWER_PHONE.Max[1] + 0.0003 and worst > AC.POWER_PHONE.Max[1] * 0.6, "Max on a phone: " .. string.format("%.4f", worst) .. " s")
+	E.auto:stopRun("Stopped")
+	E.settings:set("searchPower", "Normal")
 	M.clockStep = step0
 	uis.TouchEnabled, uis.KeyboardEnabled, uis.PreferredInput = false, true, nil
 	E.auto:stopRun("Stopped")
@@ -471,12 +531,12 @@ do
 	M.steps(2)
 end
 
-section("no shift-lock moves planned on a phone (PR 5)")
+section("shift-lock moves planned on a phone too (3.5)")
 do
 	local uis = M.services.UserInputService
 	eq(E.auto:noLock(), false, "a PC may use shift lock")
 	uis.TouchEnabled, uis.KeyboardEnabled, uis.PreferredInput = true, false, Enum.PreferredInput.Touch
-	eq(E.auto:noLock(), true, "a phone has no shift lock")
+	eq(E.auto:noLock(), false, "a phone may use it too")
 	uis.TouchEnabled, uis.KeyboardEnabled, uis.PreferredInput = false, true, nil
 end
 
@@ -528,7 +588,7 @@ do
 		local ok = E.auto:start()
 		eq(ok, true, "x = " .. x .. ": started")
 		check(E.auto.status ~= "Not standing on a part", "x = " .. x .. ": status " .. tostring(E.auto.status))
-		eq(E.auto.lastPlan and E.auto.lastPlan.root.X, x, "x = " .. x .. ": planned from there")
+		eq(E.auto.startPos and E.auto.startPos.X, x, "x = " .. x .. ": planned from there")
 		local n = 0
 		while E.auto.planning and n < 600 do M.step(1 / 60); n = n + 1 end
 		eq(E.auto.route and E.auto.route.reached, true, "x = " .. x .. ": the route reaches the target")
@@ -584,7 +644,7 @@ do
 	M.steps(2)
 end
 
-section("no way: the reason on the status line, and Copy report (3.45)")
+section("no way: the reason on the status line (3.45)")
 do
 	E.auto:clear()
 	local high = part("HighLedge", Vector3.new(6, 1, 6), Vector3.new(-14, Y + 20, 0))
@@ -599,25 +659,21 @@ do
 	local st = tostring(E.auto.status)
 	check(st:find("No way found", 1, true) ~= nil and st:find('"HighLedge"', 1, true) ~= nil and st:find("no move reaches it", 1, true) ~= nil,
 		"the status says why: " .. st)
-	local Env = __T3("platform/env")
-	local keep, got = Env.setclipboard, nil
-	Env.setclipboard = function(t) got = t end
-	eq(E.auto:copyReport(), true, "copied")
-	eq(E.auto.status, "Plan report copied", "status")
-	got = got or ""
-	check(got:find("plan report", 1, true) ~= nil, "the report's first line")
-	check(got:find("start Home|Part|Block|size 8.00,1.00,8.00", 1, true) ~= nil, "the start floor, found by the standing rays")
-	check(got:find("found by standing rays", 1, true) ~= nil, "how it was found")
-	check(got:find("goal HighLedge|", 1, true) ~= nil, "the goal floor")
-	check(got:find("Home -> HighLedge nil nomove", 1, true) ~= nil, "the failed move")
-	check(got:find("  Far|Part|", 1, true) ~= nil, "the parts around")
-	Env.setclipboard = nil
-	eq(E.auto:copyReport(), false, "no clipboard")
-	eq(E.auto.status, "This executor can't copy to the clipboard", "says so")
-	Env.setclipboard = keep
-	local btn = nil
-	for _, d in ipairs(game:GetDescendants()) do if d.Name == "CopyReport" and d:IsA("TextButton") then btn = d end end
-	check(btn ~= nil and btn.Text == "Copy report", "a Copy report button on the Pathfinder tab")
+	E.auto:stopRun("Stopped")
+	-- (the same from two platforms on: the way there ends, and what is wrong with the last jump is still told)
+	high.Position = Vector3.new(34, Y + 20, 0)
+	local mid = part("Mid", Vector3.new(6, 1, 6), Vector3.new(22, Y, 0))
+	E.auto.target = Vector3.new(34, Y + 20.5, 0)
+	E.modes:setRun({})
+	putHome()
+	E.auto:start()
+	n = 0
+	while E.auto.planning and n < 900 do M.step(1 / 60); n = n + 1 end
+	st = tostring(E.auto.status)
+	check(st:find("No way found (closest 2", 1, true) ~= nil and st:find('"HighLedge" is 20.0 studs up', 1, true) ~= nil, "two platforms short of it too: " .. st)
+	check(n < 200, "without a long look for jumps that lead nowhere (" .. n .. " frames)")
+	eq(E.auto.running, false, "stays where it is: near, and no way there")
+	mid:Destroy()
 	E.auto:stopRun("Stopped")
 	E.modes:request("idle")
 	M.steps(2)

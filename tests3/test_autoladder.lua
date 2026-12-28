@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.27, Auto Complete: ladders made of plain parts (rungs). Roblox's ladder rule (27 rays forward from the
+-- TASpectrum 3.27, Pathfinder: ladders made of plain parts (rungs). Roblox's ladder rule (27 rays forward from the
 -- root, 1.05 long, every 1/7 stud from 2.7 under it: a truss anywhere, or a pattern of hits within 0.7 with a gap),
 -- the sim climbing such a ladder onto the platform at its top, and the planner finding that climb (headless)
 -- ================================================================================================

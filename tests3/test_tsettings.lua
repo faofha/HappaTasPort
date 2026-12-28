@@ -19,9 +19,8 @@ cp:showTab("settings")
 M.steps(2)
 local page = cp.settingsPage
 check(page ~= nil, "the SETTINGS page")
-eq(cp.hosted.settings, nil, "not the New Settings window")
 
-local SECTIONS = { "Appearance", "Playback", "Create", "Speed hack", "Glide", "Trajectory", "Inputs", "World sync", "Interface", "NohBoard" }
+local SECTIONS = { "Appearance", "Playback", "Create", "Speed hack", "Trajectory", "Inputs", "World sync", "Interface", "NohBoard" }
 local BEZIER = { bezierX1 = true, bezierY1 = true, bezierX2 = true, bezierY2 = true }
 local function shown(def)
 	return table.find(SECTIONS, def.section) and not BEZIER[def.key] and not def.hidden and not def.newOnly

@@ -1,6 +1,6 @@
 -- needs: ui
 -- ================================================================================================
--- TASpectrum, phase 5b: the Library window: folders, sort / search, attempts nested, save and load through
+-- TASpectrum, Tasability's LIBRARY panel: folders, sort / search, attempts nested, save and load through
 -- the window, refusals (recording, Test, busy), names, delete asks twice, rename / move, typing in its
 -- fields never runs a control (headless mock)
 -- ================================================================================================
@@ -92,21 +92,22 @@ local function select(name)
 	UIH.click(r.gui)
 	M.steps(1)
 end
-local function sortBy(label)
-	UIH.click(lw.sort.gui)
+local function pick(drop, label)
+	UIH.click(drop.button)
 	M.steps(1)
-	local item = UIH.find(lw.sort.list, label)
-	check(item ~= nil, "sort option " .. label)
+	local item = drop.list and UIH.find(drop.list, label)
+	check(item ~= nil, "the choice " .. label)
 	if item then UIH.click(item) end
 	M.steps(1)
+end
+local function sortBy(label)
+	pick(lw.sortDrop, label)
 end
 local function typeName(text) UIH.typeInto(lw.nameField.box, text) M.steps(1) end
 local function press(name) UIH.click(lw.buttons[name].gui) M.steps(1) end
 
 section("folders")
-local fnames = {}
-for _, fr in ipairs(lw.folderRows) do fnames[#fnames + 1] = fr.label.Text end
-eq(table.concat(fnames, "|"), "All runs|C", "All runs, then the folders (empty ones too)")
+eq(table.concat(lw.folders, "|"), "All runs|C", "All runs, then the folders (empty ones too)")
 
 section("list, sort, search")
 eq(names(), "Alpha|Run|tower B|Tower run", "by name")
@@ -134,7 +135,9 @@ for _, r in ipairs(lw.visible) do
 end
 eq(table.concat(after, "|"), "Run (3)|Run (2)", "attempts nested under Run, newest first")
 select("Tower run")
-check(lw.info.Text:find("40 frames", 1, true) ~= nil, "the info line (" .. lw.info.Text .. ")")
+check(rowOf("Tower run").sub.Text:find("40 frames", 1, true) ~= nil, "its line under the name (" .. rowOf("Tower run").sub.Text .. ")")
+check(lw.info.Text:find("file v7", 1, true) ~= nil, "the info line (" .. lw.info.Text .. ")")
+eq(lw.run.Text, "No run yet", "no run in use")
 eq(lw.nameField.box.Text, "Tower run", "the name field takes the selection")
 
 section("save and load through the window")
@@ -144,12 +147,14 @@ local saved = E.tl:count()
 check(saved > 20, "a run of " .. saved .. " frames")
 wm:open("library")
 M.steps(2)
+check(lw.run.Text:find(saved .. " frames, not saved", 1, true) ~= nil, "the run in use (" .. lw.run.Text .. ")")
 typeName("My run")
 press("save")
 check(waitIdle(), "saved")
 check(files:exists(root .. "/My run.tas"), "the file exists")
 eq(E.persist:dirty(), false, "nothing unsaved")
 check(rowOf("My run") ~= nil, "listed after the save")
+check(lw.run.Text:find("frames, saved", 1, true) ~= nil, "now saved (" .. lw.run.Text .. ")")
 E.modes:request("idle")
 M.steps(2)
 E.modes:setRun({})
@@ -267,25 +272,14 @@ UIH.click(lw.newFolder.gui)
 M.steps(2)
 check(files:isFolder(root .. "/A"), "folder A made")
 select("B")
-UIH.click(lw.moveDrop.gui)
-M.steps(1)
-local item = UIH.find(lw.moveDrop.list, "A")
-check(item ~= nil, "A in the Move menu")
-if item then UIH.click(item) end
-M.steps(2)
+pick(lw.moveDrop, "A")
 check(files:exists(root .. "/A/B.tas"), "moved under A")
-local fr
-for _, f in ipairs(lw.folderRows) do if f.folder == "A" then fr = f end end
-check(fr ~= nil, "A in the sidebar")
-if fr then UIH.click(fr.gui) end
-M.steps(1)
+pick(lw.folderDrop, "A")
 eq(names(), "B", "the folder shows its run")
 UIH.click(lw.deleteFolder.gui)
 M.steps(1)
 eq(lastStatus, "The folder is not empty", "a folder with runs isn't deleted")
-for _, f in ipairs(lw.folderRows) do if f.folder == "C" then fr = f end end
-UIH.click(fr.gui)
-M.steps(1)
+pick(lw.folderDrop, "C")
 UIH.click(lw.deleteFolder.gui)
 M.steps(2)
 eq(files:isFolder(root .. "/C"), false, "the empty folder C deleted")
@@ -294,8 +288,7 @@ section("saving over a listed run always asks, and goes to that run's folder (re
 do
 	E.modes:request("idle")
 	M.steps(2)
-	for _, f in ipairs(lw.folderRows) do if f.folder == nil then UIH.click(f.gui) end end
-	M.steps(1)
+	pick(lw.folderDrop, "All runs")
 	files:write(root .. "/Old slot.json", "{}")
 	lw:refresh()
 	M.steps(1)
@@ -326,8 +319,7 @@ do
 	M.steps(2)
 	E.modes:setRun({})
 	M.steps(2)
-	for _, f in ipairs(lw.folderRows) do if f.folder == nil then UIH.click(f.gui) end end
-	M.steps(1)
+	pick(lw.folderDrop, "All runs")
 	local before = files:read(root .. "/My run.tas")
 	select("My run")
 	eq(lw.buttons.save.enabled, false, "Save dimmed")

@@ -54,6 +54,7 @@ function CameraScript.new(life, errs, hooks)
 	local pendingRestore = nil
 	-- the camera is held (paused) and the right / middle button is down: the cursor stays locked (see cs:setHoldCursor)
 	local holdCursor = false
+	local freeTurns = false -- (the mouse is free, the character still faces the camera in shift lock: see cs:setFreeMouse)
 	local zoomControllers = {}
 	local gcDone = false
 	local lastResolveTry = 0
@@ -106,7 +107,7 @@ function CameraScript.new(life, errs, hooks)
 					patch(CameraInput, "getRotation", function(orig)
 						return function(...)
 							local rot = orig(...)
-							if camFreeze then return Vector2.zero end
+							if camFreeze or freeTurns then return Vector2.zero end -- (freeTurns: Pathfinder turns the camera, no real drag)
 							return rot
 						end
 					end)
@@ -149,7 +150,7 @@ function CameraScript.new(life, errs, hooks)
 									end
 								end)
 							end
-							if not freeMouse and not camFreeze then
+							if (not freeMouse or freeTurns) and not camFreeze then
 								local isShift = cs:isShiftlocked()
 								if self.inMouseLockedMode ~= isShift then
 									pcall(function()
@@ -167,6 +168,7 @@ function CameraScript.new(life, errs, hooks)
 						end
 						if freeMouse then
 							setMouseBehavior(Default)
+							if freeTurns then cs:turnFree() end
 							return
 						end
 						if forceLockCenter or (camFreeze and (self.inFirstPerson or self.inMouseLockedMode or cs:isFirstPerson() or cs:isShiftlocked())) then
@@ -614,7 +616,9 @@ function CameraScript.new(life, errs, hooks)
 	end
 
 	local mouseObj
+	local ownLock = false -- (a game whose camera script has no shift lock to switch, on a phone: see cs:setOwnLock)
 	function cs:isShiftlocked()
+		if ownLock then return true end
 		local ctrl = lockController()
 		if ctrl then
 			if type(ctrl.GetIsMouseLocked) == "function" then
@@ -649,7 +653,20 @@ function CameraScript.new(life, errs, hooks)
 		end)
 	end
 
+	-- whether shiftlockSwitch can do anything in this game
+	function cs:canShiftlock()
+		local ctrl = lockController()
+		return ctrl ~= nil and (type(ctrl.DoMouseLockSwitch) == "function" or type(ctrl.OnMouseLockToggled) == "function")
+	end
+
+	-- (3.5: the character faces the camera, as in shift lock, without the camera script: cs:guardMouse keeps it so)
+	function cs:setOwnLock(on)
+		ownLock = on and true or false
+		cs:turnFree()
+	end
+
 	function cs:shiftlockSwitch()
+		if ownLock then cs:setOwnLock(false) return end
 		local ctrl = lockController()
 		if not ctrl then return end
 		if type(ctrl.DoMouseLockSwitch) == "function" then
@@ -732,9 +749,12 @@ function CameraScript.new(life, errs, hooks)
 		forceLockCenter = forceLock and true or false
 	end
 
-	-- free = the mouse can move freely (paused with a locked camera, testing with a scriptable camera)
-	function cs:setFreeMouse(free)
+	-- free = the mouse can move freely (paused with a locked camera, testing with a scriptable camera); turns: and shift
+	-- lock / first person go on turning the character with the camera (3.5: Pathfinder's fake mouse)
+	function cs:setFreeMouse(free, turns)
 		free = free and true or false
+		freeTurns = free and turns and true or false
+		if freeTurns then cs:turnFree() end
 		if freeMouse == free then return end
 		freeMouse = free
 		if free then setMouseBehavior(Default) else cs:refreshMouse() end
@@ -748,6 +768,8 @@ function CameraScript.new(life, errs, hooks)
 			pcall(function() UserGameSettings.RotationType = want end)
 		end
 	end
+
+	function cs:turnFree() rotationFor(cs:isFirstPerson() or cs:isShiftlocked()) end
 
 	-- modal: a TASpectrum window is open (its Modal button frees the mouse, don't lock it again)
 	function cs:guardMouse(modal, forceLocked)
@@ -799,7 +821,7 @@ function CameraScript.new(life, errs, hooks)
 		freeMouse = false
 		camFreeze = false
 		forceLockCenter = false
-		holdCursor = false
+		holdCursor, ownLock = false, false
 		for i = #originals, 1, -1 do
 			local o = originals[i]
 			pcall(function()

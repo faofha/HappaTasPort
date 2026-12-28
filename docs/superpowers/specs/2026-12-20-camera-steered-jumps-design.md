@@ -1,19 +1,19 @@
-# Auto Complete: camera-steered jumps (threading the gaps)
+# Pathfinder: camera-steered jumps (threading the gaps)
 
 Status: design, approved approach A. Lodging is out of scope (a later, separate step).
 
 ## Intent
 
 Camera-control towers (thin poles and slabs at odd angles, close together) have jumps where no straight line from
-the takeoff to the landing is clear: the player curves the jump by turning the camera in the air. Auto Complete
+the takeoff to the landing is clear: the player curves the jump by turning the camera in the air. Pathfinder
 today only tries straight jumps plus one wrap round a single blocker, so in such a tower it finds no route at all.
 
 Measured live (2026-12-20, a buffed Tower of Wigglecore, place 136812102366481, from the pad after jump 2):
-Auto Complete found the right next pads and knew they were in jump range, but every simulated straight jump hit a
+Pathfinder found the right next pads and knew they were in jump range, but every simulated straight jump hit a
 pole (2x1x2 pad: a 1x18x1 pole 8 of 8; 2x1x5 pad: a 0.5x22x0.5 pole 9 of 9), and the wrap had no wall end to go
 round. Every floor of that tower ended "No way found" with 0 moves tried.
 
-Goal: Auto Complete plans and follows curved jumps through several blockers, with a camera that turns the way a
+Goal: Pathfinder plans and follows curved jumps through several blockers, with a camera that turns the way a
 person turns it. The same camera-path piece is later used for the human-looking wallhop flick and wallwalks.
 
 ## Goals

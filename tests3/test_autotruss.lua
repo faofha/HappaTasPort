@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.38, Auto Complete: trusses. A block standing on a truss's top (the climb leads to the block, the truss's
+-- TASpectrum 3.38, Pathfinder: trusses. A block standing on a truss's top (the climb leads to the block, the truss's
 -- own top is covered), a curved climb round what stands between the takeoff and the truss (the 3.37 threads aimed at
 -- the truss's faces), the side-on and late-jump variations, and the sim's side-on segment (headless)
 -- ================================================================================================

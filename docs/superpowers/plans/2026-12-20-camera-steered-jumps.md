@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Auto Complete plans and follows jumps that curve between several blockers (thin poles), with a human-shaped camera sweep and any W / A / S / D keys.
+**Goal:** Pathfinder plans and follows jumps that curve between several blockers (thin poles), with a human-shaped camera sweep and any W / A / S / D keys.
 
 **Architecture:** A new `Gaps` module finds the few shortest top-view paths between the blockers' grown footprints. A new `CamPlan` module turns a path into a camera yaw over time (minimum-jerk sweeps). A new recipe tier `Recipes.threads` makes one script per path (`toward` waypoints + `cam` plan). The simulation and the follower both pick the keys each frame as the nearest of the 8 key directions around the planned camera yaw.
 
@@ -63,7 +63,7 @@
 
 - [ ] **Step 4: Run, expect PASS.** Expected: `RESULT` line with 0 failed.
 
-- [ ] **Step 5: Commit** `src2/world/auto/camplan.lua src2/modules.txt tests3/test_camplan.lua` — "Auto Complete: human camera sweeps (CamPlan)".
+- [ ] **Step 5: Commit** `src2/world/auto/camplan.lua src2/modules.txt tests3/test_camplan.lua` — "Pathfinder: human camera sweeps (CamPlan)".
 
 ### Task 2: Gaps (paths between the blockers)
 
@@ -95,7 +95,7 @@
 
 - [ ] **Step 4: Run, expect PASS.**
 
-- [ ] **Step 5: Commit** — "Auto Complete: paths between blockers (Gaps)".
+- [ ] **Step 5: Commit** — "Pathfinder: paths between blockers (Gaps)".
 
 ### Task 3: The simulation plays a camera plan
 
@@ -146,7 +146,7 @@
 
 - [ ] **Step 4: Run autothread, autoroute, autorecipes, automoves, autowallhop: expect PASS.**
 
-- [ ] **Step 5: Commit** — "Auto Complete: curved jumps between blockers (threads)".
+- [ ] **Step 5: Commit** — "Pathfinder: curved jumps between blockers (threads)".
 
 ### Task 5: The follower plays a thread
 
@@ -166,15 +166,15 @@
 
 - [ ] **Step 4: Run autothread, autodrive, autofollow, autopilot: expect PASS.**
 
-- [ ] **Step 5: Commit** — "Auto Complete: the follower plays a thread's camera plan".
+- [ ] **Step 5: Commit** — "Pathfinder: the follower plays a thread's camera plan".
 
 ### Task 6: Version, docs, release, gate
 
 **Files:**
-- Modify: `src2/config.lua` (VERSION "3.37"), the update log source (as PR #139 did for 3.36: `HelpText.WHATS_NEW` entry), `tests3/test_updatelog.lua` (indexes / counts shift as in 3.36), README (Auto Complete section: curved jumps between poles), help text for Auto Complete.
+- Modify: `src2/config.lua` (VERSION "3.37"), the update log source (as PR #139 did for 3.36: `HelpText.WHATS_NEW` entry), `tests3/test_updatelog.lua` (indexes / counts shift as in 3.36), README (Pathfinder section: curved jumps between poles), help text for Pathfinder.
 - Release: `bash tools/release3.sh`, check with `bash tools/check_release3.sh`.
 
-- [ ] **Step 1:** Add the 3.37 log entry (describe the change only: "Auto Complete finds curved jumps between several parts (poles, slabs) and turns the camera in smooth, human-shaped sweeps while following them"). Update test_updatelog expectations; run NAME=updatelog, expect PASS.
+- [ ] **Step 1:** Add the 3.37 log entry (describe the change only: "Pathfinder finds curved jumps between several parts (poles, slabs) and turns the camera in smooth, human-shaped sweeps while following them"). Update test_updatelog expectations; run NAME=updatelog, expect PASS.
 - [ ] **Step 2:** Full gate: `timeout 3600 bash tools/test_all3.sh > gate.log 2>&1` (in the background); expected: every suite passes (bench idle SLOWER lines are a known red on this PC; report them, don't hide them).
 - [ ] **Step 3:** Release build; check_release3 passes; `wow` / `wow1` are 3.37.
 - [ ] **Step 4:** `graphify update .` (project rule), then commit — "Release build: 3.37 camera-steered jumps".

@@ -56,7 +56,7 @@ UIH.click(acc.part.swatch)
 M.steps(1)
 local pop
 for _, d in ipairs(ui.root.layer:GetDescendants()) do if d.Name == "Popover" then pop = d end end
-check(pop ~= nil, "the picker opened from the hosted Settings")
+check(pop ~= nil, "the picker opened from SETTINGS")
 local glassPanel = pop and pop:FindFirstChild("Glass")
 eq(glassPanel and glassPanel:FindFirstChildOfClass("UICorner").CornerRadius, UDim.new(0, 0), "square")
 UIH.key(Enum.KeyCode.Escape)

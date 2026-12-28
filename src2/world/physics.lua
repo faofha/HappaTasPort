@@ -244,6 +244,9 @@ end
 -- held values even when a game script writes them every Heartbeat (live, 3.16: a script writing WalkSpeed 25 every
 -- Heartbeat beat a hold made only in PreSimulation); and before physics, for writes made in between)
 function Physics:onFrameEnd() self:onPreSimulation() end
+function Physics:rests()
+	return next(self:values()) == nil and next(self.hs) == nil and self.g == nil and next(self.ps) == nil
+end
 function Physics:onPreSimulation()
 	local vals = self:values()
 	if next(vals) == nil and self.hs[self.E.char.hum or EMPTY] == nil and self.g == nil and next(self.ps) == nil then return end

@@ -203,16 +203,6 @@ function Timeline:removeLast()
 	if self.n > 0 then self:cut(self.n - 1) end
 end
 
--- ------------------------------------------------------------------------------------------------ loading
--- a timeline with the same columns (and V2 descriptions), no frames, an empty meta
-function Timeline.newLike(tl)
-	local out = Timeline.new()
-	for _, col in ipairs(tl.order) do
-		if col.name ~= "_filled" then out:addColumn(col.name, col.kind, col.width, col.v2) end
-	end
-	return out
-end
-
 -- capacity for at least n frames (buffers keep their first `keep` frames)
 local function reserve(self, n, keep)
 	if n <= self.cap then return end
@@ -226,6 +216,80 @@ local function reserve(self, n, keep)
 		end
 	end
 	self.cap = cap
+end
+
+-- ------------------------------------------------------------------------------------------------ editing (3.5)
+-- a copy of frames from .. to: { n, names, bufs = { [column] = buffer }, lists = { [column] = { [1 ..] = value } }, bytes };
+-- names: these columns (nil: all of them)
+function Timeline:capture(from, to, names)
+	local out = { n = to - from + 1, names = names, bufs = {}, lists = {}, bytes = 0 }
+	for _, col in ipairs(self.order) do
+		if names == nil or table.find(names, col.name) then
+			if col.buf then
+				local b = buffer.create(out.n * col.stride)
+				buffer.copy(b, 0, col.buf, (from - 1) * col.stride, out.n * col.stride)
+				out.bufs[col.name] = b
+				out.bytes = out.bytes + out.n * col.stride
+			else
+				local list = {}
+				for i = from, to do list[i - from + 1] = col.list[i] end
+				out.lists[col.name] = list
+				out.bytes = out.bytes + out.n * 16
+			end
+		end
+	end
+	return out
+end
+
+-- the `count` frames from `from` on replaced by a capture's: as many frames (its columns only), or, with all the
+-- columns, more or fewer of them (the frames after move). The caller sums the times again (retime) and calls touch
+function Timeline:putRows(from, count, rows)
+	local by = rows.n - count
+	local after = self.n - (from + count - 1)
+	if by ~= 0 then
+		if rows.names then error("TASpectrum: putRows with some columns can't move frames", 2) end
+		reserve(self, self.n + by, self.n)
+	end
+	for _, col in ipairs(self.order) do
+		local b, list = rows.bufs[col.name], rows.lists[col.name]
+		if b then
+			if by ~= 0 then buffer.copy(col.buf, (from - 1 + rows.n) * col.stride, col.buf, (from - 1 + count) * col.stride, after * col.stride) end
+			buffer.copy(col.buf, (from - 1) * col.stride, b, 0, rows.n * col.stride)
+		elseif list then
+			if by ~= 0 then
+				local new = {}
+				for i, v in pairs(col.list) do
+					if i < from then new[i] = v elseif i >= from + count then new[i + by] = v end
+				end
+				col.list = new
+			end
+			for i = 1, rows.n do col.list[from + i - 1] = list[i] end
+		end
+	end
+	self.n = self.n + by
+	if self.n > self.used then self.used = self.n end
+end
+
+-- TotalTime from frame `from` on, summed again
+function Timeline:retime(from)
+	local total = from > 1 and self:get("TotalTime", from - 1, 1) or 0
+	for i = from, self.n do
+		total = Util.round(total + self:get("FrameTime", i, 1), 1000000)
+		self:set("TotalTime", i, 1, total)
+	end
+end
+
+-- frames were changed in place
+function Timeline:touch() bump(self, false) end
+
+-- ------------------------------------------------------------------------------------------------ loading
+-- a timeline with the same columns (and V2 descriptions), no frames, an empty meta
+function Timeline.newLike(tl)
+	local out = Timeline.new()
+	for _, col in ipairs(tl.order) do
+		if col.name ~= "_filled" then out:addColumn(col.name, col.kind, col.width, col.v2) end
+	end
+	return out
 end
 
 -- n frames, all filled: numbers 0, lists empty (a file's frames are written in after this)

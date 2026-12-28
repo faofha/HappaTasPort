@@ -26,8 +26,6 @@ end
 section("the tabs")
 eq(cp.tabs.more and cp.tabs.more.label.Text, "MORE", "a MORE tab")
 eq(cp.tabs.about, nil, "no ABOUT tab")
-eq(cp.hosted.help, nil, "HELP is no hosted window")
-eq(cp.hosted.more, nil, "nor is MORE")
 
 section("HELP: Tasability sections")
 UIH.click(cp.tabs.help.gui)

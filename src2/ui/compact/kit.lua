@@ -85,6 +85,16 @@ function CK.section(ctx, parent, title)
 	return self
 end
 
+-- a section made by CK.section that its owner sizes and fills by place (no automatic size, no list layout)
+function CK.fixed(sec)
+	sec.gui.AutomaticSize = Enum.AutomaticSize.None
+	sec.body.AutomaticSize = Enum.AutomaticSize.None
+	sec.body.Size = UDim2.new(1, 0, 1, -22)
+	for _, ch in ipairs(sec.body:GetChildren()) do
+		if ch:IsA("UIListLayout") or ch:IsA("UIPadding") then ch:Destroy() end
+	end
+end
+
 -- a chip: a small boxed label, or a button with opts.button (opts.onClick); { gui, label, set(text) }
 function CK.chip(ctx, parent, text, opts)
 	opts = opts or {}
@@ -124,7 +134,6 @@ function CK.chip(ctx, parent, text, opts)
 			onHover = function(on) self.hover = on; repaint() end,
 			onRelease = function(_, clicked)
 				if not clicked then return end
-				K.sound(self, "click")
 				if opts.onClick then opts.onClick() end
 			end })
 	end
@@ -172,7 +181,6 @@ function CK.tab(ctx, parent, text, onClick)
 		onHover = function(on) self.hover = on; paint(ctx.theme) end,
 		onRelease = function(_, clicked)
 			if not clicked then return end
-			K.sound(self, "click")
 			if onClick then onClick() end
 		end })
 	return self

@@ -37,14 +37,17 @@ eq(aw:creditsText(), table.concat(CREDITS, "\n"), "the credits, word for word")
 local log = aw.logAll()
 local UL = __T3("ui/updatelog").ENTRIES
 check(log:find(UL[1].heading, 1, true) == 1, "the log starts with the newest version")
-for _, item in ipairs(UL[1].bullets) do check(log:find(item, 1, true) ~= nil, "log: " .. item) end
+for _, b in ipairs(UL[1].bullets) do
+	local item = type(b) == "table" and b.title or b
+	check(log:find(item, 1, true) ~= nil, "log: " .. item)
+end
 for _, sec in ipairs({ aw.credits, aw.log }) do
 	check(sec.gui:FindFirstChildOfClass("UICorner") == nil, sec.title.Text .. ": a square Tasability section")
 end
 check(aw.page:IsA("ScrollingFrame") and aw.page.CanvasSize.Y.Offset > 0, "the log scrolls as far as its lines")
 
 section("credits and what's new leave Help")
-local topics = HelpText.topics(E)
+local topics = HelpText.topics(E, "Tasability")
 for _, t in ipairs(topics) do
 	check(t.id ~= "credits" and t.id ~= "whatsnew", "not a Help topic: " .. t.id)
 	check(not t.body:find("TestMicrowaveDinner", 1, true), "no credits in " .. t.id)
@@ -58,7 +61,7 @@ for _, t in ipairs(topics) do
 	end
 end
 eq(#long, 0, "no line over 330 characters (" .. table.concat(long, ", ") .. ")")
-check(#topics <= 20, "at most 20 sections (" .. #topics .. ")")
+check(#topics <= 22, "at most 22 sections (" .. #topics .. ")")
 local start
 for _, t in ipairs(topics) do if t.id == "start" then start = t end end
 check(start ~= nil and start.body:find("1. Press [2] for Create", 1, true) ~= nil, "Getting started: numbered steps, the keys bound now")
@@ -86,7 +89,7 @@ end
 eq(c.byPath["MainMenu.MoreFrame.List.0ModelN"].Text, HelpText.PORT, "the More page's title line")
 local helpTitles = {}
 for _, r in ipairs(c.helpRows) do helpTitles[#helpTitles + 1] = r.button.N.Text end
-eq(#c.helpRows, #topics, "HappaTAS's Help: a row per Help topic")
+eq(#c.helpRows, #HelpText.topics(E, "HappaTAS"), "HappaTAS's Help: a row per Help topic")
 for _, title in ipairs(helpTitles) do check(title ~= "Credits" and title ~= "What's new", "TASpectrum Help row: " .. title) end
 E.settings:set("interface", "Tasability")
 M.steps(2)

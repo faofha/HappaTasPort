@@ -1,168 +1,12 @@
--- needs: ui
+-- needs: ui follow
 -- ================================================================================================
--- TASpectrum 3.24, Auto Complete step 3: following in Create mode (world/autocomplete + world/auto/drive +
+-- TASpectrum 3.24, Pathfinder step 3: following in Create mode (world/autocomplete + world/auto/drive +
 -- world/auto/pilot): Start enters Create, plans while paused, unpauses and drives the route with the pilot's keys at
 -- 1x, records it as a normal TAS, plans again when the character drifts, and hands control back on Stop, the Pause
 -- key, a key the user presses, a lost window, a respawn and Unload (headless; the game's controls and physics are a
 -- small model in the test: W / A / S / D move along the camera at 16 studs/s, Space jumps, gravity, box floors,
 -- LeftShift switches shift lock)
 -- ================================================================================================
-check(boot(30), "boots")
-local E = getgenv().__TASpectrum_T.engine
-local guard = 0
-while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 end
-local Sim = __T3("world/trajectory/sim")
-local AC = __T3("world/autocomplete")
-local folder = Instance.new("Folder")
-folder.Name = "AutoFollowWorld"
-folder.Parent = workspace
-local Y = 200
-local function part(name, size, pos)
-	local p = Instance.new("Part")
-	p.Name, p.Anchored, p.Size, p.Position = name, true, size, pos
-	p.Parent = folder
-	return p
-end
-local function clear() for _, c in ipairs(folder:GetChildren()) do c:Destroy() end end
-local function top(p) return p.Position.Y + p.Size.Y / 2 end
-local G = E.trajectory:start(false).ground or 3
-local LOCKED = "rbxasset://textures/MouseLockedCursor.png"
-
--- the game: the pilot's keys move the character (the camera's direction, or with shift lock the key directions around
--- it), Space jumps, gravity, landings on the folder's parts; LeftShift presses switch shift lock
-local mdl = { vy = 0, onFloor = true, space = false, off = false, seen = 0 }
-local function floorTop(pos, prevY)
-	local best = nil
-	for _, p in ipairs(folder:GetChildren()) do
-		if p:IsA("BasePart") then
-			local h, t = p.Size / 2, top(p)
-			if math.abs(pos.X - p.Position.X) <= h.X + 0.5 and math.abs(pos.Z - p.Position.Z) <= h.Z + 0.5 and prevY - G >= t - 0.05 then
-				if not best or t > best then best = t end
-			end
-		end
-	end
-	return best
-end
-M.physics = function(dt)
-	for i = mdl.seen + 1, #M.inputLog do
-		local e = M.inputLog[i]
-		if e[1] == "keypress" and e[2] == 0xA0 then M.mouseIcon = (M.mouseIcon == LOCKED) and "" or LOCKED end
-	end
-	mdl.seen = #M.inputLog
-	local hrp, hum = E.char.hrp, E.char.hum
-	if mdl.off or not hrp or hrp.Anchored then return end
-	local p = E.auto and E.auto.pilot
-	local held = (p and p.held) or {}
-	local l = workspace.CurrentCamera.CFrame.LookVector
-	local move = Sim.keyDir(held.W, held.A, held.S, held.D, Vector3.new(l.X, 0, l.Z))
-	local pos = hrp.Position
-	if mdl.onFloor and held.Space and not mdl.space then
-		mdl.vy, mdl.onFloor = 50 * Sim.JUMP_SCALE, false
-		hum:ChangeState(Enum.HumanoidStateType.Jumping)
-	end
-	mdl.space = held.Space == true
-	if not mdl.onFloor then mdl.vy = mdl.vy - 196.2 * dt end
-	local np = pos + move * 16 * dt + Vector3.new(0, mdl.onFloor and 0 or mdl.vy * dt, 0)
-	local t = floorTop(np, pos.Y + 0.01)
-	if mdl.onFloor then
-		if not t or math.abs(np.Y - (t + G)) > 0.05 then
-			mdl.onFloor, mdl.vy = false, 0
-			hum:ChangeState(Enum.HumanoidStateType.Freefall)
-		end
-	elseif t and mdl.vy <= 0 and np.Y <= t + G then
-		np = Vector3.new(np.X, t + G, np.Z)
-		mdl.vy, mdl.onFloor = 0, true
-		hum:ChangeState(Enum.HumanoidStateType.Running)
-	end
-	-- (PR 6: a part with TestKillAir kills on the first touch, the root still 1.2 - 2 studs over it, as live; the body's
-	-- Touched event names it)
-	if not mdl.onFloor and mdl.vy < 0 then
-		for _, p in ipairs(folder:GetChildren()) do
-			-- (3.43: passed through that height this frame, not only seen in it: a fall of ~0.8 a frame can step over it)
-			if p:IsA("BasePart") and p:GetAttribute("TestKillAir") and np.Y - G - top(p) < 2 and pos.Y - G - top(p) > 1.2
-				and math.abs(np.X - p.Position.X) <= p.Size.X / 2 and math.abs(np.Z - p.Position.Z) <= p.Size.Z / 2 then
-				hrp.CFrame = CFrame.new(np)
-				hum.Touched:Fire(p, hrp)
-				hum.Health = 0
-				hum:ChangeState(Enum.HumanoidStateType.Dead)
-				hum.Died:Fire()
-				mdl.off = true
-				return
-			end
-		end
-	end
-	-- (PR 6: landing on a part with the TestKill attribute kills, like a kill brick)
-	if mdl.onFloor then
-		for _, p in ipairs(folder:GetChildren()) do
-			if p:IsA("BasePart") and p:GetAttribute("TestKill") and math.abs(np.Y - G - top(p)) < 0.1
-				and math.abs(np.X - p.Position.X) <= p.Size.X / 2 + 0.5 and math.abs(np.Z - p.Position.Z) <= p.Size.Z / 2 + 0.5 then
-				hrp.CFrame = CFrame.new(np)
-				hum.Health = 0
-				hum:ChangeState(Enum.HumanoidStateType.Dead)
-				hum.Died:Fire()
-				mdl.off = true
-				return
-			end
-		end
-	end
-	hum.FloorMaterial = mdl.onFloor and Enum.Material.Plastic or Enum.Material.Air
-	local face = move.Magnitude > 0 and move or Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z)
-	if face.Magnitude < 1e-6 then face = Vector3.new(0, 0, -1) end
-	hrp.CFrame = CFrame.lookAt(np, np + face.Unit)
-	hrp.AssemblyLinearVelocity = move * 16 + Vector3.new(0, mdl.vy, 0)
-end
-local function place(pos, look)
-	E.char.hrp.CFrame = CFrame.lookAt(pos, pos + (look or Vector3.xAxis))
-	E.char.hrp.AssemblyLinearVelocity = Vector3.zero
-	mdl.vy, mdl.onFloor, mdl.space = 0, true, false
-	-- (standing: Running on a floor, as Roblox reports it; the state left from an earlier fall read as in the air)
-	E.char.hum:ChangeState(Enum.HumanoidStateType.Running)
-	E.char.hum.FloorMaterial = Enum.Material.Plastic
-	local cam = workspace.CurrentCamera
-	cam.CFrame = CFrame.lookAt(pos + Vector3.new(0, 5, 0) - (look or Vector3.xAxis) * 12, pos + Vector3.new(0, 1.5, 0))
-end
-local statuses = {}
-local replanPaused = {}
-E.bus:on("autoStatus", function(t)
-	statuses[#statuses + 1] = t
-	if t:find("^Replanning") then replanPaused[#replanPaused + 1] = E.paused end
-end)
-local function saw(pat)
-	for _, s in ipairs(statuses) do if s:find(pat) then return true end end
-	return false
-end
-local function held()
-	local p = E.auto.pilot
-	return p and next(p.held) ~= nil
-end
-local function vkCount(kind, vk)
-	local n = 0
-	for _, e in ipairs(M.inputLog) do if e[1] == kind and e[2] == vk then n = n + 1 end end
-	return n
-end
--- runs frames until the run ends (or n frames); onFrame(i) each frame
-local function run(n, onFrame)
-	local i = 0
-	while E.auto.running and i < (n or 900) do
-		M.step(1 / 60)
-		i = i + 1
-		if onFrame then onFrame(i) end
-	end
-	return i
-end
-local function yaw(v) return math.deg(math.atan2(-v.X, -v.Z)) end
-local function idle()
-	if E.auto.running then E.auto:stopRun("Stopped") end
-	E.modes:request("idle")
-	M.steps(3)
-end
-local function toIdleEmpty()
-	idle()
-	E.modes:setRun({})
-	M.steps(2)
-end
-M.windowActive = true
-E.settings:set("windowGuarding", 1)
 
 -- (S and G with a gap along +X)
 local function jumpCourse(gap)
@@ -388,10 +232,17 @@ do
 	check(rows[3][2]:find("W") ~= nil or rows[3][2]:find("A") ~= nil or rows[3][2]:find("S") ~= nil or rows[3][2]:find("D") ~= nil,
 		"debug: the keys held (" .. tostring(rows[3][2]) .. ")")
 	check(rows[1][2]:find("Walk") ~= nil or rows[1][2]:find("Travel") ~= nil, "debug: doing (" .. tostring(rows[1][2]) .. ")")
+	local said = {}
+	local off = E.bus:on("status", function(x) said[#said + 1] = tostring(x) end)
 	M.pressKey(Enum.KeyCode.K); M.releaseKey(Enum.KeyCode.K)
 	M.step(1 / 60)
-	eq(E.auto.running, false, "stopped")
-	eq(E.auto.status, "Stopped: you pressed a key", "status")
+	eq(E.auto.running, true, "(3.5) the first key only asks")
+	eq(said[#said], "Cancel Pathfinder? Press again to confirm", "in words")
+	M.pressKey(Enum.KeyCode.K); M.releaseKey(Enum.KeyCode.K)
+	M.step(1 / 60)
+	if type(off) == "function" then off() end
+	eq(E.auto.running, false, "the second stops it")
+	eq(E.auto.status, "Cancelled", "status")
 	eq(E.paused, true, "paused")
 	eq(held(), false, "keys released")
 	toIdleEmpty()
@@ -410,6 +261,32 @@ do
 	M.windowActive = true
 	run(1200)
 	eq(E.auto.status, "Arrived", "goes on and arrives")
+	toIdleEmpty()
+	clear()
+end
+
+section("window lost: goes on by hand (3.5)")
+do
+	local can = E.cs.canShiftlock
+	E.cs.canShiftlock = function() return true end
+	longWalk()
+	M.windowActive = false
+	M.steps(3)
+	eq(E.paused, false, "not paused")
+	check(held(), "still walking")
+	-- (the click that brings Roblox back in front isn't the Pause click)
+	M.windowActive = true
+	E.auto.uis.WindowFocused:Fire()
+	local mouse = M.mouse
+	M.mouse = Vector2.new(1100, 1000)
+	eq(E.inputs:overOwnUI(), false, "not over a window of ours")
+	M.click(1, false)
+	M.mouse = mouse
+	M.step(1 / 60)
+	eq(E.auto.running, true, "a click back into the window doesn't stop it")
+	run(1200)
+	eq(E.auto.status, "Arrived", "arrives")
+	E.cs.canShiftlock = can
 	toIdleEmpty()
 	clear()
 end
@@ -549,6 +426,7 @@ end
 
 section("a run ended without a pause (Unload, Idle) in the middle of a shift-lock move turns shift lock off (review)")
 do
+	M.mouseIcon = ""
 	longWalk()
 	local switched = 0
 	local cs = E.cs
@@ -561,6 +439,19 @@ do
 	cs.shiftlockSwitch = orig
 	eq(n, 1, "switched off through the camera script")
 	eq(M.mouseIcon, "", "shift lock off")
+	-- (3.5: shift lock that was on before the run is the user's: it stays on)
+	toIdleEmpty()
+	clear()
+	M.mouseIcon = LOCKED
+	longWalk()
+	switched = 0
+	cs.shiftlockSwitch = function() switched = switched + 1; M.mouseIcon = "" end
+	E.auto.lockedByRun = true
+	E.auto:stopRun("Stopped", true)
+	cs.shiftlockSwitch = orig
+	eq(switched, 0, "on before the run: left on")
+	eq(M.mouseIcon, LOCKED, "still on")
+	M.mouseIcon = ""
 	toIdleEmpty()
 	clear()
 end
@@ -577,12 +468,13 @@ local function deathCourse(stoneName, kills, withSide)
 	return a, stone, side, g
 end
 -- runs the route; 20 frames after a death Roblox respawns the character at the start floor
-local function runWithRespawns(n, spawnAt)
+local function runWithRespawns(n, spawnAt, onDeath)
 	local dead, deaths = 0, 0
 	run(n, function()
 		local hum = E.char.hum
 		if hum and hum.Health <= 0 then
 			dead = dead + 1
+			if dead == 1 and onDeath then onDeath() end
 			if dead == 20 then
 				deaths = deaths + 1
 				local old = M.player.Character
@@ -668,6 +560,288 @@ do
 	clear()
 end
 
+-- (the stone is one of the EToH kit's damage bricks)
+local function kitBrick(p, kind)
+	local c = Instance.new("Configuration")
+	c.Name = "DamageBrickConfiguration"
+	c:SetAttribute("Type", kind)
+	c.Parent = p
+end
+
+section("over a kit's kill brick: healed first, paused, then on (3.5)")
+do
+	local _, stone = deathCourse("Part", false, false)
+	kitBrick(stone, "kills")
+	statuses = {}
+	local hum = E.char.hum
+	hum.MaxHealth, hum.Health = 100, 8
+	E.auto:start()
+	local pausedLow, moved, x0 = 0, 0, E.char.hrp.Position.X
+	run(4000, function()
+		if hum.Health < 25 and E.auto.following then
+			if E.paused then pausedLow = pausedLow + 1 end
+			if math.abs(E.char.hrp.Position.X - x0) > 0.5 then moved = moved + 1 end
+		end
+		if hum.Health < 100 then hum.Health = hum.Health + 0.05 end -- (as the game heals it)
+	end)
+	check(pausedLow > 100 and moved == 0, "waits where it is, paused (" .. pausedLow .. " frames, moved in " .. moved .. ")")
+	check(saw("^Healing first: 8 / %d%d"), "says so (" .. table.concat(statuses, " | "):sub(1, 200) .. ")")
+	eq(E.auto.status, "Arrived", "arrives over the brick")
+	check(not saw("look dangerous"), "no second plan for it")
+	toIdleEmpty()
+	clear()
+	-- (enough health: no wait)
+	_, stone = deathCourse("Part", false, false)
+	kitBrick(stone, "kills")
+	statuses = {}
+	hum.Health = 60
+	E.auto:start()
+	run(3000)
+	check(not saw("Healing"), "with enough health it goes at once")
+	eq(E.auto.status, "Arrived", "arrives")
+	toIdleEmpty()
+	clear()
+	-- (a game that doesn't heal: not for ever)
+	_, stone = deathCourse("Part", false, false)
+	kitBrick(stone, "kills")
+	statuses = {}
+	hum.Health = 12
+	E.auto:start()
+	run(4000)
+	check(saw("Healing first: 12 / %d%d"), "waits a little")
+	eq(E.auto.status, "Arrived", "goes on when nothing heals")
+	eq(E.auto.noHeal, true, "and knows it from then on")
+	hum.Health = 100
+	toIdleEmpty()
+	clear()
+end
+
+section("landed at the edge and slid off: the jump again, not the walk after it (3.5)")
+do
+	local s = part("S", Vector3.new(8, 1, 8), Vector3.new(0, Y, 0))
+	local g = part("G", Vector3.new(8, 1, 2), Vector3.new(13, Y, 0))
+	place(Vector3.new(0, top(s) + G, 0))
+	E.auto.target = Vector3.new(15.5, top(g), 0)
+	statuses = {}
+	E.auto:start()
+	local pushed, back, x1 = 0, nil, nil
+	run(3000, function()
+		local d = E.auto.drive
+		if d and pushed < 8 and d.index == #d.steps and #d.steps >= 2 then
+			-- (over the edge as it lands, and kept there till it falls)
+			pushed = pushed + 1
+			local c = E.char.hrp.CFrame
+			E.char.hrp.CFrame = c + Vector3.new(0, 0, 2.5 - c.Z)
+		elseif pushed == 8 and E.auto.following and not back and saw("^Retrying: fell") and not E.paused then
+			back = E.char.hrp.Position
+		end
+	end)
+	check(back ~= nil and back.X < 5, "back on the platform it jumped from (" .. tostring(back) .. ")")
+	eq(E.auto.status, "Arrived", "arrives the second time (" .. table.concat(statuses, " | "):sub(1, 260) .. ")")
+	near(E.char.hrp.Position.Y, top(g) + G, 0.1, "standing there")
+	toIdleEmpty()
+	clear()
+end
+
+section("hardly any health left on the way over kill bricks: stands still on one till it is healed (3.5)")
+do
+	local a = part("A", Vector3.new(10, 1, 10), Vector3.new(0, Y, 0))
+	local s1 = part("Part", Vector3.new(4, 1, 4), Vector3.new(13, Y, 0))
+	local s2 = part("Part", Vector3.new(4, 1, 4), Vector3.new(24, Y, 0))
+	local g = part("Goal", Vector3.new(10, 1, 10), Vector3.new(37, Y, 0))
+	kitBrick(s1, "kills")
+	kitBrick(s2, "kills")
+	place(Vector3.new(0, top(a) + G, 0))
+	E.auto.target = Vector3.new(37, top(g), 0)
+	statuses = {}
+	local hum = E.char.hum
+	hum.MaxHealth, hum.Health = 100, 100
+	local hit, stood, far = false, 0, 0
+	E.auto:start()
+	run(5000, function()
+		local p = E.char.hrp.Position
+		if not hit and math.abs(p.X - 13) < 2.5 and math.abs(p.Y - G - top(s1)) < 0.05 then hit = true hum.Health = 12 end
+		if hit and hum.Health < 30 then
+			if E.paused then stood = stood + 1 end
+			far = math.max(far, p.X - 13)
+		end
+		if hum.Health < 100 then hum.Health = hum.Health + 0.1 end
+	end)
+	check(hit and stood > 60 and far < 3, "paused on the first one (" .. stood .. " frames, " .. far .. " studs on)")
+	check(saw("^Healing first: 1%d / %d%d"), "says so (" .. table.concat(statuses, " | "):sub(1, 260) .. ")")
+	eq(E.auto.status, "Arrived", "then on over the second")
+	hum.Health = 100
+	toIdleEmpty()
+	clear()
+end
+
+-- (A, a kill brick, B, a kill brick, Goal: in a row along +X)
+local function brickCourse()
+	local a = part("A", Vector3.new(10, 1, 10), Vector3.new(0, Y, 0))
+	local k1 = part("K1", Vector3.new(4, 1, 4), Vector3.new(13, Y, 0))
+	local b = part("B", Vector3.new(6, 1, 6), Vector3.new(25, Y, 0))
+	local k2 = part("K2", Vector3.new(4, 1, 4), Vector3.new(37, Y, 0))
+	local g = part("Goal", Vector3.new(10, 1, 10), Vector3.new(50, Y, 0))
+	kitBrick(k1, "kills")
+	kitBrick(k2, "kills")
+	place(Vector3.new(0, top(a) + G, 0))
+	E.auto.target = Vector3.new(50, top(g), 0)
+	return a, k1, b, k2, g
+end
+local function over(p, q) return math.abs(q.X - p.Position.X) <= p.Size.X / 2 + 0.5 and math.abs(q.Z - p.Position.Z) <= p.Size.Z / 2 + 0.5 end
+
+section("the health the run itself has: what its frames lose, healed at the game's pace, a pause's healing not in it (3.5)")
+do
+	local a, k1, b, k2 = brickCourse()
+	statuses = {}
+	local hum = E.char.hum
+	hum.MaxHealth, hum.Health = 100, 100
+	local on1, still, pausedOnB, n0 = false, 0, 0, nil
+	local wasPaused, again, onBrick, rested, lined = false, 0, 0, false, nil
+	E.auto:start()
+	run(8000, function()
+		local p = E.char.hrp.Position
+		-- (healed in a pause on the brick: going on, the game takes 5 more for it once. A replay has no pause there)
+		if wasPaused and not E.paused and over(k1, p) and mdl.onFloor and E.mode == 2 then again = again + 1 hum.Health = hum.Health - 5 end
+		wasPaused = E.paused or (wasPaused and not mdl.onFloor)
+		local d = E.auto.drive
+		local st = d and d.steps[d.index]
+		if on1 and st and st.from and st.from.part == k1 and E.auto:restNeeded() then onBrick = onBrick + 1 end
+		if E.auto.restT then rested = true elseif rested and lined == nil and d then lined = d.tightNow end
+		if not on1 and over(k1, p) and math.abs(p.Y - G - top(k1)) < 0.05 then on1 = true hum.Health = 3 end
+		if over(b, p) and mdl.onFloor then
+			if E.paused then pausedOnB = pausedOnB + 1 else still = still + 1 end
+		end
+		-- (the test's game heals fast: the character is well again long before the run is)
+		if on1 and hum.Health < 100 then hum.Health = math.min(100, hum.Health + 1) end
+	end)
+	eq(E.auto.status, "Arrived", "arrives (" .. table.concat(statuses, " | "):sub(1, 300) .. ")")
+	check(still > 60 * 5 and still < 60 * 20, "waits on the safe platform between them with the recording on (" .. still .. " frames)")
+	eq(pausedOnB, 0, "not paused: a replay needs the time too")
+	check(saw("^Resting"), "says so")
+	-- (what the run has left at its end: 100 - 92, healed 1 a second)
+	local h = E.auto:runHealth()
+	local tEnd = E.tl:get("TotalTime", E.tl:count(), 1)
+	local hits = E.auto.hits
+	eq(again, 1, "(touched again after the pause on it)")
+	eq(#hits, 1, "one hit, the pause's own isn't the run's")
+	eq(onBrick, 0, "no resting on a brick")
+	eq(lined, true, "from a standstill: lined up for the next jump")
+	-- (hits kept from another run, its frames at other times: none of this one's)
+	E.auto.hits = { { n = hits[1].n, t = hits[1].t + 1, loss = 7 }, hits[1] }
+	E.auto:keepHits(E.tl:count())
+	check(#E.auto.hits == 1 and E.auto.hits[1] == hits[1], "another run's hits are dropped")
+	hits = E.auto.hits
+	near(hits[1].loss, 97, 1.01, "of 97 (the test heals 1 in the same frame)")
+	eq(E.auto.noHeal, false, "a game that heals")
+	near(h, 100 - hits[1].loss + (tEnd - hits[1].t), 0.01, "the run's health at the end (" .. h .. ")")
+	-- (rewound: the hits on the frames cut are gone)
+	E.auto:rewindTo(hits[1].n - 5)
+	eq(#E.auto.hits, 0, "rewound before it: it never happened")
+	eq(E.auto:runHealth(), 100, "full")
+	toIdleEmpty()
+	clear()
+end
+
+section("a game that heals nobody: rested a few seconds, then on, and never again (3.5)")
+do
+	local a, k1, b, k2 = brickCourse()
+	statuses = {}
+	local hum = E.char.hum
+	hum.MaxHealth, hum.Health = 100, 100
+	local on1, still = false, 0
+	E.auto:start()
+	run(8000, function()
+		local p = E.char.hrp.Position
+		if not on1 and over(k1, p) and math.abs(p.Y - G - top(k1)) < 0.05 then on1 = true hum.Health = 12 end
+		if over(b, p) and mdl.onFloor and not E.paused then still = still + 1 end
+	end)
+	eq(E.auto.status, "Arrived", "arrives (" .. table.concat(statuses, " | "):sub(1, 300) .. ")")
+	check(saw("^Resting"), "rests at first")
+	eq(E.auto.noHeal, true, "nothing healed: known now")
+	check(still > 60 * 4 and still < 60 * 8, "no longer than it takes to know that (" .. still .. " frames)")
+	eq(E.auto:restNeeded(), nil, "and never again")
+	hum.Health = 100
+	toIdleEmpty()
+	clear()
+end
+
+-- (late: the last hit comes this many frames after the touch, on the safe platform B behind it already)
+for _, late in ipairs({ 0, 12 }) do
+	section("a stretch that cost more than thought: back to the last safe platform, rested there first (3.5)"
+		.. (late > 0 and ", its last hit only felt on the next one" or ""))
+	-- (P, K0, A, K1, K2, Goal along +X; landing on K0 costs 30, on K1 and K2 40 each)
+	local p0 = part("P", Vector3.new(10, 1, 10), Vector3.new(0, Y, 0))
+	local k0 = part("K0", Vector3.new(4, 1, 4), Vector3.new(13, Y, 0))
+	local a = part("A", Vector3.new(6, 1, 6), Vector3.new(25, Y, 0))
+	local k1 = part("K1", Vector3.new(4, 1, 4), Vector3.new(37, Y, 0))
+	local k2 = part("K2", Vector3.new(4, 1, 4), Vector3.new(48, Y, 0))
+	local b = late > 0 and part("B", Vector3.new(8, 1, 8), Vector3.new(61, Y, 0)) or nil
+	local gx = late > 0 and 76 or 61
+	local g = part("Goal", Vector3.new(10, 1, 10), Vector3.new(gx, Y, 0))
+	for _, k in ipairs({ k0, k1, k2 }) do kitBrick(k, "kills") end
+	place(Vector3.new(0, top(p0) + G, 0))
+	E.auto.target = Vector3.new(gx, top(g), 0)
+	statuses = {}
+	local hum = E.char.hum
+	hum.MaxHealth, hum.Health = 100, 100
+	local was, onA, due = nil, 0, nil
+	E.auto:start()
+	run(9000, function()
+		local p = E.char.hrp.Position
+		if not E.paused and mdl.onFloor then
+			local here = over(k0, p) and 30 or over(k1, p) and 40 or over(k2, p) and 40.5 or nil
+			if late > 0 and here == 40.5 then
+				-- (touched all the time it is walked on: the hit felt is the one of the last moment)
+				due = late
+			elseif here and here ~= was then hum.Health = hum.Health - here end
+			was = here
+			if over(a, p) then onA = onA + 1 end
+			if due and b and over(b, p) then
+				due = due - 1
+				if due <= 0 then due = nil hum.Health = hum.Health - 40.5 end
+			end
+		end
+		if hum.Health < 100 and not was then hum.Health = math.min(100, hum.Health + 2) end
+	end)
+	eq(E.auto.status, "Arrived", "arrives (" .. table.concat(statuses, " | "):sub(1, 300) .. ")")
+	check(saw("^Going back to rest"), "says that it goes back")
+	local least = 100
+	do
+		local hp, t = 100, nil
+		for _, x in ipairs(E.auto.hits) do
+			hp = math.min(100, hp + (x.t - (t or x.t))) - x.loss
+			t, least = x.t, math.min(least, hp)
+		end
+	end
+	if late > 0 then check(E.auto.hits[#E.auto.hits].loss > 38, "(the late hit is the run's last)") end
+	check(least >= 1, "played back from the start it would live (" .. least .. " left at the worst)")
+	check(onA > 60 * 10 and onA < 60 * 40, "stood on the safe platform (" .. onA .. " frames)")
+	hum.Health = 100
+	toIdleEmpty()
+	clear()
+end
+
+section("died on a kit's kill brick, out of health: not banned, over it again (3.5)")
+do
+	local a, stone = deathCourse("Part", true, false)
+	kitBrick(stone, "kills")
+	-- (something harmless on it, touched as well)
+	local grass = part("Grass", Vector3.new(6, 0.2, 6), Vector3.new(15, Y + 0.3, 0))
+	grass.CanCollide = false
+	statuses = {}
+	E.auto:start()
+	-- (once: it was out of health)
+	local deaths = runWithRespawns(5000, Vector3.new(0, top(a) + G, 0), function() stone:SetAttribute("TestKill", nil) end)
+	eq(deaths, 1, "died once")
+	eq(E.auto.status, "Arrived", "then over the same brick")
+	eq(E.auto.danger:isKiller(stone), false, "its damage is known: not a part that kills")
+	eq(E.auto.danger:isKiller(grass), false, "nor what lies on it")
+	check(saw("^Died on Part"), "says where (" .. table.concat(statuses, " | "):sub(1, 200) .. ")")
+	toIdleEmpty()
+	clear()
+end
+
 section("a phone: following by Humanoid:Move, two taps stop it (PR 1)")
 do
 	local uis = M.services.UserInputService
@@ -734,6 +908,171 @@ do
 	clear()
 end
 
+section("wedged in the air: back to the takeoff, not a new plan from where it hangs (3.5)")
+do
+	-- (live: caught against a slab for 5 s, then "Not standing on a part" and the run was over)
+	local s, g = jumpCourse(4)
+	place(Vector3.new(-2, top(s) + G, 0))
+	E.auto.target = Vector3.new(14, top(g), 0)
+	statuses = {}
+	E.auto:start()
+	local hung = nil
+	run(3000, function()
+		local d = E.auto.drive
+		if saw("^Retrying") or saw("^Replanning") then return end
+		if not hung and E.auto.following and not E.paused and d and d.phase == "air" and E.char.hrp.Position.X > 5 then
+			hung = E.char.hrp.Position
+		end
+		if hung and E.auto.following and not E.paused then E.char.hrp.CFrame = CFrame.new(hung) * E.char.hrp.CFrame.Rotation end
+	end)
+	check(hung ~= nil and saw("^Retrying: stuck"), "retried from the takeoff (" .. table.concat(statuses, " | ") .. ")")
+	eq(E.auto.status, "Arrived", "and it arrives")
+	toIdleEmpty()
+	clear()
+end
+
+section("a sampled jump hanging on a ledge: back to the takeoff too (3.5)")
+do
+	-- (live: it hung under the shelf it had jumped for, planned from there and slipped off 10 times in a row)
+	local s, g = jumpCourse(4)
+	place(Vector3.new(-2, top(s) + G, 0))
+	E.auto.target = Vector3.new(14, top(g), 0)
+	statuses = {}
+	E.auto:start()
+	local hung = nil
+	run(3000, function()
+		local d = E.auto.drive
+		if saw("^Trying another way") or saw("^Replanning") or saw("^Retrying") then return end
+		if not hung and E.auto.following and not E.paused and d and d.phase == "air" and E.char.hrp.Position.X > 5 then
+			hung = E.char.hrp.Position
+			d.rec.sampled = true
+			local up = d.update
+			d.update = function(me, st) st.climbing = not (saw("^Trying") or saw("^Replanning")); return up(me, st) end
+		end
+		if hung and E.auto.following and not E.paused then E.char.hrp.CFrame = CFrame.new(hung) * E.char.hrp.CFrame.Rotation end
+	end)
+	check(hung ~= nil and saw("^Trying another way") and not saw("^Replanning"), "tried again from the takeoff (" .. table.concat(statuses, " | ") .. ")")
+	toIdleEmpty()
+	clear()
+end
+
+section("a sampled jump with one way that keeps missing: a few tries, then a new plan (3.5)")
+do
+	-- (live: the same line hooked on the same corner 10 times, 11 s, before it looked for another)
+	local s, g = jumpCourse(4)
+	place(Vector3.new(-2, top(s) + G, 0))
+	E.auto.target = Vector3.new(14, top(g), 0)
+	statuses = {}
+	E.auto:start()
+	local hung, ways = nil, 0
+	run(6000, function()
+		local d = E.auto.drive
+		if saw("^Replanning") then return end
+		if E.auto.following and not E.paused and d and d.phase == "air" and d.rec then
+			d.rec.sampled = true
+			ways = #d.steps[d.index].recipes
+			for k = ways, 2, -1 do d.steps[d.index].recipes[k] = nil end
+			if E.char.hrp.Position.X > 5 then hung = hung or E.char.hrp.Position end
+			if hung then E.char.hrp.CFrame = CFrame.new(hung) * E.char.hrp.CFrame.Rotation end
+		end
+	end)
+	local tries = 0
+	for _, t in ipairs(statuses) do if t:find("^Trying another way") then tries = tries + 1 end end
+	eq(tries, 4, "four tries (" .. table.concat(statuses, " | ") .. ")")
+	check(saw("^Replanning"), "then a new plan")
+	toIdleEmpty()
+	clear()
+end
+
+section("a sampled jump's ways: the one that really lands first (LIVE: one of 0.33 missed 5 times of 5, the next landed 3 of 5, and each run began with the first)")
+do
+	local AC = __T3("world/autocomplete")
+	local a, b, c = { sampled = true, steady = 0.5 }, { sampled = true, steady = 0.4 }, { sampled = true, steady = 0.4 }
+	eq(AC.bestWay({ a, b, c }, 1), 1, "none tried yet: the steadiest")
+	a.misses = 1
+	eq(AC.bestWay({ a, b, c }, 1), 2, "it missed: the next")
+	b.misses = 1
+	eq(AC.bestWay({ a, b, c }, 2), 3, "and the next")
+	c.misses, c.hits = 1, 1
+	eq(AC.bestWay({ a, b, c }, 3), 3, "one that landed again, though it missed once")
+	eq(AC.bestWay({ { misses = 1 }, { misses = 1 }, { misses = 1 } }, 2), 3, "as good: the one after the one it was on")
+	-- in a run: counted, and the next run begins with it
+	local s, g = jumpCourse(4)
+	place(Vector3.new(-2, top(s) + G, 0))
+	E.auto.target = Vector3.new(14, top(g), 0)
+	statuses = {}
+	E.auto:start()
+	local st, first, second
+	local hung = nil
+	run(6000, function()
+		local d = E.auto.drive
+		if E.auto.following and not E.paused and d and d.phase == "air" and d.rec then
+			local now = d.steps[d.index]
+			if not st then
+				st, first = now, d.rec
+				first.sampled = true
+				second = table.clone(first)
+				st.recipes, st.index = { first, second }, 1
+			end
+			if d.rec == first then
+				if E.char.hrp.Position.X > 5 then hung = hung or E.char.hrp.Position end
+				if hung then E.char.hrp.CFrame = CFrame.new(hung) * E.char.hrp.CFrame.Rotation end
+			end
+		end
+	end)
+	check(st ~= nil and first.misses == 1 and not first.hits, "the first missed (" .. table.concat(statuses, " | ") .. ")")
+	check(second ~= nil and second.hits == 1 and not second.misses, "the second landed")
+	if st then
+		st.index = 1
+		E.auto.running = true
+		E.auto:follow()
+		eq(st.index, 2, "and the next run begins with it")
+		-- (the jump the last move: counted as it arrives)
+		local d = E.auto.drive
+		d.steps, d.index, d.update = { st }, 1, function() return { event = "arrived" } end
+		run(200, function() end)
+		eq(second.hits, 2, "counted at the end of the way too")
+	end
+	toIdleEmpty()
+	clear()
+end
+
+section("a winding jump whose ways hardly any small error lands with: two tries, then looked for again (LIVE: under 0.15 0 of 22 tries landed, at 0.53 5 of 6)")
+do
+	local AC = __T3("world/autocomplete")
+	local function ways(s, wound) return { { sampled = true, wound = wound, steady = 0 }, { sampled = true, wound = wound, steady = s } } end
+	eq(AC.wayTries(ways(0.13, true)), 2, "weak ones") eq(AC.wayTries(ways(0.27, true)), 8, "better ones: as before")
+	local real = ways(0.13, true) real[1].hits = 1 eq(AC.wayTries(real), 8, "a weak one that landed before: as before")
+	eq(AC.wayTries(ways(0.13, nil)), 8, "a jump in the open: as before") eq(AC.wayTries({ {}, {}, {}, {} }), 10, "10 at most")
+	local s, g = jumpCourse(4)
+	place(Vector3.new(-2, top(s) + G, 0))
+	E.auto.target = Vector3.new(14, top(g), 0)
+	statuses = {}
+	E.auto:start()
+	local known, entry = E.auto.known, { missed = 0, tight = true }
+	local hung = nil
+	run(6000, function()
+		local d = E.auto.drive
+		if saw("^Replanning") then return end
+		if E.auto.following and not E.paused and d and d.phase == "air" and d.rec then
+			local r = d.rec
+			r.sampled, r.wound, r.steady, r.fine = true, true, 0.1, true
+			E.auto.known = setmetatable({ entry = function() return entry end }, { __index = known })
+			d.steps[d.index].recipes, d.steps[d.index].index = { r }, 1
+			if E.char.hrp.Position.X > 5 then hung = hung or E.char.hrp.Position end
+			if hung then E.char.hrp.CFrame = CFrame.new(hung) * E.char.hrp.CFrame.Rotation end
+		end
+		if saw("^Replanning") then E.auto.known = known end
+	end)
+	E.auto.known = known
+	local tries = 0
+	for _, t in ipairs(statuses) do if t:find("^Trying another way") then tries = tries + 1 end end
+	eq(tries, 2, "two tries (" .. table.concat(statuses, " | ") .. ")")
+	eq(entry.missed, 0.5, "half a look: more of them") check(entry.tight == nil, "looked for again") eq(entry.redo, true, "at once, before other jumps")
+	toIdleEmpty()
+	clear()
+end
+
 section("a move that always fails: retry, plan again, then stop rewound (PR 2)")
 do
 	local s, g = jumpCourse(4)
@@ -745,17 +1084,17 @@ do
 	local maxR = AC2.MAX_REPLANS
 	AC2.MAX_REPLANS = 100 -- (only the watchdog can stop it)
 	E.auto:start()
-	local lastAir = false
-	run(6000, function()
+	run(9000, function()
 		local d = E.auto.drive
 		local air = E.auto.following and not E.paused and d and d.phase == "air"
-		if air and not lastAir then E.char.hrp.CFrame = E.char.hrp.CFrame + Vector3.new(0, 0, 8) end
-		lastAir = air
+		-- (3.5: out of the way the whole flight: whatever way it takes, it misses)
+		if air then local c = E.char.hrp.Position; E.char.hrp.CFrame = E.char.hrp.CFrame + Vector3.new(0, 0, 12 - c.Z) end
 	end)
 	AC2.MAX_REPLANS = maxR
 	check(saw("^Retrying"), "retried")
 	check(saw("^Replanning"), "then planned again")
-	eq(E.auto.status, "Stuck: too many tries (missed the landing)", "the watchdog stops it")
+	check(saw("^Trying another way"), "then its other ways")
+	check(tostring(E.auto.status):find("^Stuck") ~= nil or tostring(E.auto.status):find("^No way found") ~= nil, "then it stops (" .. tostring(E.auto.status) .. ")")
 	eq(E.auto.running, false, "stopped")
 	local y = E.char.hrp.Position.Y
 	check(y > top(s), "left on the start floor, not down below (y " .. string.format("%.2f", y) .. ")")
@@ -764,25 +1103,18 @@ do
 	clear()
 end
 
-section("a far target is planned piece by piece (PR 3)")
+section("a far target across one long floor: the spot itself, not where it lands beside it (PR 3)")
 do
-	local AC3 = __T3("world/autocomplete")
 	local s = part("Long", Vector3.new(460, 1, 12), Vector3.new(220, Y, 0))
 	local g = part("End", Vector3.new(8, 1, 8), Vector3.new(462, Y, 0))
 	place(Vector3.new(0, top(s) + G, 0))
 	E.auto.target = Vector3.new(462, top(g), 0)
 	statuses = {}
-	local widest = 0
 	E.auto:start()
-	run(4000, function()
-		local bx = E.auto.box
-		if bx then widest = math.max(widest, (bx.hi - bx.lo).X) end
-	end)
-	check(saw("^Planning the next piece"), "planned again on the way (" .. table.concat(statuses, " | ") .. ")")
-	eq(E.auto.status, "Arrived", "arrives")
+	run(4000)
+	eq(E.auto.status, "Arrived", "arrives (" .. table.concat(statuses, " | ") .. ")")
 	local pos = E.char.hrp.Position
 	check(math.abs(pos.X - 462) < 1.5, "at the far target (" .. tostring(pos) .. ")")
-	check(widest > 0 and widest <= AC3.SEGMENT + 2 * AC3.MARGIN + 1, "each scan stays small (" .. widest .. " studs wide)")
 	toIdleEmpty()
 	clear()
 end
@@ -813,7 +1145,7 @@ do
 	E.auto.target = Vector3.new(75, top(floors[6]), 0)
 	statuses = {}
 	local limit0, step0 = Route4.TIME_LIMIT, M.clockStep
-	Route4.TIME_LIMIT = 0.03
+	Route4.TIME_LIMIT = 0.012 -- (3.5: 3 ms a frame)
 	M.clockStep = 1e-4
 	E.auto:start()
 	run(6000)

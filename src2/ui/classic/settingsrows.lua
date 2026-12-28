@@ -6,7 +6,6 @@
 --  everything else. A row shows the store when it is built and follows its change events; a value the store
 --  refuses shows the old one again. Nothing here keeps a copy of a setting.
 -- ================================================================================================
-local Env = import("platform/env")
 local Settings = import("engine/settings")
 local ClassicTree = import("ui/classic/tree")
 local ClassicBuild = import("ui/classic/build")
@@ -102,10 +101,28 @@ local function pickRow(def, order)
 	} }
 end
 
+-- (3.5) a section's options behind one button on the right side: the button's row and the box the rows go in
+-- (NohBoard: all but its on / off switch)
+local DROPS = { NohBoard = { name = "NohBoard Options", outside = "showNohBoard" } }
+local DROP_TIME = 0.3
+local function dropRow(section, order)
+	return { "Frame", "Drop_" .. section, 34, { Size = u(1, 0, 0, ROW_H), LayoutOrder = order }, {
+		{ "UICorner", "UICorner", 5, {} },
+		{ "TextButton", "Drop", 20, { Position = u(0.86, 0, 0.5, 0), Size = u(0.23, 0, 0.7, 0), AnchorPoint = v2(0.5, 0.5), Text = "", TextSize = 13 }, {
+			{ "UICorner", "UICorner", 5, {} },
+			{ "UIStroke", "UIStroke", 41, {} },
+			{ "TextLabel", "Arrow", 35, { Position = u(0.5, 0, 0.5, 0), Size = u(0, 20, 0, 20), AnchorPoint = v2(0.5, 0.5), Text = "\226\150\188", TextSize = 12, TextXAlignment = Enum.TextXAlignment.Center } },
+		} },
+		{ "TextLabel", "N", 35, { Position = u(0, 10, 0, 0), Size = u(0.7, 0, 1, 0), Text = DROPS[section].name, TextSize = 16 } },
+		{ "Frame", "Border", 39, { Position = u(0, 0, 1, 0), Size = u(1, 0, 0, 1), AnchorPoint = v2(0, 1) } },
+	} }
+end
+
 local PICK_ROWS, PICK_H = 8, 22
 
 -- the open list of a picked row: under MainMenu (the settings list would clip it), at the box, in the box's colours
-local function openPick(classic, r, key, options, labelOf)
+-- (onPick(v): instead of writing the setting key)
+local function openPick(classic, r, key, options, labelOf, onPick)
 	local s, life = classic.E.settings, classic.ui.life
 	local main = classic.byPath["MainMenu"] or r.frame
 	local btn = r.pick
@@ -148,7 +165,7 @@ local function openPick(classic, r, key, options, labelOf)
 		life:connect(b.MouseEnter, function() b.BackgroundTransparency = 0.85 end)
 		life:connect(b.MouseLeave, function() b.BackgroundTransparency = 1 end)
 		life:connect(b.MouseButton1Click, function()
-			s:set(key, v)
+			if onPick then onPick(v) else s:set(key, v) end
 			if r.list == holder then r.list = nil end
 			holder:Destroy()
 		end)
@@ -156,6 +173,7 @@ local function openPick(classic, r, key, options, labelOf)
 	holder.Parent = main
 	return holder
 end
+SettingsRows.openPick = openPick
 
 -- every row into classic's Settings list; returns { [key] = row } (row: frame, label, and switch / knob / on,
 -- or input, or cycle)
@@ -167,7 +185,6 @@ function SettingsRows.build(classic, opts)
 	local s = E.settings
 	local list = classic.byPath[opts.list or "MainMenu.SettingsFrame.List"]
 	local scroller = classic.byPath[opts.scroller or "MainMenu.SettingsFrame"]
-	local ts = Env.svc("TweenService")
 	sizeFor(classic.ui.classicOnly == true)
 	local look = classic.look
 	local rows, last, order, height = {}, nil, 0, 0
@@ -179,11 +196,11 @@ function SettingsRows.build(classic, opts)
 		r.on = on
 		local target = on and SWITCH_ON or SWITCH_OFF
 		local bg = look:color(target.color)
-		if instant or not ts then
+		if instant then
 			r.knob.Position, r.knob.BackgroundColor3 = target.Position, bg
 		else
 			r.knob.BackgroundColor3 = bg
-			ts:Create(r.knob, TweenInfo.new(0.25), { Position = target.Position }):Play()
+			classic:glide(r.knob, 0.25, { Position = target.Position })
 		end
 	end
 	-- (knobs and section titles are painted here: repainted when the Classic Look changes)
@@ -199,7 +216,55 @@ function SettingsRows.build(classic, opts)
 		if opts.shown then return opts.shown(def) end
 		return shownHere(def) and not (phone and (def.key == "interface" or def.pcOnly))
 	end
+	-- (3.5) the drop-downs: where a setting's row goes, and what they are out by now
+	local top, openH = list, 0
+	local function resize(glide)
+		local listH, canvasH = u(0, 360, 0, height + openH), u(0, 0, 0, height + openH + 50 + (opts.top or 0))
+		if glide then
+			classic:glide(list, DROP_TIME, { Size = listH })
+			classic:glide(scroller, DROP_TIME, { CanvasSize = canvasH })
+		else
+			list.Size, scroller.CanvasSize = listH, canvasH
+		end
+	end
+	local function dropFor(def)
+		local d = DROPS[def.section]
+		if not d or def.key == d.outside or opts.shown then return nil end
+		local r = rows["drop:" .. def.section]
+		if r then return r end
+		order = order + 1
+		local f = ClassicBuild.node(dropRow(def.section, order), ClassicTree.STYLES)
+		f.Parent = top
+		height = height + ROW_H
+		order = order + 1
+		local box = Instance.new("Frame")
+		box.Name = "Box_" .. def.section
+		box.BackgroundTransparency, box.BorderSizePixel = 1, 0
+		box.ClipsDescendants, box.Visible = true, false
+		box.LayoutOrder, box.Size = order, u(1, 0, 0, 0)
+		local ll = Instance.new("UIListLayout")
+		ll.SortOrder = Enum.SortOrder.LayoutOrder
+		ll.Parent = box
+		box.Parent = top
+		r = { frame = f, label = f.N, button = f.Drop, arrow = f.Drop.Arrow, box = box, height = 0, open = false, keys = {} }
+		rows["drop:" .. def.section] = r
+		life:connect(r.button.MouseButton1Click, function()
+			r.open = not r.open
+			openH = openH + (r.open and r.height or -r.height)
+			if r.open then
+				box.Visible = true
+			else
+				for _, k in ipairs(r.keys) do if rows[k].close then rows[k].close() end end
+			end
+			classic:glide(box, DROP_TIME, { Size = u(1, 0, 0, r.open and r.height or 0) }, function() box.Visible = r.open end)
+			classic:glide(r.arrow, DROP_TIME, { Rotation = r.open and 180 or 0 })
+			resize(true)
+		end)
+		return r
+	end
 	for _, def in ipairs(Settings.SCHEMA) do
+		local drop = here(def) and dropFor(def) or nil
+		list = drop and drop.box or top
 		if not here(def) then
 			-- (the New interface's only; on a phone there is no choice of interface)
 		elseif def.section ~= last then
@@ -228,11 +293,11 @@ function SettingsRows.build(classic, opts)
 				if r.on == on then return end
 				r.on = on
 				local target = on and SWITCH_ON or SWITCH_OFF
-				if instant or not ts then
+				if instant then
 					r.knob.Position, r.knob.BackgroundColor3 = target.Position, look:color(target.color)
 				else
 					r.knob.BackgroundColor3 = look:color(target.color)
-					ts:Create(r.knob, TweenInfo.new(0.25), { Position = target.Position }):Play()
+					classic:glide(r.knob, 0.25, { Position = target.Position })
 				end
 			end
 			show(true)
@@ -265,6 +330,7 @@ function SettingsRows.build(classic, opts)
 				if row.list then pcall(function() row.list:Destroy() end) end
 				row.list = nil
 			end
+			row.close = closeList
 			row.pick.Text = labelOf(s:get(key))
 			life:connect(row.pick.MouseButton1Click, function()
 				-- (a second click on the box closes the list; the list is made fresh each time, so a zip put in
@@ -340,11 +406,11 @@ function SettingsRows.build(classic, opts)
 				r.on = on
 				local target = on and SWITCH_ON or SWITCH_OFF
 				local bg = look:color(target.color)
-				if instant or not ts then
+				if instant then
 					r.knob.Position, r.knob.BackgroundColor3 = target.Position, bg
 				else
 					r.knob.BackgroundColor3 = bg
-					ts:Create(r.knob, TweenInfo.new(0.25), { Position = target.Position }):Play()
+					classic:glide(r.knob, 0.25, { Position = target.Position })
 				end
 			end
 			show(s:get(key), true)
@@ -397,12 +463,17 @@ function SettingsRows.build(classic, opts)
 			classic.offs[#classic.offs + 1] = s:changed(key, function(v) inp.Text = tostring(v) end)
 		end
 		rows[key] = r
-		height = height + ROW_H
+		if drop then
+			drop.height = drop.height + ROW_H
+			drop.keys[#drop.keys + 1] = key
+		else
+			height = height + ROW_H
+		end
 		end
 	end
+	list = top
 	-- (the list and its scroller fit every row: V2's lists were sized by hand for V2's settings)
-	list.Size = u(0, 360, 0, height)
-	scroller.CanvasSize = u(0, 0, 0, height + 50 + (opts.top or 0))
+	resize(false)
 	if opts.live then
 		-- (3.20) the character's values every frame, only while the tab shows (HappaTAS live, its menu open)
 		local off

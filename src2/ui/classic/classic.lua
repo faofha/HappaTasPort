@@ -10,12 +10,14 @@
 --  new interface's windows.
 -- ================================================================================================
 local Env = import("platform/env")
+local Settings = import("engine/settings")
 local ClassicTree = import("ui/classic/tree")
 local ClassicBuild = import("ui/classic/build")
 local Look = import("ui/classic/look")
 local Background = import("ui/classic/background")
 local SettingsRows = import("ui/classic/settingsrows")
 local ControlsRows = import("ui/classic/controlsrows")
+local CEditor = import("ui/classic/editor")
 local Saves = import("ui/classic/saves")
 local ClassicStats = import("ui/classic/stats")
 local ClassicMobile = import("ui/classic/mobile")
@@ -27,7 +29,8 @@ Classic.__index = Classic
 
 local NAME = "TASpectrumClassic"
 local DISPLAY_ORDER = 10
-local TABS = { "Controls", "Settings", "Physics", "Auto", "Saves", "Help", "More" }
+local HELP_ROW, HELP_GAP, HELP_TIME = 40, 5, 0.25 -- (Help: a topic, the gap to the next, how long a box takes to open)
+local TABS = { "Controls", "Settings", "Physics", "Auto", "Editor", "Saves", "Help", "More" }
 local STATUS_TIME = 2.5
 local u = UDim2.new
 
@@ -75,11 +78,14 @@ function Classic.new(ui)
 	pcall(function() gui.Parent = parent end)
 	self.touch = self.uis ~= nil and self.uis.TouchEnabled and not self.uis.KeyboardEnabled
 	if self.touch then
-		-- (touch screens: no Controls tab, the other six in a row: V2's p19_menu.lua, plus Physics and Auto)
+		-- (touch screens: no Controls tab, the others in a row over the whole width: V2's p19_menu.lua)
 		byPath["MainMenu.ControlsToggle"].Visible = false
-		for i, t in ipairs({ "Settings", "Physics", "Auto", "Saves", "Help", "More" }) do
-			byPath["MainMenu." .. t .. "Toggle"].Position = u((i - 1) / 6, 0, 0.108, 0)
-			byPath["MainMenu." .. t .. "Toggle"].Size = u(1 / 6, 0, 0, 30)
+		local at, all = 0, 1 - byPath["MainMenu.ControlsToggle"].Size.X.Scale
+		for i = 2, #TABS do
+			local tb = byPath["MainMenu." .. TABS[i] .. "Toggle"]
+			local w = tb.Size.X.Scale / all
+			tb.Position, tb.Size = u(at, 0, 0.108, 0), u(w, 0, 0, 30)
+			at = at + w
 		end
 		self:tab("Settings")
 	else
@@ -109,6 +115,26 @@ function Classic:modal()
 	return self.shown and (self.menu.Visible == true or self.byPath.Merge.Visible == true)
 end
 
+-- (3.5) moves inst to its goals over secs, or puts it there at once with Smooth Animations off; done() once it is there
+-- (not when another move of the same part took over)
+function Classic:glide(inst, secs, goals, done)
+	local ts = self.ts
+	self.glides = self.glides or setmetatable({}, { __mode = "k" })
+	local old = self.glides[inst]
+	if old and old.tween then pcall(old.tween.Cancel, old.tween) end
+	local g = {}
+	self.glides[inst] = g
+	if ts and self.E.settings:on("smoothAnimations") and pcall(function()
+		g.tween = ts:Create(inst, TweenInfo.new(secs, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goals)
+		g.tween:Play()
+	end) then
+		if done then task.delay(secs, function() if self.glides[inst] == g and not self.dead then done() end end) end
+		return
+	end
+	for k, v in pairs(goals) do inst[k] = v end
+	if done then done() end
+end
+
 -- V2's tab(): the chosen tab's button lighter, its frame shown
 function Classic:tab(name)
 	local b = self.byPath
@@ -118,6 +144,14 @@ function Classic:tab(name)
 	self.tabName = name
 	self:paintTabs()
 	if name == "Saves" and self.saves then self.saves.refresh() end
+	self:syncEditor()
+end
+
+-- (3.5) the Editor tab works only while it is on screen, and is made the first time it is
+function Classic:syncEditor()
+	local on = self.tabName == "Editor" and self.menu.Visible and self.gui.Enabled and not self.dead
+	if on and not self.editor then self.editor = CEditor.build(self) end
+	if self.editor then self.editor:setOpen(on) end
 end
 
 -- the tab buttons: the chosen one lighter, in the accent colour (a restyle calls this, never tab(): choosing
@@ -136,8 +170,10 @@ function Classic:wire()
 	for _, t in ipairs(TABS) do
 		life:connect(b["MainMenu." .. t .. "Toggle"].MouseButton1Click, function() self:tab(t) end)
 	end
+	life:connect(self.menu:GetPropertyChangedSignal("Visible"), function() self:syncEditor() end)
+	life:connect(self.gui:GetPropertyChangedSignal("Enabled"), function() self:syncEditor() end)
 	life:connect(b["MainMenu.PhysicsFrame.Reset"].MouseButton1Click, function() if E.physics then E.physics:reset() end end)
-	-- (3.22: Auto Complete's buttons and its status)
+	-- (3.22: Pathfinder's buttons and its status)
 	life:connect(b["MainMenu.AutoFrame.PickTarget"].MouseButton1Click, function() if E.auto then E.auto:pick() end end)
 	life:connect(b["MainMenu.AutoFrame.Start"].MouseButton1Click, function() if E.auto then E.auto:toggle() end end)
 	-- (3.24: Stop while it plans or follows)
@@ -145,20 +181,21 @@ function Classic:wire()
 	startLabel(E.auto and E.auto:busy())
 	self.offs[#self.offs + 1] = E.bus:on("autoRunning", startLabel)
 	life:connect(b["MainMenu.AutoFrame.Clear"].MouseButton1Click, function() if E.auto then E.auto:clear() end end)
-	b["MainMenu.AutoFrame.Status"].Text = E.auto and E.auto.status or ""
-	self.offs[#self.offs + 1] = E.bus:on("autoStatus", function(text) b["MainMenu.AutoFrame.Status"].Text = tostring(text or "") end)
-	-- (3.42) the pathfinder's debug rows under its status: copies of the status label, 5 times a second while shown
-	self.autoRows = {}
-	-- (3.45) Copy report, placed under the debug rows by autoDebug: the last plan as text on the clipboard
-	do
-		local c = b["MainMenu.AutoFrame.Clear"]:Clone()
-		c.Name = "CopyReport"
-		c.Text = "Copy report"
-		c.Position = UDim2.new(0, 20, 0, 166 + 6 * 19 + 8)
-		c.Parent = b["MainMenu.AutoFrame"]
-		self.autoCopy = c
-		life:connect(c.MouseButton1Click, function() if E.auto then E.auto:copyReport() end end)
+	-- (3.5: Search Power: its three levels side by side, the chosen one darker, as the tabs)
+	local power, s = Settings.byKey.searchPower, E.settings
+	local function showPower(v)
+		for _, o in ipairs(power.options) do b["MainMenu.AutoFrame.Power." .. o].BackgroundTransparency = o == v and 0.5 or 1 end
+		b["MainMenu.AutoFrame.PowerHint"].Text = E.auto and E.auto.POWER_HINT[v] or ""
 	end
+	showPower(s:get(power.key))
+	for _, o in ipairs(power.options) do
+		life:connect(b["MainMenu.AutoFrame.Power." .. o].MouseButton1Click, function() s:set(power.key, o) end)
+	end
+	self.offs[#self.offs + 1] = s:changed(power.key, showPower)
+	self:autoCard()
+	for _, ev in ipairs({ "autoStatus", "autoRunning" }) do self.offs[#self.offs + 1] = E.bus:on(ev, function() self:autoCard() end) end
+	-- (3.42) the pathfinder's details, 5 times a second while shown
+	self.autoRows = {}
 	local rs = Env.svc("RunService")
 	if rs then
 		local acc = 0
@@ -210,43 +247,67 @@ function Classic:wire()
 end
 
 -- (3.42) the Pathfinder tab's debug rows (AutoComplete:debugRows), left aligned under its status
+-- (3.5) the Pathfinder tab's card: what it is doing, a line about it, how far along the way it is
+function Classic:autoCard()
+	local a, b = self.E.auto, self.byPath
+	if not (a and a.card) then return end
+	local c = a:card()
+	b["MainMenu.AutoFrame.Card.Doing"].Text = c.title
+	b["MainMenu.AutoFrame.Card.Status"].Text = c.line
+	b["MainMenu.AutoFrame.Card.Bar.Fill"].Size = u(c.done or 0, 0, 1, 0)
+	self:autoFit()
+end
+
+-- (3.5) a line about it that needs more than one line: the card grows, what is under it moves down
+local CARD_LINE = 16
+function Classic:autoFit()
+	local b, F = self.byPath, "MainMenu.AutoFrame"
+	local card, status = b[F .. ".Card"], b[F .. ".Card.Status"]
+	local scale = card.AbsoluteSize.X / card.Size.X.Offset -- (the interface scale)
+	if scale <= 0 then return end
+	local more = math.max(0, math.floor(status.AbsoluteSize.Y / scale + 0.5) - CARD_LINE)
+	if more == (self.cardMore or 0) then return end
+	local by = u(0, 0, 0, more - (self.cardMore or 0))
+	self.cardMore = more
+	card.Size = card.Size + by
+	b[F .. ".Card.Bar"].Position = b[F .. ".Card.Bar"].Position + by
+	for _, n in ipairs({ "PickTarget", "Start", "Clear", "PowerTitle", "Power", "PowerHint", "Details" }) do
+		b[F .. "." .. n].Position = b[F .. "." .. n].Position + by
+	end
+	b[F].CanvasSize = b[F].CanvasSize + by
+end
+
+-- its details: a name and a value a row
 function Classic:autoDebug()
+	self:autoCard()
 	local E, b = self.E, self.byPath
-	local rows = E.auto and E.auto.debugRows and E.auto:debugRows() or {}
-	local status, frame = b["MainMenu.AutoFrame.Status"], b["MainMenu.AutoFrame"]
+	local rows = E.auto and E.auto.detailRows and E.auto:detailRows() or {}
+	local frame, from = b["MainMenu.AutoFrame.Details"], b["MainMenu.AutoFrame.Card.Status"]
 	for i, r in ipairs(rows) do
 		local l = self.autoRows[i]
 		if not l then
-			l = status:Clone()
-			l.Name = "Debug" .. i
-			l.TextXAlignment = Enum.TextXAlignment.Left
-			l.TextSize = 13
-			l.Size = UDim2.new(0, 360, 0, 18)
-			l.Position = UDim2.new(0, 20, 0, 166 + (i - 1) * 19)
-			l.Parent = frame
+			local function label(name, x, w, dim)
+				local q = from:Clone()
+				q.Name, q.Text, q.TextTransparency = name .. i, "", dim
+				q.Position, q.Size = u(0, x, 0, 8 + (i - 1) * 20), u(0, w, 0, 20)
+				q.Parent = frame
+				return q
+			end
+			l = { name = label("Name", 12, 64, 0.4), value = label("Value", 80, 268, 0) }
 			self.autoRows[i] = l
-			frame.CanvasSize = UDim2.new(0, 0, 0, 176 + i * 19)
+			frame.Size = u(0, 360, 0, 16 + i * 20)
+			b["MainMenu.AutoFrame"].CanvasSize = u(0, 0, 0, frame.Position.Y.Offset + 16 + i * 20 + 14)
 		end
-		l.Text = tostring(r[1]) .. ": " .. tostring(r[2])
+		l.name.Text, l.value.Text = tostring(r[1]), tostring(r[2])
 	end
-	for i = #rows + 1, #self.autoRows do self.autoRows[i].Text = "" end
-	-- (3.44) under the rows: Copy report, the last plan as text on the clipboard (AutoComplete:copyReport)
-	if self.autoCopy then
-		local n = math.max(#rows, #self.autoRows)
-		self.autoCopy.Position = UDim2.new(0, 20, 0, 166 + n * 19 + 8)
-		frame.CanvasSize = UDim2.new(0, 0, 0, 166 + n * 19 + 8 + 40)
-	end
+	for i = #rows + 1, #self.autoRows do self.autoRows[i].name.Text, self.autoRows[i].value.Text = "", "" end
 end
 
 -- 3.42: it fades in and out; a message with a key stays (joined with the other kept ones) until statusClear(key),
 -- a message without one shows over them for STATUS_TIME s
 local STATUS_FADE_IN, STATUS_FADE_OUT = 0.25, 0.35
 function Classic:statusFade(label, to, time)
-	local ts = self.ts
-	if not ts then label.TextTransparency = to return end
-	pcall(function()
-		ts:Create(label, TweenInfo.new(time, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { TextTransparency = to }):Play()
-	end)
+	self:glide(label, time, { TextTransparency = to })
 end
 
 function Classic:keptStatus()
@@ -319,16 +380,10 @@ end
 -- "TASpectrum Loaded" slides in, then out (V2's join message)
 function Classic:joinMessage()
 	local jm = self.byPath.JoinMessage
-	local ts = self.ts
-	if not ts then return end
-	pcall(function()
-		ts:Create(jm, TweenInfo.new(1, Enum.EasingStyle.Quad), { Position = u(0, 10, 1, -10) }):Play()
-	end)
+	self:glide(jm, 1, { Position = u(0, 10, 1, -10) })
 	task.delay(5, function()
 		if self.dead then return end
-		pcall(function()
-			ts:Create(jm, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = u(0, 10, 1, 150) }):Play()
-		end)
+		self:glide(jm, 0.5, { Position = u(0, 10, 1, 150) })
 	end)
 end
 
@@ -361,58 +416,73 @@ end
 -- one V2-style expandable row per topic (p04_ui.lua H(); V2's own texts described V2)
 function Classic:buildHelp()
 	local list = self.byPath["MainMenu.HelpFrame.List"]
-	local spacer = self.byPath["MainMenu.HelpFrame.List.Spacer"]
-	local topics = {}
-	for _, t in ipairs(HelpText.topics(self.E)) do
-		if not (self.ui.classicOnly and t.id == "profiler") then topics[#topics + 1] = t end -- (a phone has no MicroProfiler)
-	end
-	for i, t in ipairs(topics) do
-		local lines = 0
-		for para in (t.body .. "\n"):gmatch("([^\n]*)\n") do lines = lines + math.max(1, math.ceil(#para / 46)) end
-		local h = lines * 17 + 30
+	for i, t in ipairs(HelpText.topics(self.E, "HappaTAS")) do
 		local name = string.format("H%02d", i)
-		local node = { "TextButton", name, 50, { Position = u(0, 0, 0, 0), Size = u(1, 0, 0, 40), Text = "", TextSize = 8 }, {
+		-- (the text's own frame is far taller than any text, so its measured height is the whole text's)
+		local node = { "TextButton", name, 50, { Size = u(1, 0, 0, HELP_ROW), Text = "", TextSize = 8 }, {
 			{ "UICorner", "UICorner", 5, {} },
 			{ "TextLabel", "N", 47, { Position = u(0, 15, 0, 0), Size = u(0.7, 0, 1, 0), Text = t.title, TextSize = 20 } },
 			{ "TextLabel", "Expand", 51, { Position = u(1, -10, 0.5, 0), Size = u(0, 30, 0, 30), AnchorPoint = Vector2.new(1, 0.5), ZIndex = 2,
 				Text = "+", TextSize = 30 }, { { "UICorner", "UICorner", 5, {} } } },
-			{ "Frame", "Expansion", 52, { Position = u(0, 0, 1, -8), Size = u(1, 0, 0, h), Visible = false }, {
+			{ "Frame", "Expansion", 52, { Position = u(0, 0, 1, -8), Size = u(1, 0, 0, 0), Visible = false, ClipsDescendants = true }, {
 				{ "UICorner", "UICorner", 5, {} },
-				{ "Frame", "InnerBox", 19, { Position = u(0, 10, 0, 15), Size = u(1, -20, 1, -20) }, {
-					{ "TextLabel", "01", 49, { Position = u(0, 0, 0, 0), Size = u(1, 0, 1, 0), Text = t.body, TextSize = 14 } },
-				} },
+				{ "TextLabel", "01", 49, { Position = u(0, 10, 0, 15), Size = u(1, -20, 0, 20000), Text = t.body, TextSize = 14 } },
 			} },
 			{ "UIStroke", "UIStroke", 22, {} },
 		} }
 		local b = ClassicBuild.node(node, ClassicTree.STYLES)
 		b.Parent = list
-		local row = { id = t.id, button = b, expansion = b.Expansion, expand = b.Expand, h = h, name = name }
+		local row = { id = t.id, button = b, expansion = b.Expansion, expand = b.Expand, text = b.Expansion["01"] }
 		self.helpRows[i] = row
 		self.ui.life:connect(b.MouseButton1Click, function() self:openHelpRow(row) end)
+		-- (Roblox measures a new text a frame late: the open box follows)
+		self.ui.life:connect(row.text:GetPropertyChangedSignal("TextBounds"), function()
+			if self.openHelp == row then self:fitHelp() end
+		end)
 	end
-	self.helpSpacer = spacer
+	self.offs[#self.offs + 1] = self.E.controls:changed(function()
+		for i, t in ipairs(HelpText.topics(self.E, "HappaTAS")) do self.helpRows[i].text.Text = t.body end
+	end)
+	self:fitHelp()
 end
 
--- V2's expandable help: one open at a time, a spacer under it as tall as its box
+-- the open topic's box as tall as its text, the topics under it and the scroll length to match; show: it was just
+-- opened, so it comes into view (one above it may have folded)
+function Classic:fitHelp(show)
+	local sf, y = self.byPath["MainMenu.HelpFrame"], 0
+	for _, r in ipairs(self.helpRows) do
+		local h = r == self.openHelp and math.ceil(r.text.TextBounds.Y) + 30 or 0
+		if h ~= r.h or y ~= r.y then
+			local grown = h ~= r.h
+			r.h, r.y = h, y
+			if grown then
+				self:glide(r.expansion, HELP_TIME, { Size = u(1, 0, 0, h) }, function() r.expansion.Visible = r.h > 0 end)
+			end
+			self:glide(r.button, HELP_TIME, { Position = u(0, 0, 0, y) })
+		end
+		y = y + HELP_ROW + math.max(0, h - 8) + HELP_GAP
+	end
+	self.byPath["MainMenu.HelpFrame.List"].Size = u(0, 360, 0, y - HELP_GAP)
+	local goals = { CanvasSize = u(0, 0, 0, 10 + y - HELP_GAP + 10) }
+	if show and self.openHelp then
+		local r, at, view = self.openHelp, sf.CanvasPosition.Y, sf.AbsoluteSize.Y
+		local top, bottom = r.y, r.y + 10 + HELP_ROW + r.h
+		if top < at or bottom - top > view then at = top elseif bottom > at + view then at = bottom - view end
+		goals.CanvasPosition = Vector2.new(0, at)
+	end
+	self:glide(sf, HELP_TIME, goals)
+end
+
+-- a click on a topic: open (V2: one at a time), or folded again
 function Classic:openHelpRow(row)
 	local open = self.openHelp
-	if open then
-		open.expansion.Visible = false
-		open.expand.Text = "+"
-		if open.spacer then open.spacer:Destroy(); open.spacer = nil end
-		self.openHelp = nil
-		if open == row then return end
+	if open then open.expand.Text = "+" end
+	self.openHelp = open ~= row and row or nil
+	if self.openHelp then
+		row.expansion.Visible = true
+		row.expand.Text = "-"
 	end
-	row.expansion.Visible = true
-	row.expand.Text = "-"
-	local sp = self.helpSpacer and self.helpSpacer:Clone()
-	if sp then
-		sp.Name = row.name .. "Spacer"
-		sp.Size = u(0, 0, 0, row.h - 8)
-		sp.Parent = row.button.Parent
-		row.spacer = sp
-	end
-	self.openHelp = row
+	self:fitHelp(true)
 end
 
 -- ------------------------------------------------------------------------------------------------ the engine's questions

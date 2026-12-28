@@ -1,7 +1,7 @@
 -- ================================================================================================
 --  TASABILITY PARTS  (TASpectrum ui, V3.1): the Tasability interface's own controls, in the theme's compact shades
 --  (docs/superpowers/specs/2026-11-22-tasability-settings-design.md): checkbox, value box, dropdown, colour box,
---  button, key box, slider. Square, layered borders, the accent from accentColor, dim labels in the secondary text
+--  button, key box. Square, layered borders, the accent from accentColor, dim labels in the secondary text
 --  colour, Gotham with a 1 px black text outline; hover: the hover shade and accent text. Each part has gui,
 --  set(v) (shows a value without reporting it) and destroy(); a player's change is reported through opts.onChange
 --  (or the part's own callbacks). Glyphs only ASCII and × ▼ ← … • (the tick is a drawn square).
@@ -81,7 +81,6 @@ function P.checkbox(ctx, parent, label, opts)
 		onHover = function(on) self.hover = on; paint(ctx.theme); if opts.onHover then opts.onHover(on) end end,
 		onRelease = function(_, clicked)
 			if not clicked then return end
-			K.sound(self, "click")
 			self:set(not self.value)
 			if opts.onChange then opts.onChange(self.value) end
 		end })
@@ -89,7 +88,7 @@ function P.checkbox(ctx, parent, label, opts)
 end
 
 -- ------------------------------------------------------------------------------------------------ value box
--- a row: the label on the left 40 %, a box on the right 60 %
+-- a row: the label on the left 40 % (opts.labelW: that many pixels), a box on the rest
 local function boxRow(ctx, self, parent, label, opts)
 	local gui = K.frame(opts.name or "ValueBox", parent)
 	gui.Size = UDim2.new(1, 0, 0, 22)
@@ -99,6 +98,10 @@ local function boxRow(ctx, self, parent, label, opts)
 	self.label = l
 	local holder = K.frame("Holder", gui, Color3.new(0, 0, 0))
 	holder.Position, holder.Size = UDim2.new(0.4, 0, 0, 0), UDim2.new(0.6, 0, 1, 0)
+	if opts.labelW then
+		l.Size = UDim2.new(0, opts.labelW - 4, 1, 0)
+		holder.Position, holder.Size = UDim2.new(0, opts.labelW, 0, 0), UDim2.new(1, -opts.labelW, 1, 0)
+	end
 	self.holder = holder
 	self.holderStroke = CK.border(holder)
 	return gui
@@ -128,9 +131,9 @@ function P.valueBox(ctx, parent, label, opts)
 		if not focused then box.Text = tostring(t or "") end
 	end
 	K.connect(self, box.Focused, function() focused = true; paint(ctx.theme) end)
-	K.connect(self, box.FocusLost, function()
+	K.connect(self, box.FocusLost, function(enter)
 		focused = false
-		local ok = opts.commit and opts.commit(box.Text)
+		local ok = opts.commit and opts.commit(box.Text, enter == true)
 		if opts.current then box.Text = tostring(opts.current()) end
 		paint(ctx.theme)
 		return ok
@@ -212,7 +215,6 @@ function P.dropdown(ctx, parent, label, options, opts)
 				end,
 				onRelease = function(_, clicked)
 					if not clicked then return end
-					K.sound(self, "click")
 					self:set(opt)
 					pop:close()
 					if opts.onChange then opts.onChange(opt) end
@@ -276,22 +278,51 @@ function P.button(ctx, parent, label, opts)
 	local l = text(gui, "Label", label, Enum.TextXAlignment.Center)
 	l.Size, l.Position = UDim2.new(1, 0, 1, 0), UDim2.new(0, 0, 0, -1)
 	self.label = l
+	self.enabled = true
 	local hover = false
 	local function paint(th)
 		local s = sh(th)
-		if s.element then W.set(gui, "BackgroundColor3", hover and s.hover or s.element) end
+		local lit = hover and self.enabled
+		if s.element then W.set(gui, "BackgroundColor3", lit and s.hover or s.element) end
 		CK.paintBorder(gui, stroke, th)
-		paintText(l, th, 11, hover and th.c.accent or th.c.text)
+		paintText(l, th, 11, lit and th.c.accent or th.c.text)
+		W.set(l, "TextTransparency", self.enabled and 0 or 0.6)
 	end
 	K.style(self, paint)
 	function self.set(_, t) W.set(l, "Text", tostring(t or "")) end
+	-- (off: dim, and a click does nothing)
+	function self.setEnabled(_, on)
+		if self.enabled == on then return end
+		self.enabled = on
+		paint(ctx.theme)
+	end
 	K.rect(self, { gui = gui,
 		onHover = function(on) hover = on; paint(ctx.theme) end,
 		onRelease = function(_, clicked)
-			if not clicked then return end
-			K.sound(self, "click")
-			if self.onClick then self.onClick() end
+			if clicked and self.enabled and self.onClick then self.onClick() end
 		end })
+	return self
+end
+
+-- ------------------------------------------------------------------------------------------------ segments
+-- (3.5) a few choices side by side, the chosen one underlined: { set(v), tabs[option] }
+function P.segments(ctx, parent, options, opts)
+	opts = opts or {}
+	local self = K.new(ctx, Part)
+	local gui = K.frame("Segments", parent)
+	gui.BackgroundTransparency = 1
+	gui.Size = UDim2.new(1, 0, 0, 22)
+	self.gui, self.tabs = gui, {}
+	local n = #options
+	for i, o in ipairs(options) do
+		local t = CK.tab(ctx, gui, o, function() if opts.onChange then opts.onChange(o) end end)
+		t.gui.Size = UDim2.new(1 / n, i < n and -4 or 0, 1, 0)
+		t.gui.Position = UDim2.new((i - 1) / n, 0, 0, 0)
+		self.tabs[o] = t
+	end
+	function self.set(_, v) for o, t in pairs(self.tabs) do t:setActive(o == v) end end
+	local destroy = self.destroy
+	function self.destroy(q) for _, t in pairs(self.tabs) do t:destroy() end destroy(q) end
 	return self
 end
 
@@ -346,71 +377,6 @@ function P.keyBox(ctx, parent, label, opts)
 	K.rect(self, { gui = gui,
 		onHover = function(on) self.hover = on; paint(ctx.theme); if opts.onHover then opts.onHover(on) end end,
 		onRelease = function(_, clicked) if clicked and opts.onClick then opts.onClick() end end }, -1)
-	return self
-end
-
--- ------------------------------------------------------------------------------------------------ slider
-function P.slider(ctx, parent, opts)
-	opts = opts or {}
-	local self = K.new(ctx, Part)
-	self.min, self.max = opts.min or 0, opts.max or 1
-	self.fmt = opts.fmt or tostring
-	self.value = self.min
-	self.onChange = opts.onChange
-	local gui = K.frame("Slider", parent)
-	gui.Size = UDim2.new(1, 0, 0, 22)
-	self.gui = gui
-	local track = K.frame("Track", gui, Color3.new(0, 0, 0))
-	track.AnchorPoint, track.Position, track.Size = Vector2.new(0, 0.5), UDim2.new(0, 0, 0.5, 0), UDim2.new(1, -56, 0, 6)
-	local tstroke = CK.border(track)
-	local fill = K.frame("Fill", track, Color3.new(1, 1, 1))
-	fill.Size = UDim2.new(0, 0, 1, 0)
-	local knob = K.frame("Knob", track, Color3.new(1, 1, 1))
-	knob.AnchorPoint, knob.Size = Vector2.new(0.5, 0.5), UDim2.new(0, 10, 0, 10)
-	knob.Position = UDim2.new(0, 0, 0.5, 0)
-	K.stroke(knob, Color3.new(0, 0, 0), 0, 1)
-	local value = K.text("TextBox", "Value", gui)
-	value.AnchorPoint, value.Position, value.Size = Vector2.new(1, 0), UDim2.new(1, 0, 0, 0), UDim2.new(0, 50, 1, 0)
-	value.TextXAlignment = Enum.TextXAlignment.Right
-	self.track, self.fill, self.knob, self.valueLabel = track, fill, knob, value
-	local function show()
-		local a = (self.max > self.min) and (self.value - self.min) / (self.max - self.min) or 0
-		W.set(fill, "Size", UDim2.new(a, 0, 1, 0))
-		W.set(knob, "Position", UDim2.new(a, 0, 0.5, 0))
-		value.Text = self.fmt(self.value)
-	end
-	local function paint(th)
-		local s = sh(th)
-		if s.deep then W.set(track, "BackgroundColor3", s.deep) end
-		CK.paintBorder(track, tstroke, th)
-		W.set(fill, "BackgroundColor3", th.c.accent)
-		W.set(knob, "BackgroundColor3", th.c.accent)
-		paintText(value, th, 11, th.c.text)
-	end
-	K.style(self, paint)
-	function self.set(_, v)
-		v = tonumber(v)
-		if not v then return end
-		self.value = math.clamp(v, self.min, self.max)
-		show()
-	end
-	local function report(v)
-		self:set(v)
-		if self.onChange then self.onChange(self.value) end
-	end
-	local function fromX(pos)
-		local a, w = track.AbsolutePosition.X, track.AbsoluteSize.X
-		if w <= 0 then return end
-		local t = math.clamp((pos.X - a) / w, 0, 1)
-		report(self.min + (self.max - self.min) * t)
-	end
-	K.rect(self, { gui = track, onPress = fromX, onDrag = function(pos) fromX(pos) end })
-	K.rect(self, { gui = value, onRelease = function(_, clicked) if clicked then value:CaptureFocus() end end })
-	K.connect(self, value.FocusLost, function()
-		local n = tonumber((value.Text:gsub("[^%d%.%-]", "")))
-		if n then report(n) else show() end
-	end)
-	show()
 	return self
 end
 

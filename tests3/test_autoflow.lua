@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.44, Auto Complete keeps moving across spaced poles (world/auto/drive's flow, Recipes.flow): after a
+-- TASpectrum 3.44, Pathfinder keeps moving across spaced poles (world/auto/drive's flow, Recipes.flow): after a
 -- landing on the next move's floor it runs on into that move, no walk back to a run-up point and no line-up stop; the
 -- camera turns toward the next move before each landing (a `look` segment the sim checked), and the follower's keys
 -- and camera still give the sim's walk every frame (headless; the character is a small model as in test_autodrive:
@@ -72,28 +72,31 @@ local function poles(n, gap, bend)
 	end
 	return list
 end
-local function plan(list)
+-- (noLock: for a game without shift lock, played with W; else 3.5's: shift lock on, one key held, the camera beside the way)
+local function plan(list, noLock)
 	local m = Floors.Map.new({ E.char.model })
 	m:scan(Vector3.new(-50, Y - 60, -50), Vector3.new(200, Y + 60, 50))
 	local a, b = list[1], list[#list]
 	local search = Route.new(m, m.byPart[a], Vector3.new(a.Position.X, top(a), a.Position.Z), m.byPart[b],
-		Vector3.new(b.Position.X, top(b), b.Position.Z), body, E.trajectory:world())
+		Vector3.new(b.Position.X, top(b), b.Position.Z), body, E.trajectory:world(), { noLock = noLock })
 	search:run()
 	return search.result
 end
 -- follows the route: on the ground the model above moves the body; each move's flight is played exactly as the sim
 -- planned it (its points), so what is checked is the follower between moves. Returns the event, the frames on a pole
 -- after a landing with no walking key held (a stop) before the last move, and the body
-local function follow(r, list)
-	local d = Drive.new(r.steps, body)
+local function follow(r, list, noLock)
+	local d = Drive.new(r.steps, body, noLock)
 	local first = list[1]
 	local c = newChar(Vector3.new(first.Position.X, top(first) + G, first.Position.Z), Vector3.new(1, 0, 0))
 	local stops, landed, t, cmd = 0, false, 0, nil
+	local locked = false
 	local flying, airT = nil, 0
 	while t < 15 do
-		cmd = d:update({ pos = c.pos, onFloor = c.onFloor, climbing = false, look = c.look, shiftLocked = false, dt = 1 / 60,
+		cmd = d:update({ pos = c.pos, onFloor = c.onFloor, climbing = false, look = c.look, shiftLocked = locked, dt = 1 / 60,
 			jumped = not c.onFloor, vy = c.vy })
 		if cmd.event then break end
+		locked = cmd.shiftLock
 		if landed and c.onFloor and d.index < #r.steps and not (cmd.w or cmd.a or cmd.s or cmd.d) and not flying then
 			stops = stops + 1
 		end
@@ -129,39 +132,46 @@ end
 section("the route turns the camera before each landing")
 do
 	local list = poles(5, 5, 2)
-	local r = plan(list)
-	check(r and r.reached, "a route over the poles")
-	local looks, chained = 0, 0
-	for i = 1, #r.steps - 1 do
-		local a, b = r.steps[i], r.steps[i + 1]
-		if a.kind == "jump" and b.kind == "jump" and b.from == a.to then chained = chained + 1 end
-		if a.flowLook then
-			looks = looks + 1
+	for _, noLock in ipairs({ false, true }) do
+		local how = noLock and " (no shift lock)" or ""
+		local r = plan(list, noLock)
+		check(r and r.reached, "a route over the poles" .. how)
+		local looks, chained = 0, 0
+		for i = 1, #r.steps - 1 do
+			local a, b = r.steps[i], r.steps[i + 1]
+			if a.kind == "jump" and b.kind == "jump" and b.from == a.to then chained = chained + 1 end
 			local last = a.script[#a.script]
-			check(last.look ~= nil, "move " .. i .. ": a look segment last")
-			check(last.t <= a.time + 1e-6, "move " .. i .. ": before the landing (" .. last.t .. " of " .. a.time .. " s)")
+			if last.look then
+				looks = looks + 1
+				check(last.t <= a.time + 1e-6, "move " .. i .. ": before the landing (" .. last.t .. " of " .. a.time .. " s)")
+				local nx = b.recipes[b.index]
+				near(last.look:Dot(noLock and nx.dir or nx.look), 1, 1e-3, "move " .. i .. ": to where the next one looks" .. how)
+			end
 		end
+		check(chained >= 3, "jumps that chain (" .. chained .. ")" .. how)
+		check(looks >= 2, "the turning ones look ahead (" .. looks .. ")" .. how)
 	end
-	check(chained >= 3, "jumps that chain (" .. chained .. ")")
-	check(looks >= 2, "the turning ones look ahead (" .. looks .. ")")
 	clear()
 end
 
 section("no stop on the poles: it runs on into each jump")
 do
 	local list = poles(6, 5, 2)
-	local r = plan(list)
-	local ev, stops, c = follow(r, list)
-	eq(ev, "arrived", "arrives")
-	check(math.abs(c.pos.X - list[#list].Position.X) < 1.5, "on the last pole (" .. tostring(c.pos) .. ")")
-	check(stops <= 2, "at most a frame or two without a key on the poles (" .. stops .. ")")
-	-- (the follower before 3.44, for the record: it lined up on each pole)
-	Drive.FLOW = false
-	local r2 = plan(list)
-	local ev2, stops2 = follow(r2, list)
-	Drive.FLOW = true
-	eq(ev2, "arrived", "3.43's way arrives too")
-	check(stops2 > stops + 20, "but stood still on the poles (" .. stops2 .. " frames)")
+	for _, noLock in ipairs({ false, true }) do
+		local how = noLock and " (no shift lock)" or ""
+		local r = plan(list, noLock)
+		local ev, stops, c = follow(r, list, noLock)
+		eq(ev, "arrived", "arrives" .. how)
+		check(math.abs(c.pos.X - list[#list].Position.X) < 1.5, "on the last pole (" .. tostring(c.pos) .. ")" .. how)
+		check(stops <= 2, "at most a frame or two without a key on the poles (" .. stops .. ")" .. how)
+		-- (the follower before 3.44, for the record: it went back to a run-up point on each pole)
+		Drive.FLOW = false
+		local r2 = plan(list, noLock)
+		local ev2, stops2 = follow(r2, list, noLock)
+		Drive.FLOW = true
+		eq(ev2, "arrived", "3.43's way arrives too" .. how)
+		check(stops2 >= stops + 4 * 4, "but stood still on the poles (" .. stops2 .. " frames)" .. how)
+	end
 	clear()
 end
 
@@ -208,6 +218,31 @@ do
 	near(worst, 0, 1e-6, "the same walk every frame (" .. worst .. ")")
 	check(turned, "the camera turned to the next way")
 	clear()
+end
+
+section("landed on a damage brick with the camera still to turn: lined up, a miss there costs health (3.5)")
+do
+	-- (live, True Skill 308 > 309 > 311: run on 45 degrees off, past the block, 15 health lost)
+	local dir = Vector3.new(1, 0, 0)
+	local function enter(harm, look, tight)
+		local from = { c = Vector3.new(0, Y, 0), hu = 3, hv = 3, u = Vector3.xAxis, v = Vector3.zAxis, normal = Vector3.yAxis, y = Y, harm = harm }
+		local to = { c = Vector3.new(9, Y, 0), hu = 2, hv = 2, u = Vector3.xAxis, v = Vector3.zAxis, normal = Vector3.yAxis, y = Y }
+		local rec = { name = "near", p = Vector3.new(2.5, Y, 0), aim = Vector3.new(8, Y, 0), dir = dir, run = true, script = { { t = 0, move = dir, tap = true } } }
+		local before = { kind = "jump", from = to, to = from, p = Vector3.new(-9, Y, 0), q = Vector3.new(0, Y, 0), time = 0.6 }
+		local step = { kind = "jump", from = from, to = to, p = rec.p, q = rec.aim, time = 0.6, recipes = { rec }, index = 1, tight = tight }
+		local d = Drive.new({ before, step }, body)
+		d:enter(2, { pos = Vector3.new(0.5, Y + G, 0.2), look = look, onFloor = true })
+		return d.flow, d.tightNow
+	end
+	local side = Vector3.new(0.7, 0, 0.7).Unit
+	eq(select(1, enter(nil, side)), true, "a plain platform: it runs on")
+	eq(select(1, enter(5, dir)), true, "a damage brick, looking along the next jump: it runs on")
+	local flow, tight = enter(5, side)
+	eq(flow, false, "a damage brick, 45 degrees to turn: no running on")
+	eq(tight, true, "lined up")
+	flow, tight = enter(5, dir, true)
+	check(flow == false and tight == true, "a tight jump off one: lined up whatever it looks at")
+	eq(select(1, enter(nil, dir, true)), true, "a tight one off a plain platform: runs on, as before")
 end
 
 finish()

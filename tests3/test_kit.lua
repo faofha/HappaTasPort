@@ -1,7 +1,7 @@
 -- needs: ui
 -- ================================================================================================
--- TASpectrum, phase 5a: the interface's controls (button, toggle, slider with a typeable value, field) in a
--- window: clicks, drags, typed values (Review Focus 5), set() without events, destroy (headless mock)
+-- TASpectrum, phase 5a: the interface's controls (button, field) in a
+-- window: clicks, typed values (Review Focus 5), destroy (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
 local E = getgenv().__TASpectrum_T.engine
@@ -9,8 +9,6 @@ local ui = E.ui
 local wm = ui.wm
 UIH.sharedRoot(E) -- (the shared windows live while Tasability is up, V3.12)
 local Button = __T3("ui/kit/button")
-local Toggle = __T3("ui/kit/toggle")
-local Slider = __T3("ui/kit/slider")
 local Field = __T3("ui/kit/field")
 local win
 wm:define("kit", { title = "Kit", w = 500, h = 600, minW = 300, minH = 200, build = function(body, w) win = w end })
@@ -38,93 +36,9 @@ eq(clicks, 1, "a press released elsewhere isn't a click")
 local reset = Button.new(ctx, holder(40), { kind = "reset" })
 eq(reset.gui.Size, UDim2.new(0, 24, 0, 24), "the reset button is 24 px")
 
-section("toggle")
-local tg = Toggle.new(ctx, holder(80))
-local got = {}
-tg.onChange = function(v) got[#got + 1] = tostring(v) end
-eq(tg.gui.Size, UDim2.new(0, 44, 0, 26), "44 x 26")
-tg:set(false)
-UIH.click(tg.gui)
-eq(table.concat(got, ","), "true", "a click turns it on and reports")
-eq(tg.value, true, "its value")
-UIH.click(tg.gui)
-eq(table.concat(got, ","), "true,false", "and off")
-tg:set(true)
-eq(#got, 2, "set() doesn't report")
-eq(tg.value, true, "set() shows the value")
-
-section("slider: drag, track click, steps")
-local sl = Slider.new(ctx, holder(120), { min = 0, max = 200, step = 1, fmt = function(v) return v .. "%" end })
-local sv = {}
-sl.onChange = function(v) sv[#sv + 1] = v end
-sl:set(100)
-eq(sl.label.Text, "100%", "the value shown with its format")
-local tr = sl.track
--- (the knob's centre travels the track less half a knob at each end, so the knob stays on the track: a point
--- at fraction a of that travel is value a)
-local kn = sl.knob.AbsoluteSize.X
-local x0, w = tr.AbsolutePosition.X + kn / 2, tr.AbsoluteSize.X - kn
-local cy = tr.AbsolutePosition.Y + tr.AbsoluteSize.Y / 2
-UIH.click(Vector2.new(x0 + w * 0.25, cy))
-eq(sl.value, 50, "a click a quarter along the knob's travel: 50")
-UIH.drag(Vector2.new(x0 + w * 0.25, cy), Vector2.new(x0 + w * 0.755, cy))
-eq(sl.value, 151, "dragged to ~75.5 %: 151 (step 1)")
-UIH.drag(Vector2.new(x0 + w * 0.5, cy), Vector2.new(x0 - 500, cy))
-eq(sl.value, 0, "past the left end: the minimum")
-eq(sv[#sv], 0, "reported")
-local stepped = Slider.new(ctx, holder(160), { min = 0.05, max = 1, step = 0.05 })
-stepped:set(0.2)
-UIH.click(Vector2.new(stepped.track.AbsolutePosition.X + stepped.track.AbsoluteSize.X * 0.51, stepped.track.AbsolutePosition.Y + 2))
-near(stepped.value, 0.55, 1e-9, "rounded to the step (0.05)")
-
-section("slider: the typed value (Review Focus 5)")
-sl:set(100)
-sv = {}
-UIH.click(sl.label)
-local box = sl.box
-check(box ~= nil and box.Visible, "clicking the number makes it typeable")
-UIH.typeInto(box, "abc", true)
-eq(sl.value, 100, "letters refused")
-eq(sl.label.Text, "100%", "the label shows the stored value again")
-UIH.click(sl.label)
-UIH.typeInto(sl.box, "250", true)
-eq(sl.value, 200, "250 for 0-200: clamped to 200")
-UIH.click(sl.label)
-UIH.typeInto(sl.box, "", true)
-eq(sl.value, 200, "empty: unchanged")
-UIH.click(sl.label)
-UIH.typeInto(sl.box, "nan", true)
-eq(sl.value, 200, "nan refused")
-UIH.click(sl.label)
-UIH.typeInto(sl.box, "42", false)
-eq(sl.value, 42, "focus lost (not Enter) applies too")
-UIH.click(sl.label)
-sl.box:CaptureFocus()
-sl.box.Text = "77"
-M.pressKey(Enum.KeyCode.Escape)
-M.releaseKey(Enum.KeyCode.Escape)
-eq(sl.value, 42, "Esc: unchanged")
-eq(sl.box.Visible, false, "Esc: back to the number")
--- (review: Roblox may drop the focus before InputBegan sees Esc; FocusLost's second argument says it was Esc)
-local ESC = { KeyCode = Enum.KeyCode.Escape, UserInputType = Enum.UserInputType.Keyboard }
-UIH.click(sl.label)
-sl.box:CaptureFocus()
-sl.box.Text = "88"
-M.focusedBox = nil
-sl.box.FocusLost:Fire(false, ESC)
-eq(sl.value, 42, "Esc that ended the focus: the slider keeps its value")
-eq(E.mode, 1, "typing never ran a control")
-local custom = Slider.new(ctx, holder(200), { min = 0, max = 10, sanitize = function(v) local n = tonumber(v); if n and n % 2 == 0 then return n end return nil end })
-custom:set(4)
-UIH.click(custom.label)
-UIH.typeInto(custom.box, "3", true)
-eq(custom.value, 4, "the owner's sanitize refuses 3")
-UIH.click(custom.label)
-UIH.typeInto(custom.box, "6", true)
-eq(custom.value, 6, "and takes 6")
-
 section("field: commit on Enter and on focus lost")
 local commits = {}
+local ESC = { KeyCode = Enum.KeyCode.Escape, UserInputType = Enum.UserInputType.Keyboard }
 local fd = Field.new(ctx, holder(280), { placeholder = "Name", w = 160, onCommit = function(t) commits[#commits + 1] = t; return t ~= "bad" end })
 UIH.typeInto(fd.box, "Night", true)
 eq(commits[1], "Night", "Enter commits")
@@ -151,11 +65,10 @@ eq(typed[#typed], "fra", "onInput as you type")
 
 section("destroy removes the controls' rects")
 local before = #ui.pointer.rects
-tg:destroy()
-sl:destroy()
+reset:destroy()
+fd:destroy()
 check(#ui.pointer.rects < before, "fewer rects (" .. before .. " -> " .. #ui.pointer.rects .. ")")
-got = {}
-eq(tg.gui.Parent, nil, "the toggle gone")
+eq(reset.gui.Parent, nil, "the button gone")
 
 section("controls over the game: the engine never sees their clicks")
 E.modes:request("create")

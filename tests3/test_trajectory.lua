@@ -1274,8 +1274,9 @@ do
 	local st = base({ pos = Vector3.new(10.4, 8, 0), onFloor = false, offTime = 1, climb = { n = Vector3.new(-1, 0, 0), top = 20 } })
 	local function speed(away)
 		local side = math.sqrt(1 - away * away)
-		local pts = Sim.run(st, { move = Vector3.new(-away, 0, side) }, trussWorld(), { time = 0.2, every = 1 / 30 })
-		return (pts[#pts].Y - pts[1].Y) / 0.2
+		local pts = Sim.run(st, { move = Vector3.new(-away, 0, side) }, trussWorld(), { time = 0.2, every = 1 / 240 })
+		-- (once at its speed: from rest it takes up 0.625 of the gap each step)
+		return (pts[#pts].Y - pts[25].Y) / (pts.t[#pts] - pts.t[25])
 	end
 	check(math.abs(speed(-0.7) - 11.2) < 0.05, "45 degrees into it: 11.2 up (" .. speed(-0.7) .. ")")
 	check(math.abs(speed(0) - 11.2) < 0.05, "sideways: 11.2 up (" .. speed(0) .. ")")
@@ -2288,9 +2289,39 @@ do
 	hum.FloorMaterial = Enum.Material.Air
 	st = TR:start(false)
 	eq(st.slopeHold, nil, "off a flat floor: no hold (gravity from the first step, live)")
+	-- (3.5: a floor tilted by a millionth is a slope too, and the line knows which way it goes)
+	under = Vector3.new(-1.3e-5, 1, 0)
+	hum.FloorMaterial = Enum.Material.Plastic
+	st = TR:start(false)
+	hum.FloorMaterial = Enum.Material.Air
+	st = TR:start(false)
+	check(st.slopeHold and st.floorNormal == under, "off one tilted by a millionth: a hold, with its normal")
 	TR.floorUnder = nil -- (back to the class's own)
 	TR.air = 0
 	hum.FloorMaterial = Enum.Material.Plastic
+	place(Vector3.new(0, 3, 0))
+	M.steps(4)
+end
+
+section("3.5: a line started just off an edge knows the walk the character left the floor with")
+do
+	M.steps(4)
+	place(Vector3.new(30, 3, 0))
+	hum:Move(Vector3.new(1, 0, 0))
+	M.steps(6)
+	local ws = hum.WalkSpeed
+	check(TR:start(false).walkKept ~= nil and (TR:start(false).walkKept - Vector3.new(ws, 0, 0)).Magnitude < 1e-6, "on the floor: this walk")
+	hum.FloorMaterial = Enum.Material.Air
+	TR.air = 0.02
+	-- (the frame the floor is gone: what it walked the frame before)
+	hum:Move(Vector3.new(0, 0, 1))
+	TR:onFrameEnd(1 / 60)
+	TR:onFrameEnd(1 / 60)
+	local st = TR:start(false)
+	check(st.walkKept and (st.walkKept - Vector3.new(ws, 0, 0)).Magnitude < 1e-6, "off it: the walk before, not the keys now (" .. tostring(st.walkKept) .. ")")
+	check(st.cameFrom ~= "Climbing", "it wasn't climbing")
+	hum.FloorMaterial = Enum.Material.Plastic
+	hum:Move(Vector3.zero)
 	place(Vector3.new(0, 3, 0))
 	M.steps(4)
 end
@@ -3148,7 +3179,7 @@ do
 	for _, t in ipairs(__T3("ui/win/helptext").topics(E)) do
 		if t.body:find("Show Trajectory", 1, true) then body = t.body end
 	end
-	check(body ~= nil and body:find("red", 1, true) ~= nil and body:find("green", 1, true) ~= nil, "a Help topic explains Show Trajectory")
+	check(body ~= nil and body:find("Red", 1, true) ~= nil and body:find("Green", 1, true) ~= nil, "a Help topic explains Show Trajectory")
 end
 
 finish()

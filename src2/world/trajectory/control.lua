@@ -59,8 +59,10 @@ function Control.frame(state, f, input, st, effect)
 		return ctrl
 	end
 	if target.Magnitude < 1e-6 then return ctrl end
-	if n.Y < 0.9999 then
-		local along = target - n * target:Dot(n)
+	if n.X ~= 0 or n.Z ~= 0 then -- (however little: Running off its edge asks which way it rises, see sim.lua)
+		-- (3.5: the way raised onto the surface, not turned across it: live at 45 and 20 degrees to a wall leaning back 10
+		-- the flat way stayed the key's)
+		local along = target - Vector3.yAxis * (target:Dot(n) / n.Y)
 		if along.Magnitude > 1e-6 then
 			-- (along the floor's surface at the walk speed; the walking force pushes only its flat part, the whole one is
 			-- what Running off a slope's edge steers back to: live 8.00 up past a 30 degree wedge's top)

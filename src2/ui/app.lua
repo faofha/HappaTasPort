@@ -21,7 +21,6 @@ local Tween = import("ui/tween")
 local Windows = import("ui/windows")
 local Layout = import("ui/layout")
 local Toast = import("ui/toast")
-local Sounds = import("ui/sounds")
 local MergeWin = import("ui/win/merge")
 local Classic = import("ui/classic/classic")
 local Compact = import("ui/compact/compact")
@@ -42,7 +41,6 @@ function UI.start(E)
 		return self
 	end
 	self.pointer = Pointer.new(E, self.root, life)
-	self.sounds = Sounds.new(self)
 	Layout.probeParent = self.root.gui
 	self.theme = Theme.new(E, life)
 	self.tween = Tween.new(E, life)
@@ -141,11 +139,11 @@ function UI:setInterface(name)
 	self.E.bus:emit("uiShown", self:tasabilityActive())
 end
 
--- the root (Tasability's layer, the toasts, the Merge window) shown while Tasability is live and shown
+-- the root's layer (Tasability's window, the toasts, the Merge window) shown while Tasability is live and shown
 function UI:applyShown()
 	local active = self:tasabilityActive()
 	self.root.shown = active -- (the pointer ignores a hidden interface: Pointer:over)
-	self.root.gui.Enabled = active
+	self.root.gui.Enabled = self.live == "Tasability" -- (its small Inspector shows while the menu is closed, 3.5)
 	W.set(self.root.layer, "Visible", active)
 	W.bump()
 end

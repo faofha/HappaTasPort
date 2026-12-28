@@ -1,4 +1,4 @@
-# Auto Complete Step 3: Following the Route Implementation Plan
+# Pathfinder Step 3: Following the Route Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -17,11 +17,11 @@
 - Planning and following never freeze the game: planning keeps the 3 ms slice; following does O(1) work per frame.
 - Keys are real key presses (W, A, S, D, Space, LeftShift for Roblox's shift lock); the camera is set directly, never snapped: at most 360 degrees a second; the recorded mouse stays still.
 - Some jumps don't need a pause: only a move marked `tight` gets the stop, line-up and short settle (about 0.25 s) before it; any other move is run into at full walk speed.
-- Auto Complete always runs at 1x: while it drives, Speed Hack / Frame Step are off in Create even when the settings have them on.
+- Pathfinder always runs at 1x: while it drives, Speed Hack / Frame Step are off in Create even when the settings have them on.
 - Stop, the Pause key, or any key the user presses that TASpectrum didn't send hands control back: the run pauses on that frame like a normal Create pause.
 - The Roblox window must be focused while it drives; when focus is lost it pauses, waits, and says so in the status line.
 - The recorded TAS is a normal TAS: Test plays it, it saves / loads.
-- Auto Complete not started = TASpectrum behaves exactly as now (traces SAME).
+- Pathfinder not started = TASpectrum behaves exactly as now (traces SAME).
 - Never mention or credit an outside script anywhere.
 - Shift-lock wraps are followed: shift lock on (a LeftShift tap) before the move, the camera (and so the body) on the recipe's `face`, the walk made of W / A / S / D held relative to it (8 directions, exactly what the sim moved in), shift lock off after the landing. A game that doesn't allow shift lock (`LocalPlayer.DevEnableMouseLock` false) is planned without shift-lock wraps.
 - Out of scope (later steps): danger testing, rewinding to undo a failed move, waiting for timed parts, buttons. MAX_REPLANS failures in a row stop with "Stuck".
@@ -55,7 +55,7 @@ Each has a test in the task that owns the code (Task 2: 5; Task 3: 1, 2, 5; Task
 - [ ] **Step 2:** Run simscript / autorecipes. Expected: the turn check fails (the direction jumps at once), `noLock` unknown.
 - [ ] **Step 3:** Implement. A frame without a script is unchanged (trajectory traces SAME).
 - [ ] **Step 4:** simscript, autorecipes, autoroute, automoves, trajectory, trajforce, trajframes: all `0 failed`. Mutation: no turn cap -> the turn check fails.
-- [ ] **Step 5: Commit** `git commit -m "Auto Complete: scripted walks turn at the camera's pace, shift-lock walks in key directions"`.
+- [ ] **Step 5: Commit** `git commit -m "Pathfinder: scripted walks turn at the camera's pace, shift-lock walks in key directions"`.
 
 ### Task 2: Drive, the pure follower
 
@@ -86,7 +86,7 @@ Behaviour the tests pin:
 - [ ] **Step 2:** Run it: module missing.
 - [ ] **Step 3:** Implement (pure: no instances, no engine, time only from `s.dt`).
 - [ ] **Step 4:** Passes; mutations: lineup for every move; clock started on approach instead of at the takeoff; no landing check; drift off. Each fails a check.
-- [ ] **Step 5: Commit** `git commit -m "Auto Complete: the follower's decisions (recipes, line-up only when tight, landing, drift, stuck)"`.
+- [ ] **Step 5: Commit** `git commit -m "Pathfinder: the follower's decisions (recipes, line-up only when tight, landing, drift, stuck)"`.
 
 ### Task 3: Pilot, keys and camera
 
@@ -103,7 +103,7 @@ Behaviour the tests pin:
 - [ ] **Step 2:** Run: module missing.
 - [ ] **Step 3:** Implement. Keys go straight to `Env.keypress` / `keyrelease` in a pcall (not through Inputs:press, which follows the Replay Keyboard setting).
 - [ ] **Step 4:** Passes; mutations: no rate limit; releaseAll forgets Space; watch reports our own W. Each fails a check.
-- [ ] **Step 5: Commit** `git commit -m "Auto Complete: the pilot (real W / Space presses, smooth camera turns, the user's keys)"`.
+- [ ] **Step 5: Commit** `git commit -m "Pathfinder: the pilot (real W / Space presses, smooth camera turns, the user's keys)"`.
 
 ### Task 4: Following in Create mode
 
@@ -120,11 +120,11 @@ Behaviour the tests pin:
 - [ ] **Step 2:** Run: Start doesn't enter Create.
 - [ ] **Step 3:** Implement; Unload calls stopRun without pausing and always releases keys.
 - [ ] **Step 4:** autofollow, autocomplete, autoroute, automoves, autofloors, autorecipes, speedhack, timecontrol: `0 failed`; mutations: SH.Wanted line removed; releaseAll skipped on stop; replan without pausing. Each fails a check.
-- [ ] **Step 5: Commit** `git commit -m "Auto Complete: follow the route in Create mode, replan on drift"`.
+- [ ] **Step 5: Commit** `git commit -m "Pathfinder: follow the route in Create mode, replan on drift"`.
 
 ### Task 5: Start / Stop in both interfaces, 3.24
 
-**Files:** `src2/ui/compact/auto.lua`, `src2/ui/classic/classic.lua` (Start reads "Stop" while planning or following; a new bus event `"autoRunning" (bool)`), `src2/config.lua` (VERSION "3.24", LABEL "V3.24"), `src2/ui/updatelog.lua` (first entry `{ heading = "V3.24", bullets = { "Auto Complete: follows the route (real keys, smooth camera, shift-lock wraps)" } }`), `src2/ui/win/helptext.lua` (the "auto" topic: Start plays the route in Create mode; it stops to line up only before tight jumps; shift-lock wraps turn shift lock on and off by themselves; the Roblox window must stay active; any key you press stops it), `README.md`, version pins in tests3/test_bundle, test_help, test_main, test_updatelog, `wow` / `wow1`. Test: `tests3/test_autotab.lua`.
+**Files:** `src2/ui/compact/auto.lua`, `src2/ui/classic/classic.lua` (Start reads "Stop" while planning or following; a new bus event `"autoRunning" (bool)`), `src2/config.lua` (VERSION "3.24", LABEL "V3.24"), `src2/ui/updatelog.lua` (first entry `{ heading = "V3.24", bullets = { "Pathfinder: follows the route (real keys, smooth camera, shift-lock wraps)" } }`), `src2/ui/win/helptext.lua` (the "auto" topic: Start plays the route in Create mode; it stops to line up only before tight jumps; shift-lock wraps turn shift lock on and off by themselves; the Roblox window must stay active; any key you press stops it), `README.md`, version pins in tests3/test_bundle, test_help, test_main, test_updatelog, `wow` / `wow1`. Test: `tests3/test_autotab.lua`.
 
 - [ ] **Step 1:** Failing test in test_autotab: after `E.auto:start()` both interfaces' Start buttons read "Stop"; a click stops ("Stopped") and they read "Start" again.
 - [ ] **Step 2:** Run it: fails.

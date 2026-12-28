@@ -4,10 +4,10 @@ TASpectrum (formerly HappaTAS) as **one client-side Luau script** for Roblox exe
 (tool-assisted speedrun) runs frame by frame and saves them as compact `.tas` files in
 `<executor workspace>/TASpectrum/<PlaceId>/`.
 
-**Latest version: TASpectrum V3.45**: two interfaces, HappaTAS (V2's menu, the default) and Tasability, with a
+**Latest version: TASpectrum V3.5**: two interfaces, HappaTAS (V2's menu, the default) and Tasability, with a
 Show Trajectory line that follows Roblox's own character rules at your frame rate, an exact slow-motion speed hack and Glide Manipulation, on top of TASpectrum 3.0 (then called TASpectrum), a rewrite
 from scratch of HappaTAS V2.38.17 with a library for your runs and smaller files that save faster. Every V2
-feature stays, and your old runs and settings carry over.
+feature stays, a TAS editor changes frames you already recorded, and your old runs and settings carry over.
 No network code (one exception: a HappaTAS Look background picture you link).
 
 Run `wow` (or `wow1`, the same file) in your executor.
@@ -20,7 +20,8 @@ Run `wow` (or `wow1`, the same file) in your executor.
 3. While paused, `F` / `G` step one frame back / forward, `R` / `T` hold back / forward. Unpausing on an
    earlier frame cuts the frames after it.
 4. Press `3` (Test) to play the run back, `1` (Idle) to stop.
-5. `M` opens HappaTAS's menu (Controls, Settings, Saves, Help, More). In Tasability, `M` hides or shows its
+5. The Editor tab changes frames you already recorded, while paused in Create: pick one or a range on its timeline.
+6. `M` opens HappaTAS's menu (Controls, Settings, Physics, Pathfinder, Editor, Saves, Help, More). In Tasability, `M` hides or shows its
    window.
 
 ## Default controls (all can be changed: HappaTAS's Controls tab, Tasability's KEYS list)
@@ -51,18 +52,17 @@ chat or a text box.
 ## Two interfaces
 
 - **HappaTAS** (the default; called Classic before V3.12): V2.38.17's interface on the new engine, the menu on
-  `M` with Controls, Settings, Physics, Saves, Help and More, and V2's stats panels. Its own **HappaTAS Look** (in its
+  `M` with Controls, Settings, Physics, Pathfinder, Editor, Saves, Help and More, and V2's stats panels. Its own **HappaTAS Look** (in its
   Settings tab): a Main Colour that every colour on Auto follows, a row (and a colour picker) for each of the 23
   colours it draws, and a background: a picture link (downloaded once into `TASpectrum/Backgrounds`,
   one of TASpectrum's two network uses, with NohBoard's download), a Roblox image id or a Roblox video id (`video:123`; video files from links
   don't play in Roblox).
 - **Tasability** (in Tasability's style; no code or assets taken from it): one main window with a title bar
-  (version, the mode, a settings search, minimise to the title bar), tabs CONTROLS / SETTINGS / PHYSICS / HELP / MORE and
+  (version, the mode, a settings search, minimise to the title bar), tabs CONTROLS / SETTINGS / PHYSICS / PATHFINDER / EDITOR / HELP / MORE and
   two side panels docked to it, LIBRARY on the left and INSPECTOR on the right (the frame's live numbers:
   character, camera, inputs, pinned or folded). Square, dark, with the accent colour on its edges and section
   titles. Its SETTINGS tab and KEYS list: checkboxes, value boxes, dropdowns, colour boxes and key boxes in two
-  columns of sections, a RESET per section, descriptions when you hover a row. Its buttons, switches and tabs
-  click (Interface sounds, Sound volume).
+  columns of sections, a RESET per section, descriptions when you hover a row.
 
 Pick one in Settings > Interface > Interface (in HappaTAS, click the box to go to the next one). Both read one
 settings store: a setting changed in one shows in the other at once. Settings saved with the old New or Classic
@@ -109,7 +109,7 @@ key, More button or help topic for them, and the MicroProfiler never starts ther
   Reset lets them go. Holding Jump Height makes the jump go by height (Jump Power wins if both are held). The values are saved in the run on the frames they
   change: paused on a frame, that frame's values are held and the tab shows them; Test uses them frame by frame.
   Older runs load with no changes.
-- **Auto Complete** (HappaTAS's Pathfinder tab, Tasability's PATHFINDER tab, with Debug rows of what it is doing): Pick target, then click a spot in the world (Esc
+- **Pathfinder** (HappaTAS's Pathfinder tab, Tasability's PATHFINDER tab, with Debug rows of what it is doing): Pick target, then click a spot in the world (Esc
   cancels); Start reads the parts around you and the spot and plans the easiest route of walks, jumps and falls
   there, a little each frame, and draws it in the TAS path's colours. Every move on it is tried first with the
   trajectory's own rules: jumps from further back, to the side, late off the edge (headhitters) or letting go in the
@@ -118,7 +118,8 @@ key, More button or help topic for them, and the MicroProfiler never starts ther
   cancels. Start goes into Create mode first; once the route is found it plays it with real key presses (W, A, S, D,
   Space, shift lock for shift-lock wraps) and a smoothly turned camera at normal speed, recorded as a normal TAS,
   lining up only before tight jumps and planning again when the character drifts or misses a landing. Stop, a
-  pause or any key you press hands control back; it waits while the Roblox window isn't active. Clear removes it.
+  pause or any key you press hands control back; it goes on while another window is in front or Roblox is
+  minimised (the character is moved directly then, the keys are still recorded). Clear removes it.
   It knows nothing about kill bricks, moving parts or buttons yet.
 - **Speed hack** (Settings > Speed hack): slow motion while recording (0.1x - 1x), like a video played
   slower. The character (walking, turning, jumps, coyote time), gravity, animations, the camera's
@@ -155,7 +156,9 @@ key, More button or help topic for them, and the MicroProfiler never starts ther
 - **Show Trajectory** (Settings > Trajectory): a green line where the held keys take you and a red one where a jump
   right now would, in Idle, Create and / or Test (Show Trajectory In). **Show TAS Path** draws the whole run, start
   to finish, in blue while testing or paused in Create, with a yellow tick where each jump starts: the recorded path
-  itself (thinned to its turns, within 0.05 stud), not a prediction. Every line has its own colour setting. The lines
+  itself (thinned to its turns, within 0.05 stud), not a prediction. The lines know lodges (in shift lock, side-on between two
+  walls closer than the body is wide, it hangs while a key is held), uplodges (pressed in the air against a wall leaning
+  back, it floats up) and falls onto something climbable with no key held. Every line has its own colour setting. The lines
   are worked out within a small time budget each frame, over as many frames as the device needs (a phone's take a
   few), and are never cut short. On a phone they are drawn as thin boxes (phones didn't render line adornments). It runs Roblox's own character rules ahead, the way the game runs them: once a frame the
   humanoid's state (Running, Jumping, Freefall, Landed, Climbing, at most one change a frame), its floor sensor (rays
@@ -224,7 +227,7 @@ key, More button or help topic for them, and the MicroProfiler never starts ther
 | Inputs | Replay Keyboard, Replay Mouse Clicks, Replay Mouse Movement, NohBoard Cursor, Keep Mouse Position (Paused), NohBoard Mouse Speed (at most 1), Window Guarding |
 | NohBoard | Show NohBoard, NohBoard Layout, NohBoard Style, NohBoard Font, NohBoard Show All Keys, NohBoard Mouse Smoothing (ms), Move NohBoard, NohBoard X (%), NohBoard Y (%), NohBoard Size (%), NohBoard Background / Key Transparency (%), NohBoard Own Colours, NohBoard Background / Key / Pressed Key / Text / Pressed Text Colour |
 | World sync | Sync Client Objects (client objects, timed buttons, lighting and the EToH kit; on by default) |
-| Interface | Interface (HappaTAS / Tasability), Show Stats (Idle / Create / Test), Stats Text Size, Show MicroProfiler, MicroProfiler Scale, Interface sounds, Sound volume |
+| Interface | Interface (HappaTAS / Tasability), Show Stats (Idle / Create / Test), Stats Text Size, Show MicroProfiler, MicroProfiler Scale, Smooth Animations |
 | Appearance (Tasability) | Theme (saved looks), Accent / Text / Secondary Text / Recording colours, text size, interface scale |
 | HappaTAS look (HappaTAS only) | Main Colour, 23 colours (Window, Panel, Button, Shade, Scroll Bar, Light Fill, Text, Dark Text, Label Text, Placeholder Text, Section Title, Outline, Field Outline, Divider, Line, Light Outline, Cancel, Warning, Merge OK, Toggle Off, Icon Button, Switch On, Switch Off), Background, Background Transparency, Background Fit |
 
@@ -252,7 +255,7 @@ old folder is deleted only when all of them match; then `TASpectrum/.migrated` i
 - `src2/`: TASpectrum's commented source, one module per file, built in the order of `src2/modules.txt`:
   `platform/` (executor functions), `kernel/` (lifecycle, pipeline, state, events), `engine/` (modes,
   timeline, settings, controls, plugins, merge), `world/` (character, camera, inputs, animations, tools,
-  client objects, buttons, lighting, the EToH kit, time control), `persist/` (file format v6, the v1 - v5
+  client objects, buttons, lighting, the EToH kit, time control), `persist/` (file formats v7 and v6, the v1 - v5
   readers, library, settings file), `ui/` (both interfaces), `profiler/` (the MicroProfiler).
 - `tests3/`: TASpectrum's test suites (headless), `tests3/trace/` the frame-by-frame comparisons with V2.
 - `tools/`: build and test scripts.
@@ -302,53 +305,72 @@ there stay on your own computer and are never pushed to GitHub.
 
 ## File format
 
-`.tas` files start with `HTAS` and a version byte. Version 6 (TASpectrum) has a small uncompressed header
+`.tas` files start with `HTAS` and a version byte. Version 7 (TASpectrum 3.5) and version 6 (before it) have a small uncompressed header
 (frame count, length, created / saved time, script version, PlaceId, kit and speed hack use) so the library
 never unpacks a whole file, then the frames column by column, deflate compressed (pure Luau: about a
 third smaller than LZ4; LZ4 files from older versions still load): numbers are stored as changes of
 their 1/1000 value (times 1/1000000), an unchanged value in one byte. A 10-minute run at 240 FPS is about 80 %
-of V2's size. Versions 1 - 5 are V2's (v5: kit events and the speed hack factor, v4: client object clocks).
+of V2's size.
+Version 7 holds, for every number, how far it is from what it most likely was (the mouse going on, a zoom slowing down, the
+place the speed leads to, the camera behind the body): 21 - 34 % smaller than version 6 for real runs, a moving mouse
+much more, saved and loaded as fast. TASpectrum 3.45 and older can't read it. Versions 1 - 5 are V2's (v5: kit events and the speed hack factor, v4: client object clocks).
 
 ## Version history (short)
 
-The update log in the script (HappaTAS's More page, Tasability's MORE tab) shows V3.45 ("Auto Complete: Copy report, to send a plan that found no way"), V3.44 ("Auto Complete: keeps moving across poles, starts on edges and while climbing, says why there's no way"), V3.43 ("Auto Complete: human camera turns, the keys follow the plan, wraparounds seen early"), V3.42 ("Pathfinder tab with debug rows, its messages at the bottom like the others"), V3.41 ("Auto Complete: squeezes past poles, tried and adjusted in the game"), V3.40 ("Auto Complete: the sim squeezes past poles like Roblox"), V3.39 ("Auto Complete: the sim pushes a turned body out of a wall it barely overlaps"), V3.38 ("Auto Complete: curved truss grabs, a block on a truss's top"), V3.37 ("Auto Complete: curved jumps between poles, human camera sweeps"), V3.36 ("Auto Complete: the path drawn by move type, failed moves marked"), V3.35 ("Auto Complete: wallhops up and along a wall of two parts"), V3.34 ("Auto Rotate stays on after Unload when a Test came first"), V3.33 ("Auto Complete: goes back before a death and avoids the part"), V3.32 ("Auto Complete: shift lock tapped once, none on phones"), V3.31 ("Auto Complete: planning dots, a time limit, phones plan lighter"), V3.30 ("Auto Complete: far targets planned piece by piece"), V3.29 ("Auto Complete: a missed landing is rewound and tried again"), V3.28 ("Auto Complete: phones, tap to stop, messages"), V3.27 ("Auto Complete: ladders, taller jumps and drops, no zigzag"), V3.26 ("Auto Complete: the walk on from a landing beside a wall counts"), V3.25 ("Auto Complete: finds shift-lock wraps that take off beside a wall"), V3.24 ("Auto Complete: follows the route (real keys, smooth camera, shift-lock wraps)"), V3.23 ("Auto Complete: wraps, stickout and cylinder wraps, headhitters, truss climbs" and two more lines), V3.22 ("Auto Complete: route preview"), V3.21 ("More physics values"), V3.20 ("Physics tab shows your values"), V3.19 ("Faster trajectory"), V3.18 ("Kit slow motion, physics boxes, trajectory fixes"), V3.17 ("Trajectory: Hip Height and Max Slope"), V3.16 ("Physics tab"), V3.15 ("Client object and kit fixes"), V3.14 ("Optimization fixes")
+The update log in the script (HappaTAS's More page, Tasability's MORE tab) shows V3.5 (Pathfinder fully released), V3.44 ("Pathfinder: keeps moving across poles, starts on edges and while climbing, says why there's no way"), V3.43 ("Pathfinder: human camera turns, the keys follow the plan, wraparounds seen early"), V3.42 ("Pathfinder tab with debug rows, its messages at the bottom like the others"), V3.41 ("Pathfinder: squeezes past poles, tried and adjusted in the game"), V3.40 ("Pathfinder: the sim squeezes past poles like Roblox"), V3.39 ("Pathfinder: the sim pushes a turned body out of a wall it barely overlaps"), V3.38 ("Pathfinder: curved truss grabs, a block on a truss's top"), V3.37 ("Pathfinder: curved jumps between poles, human camera sweeps"), V3.36 ("Pathfinder: the path drawn by move type, failed moves marked"), V3.35 ("Pathfinder: wallhops up and along a wall of two parts"), V3.34 ("Auto Rotate stays on after Unload when a Test came first"), V3.33 ("Pathfinder: goes back before a death and avoids the part"), V3.32 ("Pathfinder: shift lock tapped once, none on phones"), V3.31 ("Pathfinder: planning dots, a time limit, phones plan lighter"), V3.30 ("Pathfinder: far targets planned piece by piece"), V3.29 ("Pathfinder: a missed landing is rewound and tried again"), V3.28 ("Pathfinder: phones, tap to stop, messages"), V3.27 ("Pathfinder: ladders, taller jumps and drops, no zigzag"), V3.26 ("Pathfinder: the walk on from a landing beside a wall counts"), V3.25 ("Pathfinder: finds shift-lock wraps that take off beside a wall"), V3.24 ("Pathfinder: follows the route (real keys, smooth camera, shift-lock wraps)"), V3.23 ("Pathfinder: wraps, stickout and cylinder wraps, headhitters, truss climbs" and two more lines), V3.22 ("Pathfinder: route preview"), V3.21 ("More physics values"), V3.20 ("Physics tab shows your values"), V3.19 ("Faster trajectory"), V3.18 ("Kit slow motion, physics boxes, trajectory fixes"), V3.17 ("Trajectory: Hip Height and Max Slope"), V3.16 ("Physics tab"), V3.15 ("Client object and kit fixes"), V3.14 ("Optimization fixes")
 and V3.13 ("Release"); the history is below.
 
-- **HappaTAS V3.45**: the Pathfinder tab's Copy report puts the last plan on the clipboard: the character, the target, the start and goal floors and how they were found, the failed moves and the parts nearest the way, enough to build the spot again in a test. "No way found" names the try from the nearest floor when several floors tried the same jump.
-- **HappaTAS V3.44**: Auto Complete keeps moving across spaced poles: landed on the next move's floor, it runs straight on into that jump (no walk back to a run-up point, no line-up stop) and jumps when it reaches the takeoff; before each landing the camera already turns toward the next jump (checked in the sim). On small poles it picks a running jump that lets go of W in the air over a standing jump. A retry after a miss still lines up. The camera turns in strokes (a smooth start and stop, lengths that grow with the angle and vary a little, a short pause after turning back), the same strokes in the sim and in the game. Start now finds the floor with the same standing rays as Roblox, so it starts with the character held up on a part's edge, and it starts while climbing a truss or a ladder (the first move climbs on from there, simmed from the real climb). "No way found" now says which move got closest and how it missed (fell short, flew over, hit a wall or its head, or no move reaches it).
-- **HappaTAS V3.43**: Auto Complete's camera turns like a hand on a mouse (a spring that speeds up, slows down before the target and never overshoots), and the planner's sim turns it the same way, so the keys played follow the planned path; the keys are the nearest of W / A / S / D around the camera while it turns, and nothing walks backwards. The jump starts when the body will be on the takeoff (the pilot measures how many frames its keys take to arrive). A wrap goes on to its next corner once it has passed the one before, so a late jump still goes round the wall. Rays along each jump see a wraparound, a ledge or a wall too wide to go round before any sim (fewer sims). The Debug rows are down to six, and the sim being tried is drawn in blue while it plans.
+- **TASpectrum V3.5**: Pathfinder is fully released.
+  - **Pathfinder, moves**: trusses that are shut on top, jumps off a truss's side onto the next one, headhitters, hangs under
+    ceilings, winding jumps between walls, lodges, rotated parts, wraps on the right side with D (the left side only when it is easier).
+  - **Pathfinder, plans**: jumps in order, far fewer retries on tight ones, a miss tries again from where it stood, Search Power
+    (Normal, High, Max), planning in the time each frame has left over, a way back out of dead ends, the reason when there is no way.
+  - **Pathfinder, playing**: the camera moves like a hand on a mouse, a see-through cursor leaves your own mouse free, a key asks
+    before it cancels, it rests before parts that hurt, warns about fading parts and goes on with Roblox in the background.
+  - **Pathfinder on phones**: walks the planned way and uses shift lock.
+  - **TAS editor**: an Editor tab in both interfaces changes what a frame or a range of frames holds (time, keys, mouse, position,
+    rotation, velocity, state, zoom, camera, shift lock, animation), with undo and redo. The frames around them stay as they were.
+  - **The editor's timeline**: every frame's keys and values in rows. Click or drag to pick frames, zoom with the wheel, the
+    buttons or two fingers, point at a frame for its exact values.
+  - **Trajectory**: lodges, falls onto a truss or ledge that catches you, bounces and slides on walls closer to the game's.
+  - **Interfaces**: Smooth Animations switch, no interface sounds, Help written again. HappaTAS: NohBoard's options behind one
+    drop-down. Tasability: a small inspector while the menu is closed, new library and inspector, glide settings in Physics.
+  - **Files**: TAS files are 21 to 34 % smaller. Old files still load; older versions can't open files saved by 3.5.
+  - **Speed**: costs less while nothing moves.
+- **HappaTAS V3.44**: Pathfinder keeps moving across spaced poles: landed on the next move's floor, it runs straight on into that jump (no walk back to a run-up point, no line-up stop) and jumps when it reaches the takeoff; before each landing the camera already turns toward the next jump (checked in the sim). On small poles it picks a running jump that lets go of W in the air over a standing jump. A retry after a miss still lines up. The camera turns in strokes (a smooth start and stop, lengths that grow with the angle and vary a little, a short pause after turning back), the same strokes in the sim and in the game. Start now finds the floor with the same standing rays as Roblox, so it starts with the character held up on a part's edge, and it starts while climbing a truss or a ladder (the first move climbs on from there, simmed from the real climb). "No way found" now says which move got closest and how it missed (fell short, flew over, hit a wall or its head, or no move reaches it).
+- **HappaTAS V3.43**: Pathfinder's camera turns like a hand on a mouse (a spring that speeds up, slows down before the target and never overshoots), and the planner's sim turns it the same way, so the keys played follow the planned path; the keys are the nearest of W / A / S / D around the camera while it turns, and nothing walks backwards. The jump starts when the body will be on the takeoff (the pilot measures how many frames its keys take to arrive). A wrap goes on to its next corner once it has passed the one before, so a late jump still goes round the wall. Rays along each jump see a wraparound, a ledge or a wall too wide to go round before any sim (fewer sims). The Debug rows are down to six, and the sim being tried is drawn in blue while it plans.
 - **HappaTAS V3.42**: the Auto tab is called Pathfinder (HappaTAS and Tasability) and shows debug rows: what it is doing (calculating, walking, jumping, wallhopping, travelling to a point...), the move, the keys held, position, speed, target distance, the plan, replans, squeeze tries and deaths. Its Pathfinding... line and cancel hint are the normal bottom messages now, which fade in and out; the menu key and taps on TASpectrum's buttons never cancel or stop a run; a touch is noticed from the last input too.
-- **HappaTAS V3.41**: Auto Complete squeezes past poles in shift lock. When no plain jump, thread or wrap gets
+- **HappaTAS V3.41**: Pathfinder squeezes past poles in shift lock. When no plain jump, thread or wrap gets
   past, the route search notes the move and, once the search is over, plans a squeeze for it: a search in the sim
   that turns the camera smoothly a little each frame (never a snap: live a 45 degree snap against a pole lost the
   run's speed), with every key set and a jump, scored along a guide line round the poles. A truss is climbed from
   the face whose climb reaches the top. While it is followed, a try that starts off the sim's line is planned again
   from where the character stands, and a try that misses is taken back and tried again in the game, each new try a
   small smooth turn of the best one so far, its jump moved by a frame or two.
-- **HappaTAS V3.40**: Auto Complete's physics sim follows the real game round poles: a body turned into a part
+- **HappaTAS V3.40**: Pathfinder's physics sim follows the real game round poles: a body turned into a part
   (by a camera sweep, at any depth up to 1.2 studs) is pushed out the shortest way, as Roblox does within 1 - 3
   frames (a quick flick, as in a wallhop, still stays in when it is deep); a walk into a wall slides along it
   slower (the wall's friction, measured live); and a truss the body faces past a pole beside it is grabbed, as in
   the game. Two recorded squeezes of the same jump, replayed in the sim, now reach the truss grab both ways round.
-- **HappaTAS V3.39**: Auto Complete's physics sim: a body that turns a little into a wall (up to 0.3 studs) is
+- **HappaTAS V3.39**: Pathfinder's physics sim: a body that turns a little into a wall (up to 0.3 studs) is
   pushed straight back out, as Roblox does within a frame or two; deeper it stays, as before (wallhops need that).
   Squeezing past a pole's corner side on now follows the real game.
-- **HappaTAS V3.38**: Auto Complete truss climbs: a truss behind poles or a wall is reached along curved ways
+- **HappaTAS V3.38**: Pathfinder truss climbs: a truss behind poles or a wall is reached along curved ways
   round them, aimed at any of its four faces and counted once the character grabs it; each way is tried facing the
   way it goes and side on (shift lock, the body facing the camera with A or D held, the way people squeeze past
   corners), with Space tapped at once or late off the edge. A block standing on a truss's top is where the climb
   ends (the truss's own top is covered).
-- **HappaTAS V3.37**: Auto Complete curved jumps: a jump blocked by several thin parts (poles, the cages of a
+- **HappaTAS V3.37**: Pathfinder curved jumps: a jump blocked by several thin parts (poles, the cages of a
   camera-control tower) is planned along the shortest ways between them, each one checked with the trajectory
   simulation; a run that clips a pole moves its corner 0.3 studs out and tries again (twice at most). While
   following it, the camera turns in smooth, human-shaped sweeps a little before each corner and the keys are the ones
   nearest the way to go around the camera (any of W, A, S and D, no shift lock). Drawn like a wrap.
-- **HappaTAS V3.36**: Auto Complete's path display: the planned path is drawn with a colour per move type (walks and
+- **HappaTAS V3.36**: Pathfinder's path display: the planned path is drawn with a colour per move type (walks and
   jumps in the TAS path's colours, falls orange, climbs purple, wallhops pink, wraps teal), the move it is doing twice
   as thick, a bigger goal cross, up to 300 planning marks (was 64) and a red cross where a move failed or the character
-  died (50 at most). New setting Show Auto Complete Path (Trajectory, on) turns it all off. Lines are 1.5 times as thick
+  died (50 at most). New setting Show Pathfinder Path (Trajectory, on) turns it all off. Lines are 1.5 times as thick
   on phones and are redrawn only when the plan or the current move changes.
-- **HappaTAS V3.35**: Auto Complete wallhops: a ledge too high for a jump, over a wall made of two parts (one on top
+- **HappaTAS V3.35**: Pathfinder wallhops: a ledge too high for a jump, over a wall made of two parts (one on top
   of the other, or one inside another), is climbed with a wallhop: flush against the wall in shift lock, jump, and when
   the falling legs reach the join the camera turns 90 degrees at once while Space stays held; Roblox lands the body on
   the hidden top and it jumps again. The join is found by probing just inside the wall; the sim checks the move. A wall
@@ -359,48 +381,48 @@ and V3.13 ("Release"); the history is below.
 - **HappaTAS V3.34**: fix: with Auto Rotate held in the Physics tab, Unload after a Test left the character's
   AutoRotate off (it couldn't turn until a rejoin). Test switches AutoRotate off by itself; the Physics tab took that for
   the game's own value and put it back on Unload. Values TASpectrum writes itself are no longer taken for the game's.
-- **HappaTAS V3.33**: Auto Complete and deaths: a death while following no longer ends the run. It waits for the
+- **HappaTAS V3.33**: Pathfinder and deaths: a death while following no longer ends the run. It waits for the
   respawn, goes back in the TAS to where that move started (the death is cut, with Record Death on or off), remembers
   the part it died on (never a floor or a way through again this session) and plans around it; 5 deaths stop the run.
   Parts named or tagged like kill bricks (kill, lava, spike, damage, ...) are avoided while another way exists, and
   used when there is none.
-- **HappaTAS V3.32**: Auto Complete shift lock: after a LeftShift tap nothing taps again until shift lock changed or
+- **HappaTAS V3.32**: Pathfinder shift lock: after a LeftShift tap nothing taps again until shift lock changed or
   0.5 s passed (a second tap before the first one shows switched it straight back); phones plan without shift-lock
   moves (they have no shift lock).
-- **HappaTAS V3.31**: Auto Complete planning: while it plans, dots show where the search has been (at most 64); a
+- **HappaTAS V3.31**: Pathfinder planning: while it plans, dots show where the search has been (at most 64); a
   search that runs longer than 2 s of planning time follows the best part it found and plans again from there; phones
   plan 1.5 ms a frame instead of 3 ms.
-- **HappaTAS V3.30**: Auto Complete reaches far targets: a spot more than 200 studs away is planned a piece at a
+- **HappaTAS V3.30**: Pathfinder reaches far targets: a spot more than 200 studs away is planned a piece at a
   time (the next 200 studs toward it, scanned and planned, followed, then the next piece from there), so the scan
   stays small and parts that stream in on the way are found; it stops with "No way found" once a piece gets less
   than 5 studs closer.
-- **HappaTAS V3.29**: Auto Complete closes the loop: a missed landing or a fall goes back in the TAS to the frame
+- **HappaTAS V3.29**: Pathfinder closes the loop: a missed landing or a fall goes back in the TAS to the frame
   the move started on (nothing of the failed try is kept) and tries the move again lined up, then plans again from
   there; more than 8 tries in 30 s stops it ("Stuck: too many tries"). Space is let go as soon as a jump has taken,
   so a truss next to the takeoff is no longer grabbed and jumped off.
-- **HappaTAS V3.28**: Auto Complete on phones: a device whose preferred input is touch (Roblox's PreferredInput,
+- **HappaTAS V3.28**: Pathfinder on phones: a device whose preferred input is touch (Roblox's PreferredInput,
   so a phone that reports a keyboard counts) gets the tap hints, walks with Humanoid:Move and Jump instead of key
   presses, and two taps stop it while it plays too (taps on the thumbstick or jump button don't count). Its end
   messages (Arrived, Stopped, Cancelled, No way found...) also show on the status line.
-- **HappaTAS V3.27**: Auto Complete climbs ladders made of plain parts (rungs), with Roblox's own ladder rule: 27
+- **HappaTAS V3.27**: Pathfinder climbs ladders made of plain parts (rungs), with Roblox's own ladder rule: 27
   rays along the facing, a hit within 0.7 studs with a gap above it; it plans jumps onto blocks up to about 9 studs
   tall (only the torso has to clear the top) and back down from them, taking off and landing beside the block, not
   under it; and it walks straight to a takeoff instead of backing up, and corrects a shift-lock run-in once instead
   of switching between left and right keys.
-- **HappaTAS V3.26**: Auto Complete counts the walk on from a landing right past a wall (the body's first stud
+- **HappaTAS V3.26**: Pathfinder counts the walk on from a landing right past a wall (the body's first stud
   there is the jump's own pose; before, the turned box clipped the wall it had just passed), so the sideways
   shift-lock jump through a narrow slot is planned and followed.
-- **HappaTAS V3.25**: Auto Complete finds shift-lock wraps whose takeoff is right beside a wall (the walk to the
+- **HappaTAS V3.25**: Pathfinder finds shift-lock wraps whose takeoff is right beside a wall (the walk to the
   takeoff was checked with the body carried past it, which clipped the wall).
-- **HappaTAS V3.24**: Auto Complete follows the route: Start goes into Create mode, plans, then plays the route with
+- **HappaTAS V3.24**: Pathfinder follows the route: Start goes into Create mode, plans, then plays the route with
   real key presses and a smoothly turned camera at normal speed (shift lock for shift-lock wraps), lining up only
   before tight jumps, planning again when the character drifts or misses a landing; Stop, a pause or a key you
   press stops it. The run is recorded as a normal TAS.
-- **HappaTAS V3.23**: Auto Complete plans smarter: wraps round blocks, stickouts and cylinders (with shift lock
+- **HappaTAS V3.23**: Pathfinder plans smarter: wraps round blocks, stickouts and cylinders (with shift lock
   for tight ones), headhitters (a late jump), truss climbs, jumps from the side or further back, walks checked for
   walls, round cylinder tops. "Pathfinding..." at the bottom of the screen while it plans; any key, or two taps on a
   phone, cancels. Still a preview only.
-- **HappaTAS V3.22**: Auto Complete, first step: an Auto tab (Pick target, Start, Clear) plans a route of walks,
+- **HappaTAS V3.22**: Pathfinder, first step: an Auto tab (Pick target, Start, Clear) plans a route of walks,
   jumps and falls from your character to a spot you click and draws it in the TAS path's colours. Every jump and
   fall is checked with the trajectory's rules first. The character doesn't move along it yet.
 - **HappaTAS V3.21**: four more Physics values: Jump Height (held, the humanoid jumps by height; Jump Power held

@@ -90,6 +90,7 @@ function ClientObjects:onHeartbeatStart(mode)
 	if mode ~= 3 and pl:isTesting() then pl:endPlayback() end
 	if mode == 1 and pl:isHolding() then pl:release() end
 end
+function ClientObjects:rests() return not (self.player:isTesting() or self.player:isHolding()) end
 function ClientObjects:isHolding() return self.player:isHolding() end
 function ClientObjects:isTesting() return self.player:isTesting() end
 

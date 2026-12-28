@@ -94,7 +94,7 @@ local function headerInfo(data)
 	local info = { size = #data }
 	local h = Codec6.readHeader(data)
 	if h then
-		info.version = 6
+		info.version = string.byte(data, 5)
 		info.frames, info.length, info.created, info.saved = h.frames, h.length, h.created, h.saved
 		info.script, info.kit, info.speedHack = h.script, h.kit, h.speedHack
 	elseif data:sub(1, 4) == "HTAS" then

@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum, phase 3: file format v6 (header, columns, meta), LZ4 with and without the executor's
+-- TASpectrum, phase 3 / 3.5: file formats v7 and v6 (header, columns, meta), LZ4 with and without the executor's
 -- functions (run once per line of tests3/codec6.variants)
 -- ================================================================================================
 check(boot(3), "boots")
@@ -113,7 +113,7 @@ local hdr = { frames = N, length = 20.8, created = 1, saved = 2, script = "3.0.0
 
 section("round trip [" .. VARIANT .. "]")
 local data = encode(tl, hdr)
-eq(data:sub(1, 5), "HTAS\6", "magic and version 6")
+eq(data:sub(1, 5), "HTAS\7", "magic and version 7")
 eq(string.byte(data, 6), 2, "the body is deflate (pure Luau: with or without the executor's LZ4)")
 local back = Timeline.newLike(tl)
 local h2 = decode(data, back)
@@ -142,7 +142,7 @@ do
 		if not body then return nil end
 		local w = Bytes.writer()
 		w:raw("HTAS")
-		w:u8(6)
+		w:u8(7)
 		w:u8(packing)
 		w:varint(hl)
 		w:raw(header)
@@ -161,7 +161,7 @@ do
 		check((sameBits(tl, b1)), "an LZ4 body")
 		check(#data < #lz * 0.85, "deflate is smaller than LZ4 (" .. #data .. " vs " .. #lz .. ")")
 	end
-	local bad = "HTAS\6\3" .. data:sub(7)
+	local bad = "HTAS\7\3" .. data:sub(7)
 	local okB, errB = tryDecode(bad, Timeline.newLike(tl))
 	check(not okB and tostring(errB):find("packing") ~= nil, "an unknown packing errors: " .. tostring(errB))
 end
@@ -184,6 +184,95 @@ do
 	check((sameBits(walk, wb)), "and exact")
 end
 
+local V6_FILE = table.concat({
+	"4854415306021807000206046e616d6506036f6c6406066672616d6573033c8916ed943168135118c7efff7defee2a5470e8e0e8247471",
+	"548498822da2107048c4a520213925d0845253e9a487448810a54ac5a847ad78e229453364b862b127049b21c3811132dc902143945002",
+	"46cc50a889041189b4da41c1fcdef0feef7bffef7bbcc7e31bda7362261cd742b1b8068cf95752843f47193fdf2d86614339e79225ea9c",
+	"1396d8971607e61c9ee722ef6f92cd363954e92ea94816725ce1b4a842879463a90f9670694964a93b8ae4a0ce0e9ae4775ea19f7b8784",
+	"9219aa516864a4402d78e433a940291848064c3450c3640979041a88b610985aee7bd2548d260db4a8d12964d2c470818e39fe7ec61de2",
+	"fbf5d6f6fcbde4c1a57f1b0ec412e0abca13588b22b3b7f496eb972aafe13ea2e2b8f9199bcfd91bd50b4a79ce7045f60ef4359137b8fc",
+	"18edc3d9430b2b643729f585f4d1769333d7515d47c3ef3e84778fd337616ec13e38ff547839a1dbd4b82bea39a5b08ad206ccdb64dd90",
+	"cd07c23b5ef900778dcaf779f323a54daed9547dc7fa2d981becbc14abeac235ae9eb4f2ec65e4527c29b2ab973204f5943e1003f19390",
+	"83c9705223f88676019f8e468145f1e3573366a5b4af76e4722fd2bc4267bef17eac17696f0dccff95590ec62e242e022f6899be274a03",
+	"b59d924f25a667938c371852555249c15986d499e5e07438a275b4d437de49fed7fc6222a645198ca3a44a50d4c88cd6e93e51769e7d5a",
+	"57be02",
+})
+
+section("a version 6 file (saved before 3.5) loads bit for bit [" .. VARIANT .. "]")
+do
+	local old = (V6_FILE:gsub("%x%x", function(h) return string.char(tonumber(h, 16)) end))
+	eq(old:sub(1, 5), "HTAS\6", "it is one")
+	local want = makeTimeline(60)
+	local got = Timeline.newLike(want)
+	local h = decode(old, got)
+	local ok, w = sameBits(want, got)
+	check(ok, "every column " .. tostring(w))
+	eq(h.name, "old", "its header")
+	eq(got.meta.created, 1761400000, "its meta")
+	local again = Timeline.newLike(want)
+	decode(encode(got, {}), again)
+	check((sameBits(want, again)), "and saved again, as version 7")
+end
+
+section("a run as the script records it: the numbers that follow from others take hardly anything [" .. VARIANT .. "]")
+do
+	-- (a body that walks, turns and jumps, a camera round it, the mouse moving, a zoom going out)
+	local run = Timeline.new()
+	for _, c in ipairs({ { "FrameTime", 1 }, { "TotalTime", 1 }, { "CamCframe", 12 }, { "Zoom", 1 }, { "Cframe", 12 }, { "Lin", 3 }, { "Mouse", 4 } }) do
+		run:addColumn(c[1], "f64", c[2], nil)
+	end
+	run:addColumn("Viewport", "list", 1, nil)
+	local rnd = Random.new(5)
+	local pos, vy, yaw, pitch, total, zoom, mx, my = Vector3.new(10, 5, 3), 0, 0, -0.3, 0, 8, 400, 300
+	local W, H = 1920, 1009
+	local function c12(cf) local o = { cf:GetComponents() } for k = 1, 12 do o[k] = r1000(o[k]) end return o end
+	for i = 1, 3000 do
+		local dt = math.floor((1 / 240 + rnd:NextNumber(-1, 1) * 2e-4) * 1e6 + 0.5) / 1e6
+		total = math.floor((total + dt) * 1e6 + 0.5) / 1e6
+		yaw, pitch = yaw + rnd:NextNumber(0, 0.03), math.clamp(pitch + rnd:NextNumber(-0.01, 0.01), -1, 1)
+		vy = i % 200 == 0 and 50 or math.max(-60, vy - 196.2 * dt)
+		local v = Vector3.new(math.sin(yaw) * 16, vy, math.cos(yaw) * 16)
+		pos = pos + v * dt
+		zoom = 8 + (zoom - 8) * 0.9
+		if i % 300 == 0 then zoom = 15 end
+		mx, my = math.clamp(mx + rnd:NextInteger(-9, 9), 0, W), math.clamp(my + rnd:NextInteger(-9, 9), 0, H)
+		if i == 2000 then W, H = 1280, 720 end
+		run:append()
+		run:set("FrameTime", i, 1, dt)
+		run:set("TotalTime", i, 1, total)
+		run:setN("Lin", i, r1000(v.X), r1000(v.Y), r1000(v.Z))
+		run:setN("Cframe", i, table.unpack(c12(CFrame.new(pos) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(0.02, 0, 0.01))))
+		run:setN("CamCframe", i, table.unpack(c12(CFrame.new(pos + Vector3.new(0, 1.5, 0)) * CFrame.Angles(0, yaw + 0.4, 0) * CFrame.Angles(pitch, 0, 0) * CFrame.new(0, 0, zoom))))
+		run:set("Zoom", i, 1, r1000(zoom))
+		run:setN("Mouse", i, mx, my, math.clamp(mx / W, 0, 1), math.clamp(my / H, 0, 1))
+		if i == 1 or i == 2000 then run:setList("Viewport", i, { W, H }) end
+	end
+	local all = encode(run, {})
+	local got = Timeline.newLike(run)
+	decode(all, got)
+	local ok, w = sameBits(run, got)
+	check(ok, "exact " .. tostring(w))
+	-- (what a column takes: the file without it is that much smaller)
+	local function cost(name)
+		local less = Timeline.new()
+		for _, col in ipairs(run.order) do if col.name ~= "_filled" and col.name ~= name then less:addColumn(col.name, col.kind, col.width, nil) end end
+		for i = 1, run:count() do
+			less:append()
+			for _, col in ipairs(less.order) do
+				if col.name ~= "_filled" then
+					if col.kind == "list" then less:setList(col.name, i, run:getList(col.name, i)) else less:setN(col.name, i, run:getN(col.name, i)) end
+				end
+			end
+		end
+		return (#all - #encode(less, {})) / run:count()
+	end
+	local mouse, time, zooms = cost("Mouse"), cost("TotalTime"), cost("Zoom")
+	check(mouse < 1.6, string.format("the moving mouse: %.2f bytes a frame (17 as version 6 held it)", mouse))
+	check(time < 0.05, string.format("the time so far: %.3f", time))
+	check(zooms < 0.4, string.format("a zoom going out: %.2f", zooms))
+	check(#all / run:count() < 26, string.format("all of it: %.1f bytes a frame", #all / run:count()))
+end
+
 section("the header alone [" .. VARIANT .. "]")
 check(deepEqual(Codec6.readHeader(data .. "garbage-after"), hdr), "header with anything after it")
 check(deepEqual(Codec6.readHeader(data:sub(1, 256)), hdr), "header from the first 256 bytes")
@@ -201,8 +290,9 @@ do
 	end
 	check(allFail, "every cut file errors")
 	check(not tryDecode("HTAS" .. data:sub(6), Timeline.newLike(tl)), "a version 5 label is not read as v6")
-	local ok7, err7 = tryDecode( "HTAS\7" .. data:sub(6), Timeline.newLike(tl))
-	check(not ok7 and tostring(err7):find("unsupported") ~= nil, "version 7: " .. tostring(err7))
+	local ok7, err7 = tryDecode( "HTAS\8" .. data:sub(6), Timeline.newLike(tl))
+	check(not ok7 and tostring(err7):find("unsupported") ~= nil, "version 8: " .. tostring(err7))
+	check(not tryDecode("HTAS\6" .. data:sub(6), Timeline.newLike(tl)), "nor is it read as version 6")
 	check(not tryDecode( "NOPE" .. data:sub(5), Timeline.newLike(tl)), "wrong magic")
 	check(not tryDecode( data .. "x", Timeline.newLike(tl)), "bytes after the end")
 	-- a header claiming more frames than allowed

@@ -1,8 +1,8 @@
 -- needs: ui
 -- ================================================================================================
 -- TASpectrum, phase 5b: the Inspector: every value V2.38.16's stats panels showed (paused: the frame;
--- recording / Idle: the live character; Test: the playback), non-modal, open by default and remembered, pin /
--- hide, the stats settings, the run changing under it, its update rate, timing only while Performance shows
+-- recording / Idle: the live character; Test: the playback), what each view shows, the small one while the menu is
+-- closed, the stats settings, the run changing under it, its update rate, timing only while Performance shows
 -- (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
@@ -94,33 +94,50 @@ M.steps(3)
 check(insp.rows.position.value.Text ~= "", "the position row has a value")
 eq(insp.rows.state.label.Text, "State", "rows have their labels")
 
-section("pin and hide")
-UIH.click(insp.rows.zoom.pin.gui)
+section("EDIT: what this panel and the small one show")
+eq(insp.rows.zoom.here, nil, "no boxes before EDIT")
+UIH.click(insp.edit.gui)
+M.steps(1)
+eq(insp.edit.label.Text, "DONE", "editing")
+local function tick(key, which)
+	local b = insp.rows[key][which]
+	insp.list.CanvasPosition = Vector2.new(0, math.max(0, b.gui.AbsolutePosition.Y - insp.list.AbsolutePosition.Y + insp.list.CanvasPosition.Y - 40))
+	M.steps(1)
+	UIH.click(b.gui)
+	M.steps(1)
+end
+eq(insp.rows.zoom.here.value, true, "Zoom is in the panel")
+eq(insp.rows.zoom.closed.value, false, "and not in the small one")
+eq(insp.rows.position.closed.value, true, "Position is")
+eq(insp.rows.zoom.value.Visible, false, "no values while editing")
+tick("zoom", "closed")
+tick("position", "closed")
+tick("health", "here")
+tick("floor", "here")
+UIH.click(insp.edit.gui)
 M.steps(2)
-check(insp.pinned.zoom ~= nil and insp.pinned.zoom.gui.Visible, "Zoom in Pinned")
-UIH.click(insp.rows.health.hide.gui)
-M.steps(2)
+eq(insp.edit.label.Text, "EDIT", "done")
 eq(insp.rows.health.gui.Visible, false, "Health hidden")
-UIH.click(insp.options.gui)
+eq(insp.rows.zoom.here.gui.Visible, false, "the boxes are gone")
+eq(insp.rows.zoom.value.Visible, true, "the values back")
+UIH.click(insp.edit.gui)
+M.steps(1)
+eq(insp.rows.health.gui.Visible, true, "EDIT lists it again")
+tick("health", "here")
+UIH.click(insp.edit.gui)
 M.steps(2)
-local show = insp.optionsPop and insp.optionsPop.showButtons and insp.optionsPop.showButtons.health
-check(show ~= nil, "the options list Health with a Show button")
-if show then UIH.click(show.gui) end
-M.steps(2)
-eq(insp.rows.health.gui.Visible, true, "Health back")
-UIH.key(Enum.KeyCode.Escape)
-UIH.click(insp.rows.floor.hide.gui)
+eq(insp.rows.health.gui.Visible, true, "ticked: back in the panel")
 M.steps(60, 1 / 60) -- (kept in the settings file a moment later)
 
 section("stats settings (spec 6.3)")
 E.settings:set("showStatsCreate", 0)
 M.steps(2)
-eq(insp.note.Visible, true, "a note in Create")
+eq(insp.note.Text ~= "", true, "a note in Create")
 eq(insp.note.Text, "Hidden in Create", "what it says")
 eq(insp.sections.Character.gui.Visible, false, "no values")
 E.settings:set("showStatsCreate", 1)
 M.steps(2)
-eq(insp.note.Visible, false, "values back")
+eq(insp.note.Text, "", "values back")
 E.settings:set("statsTextSize", 20)
 M.steps(2)
 eq(insp.rows.position.value.TextSize, 20, "Stats Text Size sizes the values")
@@ -172,10 +189,10 @@ do
 	-- (standing still: values that didn't change aren't written out again)
 	local hrp = E.char.hrp
 	hrp.AssemblyLinearVelocity, hrp.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
-	insp:update(false, false)
+	insp.live:update(false, false)
 	local oRound, rounds = Util.round, 0
 	Util.round = function(...) rounds = rounds + 1; return oRound(...) end
-	insp:update(false, false)
+	insp.live:update(false, false)
 	Util.round = oRound
 	check(rounds <= 1, "standing still: no number formatted again (" .. rounds .. ")")
 	-- (standing still in Idle: the values are worked out every frame; the frame time changes though nothing moves.
@@ -211,7 +228,7 @@ local oSet, oPaint = W.set, W.paint
 local function counted(fn)
 	return function(inst, prop, value)
 		local done = fn(inst, prop, value)
-		if done and inst:IsDescendantOf(E.ui.compact.hosted.inspector.frame) then wrote = true end
+		if done and inst:IsDescendantOf(E.ui.compact.panels.inspector.body) then wrote = true end
 		return done
 	end
 end
@@ -280,6 +297,60 @@ eq(wm:isOpen("inspector"), false, "it stays closed")
 wm:open("inspector")
 M.steps(2)
 insp = UIH.win(E, "inspector")
-check(insp.pinned.zoom ~= nil and insp.pinned.zoom.gui.Visible, "Zoom still pinned")
 eq(insp.rows.floor.gui.Visible, false, "Floor still hidden")
+
+section("the menu closed: a small Inspector in a corner (3.5)")
+local cp = ui.compact
+local small = cp.closedInspector
+eq(small.gui.Visible, false, "not while the menu is open")
+E.modes:request("idle")
+M.steps(2)
+UIH.key(Enum.KeyCode.M)
+M.steps(2)
+eq(ui.shown, false, "closed with the Menu key")
+eq(small.gui.Visible, true, "the small one shows")
+eq(ui.root.gui.Enabled and not ui.root.layer.Visible, true, "alone")
+eq(insp.live.off, nil, "the panel's values stop")
+check(small.rows.zoom ~= nil and small.rows.zoom.gui.Visible, "Zoom, ticked in EDIT, is in it")
+eq(small.rows.position, nil, "Position, unticked, isn't")
+M.step(1 / 30)
+eq(small.rows.frameTime.value.Text, "0.033333", "it follows every frame")
+M.step(1 / 60)
+eq(small.rows.frameTime.value.Text, "0.016667", "and the next")
+local vp = workspace.CurrentCamera.ViewportSize
+local function corner() return small.gui.AbsolutePosition, small.gui.AbsolutePosition + small.gui.AbsoluteSize end
+local p0, p1 = corner()
+near(p1.X, vp.X - 10, 1, "at the right")
+near(p1.Y, vp.Y - M.inset - 10, 1, "at the bottom")
+E.settings:set("inspectorCorner", "Top left")
+M.steps(1)
+p0, p1 = corner()
+near(p0.X, 10, 1, "Top left: at the left")
+check(p0.Y >= 10 and p0.Y < 100, "at the top, under Roblox's bar (" .. p0.Y .. ")")
+eq(ui.pointer:busy(), false, "it takes no clicks")
+E.settings:set("inspectorClosed", 0)
+M.steps(1)
+eq(small.gui.Visible, false, "switched off")
+eq(small.live.off, nil, "no work")
+E.settings:set("inspectorClosed", 1)
+E.settings:set("showStatsIdle", 0)
+M.steps(1)
+eq(small.gui.Visible, false, "Show Stats (Idle) off: hidden in Idle")
+E.settings:set("showStatsIdle", 1)
+M.steps(1)
+UIH.key(Enum.KeyCode.M)
+M.steps(1)
+eq(small.gui.Visible, false, "gone with the menu open")
+eq(small.live.off, nil, "and stopped")
+check(insp.live.off ~= nil, "the panel's values again")
+cp:setFolded(true)
+M.steps(1)
+eq(small.gui.Visible, true, "folded to the title bar: it shows too")
+cp:setFolded(false)
+E.settings:set("interface", "HappaTAS")
+M.steps(1)
+eq(small.gui.Visible, false, "not in the HappaTAS interface")
+eq(small.live.off, nil, "no work there")
+E.settings:set("interface", "Tasability")
+M.steps(2)
 finish()

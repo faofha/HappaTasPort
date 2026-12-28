@@ -115,12 +115,12 @@ for _, t in ipairs({ "Controls", "Settings", "Saves", "Help", "More" }) do
 	end
 	eq(table.concat(shown, ","), t, t .. ": only its frame")
 end
-eq(#c.helpRows, #HelpText.topics(E), "a Help row per topic")
+eq(#c.helpRows, #HelpText.topics(E, "HappaTAS"), "a Help row per topic")
 c.helpRows[1].button.MouseButton1Click:Fire()
 M.steps(1)
 eq(c.helpRows[1].expansion.Visible, true, "the first opens")
 c.helpRows[2].button.MouseButton1Click:Fire()
-M.steps(1)
+M.steps(30, 1 / 60) -- (it folds smoothly)
 eq(c.helpRows[1].expansion.Visible, false, "opening another closes it")
 eq(c.helpRows[2].expansion.Visible, true, "the second shows")
 local mp = E.settings:get("showMicroProfiler")

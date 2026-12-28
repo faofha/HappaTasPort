@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.37, Auto Complete: paths between blockers (world/auto/gaps): footprints, the K shortest paths round
+-- TASpectrum 3.37, Pathfinder: paths between blockers (world/auto/gaps): footprints, the K shortest paths round
 -- grown footprints, a gap the body can't fit, the length cap, and which parts count as blockers (headless)
 -- ================================================================================================
 check(boot(30), "boots")

@@ -8,13 +8,6 @@ local W = import("ui/write")
 
 local K = {}
 
--- the interface sound for a control (ui/sounds: Tasability only; nothing without it)
-function K.sound(self, name)
-	local ui = self.ctx and self.ctx.ui
-	local snd = ui and ui.sounds
-	if snd then snd:play(name) end
-end
-
 function K.new(ctx, cls)
 	return setmetatable({ ctx = ctx, rects = {}, offs = {} }, cls)
 end

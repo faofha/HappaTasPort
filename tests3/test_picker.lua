@@ -1,6 +1,6 @@
 -- needs: ui
 -- ================================================================================================
--- TASpectrum, phase 5a: dropdowns, the colour picker (V3.1: square, hue, one HEX
+-- TASpectrum, phase 5a: the colour picker (V3.1: square, hue, one HEX
 -- box, quick and recent colours, live preview, Reset / Cancel / Apply)
 -- (headless mock)
 -- ================================================================================================
@@ -9,7 +9,6 @@ local E = getgenv().__TASpectrum_T.engine
 local ui = E.ui
 local wm = ui.wm
 UIH.sharedRoot(E) -- (the shared windows live while Tasability is up, V3.12)
-local Dropdown = __T3("ui/kit/dropdown")
 local ColorPicker = __T3("ui/kit/colorpicker")
 local Tween = __T3("ui/tween")
 local win
@@ -25,29 +24,6 @@ local function holder(y, h)
 	f.Parent = body
 	return f
 end
-
-section("dropdown: opens, picks, closes on a press outside")
-local dd = Dropdown.new(ctx, holder(0), { options = { "One", "Two", "Three" } })
-local picked = {}
-dd.onChange = function(v) picked[#picked + 1] = v end
-dd:set("One")
-UIH.click(dd.gui)
-check(dd.list ~= nil and dd.list.Visible, "the list is open")
-local item = UIH.find(dd.list, "Two")
-check(item ~= nil, "it shows the options")
-UIH.click(item)
-eq(table.concat(picked, ","), "Two", "a pick reports")
-eq(dd.value, "Two", "its value")
-check(dd.list == nil or not dd.list.Visible, "and closes")
-UIH.click(dd.gui)
-check(dd.list and dd.list.Visible, "open again")
-UIH.click(Vector2.new(1800, 1000))
-check(dd.list == nil or not dd.list.Visible, "a press outside closes it")
-eq(#picked, 1, "without picking")
-eq(E.mode, 1, "and the press didn't reach the engine")
-UIH.click(dd.gui)
-UIH.key(Enum.KeyCode.Escape)
-check(dd.list == nil or not dd.list.Visible, "Esc closes it")
 
 section("colour picker (V3.1): one HEX box, quick and recent colours, live preview, Reset")
 local applied, previews = {}, {}

@@ -1,6 +1,6 @@
 -- needs: ui
 -- ================================================================================================
--- TASpectrum, phase 5b: the Help window: every V2.38.17 help topic has a home, keys shown are the bound
+-- TASpectrum, phase 5b: the Help texts: each interface's own topics, every name in them real, keys shown are the bound
 -- ones, search, the missing executor functions (Env.notes); the credits are in the About window (test_pages)
 -- ================================================================================================
 -- (getconnections taken away for the first run: Env.notes says what that switches off)
@@ -44,50 +44,44 @@ while not E.char:loaded() and guard < 200 do M.step(1 / 60); guard = guard + 1 e
 hw = UIH.hosted(E, "help")
 hw:show("missing")
 M.steps(1)
-eq(hw.body.Text, "None: every feature is available", "nothing missing")
+eq(hw.body.Text, "None: every feature is available.", "nothing missing")
 
-section("every V2 help topic has a home")
-local V2_TITLES = {
-	"Idle", "Create", "Unpause", "Pause", "Back/Forward", "Test", "Optimize TAS", "Delete TAS",
-	"Back/Forward 1 Frame", "Return", "Unpause 1 Frame", "Look Around", "Lock Camera (Mode)", "Show Stats (Mode)",
-	"Restart When Testing", "Stats Text Size", "Playback Speed", "Interpolate Playback", "MicroProfiler",
-	"Death & Respawn Recording", "Tool Actions Support", "Button & Obby Mechanism Sync",
-	"Speed Hack (Slow Motion)", "EToH Kit Objects",
-	"Saving and Loading", "Merging a TAS", "Keyboard and Mouse Inputs", "Client Objects", "HappaTAS Fork Settings",
-}
--- (V3.1: Mouse UV Normalization and Frustum Culling & Sandboxing are no settings any more: always on)
-local topics = HelpText.topics(E)
-local homeless = {}
-for _, title in ipairs(V2_TITLES) do
-	local found = false
-	for _, t in ipairs(topics) do
-		if t.title:lower():find(title:lower(), 1, true) or t.body:lower():find(title:lower(), 1, true) then found = true end
-	end
-	if not found then homeless[#homeless + 1] = title end
+section("each interface has the topics that fit it (3.5)")
+local topics = HelpText.topics(E, "Tasability")
+local happa = HelpText.topics(E, "HappaTAS")
+local function ids(list) local o = {}; for _, t in ipairs(list) do o[t.id] = t end return o end
+local tb, hp = ids(topics), ids(happa)
+for _, id in ipairs({ "start", "modes", "pause", "time", "test", "merge", "camera", "inputs", "nohboard", "world", "speed",
+	"trajectory", "physics", "pathfinder", "menu", "profiler", "problems", "missing" }) do
+	check(tb[id] ~= nil and hp[id] ~= nil, "both have " .. id)
 end
-eq(#homeless, 0, "every title found (" .. table.concat(homeless, ", ") .. ")")
-local new = { "HappaTAS interface", "Tasability interface", "Library", "Inspector", "Common problems", "Missing executor functions" }
-for _, title in ipairs(new) do
-	local found = false
-	for _, t in ipairs(topics) do if t.title:find(title, 1, true) then found = true end end
-	check(found, "a topic for " .. title)
-end
-check(#hw.topicRows == #topics, "one row per topic in the list")
-do
-	-- (V3.12: the New interface is gone: no topic speaks of it, its Dock, its timeline bar or Classic)
-	local traces = {}
-	for _, t in ipairs(topics) do
-		local all = (t.title .. " " .. t.body)
-		for _, w in ipairs({ "New interface", "Dock", "timeline bar", "Classic", "the New, " }) do
-			if all:find(w, 1, true) then traces[#traces + 1] = t.id .. ":" .. w end
+check(tb.library ~= nil and hp.library == nil, "the Library: Tasability only")
+check(hp.saves ~= nil and tb.saves == nil, "the save slots: HappaTAS only")
+check(tb.inspector ~= nil and hp.inspector == nil and hp.stats ~= nil, "the Inspector: Tasability, stats: HappaTAS")
+check(tb.menu.body ~= hp.menu.body, "each its own menu's topic")
+eq(#hw.topicRows, #topics, "one row per topic in the list")
+
+section("nothing that isn't there: every control has a place, every name is a real one")
+local Controls = __T3("engine/controls")
+for name, list in pairs({ Tasability = topics, HappaTAS = happa }) do
+	local all, bad = "", {}
+	for _, t in ipairs(list) do
+		all = all .. t.body
+		if t.body:find("?", 1, true) or t.body:find("{", 1, true) then bad[#bad + 1] = t.id end
+		for _, word in ipairs({ "TAS Timeline", "Dock", "Classic", "New interface", "Compact", "sounds", "Diagnostics" }) do
+			if (t.title .. t.body):find(word, 1, true) then bad[#bad + 1] = t.id .. ":" .. word end
 		end
 	end
-	eq(#traces, 0, "no trace of the New interface (" .. table.concat(traces, " ") .. ")")
-end
-do
-	local limits = false
-	for _, t in ipairs(topics) do if t.id == "problems" and t.body:find("Known limits", 1, true) then limits = true end end
-	check(limits, "the known limits are in Common problems")
+	eq(#bad, 0, name .. ": no unknown name, nothing gone (" .. table.concat(bad, ", ") .. ")")
+	local unnamed = {}
+	for _, ct in ipairs(Controls.LIST) do
+		if not all:find("[" .. E.controls:get(ct.key) .. "]", 1, true) then unnamed[#unnamed + 1] = ct.key end
+	end
+	eq(#unnamed, 0, name .. ": every control is explained (" .. table.concat(unnamed, ", ") .. ")")
+	for _, key in ipairs({ "speedHack", "syncClientObjects", "showTrajectory", "showTasPath", "glideManipulation", "searchPower", "showNohBoard",
+		"interface", "recordDeath", "recordTools", "playbackSpeed", "lockCameraPaused", "ignoreGameProcessed", "statsTextSize" }) do
+		check(all:find(__T3("engine/settings").byKey[key].name, 1, true) ~= nil, name .. " names " .. key)
+	end
 end
 
 section("keys are live")
@@ -134,26 +128,25 @@ check(hw.title.Text:upper():find("LIBRARY", 1, true) ~= nil, "its title (the sec
 
 section("what's new (phase 7; the About window shows it since V3.1)")
 do
-	local list = HelpText.topics(E)
+	local list = HelpText.topics(E, "Tasability")
 	local function topicById(id)
 		for _, t in ipairs(list) do if t.id == id then return t end end
 		return nil
 	end
 	-- (V3.1: the log is ui/updatelog, test_updatelog; the version 3.1)
-	eq(__T3("config").VERSION, "3.45", "version 3.45")
+	eq(__T3("config").VERSION, "3.5", "version 3.5")
 	eq(HelpText.WHATS_NEW, nil, "no What's new list in Help any more")
-	local start = topicById("start")
-	local u = start and start.body:find("unload TASpectrum first", 1, true)
-	local d = start and start.body:find("delete TASpectrum/Settings3.json", 1, true)
-	check(u ~= nil and d ~= nil and u < d, "converting V2's settings again: unload first, then delete the file")
-	check(start ~= nil and start.body:find("If you used V2", 1, true) ~= nil, "only for players who had V2")
+	local fresh = topicById("problems")
+	local u = fresh and fresh.body:find("unload TASpectrum", 1, true)
+	local d = fresh and fresh.body:find("delete TASpectrum/Settings3.json", 1, true)
+	check(u ~= nil and d ~= nil and u < d, "starting fresh: unload first, then delete the file")
 end
 
 section("only characters every font has")
 local okChars = { [utf8.char(215)] = true, [utf8.char(9660)] = true, [utf8.char(8592)] = true, [utf8.char(8230)] = true,
 	[utf8.char(8226)] = true }
 local bad = {}
-for _, t in ipairs(HelpText.topics(E)) do
+for _, t in ipairs(HelpText.topics(E, "Tasability")) do
 	for _, s in ipairs({ t.title, t.body }) do
 		for _, c in utf8.codes(s) do
 			local ch = utf8.char(c)

@@ -1,5 +1,5 @@
 -- ================================================================================================
---  AUTO COMPLETE: RECIPES  (TASpectrum world, 3.23, docs/superpowers/specs/2026-12-14-auto-complete-design.md): a
+--  PATHFINDER: RECIPES  (TASpectrum world, 3.23, docs/superpowers/specs/2026-12-14-auto-complete-design.md): a
 --  move is a short timed script of keys (world/trajectory/sim's input.script): when Space is pressed, which way the
 --  character walks, when W is let go. Recipes.plain lists the variations of a jump or fall between two floors, in the
 --  order they are tried: the takeoff nearest the landing, farther back (a small landing a full-speed jump flies past),
@@ -9,10 +9,12 @@
 --  nudged half a stud (Recipes.tighten): the follower lines up before those only.
 --  recipe = { name, p (takeoff on step.from), aim (the landing aimed at), run (a running start), script }
 -- ================================================================================================
+local Air = import("world/auto/airpath")
 local Floors = import("world/auto/floors")
 local Sim = import("world/trajectory/sim")
 local Gaps = import("world/auto/gaps")
 local CamPlan = import("world/auto/camplan")
+local Danger = import("world/auto/danger")
 local Squeeze = import("world/auto/squeeze")
 
 local Recipes = {}
@@ -24,6 +26,12 @@ Recipes.SQUEEZE_NEAR = 0.6 -- (3.41: a squeeze no try of which made it in the si
 Recipes.SLOP = 0.5 -- (studs the takeoff is nudged to see whether a jump is tight)
 Recipes.SIDES = { 1.5, -1.5, 3, -3 } -- (studs along the edge from the nearest takeoff)
 Recipes.LATE = { 0.1, 0.18 } -- (seconds after the start a late jump taps Space: past a slab over the edge, in coyote time)
+Recipes.LEFT_COST = 2 -- (3.5: studs a wrap round the left side must save to come before the right: players wrap right, the
+-- shift lock camera's offset being on the right)
+Recipes.A_COST = 100 -- (3.5: a long jump side on with A held only after every way with D held)
+Recipes.W_COST = 4 -- (3.5: studs a wrap facing the way (W) must save to come before one in shift lock: players wrap in shift lock)
+Recipes.LONG_IN = 0.5 -- (3.5: a long jump lands this far inside b: aimed at its very corner, live the body came down 0.5 out and slid off)
+Recipes.LONG_LATE = { 0.1, 0.15 } -- (3.5: a long jump's thread (Moves.longReach): from the edge, Space once off it; live 0.135)
 Recipes.LET_GO = { 0.15, 0.25, 0.35 } -- (seconds after the jump W is let go)
 
 local M = nil -- (world/auto/moves, bound by it: it imports this module)
@@ -62,7 +70,9 @@ function Recipes.plain(step, body)
 	add("near", step.p, step.q)
 	local mid = Floors.nearest(b, b.c, 0)
 	local back = Floors.nearest(a, mid - base * M.reach(body, mid.Y - step.p.Y), M.EDGE)
-	if flat(back - step.p).Magnitude >= 0.25 then add("back", back, mid, { when = "over" }) end
+	-- (also after a wall or a head hit: a platform low over the floor (Tower of True Skill's first, its underside 5 up)
+	-- catches a jump from just outside its edge on its side; from further back the body is above it in time)
+	if flat(back - step.p).Magnitude >= 0.25 then add("back", back, mid, { when = "over wall ceiling" }) end
 	local side = Vector3.new(-base.Z, 0, base.X)
 	for _, k in ipairs(Recipes.SIDES) do
 		local p = Floors.nearest(a, step.p + side * k, M.EDGE)
@@ -78,40 +88,63 @@ function Recipes.plain(step, body)
 	return list
 end
 
+-- the points up to and with number i
+local function upTo(pts, i)
+	local out = table.create(i)
+	out.t, out.f = {}, {}
+	for k = 1, i do out[k] = pts[k]; out.t[k] = pts.t[k]; out.f[k] = pts.f[k] end
+	return out
+end
+
+-- (3.5) where a recipe that has missed is stopped: under its takeoff's floor and under what b still takes a falling body
+-- from (Air.sunk; after its jump: only that). None for what may still come up again: a truss, a ladder of parts, a
+-- wallhop, a squeeze
+local function missedAt(step, r, body)
+	local b = step.to
+	if r.below or r.belowAir then return r.below, r.belowAir end
+	if not (step.kind == "jump" or step.kind == "fall" or step.kind == "wrap") or r.climb or r.hop or r.squeeze or r.name == "squeeze"
+		or b.truss or b.onTruss or b.ladders then return nil end
+	local sunk = Air.sunk(b, body)
+	return math.min(sunk, r.p.Y + (body.ground or 3) - 2), sunk
+end
+
 -- runs one recipe in the sim; the points up to landing on step.to (nil when it doesn't land there), whether the
--- run passed over b, and the sim's info
+-- run passed over b, and the sim's info. (3.5: the sim ends with the landing, or once it is too far under b)
+Recipes.EDGE, Recipes.EDGE_Y, Recipes.EDGE_TIME = 0.2, 0.05, 0.05 -- (studs past the edge, off the height it stands at, and seconds of it that are standing there)
 function Recipes.run(step, r, body, world, slice)
 	local a, b = step.from, step.to
 	local ground = body.ground or 3
 	local st = table.clone(body)
+	-- (on b: only a landing can be there, the body can't rise through b's top while over b)
+	local function landed(pt)
+		return Floors.inside(b, pt, 0) and math.abs(pt.Y - (Floors.heightAt(b, pt.X, pt.Z) + ground)) <= M.LAND_TOLERANCE
+	end
 	-- (3.44: from the character as it is now, climbing: its own position, speed and state, nothing put back on a floor)
 	if r.fromNow then
 		st.camSeed = CamPlan.seedOf(r.p)
-		local pts, info = Sim.run(st, { script = r.script }, world, { time = r.span or Recipes.CLIMB_MAX, every = 1 / 60, slice = slice })
+		local pts, info = Sim.run(st, { script = r.script }, world, { time = r.span or Recipes.CLIMB_MAX, every = 1 / 60, slice = slice, landed = landed })
 		Recipes.last, Recipes.lastT = pts, os.clock()
-		for i = 2, #pts do
-			local pt = pts[i]
-			if Floors.inside(b, pt, 0) and math.abs(pt.Y - (Floors.heightAt(b, pt.X, pt.Z) + ground)) <= M.LAND_TOLERANCE then
-				local out = table.create(i)
-				out.t = {}
-				for k = 1, i do out[k] = pts[k]; out.t[k] = pts.t[k] end
-				return out, true, info
-			end
-		end
+		for i = 2, #pts do if landed(pts[i]) then return upTo(pts, i), true, info end end
 		return nil, false, info
 	end
 	st.pos = r.p + Vector3.new(0, ground, 0)
 	st.vel = r.run and r.dir * (body.walkSpeed or 16) or Vector3.zero
-	st.cf = CFrame.lookAt(Vector3.zero, r.dir)
+	st.cf = CFrame.lookAt(Vector3.zero, r.look or r.dir)
 	st.onFloor, st.offTime, st.jumping, st.airJumped = true, 0, false, false
 	st.state, st.timer, st.climb, st.slopeHold, st.spin = "Running", nil, nil, nil, 0
 	st.floorNormal = a.normal
 	st.autoRotate = r.name ~= "squeeze" -- (3.41: a squeeze is shift lock: the body faces the camera)
 	st.camSeed = CamPlan.seedOf(r.p) -- (3.44: the camera's stroke lengths, as the follower draws them)
+	if r.mid then
+		-- (3.5: hanging still between two walls, world/auto/lodge)
+		st.pos, st.vel, st.cf = r.mid.pos, Vector3.zero, CFrame.lookAt(Vector3.zero, r.mid.look)
+		st.onFloor, st.state, st.offTime, st.airJumped, st.floorNormal = false, "Freefall", 1, true, nil
+	end
+	if r.hold then Recipes.hangStart(st, r) end -- (3.5: from a truss's side, world/auto/bounce)
 	-- (a takeoff where the body would stand inside something: the sim's casts don't see what they start in)
-	if world.overlap then
+	if world.overlap and not r.hold and not r.mid then
 		local box = body.box or Vector3.new(2, 2, 1)
-		local face = (r.script[1] and r.script[1].face) and flat(r.script[1].face).Unit or r.dir
+		local face = r.look or (r.script[1] and r.script[1].face) and flat(r.script[1].face).Unit or r.dir
 		local size = Vector3.new(math.max(0.1, box.X - 0.2), math.max(0.1, box.Y - 0.5), math.max(0.1, box.Z - 0.2))
 		if world.overlap(CFrame.lookAt(st.pos + Vector3.new(0, 0.25, 0), st.pos + Vector3.new(0, 0.25, 0) + face), size) then
 			return nil, false, { blocked = true }
@@ -124,25 +157,30 @@ function Recipes.run(step, r, body, world, slice)
 	local flight = (v + math.sqrt(math.max(v * v - 2 * g * rise, 0))) / g
 	local lead = r.script[#r.script].t
 	local span = r.span or math.min(M.SIM_TIME, flight + M.SIM_SLACK + lead)
-	local pts, info = Sim.run(st, { script = r.script }, world, { time = span, every = 1 / 60, slice = slice })
+	local below, belowAir = missedAt(step, r, body)
+	-- (dead: a jump the ceiling swallowed ends there; a recipe's goes on: what it walks into says what is in the way)
+	local pts, info = Sim.run(st, { script = r.script }, world, { time = span, every = 1 / 60, slice = slice, below = below,
+		belowAir = belowAir, dead = r.sampled, headPad = r.headPad, landed = landed, trace = r.trace })
 	Recipes.last, Recipes.lastT = pts, os.clock() -- (3.43: the sim just run, for the blue line drawn while planning (world/autocomplete))
-	local over = false
+	-- (3.5: a jump the ceiling swallowed: the body comes down where it stood, which the follower takes for a miss)
+	if info and info.deadJump then return nil, false, info end
+	local over, since = false, nil
 	for i = 2, #pts do
 		local pt = pts[i]
-		if Floors.inside(b, pt, 0) then
-			-- (only the landing can be there: the body can't rise through b's top while over b)
-			local rest = Floors.heightAt(b, pt.X, pt.Z) + ground
-			if math.abs(pt.Y - rest) <= M.LAND_TOLERANCE then
-				-- (touched down nearer the edge than the recipe allows: walking on in afterwards doesn't count)
-				if r.landIn and not Floors.inside(b, pt, r.landIn) then return nil, false, info end
-				local out = table.create(i)
-				out.t = {}
-				for k = 1, i do out[k] = pts[k]; out.t[k] = pts.t[k] end
-				return out, true, info
-			end
-			-- (above b's top: it flew over; below it, it hit b's side and slid down)
-			if pt.Y > rest then over = true end
+		-- (3.5, winding between walls: standing on b's edge with the root a little past it, a wall in front: the follower takes it
+		-- for landed too (Drive.LAND_EDGE). Taken for misses, plans that land every time looked like weak ones)
+		local stands = r.wound and Floors.inside(b, pt, -Recipes.EDGE) and math.abs(pt.Y - (Floors.heightAt(b, pt.X, pt.Z) + ground)) <= Recipes.EDGE_Y
+		since = stands and (since or pts.t[i]) or nil
+		if landed(pt) or since and pts.t[i] - since >= Recipes.EDGE_TIME then
+			-- (touched down nearer the edge than the recipe allows: walking on in afterwards doesn't count)
+			if r.landIn and not Floors.inside(b, pt, r.landIn) then return nil, false, info end
+			local out = upTo(pts, i)
+			-- (3.5: the damage brick it brushes along on its way (step.harms: the ones around), for whoever wants a cleaner one)
+			if step.harms and not step.grazeOk then out.graze = Danger.grazes(step.harms, out, ground, a.part, b.part) end
+			return out, true, info
 		end
+		-- (above b's top: it flew over; below it, it hit b's side and slid down)
+		if Floors.inside(b, pt, 0) and pt.Y > Floors.heightAt(b, pt.X, pt.Z) + ground then over = true end
 	end
 	return nil, over, info
 end
@@ -206,6 +244,8 @@ end
 -- ------------------------------------------------------------------------------------------------ wraps
 Recipes.CLEAR = 1.1 -- (studs the path keeps from a blocker's corner, each way: half the body's width and a little)
 Recipes.CLEAR_LOCK = 0.6 -- (the same with shift lock, the body side on: half its depth and a little)
+Recipes.CLEAR_LONG = 1 -- (3.5: a long jump's, side on: the camera still turning at the corner leaves the body up to ~20
+-- degrees off side on, 0.8 wide that way; live 0.6 hit the wall's corner, a player passed 1.05 out)
 Recipes.WRAP_SIDES = { 0, 1.5, -1.5 } -- (studs along a's edge from the takeoff nearest the first corner)
 
 -- the corners of what's in the way, seen from above: { pos, out (the corner's outward direction, both axes) }. A
@@ -240,18 +280,43 @@ local function corners(part, base)
 	return out, c
 end
 
+-- a jump along points (the takeoff, the corners, the landing) as players make a curved one: one key held, the camera steering
+-- (CamPlan.steer). side: 1 = D, -1 = A, both side on with shift lock, 0 = W; late: Space so many seconds after the start;
+-- free: the game has no shift lock (W); rest: where the key brings it to a stop, on from the last point (left out: there).
+-- nil when the points are all on one spot
+function Recipes.steered(points, body, side, late, free, rest)
+	local p, path, len = points[1], { points[1] }, 0
+	for i = 2, #points do
+		local q = Vector3.new(points[i].X, p.Y, points[i].Z)
+		local d = flat(q - path[#path]).Magnitude
+		if d > 0.05 then
+			if points.at then path.at = path.at or {} path.at[#path] = points.at[i - 1] end
+			path[#path + 1], len = q, len + d
+		end
+	end
+	if #path < 2 then return nil end
+	if rest then path[#path] = Vector3.new(rest.X, p.Y, rest.Z) end
+	late = late or 0
+	local script = { { t = 0, path = path, side = side, free = free or nil, tap = late <= 0 or nil } }
+	if late > 0 then script[2] = { t = late, path = path, side = side, free = free or nil, tap = true } end
+	local yaw = CamPlan.steerYaw(path, side)
+	return { name = "thread", p = p, aim = points[#points], dir = CamPlan.dir(yaw - side * math.pi / 2), look = CamPlan.dir(yaw), run = true,
+		script = script, technique = true, len = len, points = points, side = side, lock = side ~= 0 or nil, free = free or nil,
+		late = late > 0 and late or nil, steered = true }
+end
+
 -- the ways round `blocker` (the part a plain run of this move hit): past its corners on either side, from takeoffs
--- along a's edge, the body facing its way or side on with shift lock (a narrow gap). Shortest first
+-- along a's edge. In shift lock side on, facing it: D held round the right side, A round the left; or facing the way (W), which
+-- needs more room. Shortest first
 function Recipes.wraps(step, body, blocker, noLock)
 	local a, b = step.from, step.to
 	local base = dirOf(step.p, step.q, flat(b.c - a.c))
 	local perp = Vector3.new(-base.Z, 0, base.X)
 	local cs, centre = corners(blocker, base)
-	local ws = math.max(body.walkSpeed or 16, 1e-3)
 	local list = {}
 	for _, side in ipairs({ 1, -1 }) do
-		for _, lock in ipairs(noLock and { false } or { false, true }) do
-			local clr = lock and Recipes.CLEAR_LOCK or Recipes.CLEAR
+		for _, key in ipairs(noLock and { 0 } or { 0, side }) do
+			local clr = key == 0 and Recipes.CLEAR or Recipes.CLEAR_LOCK
 			local way = {}
 			for _, k in ipairs(cs) do
 				if (k.pos - centre):Dot(perp) * side > 1e-6 then way[#way + 1] = k.pos + k.out * clr end
@@ -259,47 +324,42 @@ function Recipes.wraps(step, body, blocker, noLock)
 			table.sort(way, function(x, y) return x:Dot(base) < y:Dot(base) end)
 			if #way > 0 then
 				local first = Floors.nearest(a, way[1], M.EDGE)
+				local aim = Floors.nearest(b, way[#way], M.EDGE)
+				local seen = {} -- (on a narrow platform the takeoffs are the same one)
 				for _, k in ipairs(Recipes.WRAP_SIDES) do
 					local p = Floors.nearest(a, first + base * k, M.EDGE)
-					local aim = Floors.nearest(b, way[#way], M.EDGE)
-					local face = lock and (perp * -side) or nil
-					-- (3.43: each corner after the first starts once the body has passed the one before (Sim.passed), not by
-					-- the clock: a body a little late or slow still goes round the corner, as a player hugging the wall does)
-					local script, at, len, prev = {}, flat(p), 0, flat(p)
-					for i, w in ipairs(way) do
-						script[i] = { t = len / ws, toward = Vector3.new(w.X, p.Y, w.Z), tap = i == 1 or nil, face = face }
-						if i > 1 then script[i].pass, script[i].along = at, dirOf(prev, at, base) end
-						len = len + (flat(w) - at).Magnitude
-						prev, at = at, flat(w)
-					end
-					script[#script + 1] = { t = len / ws, toward = aim, face = face, pass = at, along = dirOf(prev, at, base) }
-					len = len + (flat(aim) - at).Magnitude
+					local again = false
+					for _, was in ipairs(seen) do again = again or (was - p).Magnitude < 0.05 end
+					seen[#seen + 1] = p
+					local points = { p }
+					for _, w in ipairs(way) do points[#points + 1] = Vector3.new(w.X, p.Y, w.Z) end
+					points[#points + 1] = aim
+					local r = not again and Recipes.steered(points, body, key, 0, noLock) or nil
 					-- (no farther than a running jump flies, a stud to spare)
-					if len <= M.reach(body, aim.Y - p.Y) + 1 then
-						list[#list + 1] = { name = lock and "wrap lock" or "wrap", p = p, aim = aim, dir = dirOf(p, way[1], base),
-							run = true, script = script, technique = true, lock = lock, len = len }
+					if r and r.len <= M.reach(body, aim.Y - p.Y) + 1 then
+						r.name = key == 0 and "wrap" or "wrap lock"
+						r.rank = r.len + (side == 1 and 0 or Recipes.LEFT_COST) + ((key ~= 0 or noLock) and 0 or Recipes.W_COST)
+						list[#list + 1] = r
 					end
 				end
 			end
 		end
 	end
-	-- (shortest first, but every plain wrap before the shift-lock ones: shift lock only when nothing else fits)
-	table.sort(list, function(x, y)
-		if x.lock ~= y.lock then return not x.lock end
-		return x.len < y.len
-	end)
+	-- (shortest first; 3.5: the right side unless the left is LEFT_COST shorter, and side on unless W is W_COST shorter)
+	table.sort(list, function(x, y) return x.rank < y.rank end)
 	return list
 end
 
 -- ---------------------------------------------------------------- 3.37: threads
 -- (a jump curved between several blockers: Gaps finds the shortest ways between their footprints grown by CLEAR seen
--- from above; the script walks toward each corner in turn while the camera turns the way a person turns it (CamPlan),
--- the keys picked around the camera (the sim's `cam`). A run that clips a part moves the corner nearest it
--- THREAD_NUDGE further out and runs again, THREAD_RETRIES times at most)
+-- from above; the camera steers along one (Recipes.steered). A run that clips a part moves the corner nearest it
+-- THREAD_NUDGE further out and runs again, THREAD_RETRIES times at most. A truss grab's thread walks toward each corner in
+-- turn while the camera sweeps from one to the next (CamPlan.new), the keys picked around it (the sim's `cam`))
 Recipes.THREAD_PATHS = 3 -- (paths a takeoff at most)
 Recipes.THREAD_NUDGE = 0.3 -- (studs a corner moves out after a clip)
 Recipes.THREAD_RETRIES = 2 -- (retries a path at most)
 Recipes.TRUSS_DROP = 3 -- (3.38: studs under the takeoff a truss grab may catch the truss's side: live 2.8)
+Recipes.HEAD = 2 -- (3.5: studs over the torso's top the head and a little reach: a part higher at the jump's top is no blocker)
 Recipes.WRAP_RESERVE = 8 -- (review: sims the threads leave for the wraps tried after them)
 Recipes.threadHook = nil -- (tests only: called with each path before its recipe is made)
 
@@ -309,18 +369,19 @@ local function yawOf(u, v)
 end
 
 -- the recipe that walks p .. points[2] .. points[#points] (aim) with the camera plan of those legs
-local function threadRecipe(p, aim, points, body, climb)
+local function threadRecipe(p, aim, points, body, climb, opts)
+	local o = climb or opts -- (3.5: the sampler's: late, times (when at each point), rest (where the keys bring it to a stop))
 	local ws = math.max(body.walkSpeed or 16, 1e-3)
 	local script, corners, len = {}, {}, 0
 	for i = 1, #points - 1 do
-		local t = len / ws
+		local t = o and o.times and o.times[i] or len / ws -- (3.5: a way of the flight map's knows when it is at each corner)
 		if i > 1 then corners[#corners + 1] = { t = t, yaw = yawOf(points[i], points[i + 1]) } end
-		local to = i == #points - 1 and aim or points[i + 1]
+		local to = i == #points - 1 and (o and o.rest or aim) or points[i + 1]
 		script[i] = { t = t, toward = Vector3.new(to.X, p.Y, to.Z), tap = i == 1 or nil }
 		len = len + flat(points[i + 1] - points[i]).Magnitude
 	end
 	-- (3.38: a late jump: walk the path's start (off the takeoff's edge, in coyote time) and tap Space `late` s in)
-	local late = climb and climb.late or 0
+	local late = o and o.late or 0
 	if late > 0 then
 		script[1].tap = nil
 		local at = 1
@@ -328,13 +389,29 @@ local function threadRecipe(p, aim, points, body, climb)
 		table.insert(script, at + 1, { t = late, toward = script[at].toward, tap = true })
 	end
 	-- (3.38, side on: the camera a quarter turn off the way, the body facing it with shift lock, A or D held: 1 stud wide)
-	local turn = climb and climb.side and climb.side * math.pi / 2 or 0
+	local turn = o and o.side and o.side * math.pi / 2 or 0
 	for _, c in ipairs(corners) do c.yaw = c.yaw + turn end
 	local cam = CamPlan.new(yawOf(points[1], points[2]) + turn, corners)
-	for _, sg in ipairs(script) do sg.cam = cam; sg.side = turn ~= 0 or nil end
+	for _, sg in ipairs(script) do sg.cam = cam; sg.side = o and o.side or nil end
 	return { name = climb and "thread climb" or "thread", climb = climb and true or nil, span = climb and climb.span or nil,
-		late = late > 0 and late or nil, side = climb and climb.side or nil, lock = (climb and climb.side) and true or nil, p = p, aim = aim, dir = dirOf(p, points[2], Vector3.zAxis), run = true, script = script,
+		late = late > 0 and late or nil, side = o and o.side or nil, lock = (o and o.side) and true or nil, p = p, aim = aim, dir = dirOf(p, points[2], Vector3.zAxis), run = true, script = script,
 		technique = true, len = len, points = points }
+end
+Recipes.threadRecipe = threadRecipe -- (3.5: world/auto/sampler makes its jumps with it)
+function Recipes.camDir(cam, t) return CamPlan.dir(CamPlan.yaw(cam, t)) end
+
+-- how far right of the line from p along `side` (its right) the corners of a path are, summed: under 0 = round the left
+local function rightOf(p, points, side)
+	local right = 0
+	for i = 2, #points - 1 do right = right + (points[i] - p):Dot(side) end
+	return right
+end
+
+-- does the path go round the left of something more than round the right?
+function Recipes.bendsLeft(points)
+	local p = points[1]
+	local base = dirOf(p, points[#points], Vector3.zero)
+	return rightOf(p, points, Vector3.new(-base.Z, 0, base.X)) < -0.3
 end
 
 -- the thread variations of a jump whose straight line is blocked, shortest first
@@ -348,6 +425,7 @@ function Recipes.threads(step, body, world, slice)
 	-- (3.38: onto a truss's side: the flight only has to reach one of its faces, about level; the keys are kept toward
 	-- its middle while climbing. As long as a level jump plus the truss's half width)
 	local tb = step.kind == "climb" and not step.ladder and (step.truss or b) or nil
+	local long = step.long and not tb -- (3.5: walk off, Space in coyote time, side on past the blockers' edges)
 	local climb = tb and { span = Recipes.climbSpan(step, body) } or nil
 	local q = tb and Vector3.new(tb.c.X, step.p.Y, tb.c.Z) or step.q
 	local feet = math.min(step.p.Y, q.Y) + 0.05
@@ -383,6 +461,11 @@ function Recipes.threads(step, body, world, slice)
 			local low = math.min(feetAt(mid - ext - Recipes.CLEAR), feetAt(mid + ext + Recipes.CLEAR))
 			keep = part.Position.Y + hy > low - 0.05
 		end
+		-- (3.5: nor what is over the head at the jump's top: live Tower of True Skill's bar 5 studs over the head pushed
+		-- every path a stud wider, short of the landing)
+		if keep and part.Position.Y - hy > step.p.Y + (body.ground or 3) + v * v / (2 * g) + box.Y / 2 + Recipes.HEAD then
+			keep = false
+		end
 		if keep then blockers[#blockers + 1] = part end
 	end
 	if #blockers == 0 then return {} end
@@ -391,10 +474,11 @@ function Recipes.threads(step, body, world, slice)
 	-- (a truss grab also squeezes between blockers at CLEAR_LOCK: live a person caught a truss's side through a cage of
 	-- poles no CLEAR path passes)
 	local sets = { { polys = polys, grow = Recipes.CLEAR } }
-	if tb then
+	if (tb and not step.noLock) or long then
 		local tight = {}
-		for _, part in ipairs(blockers) do tight[#tight + 1] = Gaps.footprint(part, Recipes.CLEAR_LOCK) end
-		sets[2] = { polys = tight, grow = Recipes.CLEAR_LOCK }
+		local grow = long and Recipes.CLEAR_LONG or Recipes.CLEAR_LOCK
+		for _, part in ipairs(blockers) do tight[#tight + 1] = Gaps.footprint(part, grow) end
+		sets[2] = { polys = tight, grow = grow }
 	end
 	-- (a truss: the paths end CLEAR outside the middle of each of its four faces)
 	local ends = { step.q }
@@ -406,14 +490,16 @@ function Recipes.threads(step, body, world, slice)
 	end
 	local list, seen = {}, {}
 	for _, k in ipairs(Recipes.WRAP_SIDES) do
-		local p = Floors.nearest(a, step.p + side * k, M.EDGE)
+		-- (3.5: a long jump takes off from the edge and aims at b's edge: the body stands, and lands, past an edge by
+		-- about half its width; live the root left 2.3 past the edge and landed 0.6 outside the block's corner)
+		local p = long and Floors.nearest(a, step.p + side * k + base * 1000, 0) or Floors.nearest(a, step.p + side * k, M.EDGE)
 		for _, set in ipairs(sets) do
 		for _, e in ipairs(ends) do
-		local aim = tb and Vector3.new(q.X, p.Y, q.Z) or step.q
+		local aim = tb and Vector3.new(q.X, p.Y, q.Z) or (long and Floors.nearest(b, p, Recipes.LONG_IN)) or step.q
 		local goal = tb and Vector3.new(q.X, p.Y, q.Z) + e.dir * (e.half + set.grow) or aim
 		-- (a truss grab: the flight may end TRUSS_DROP lower, after a walk of up to the latest late jump)
 		local maxLen = tb and M.reach(body, -Recipes.TRUSS_DROP) + 1 + (body.walkSpeed or 16) * Recipes.LATE[#Recipes.LATE]
-			or M.reach(body, aim.Y - p.Y) + 1
+			or (long and M.longReach(body, aim.Y - p.Y) + 1) or M.reach(body, aim.Y - p.Y) + 1
 		for _, path in ipairs(Gaps.paths(p, goal, set.polys, Recipes.THREAD_PATHS, maxLen, slice)) do
 			if #path.points > 2 or tb then
 				if Recipes.threadHook then Recipes.threadHook(path) end
@@ -429,8 +515,18 @@ function Recipes.threads(step, body, world, slice)
 								list[#list + 1] = threadRecipe(p, aim, path.points, body, { span = climb.span, late = late, side = sd or nil })
 							end
 						end
+					elseif long then
+						for _, sd in ipairs((set.grow < Recipes.CLEAR and not step.noLock) and { 1, -1 } or { 0 }) do
+							for _, late in ipairs(Recipes.LONG_LATE) do
+								list[#list + 1] = Recipes.steered(path.points, body, sd, late, step.noLock)
+							end
+						end
 					else
-						list[#list + 1] = threadRecipe(p, aim, path.points, body, climb)
+						-- (3.5: in shift lock, as players wrap: facing what it goes round, D held round the right side, A round
+						-- the left; facing the way too)
+						for _, sd in ipairs(step.noLock and { 0 } or { rightOf(p, path.points, side) < -1e-3 and -1 or 1, 0 }) do
+							list[#list + 1] = Recipes.steered(path.points, body, sd, 0, step.noLock)
+						end
 					end
 				end
 			end
@@ -438,7 +534,14 @@ function Recipes.threads(step, body, world, slice)
 		end
 		end
 	end
-	table.sort(list, function(x, y) return x.len < y.len end)
+	-- (3.5: wraps the way players do them: in shift lock with D held (side +1, the camera a quarter turn left of the way),
+	-- round the right side; the left when its path is LEFT_COST shorter, facing the way when that is W_COST shorter. A long
+	-- jump: A after every D way)
+	for _, r in ipairs(list) do
+		r.rank = r.len + (rightOf(r.p, r.points, side) < -1e-3 and Recipes.LEFT_COST or 0)
+			+ (long and r.side == -1 and Recipes.A_COST or 0) + ((r.side == 0 and not long and not step.noLock) and Recipes.W_COST or 0)
+	end
+	table.sort(list, function(x, y) return x.rank < y.rank end)
 	if tb then
 		-- (a truss's paths come 6 ways each (side on either way or facing, Space now or late): taken in turn, the shortest
 		-- paths of every way first, so the sims a move gets don't all go to one way on near-same paths)
@@ -476,7 +579,14 @@ function Recipes.threadRetry(r, part, body)
 	out = out.Magnitude > 1e-6 and out.Unit or Vector3.xAxis
 	local moved = table.clone(pts)
 	moved[bi] = pts[bi] + out * Recipes.THREAD_NUDGE
-	return threadRecipe(r.p, r.aim, moved, body, r.climb and { span = r.span, late = r.late, side = r.side } or nil)
+	-- (3.5: a steered one keeps its key and its late tap)
+	if r.steered then
+		local r2 = Recipes.steered(moved, body, r.side, r.late, r.free)
+		if r2 then r2.name = r.name end
+		return r2
+	end
+	return threadRecipe(r.p, r.aim, moved, body, r.climb and { span = r.span, late = r.late, side = r.side } or nil,
+		(not r.climb) and { late = r.late, side = r.side } or nil)
 end
 
 -- ---------------------------------------------------------------- 3.35: the wallhop
@@ -530,7 +640,7 @@ function Recipes.joinOf(world, f, n, y0, lo, hi)
 end
 
 -- the wallhops up the wall ahead of step.p toward step.q: flush against the wall facing it (shift lock), jump, turn
--- the camera when the falling feet reach HOP_ABOVE over the join (Auto Complete times it by the legs, world/auto/drive;
+-- the camera when the falling feet reach HOP_ABOVE over the join (Pathfinder times it by the legs, world/auto/drive;
 -- the sim by the jump's arc), hold Space, then walk on to the landing. None on a phone (no shift lock) or without a join
 function Recipes.wallhops(step, body, world)
 	local list = {}
@@ -616,6 +726,29 @@ function Recipes.sidehops(step, body, world)
 	return list
 end
 
+-- (3.5) a plain jump through a gap no wider than the body, facing it: live the torso caught on a 2 stud window's side
+-- every time (the sim's body is WALL_SHRINK slimmer, so it slips through exactly in the middle). The part on its left
+-- where both sides are within NARROW of the shoulders, nil when there is room
+Recipes.NARROW = 0.05
+function Recipes.narrow(r, pts, body, world)
+	if r.technique or r.points or r.climb or r.squeeze or r.fromNow or not world.cast then return nil end
+	for _, sg in ipairs(r.script) do if sg.face or sg.cam or sg.toward or sg.hop or sg.path then return nil end end
+	local g, top = body.ground or 3, body.top or 2
+	local size = Vector3.new(0.2, g + top - 0.6, 0.6)
+	local reach = (body.box or Vector3.new(2, 2, 1)).X / 2 + Recipes.NARROW - 0.1
+	local side = Vector3.new(-r.dir.Z, 0, r.dir.X).Unit * reach
+	for i = 1, #pts - 1, 2 do
+		local c = pts[i] + Vector3.new(0, (top - g) / 2, 0)
+		local cf = CFrame.lookAt(c, c + r.dir)
+		local hit = world.cast(cf, size, side)
+		if hit and world.cast(cf, size, -side) then
+			if i == 1 then return nil end -- (it stands in one already)
+			return hit.part
+		end
+	end
+	return nil
+end
+
 -- tries the recipes in order until one lands on step.to (at most MAX_SIMS); the first one's miss picks which of the
 -- rest can help (a recipe's `when`: a farther-back takeoff only after flying over b, a late jump after falling short or
 -- hitting the head...). On success step gets p, script, time, recipe (its name), recipes (the list) and index, and the
@@ -635,15 +768,26 @@ function Recipes.find(step, body, world, slice, list, sense)
 		for _, r in ipairs(rest) do first[#first + 1] = r end
 		list = first
 	end
+	-- (3.5: one that brushes along a damage brick is a miss, the brick what it hit: the ways round it are tried)
+	local function run(r)
+		local pts, over, info = Recipes.run(step, r, body, world, slice)
+		if pts and pts.graze then
+			step.grazed = true
+			return nil, over, { wall = true, wallPart = pts.graze }
+		end
+		return pts, over, info
+	end
 	local function try(rs, cap)
 		cap = cap or Recipes.MAX_SIMS
 		for i, r in ipairs(rs) do
 			if sims >= cap then return nil end
 			local pts, over, info = nil, false, nil
 			if r.technique or not miss or not r.when or string.find(" " .. r.when .. " ", " " .. miss .. " ", 1, true) then
-				pts, over, info = Recipes.run(step, r, body, world, slice)
+				pts, over, info = run(r)
 				-- (a takeoff inside something isn't run: it costs no sim and says nothing about the miss)
 				local ran = not (info and info.blocked)
+				local tightAt = pts and Recipes.narrow(r, pts, body, world)
+				if tightAt then pts, info = nil, { wall = true, wallPart = tightAt } end
 				if ran then sims = sims + 1 end
 				-- (3.37: a thread that clipped a part: its corner nearest it moved out, run again)
 				-- (not a truss's: it has 6 ways round each path to try instead)
@@ -654,7 +798,7 @@ function Recipes.find(step, body, world, slice, list, sense)
 						cur = hit and Recipes.threadRetry(cur, hit, body) or nil
 						if not cur then break end
 						tries = tries + 1
-						pts, over, info = Recipes.run(step, cur, body, world, slice)
+						pts, over, info = run(cur)
 						sims = sims + 1
 					end
 					if pts then
@@ -682,6 +826,12 @@ function Recipes.find(step, body, world, slice, list, sense)
 	-- (3.44: how the plain tries missed and what was hit, for "No way found"'s reason)
 	step.miss, step.missPart = miss, blocker
 	if not pts and round and not blocker then blocker = sense.blocker end
+	-- (3.5: right over the head, or right beside: up, then in, world/auto/upin)
+	if not pts and step.upin and Recipes.upin then
+		local ups, n = Recipes.upin.find(step, body, world, slice)
+		sims = sims + n
+		if ups then pts = try(ups, sims + 1) end
+	end
 	-- (techniques only when nothing plain worked and something was in the way: going round it)
 	if not pts and sense and sense.kind == "blocked" and blocker == sense.blocker then
 		blocker = nil -- (3.43: too wide to go round in one jump: no thread or wrap is tried)
@@ -735,7 +885,7 @@ function Recipes.flow(steps, body, world, slice)
 			and not rb.squeeze and not ra.technique and ra.script and rb.dir then
 			local plain = true
 			for _, sg in ipairs(ra.script) do
-				if sg.face or sg.cam or sg.toward or sg.hop or sg.drop or sg.look then plain = false end
+				if sg.face or sg.cam or sg.toward or sg.hop or sg.drop or sg.look or sg.path then plain = false end
 			end
 			for _, sg in ipairs(rb.script or {}) do if sg.face or sg.side then plain = false end end
 			local last = ra.script[#ra.script]
@@ -743,16 +893,21 @@ function Recipes.flow(steps, body, world, slice)
 			if plain and way and flat(way).Magnitude > 1e-6 then
 				local cos = math.clamp(flat(way).Unit:Dot(flat(rb.dir).Unit), -1, 1)
 				if math.acos(cos) > Recipes.FLOW_MIN then
-					local script = table.clone(ra.script)
-					script[#script + 1] = { t = math.max(last.t + 1e-3, (a.time or 0) - Recipes.FLOW_LOOK), move = last.move,
-						look = flat(rb.dir).Unit }
-					local r2 = table.clone(ra)
-					r2.script = script
-					local pts = Recipes.run(a, r2, body, world, slice)
-					if pts then
+					local to, r2 = flat(rb.dir).Unit, ra.flowed
+					-- (3.5: worked out once: the search is run again after every jump found)
+					if not (r2 and r2.flowTo:Dot(to) > 1 - 1e-9) then
+						local script = table.clone(ra.script)
+						script[#script + 1] = { t = math.max(last.t + 1e-3, (a.time or 0) - Recipes.FLOW_LOOK), move = last.move, look = to }
+						r2 = table.clone(ra)
+						r2.script, r2.flowTo, r2.tight = script, to, nil
+						local pts = Recipes.run(a, r2, body, world, slice)
+						r2.flowPts = pts and not pts.graze and pts or false
+						ra.flowed = r2
+					end
+					if r2.flowPts then
 						a.recipes = table.clone(a.recipes)
 						a.recipes[a.index or 1] = r2
-						a.script, a.points, a.flowLook = script, pts, true
+						a.script, a.points = r2.script, r2.flowPts
 					end
 				end
 			end
@@ -760,22 +915,26 @@ function Recipes.flow(steps, body, world, slice)
 	end
 end
 
--- marks the route's jumps tight or not: tight when the recipe used misses from a takeoff nudged SLOP studs back or to
--- either side (the follower won't hit the takeoff exactly; 3 sims a jump); falls and walks are never tight
+-- whether a recipe is tight: it misses from a takeoff nudged SLOP studs back or to either side (the follower won't hit the
+-- takeoff exactly; 3 sims, once). A technique always is, but (3.5) for one the camera steers: that one comes back onto its way
+function Recipes.tight(step, r, body, world, slice)
+	if r.tight == nil then
+		r.tight = r.technique == true and not (r.steered and r.run)
+		local side = Vector3.new(-r.dir.Z, 0, r.dir.X)
+		for _, off in ipairs(r.tight and {} or { -r.dir, side, -side }) do
+			local nudged = table.clone(r)
+			nudged.p = Floors.nearest(step.from, r.p + off * Recipes.SLOP, 0)
+			if not Recipes.run(step, nudged, body, world, slice) then r.tight = true break end
+		end
+	end
+	return r.tight
+end
+
+-- marks the route's jumps tight or not; falls and walks are never tight
 function Recipes.tighten(steps, body, world, slice)
 	for _, step in ipairs(steps) do
-		step.tight = false
 		local r = step.kind ~= "walk" and step.kind ~= "fall" and step.recipes and step.recipes[step.index]
-		if r and r.technique then
-			step.tight = true -- (a technique always lines up first)
-		elseif r then
-			local side = Vector3.new(-r.dir.Z, 0, r.dir.X)
-			for _, off in ipairs({ -r.dir, side, -side }) do
-				local p = Floors.nearest(step.from, r.p + off * Recipes.SLOP, 0)
-				local nudged = { name = r.name, p = p, aim = r.aim, dir = r.dir, run = r.run, script = r.script, span = r.span }
-				if not Recipes.run(step, nudged, body, world, slice) then step.tight = true break end
-			end
-		end
+		step.tight = r and Recipes.tight(step, r, body, world, slice) or false
 	end
 end
 

@@ -133,7 +133,6 @@ function MergeWin.build(ui, body, win)
 		if E.mergeRun:startMerge(mw.frames, where) then
 			mw.frames = nil
 			-- (you play now: the Library frees the mouse, so it closes)
-			if ui.wm:isOpen("library") then ui.wm:close("library") end
 			setState("merging", "Record to the green box, then finish here.")
 		else
 			setState("message", "The merge could not start.")

@@ -13,6 +13,8 @@
 --  onUnload), and phase 4's onFrameStart (first in PreRender), onPreSimulation(dt) (first in PreSimulation),
 --  onCut(tl, n) (frames after n were cut when unpausing), onSeek(tl, f) (Test jumped to frame f), onSave(tl) (before a file is built),
 --  onLoading(tl) (a loaded run before the engine takes it: its ids translated, may yield). A plugin's own methods must not use these names (the registry would call them).
+--  rests() -> true: nothing to do in Idle until a setting, the mode or the character changes. A plugin with one
+--  of the hooks Idle runs every frame (IDLE_HOOKS) must have it for the engine's frame to rest (Plugins:rests).
 --  Each call is protected: an error is reported once per message (the frame goes on).
 -- ================================================================================================
 local Plugins = {}
@@ -31,7 +33,7 @@ function Plugins:add(p)
 	end
 	table.insert(self.list, at, p)
 	self.byName[p.name] = p
-	self.byHook = {}
+	self.byHook, self.restList = {}, nil
 	return p
 end
 
@@ -42,10 +44,31 @@ function Plugins:remove(name)
 		if q == p then table.remove(self.list, i) break end
 	end
 	self.byName[name] = nil
-	self.byHook = {}
+	self.byHook, self.restList = {}, nil
 end
 
 function Plugins:get(name) return self.byName[name] end
+
+-- (3.5) has every plugin with a hook that runs in Idle nothing to do there? One without rests() never rests.
+local IDLE_HOOKS = { "onFrameStart", "onFrameEnd", "onPreSimulation", "onHeartbeatStart", "lateRender" }
+function Plugins:rests()
+	local list = self.restList
+	if not list then
+		list = {}
+		for _, p in ipairs(self.list) do
+			for _, h in ipairs(IDLE_HOOKS) do
+				if p[h] then list[#list + 1] = p break end
+			end
+		end
+		self.restList = list
+	end
+	for _, p in ipairs(list) do
+		if not p.rests then return false end
+		local ok, r = pcall(p.rests, p)
+		if not ok or r ~= true then return false end
+	end
+	return true
+end
 
 -- The engine calls the phase 2 plugins (and the camera script) by name, in V2.38.16's order. Each of those
 -- calls goes through a guard: an error is reported once per message as "name.method" and the call returns

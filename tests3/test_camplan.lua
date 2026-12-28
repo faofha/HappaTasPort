@@ -1,5 +1,5 @@
 -- ================================================================================================
--- TASpectrum 3.37, Auto Complete: the human camera (world/auto/camplan): minimum-jerk sweeps, their length and lead,
+-- TASpectrum 3.37, Pathfinder: the human camera (world/auto/camplan): minimum-jerk sweeps, their length and lead,
 -- the short way round, close corners, and the same yaw whatever the frame rate (headless)
 -- ================================================================================================
 check(boot(30), "boots")
@@ -10,7 +10,7 @@ local function wrap(a) return (a + math.pi) % (2 * math.pi) - math.pi end
 section("one 90 degree sweep")
 do
 	local p = CamPlan.new(0, { { t = 1, yaw = math.rad(90) } })
-	local L = 0.15 + 0.0055 * 90
+	local L = 0.12 + 0.0025 * 90 -- (3.5: as long as a player's own)
 	check(near(CamPlan.yaw(p, 0.89), 0), "still before the lead")
 	check(near(CamPlan.yaw(p, 0.9), 0), "starts at 1 - LEAD")
 	check(near(CamPlan.yaw(p, 0.9 + L), math.rad(90)), "ends after L (" .. CamPlan.yaw(p, 0.9 + L) .. ")")
@@ -46,10 +46,13 @@ end
 section("close corners shorten the sweep")
 do
 	local p = CamPlan.new(0, { { t = 1, yaw = math.rad(90) }, { t = 1.2, yaw = 0 } })
-	check(near(CamPlan.yaw(p, 1.2 - CamPlan.LEAD), math.rad(90)), "the first sweep is done when the next starts")
+	-- (3.5: cut to 0.6 of its length at most, the next one waits for it: no snap)
+	local len = 0.6 * (0.12 + 0.0025 * 90)
+	check(near(p.sweeps[1].len, len), "the first sweep is cut short")
+	check(near(p.sweeps[2].t0, 0.9 + len) and near(CamPlan.yaw(p, 0.9 + len), math.rad(90)), "and done when the next starts")
 	local ok = true
 	for i = 0, 100 do
-		local y = CamPlan.yaw(p, 0.9 + 0.2 * i / 100)
+		local y = CamPlan.yaw(p, 0.9 + 0.5 * i / 100)
 		if y < -1e-9 or y > math.rad(90) + 1e-9 then ok = false end
 	end
 	check(ok, "within 0 .. 90 meanwhile")

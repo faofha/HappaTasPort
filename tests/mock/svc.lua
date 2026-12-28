@@ -67,7 +67,7 @@ cls("CollectionService", "Instance")
 cls("PhysicsService", "Instance")
 cls("UserGameSettings", "Instance", { MouseSensitivity = 1, RotationType = Enum.RotationType.MovementRelative,
 	ComputerCameraMovementMode = Enum.ComputerCameraMovementMode.Default, SavedQualityLevel = nil, MasterVolume = 1,
-	GamepadCameraSensitivity = 1, ComputerMovementMode = nil, ControlMode = nil }, {}, { "FullscreenChanged" })
+	GamepadCameraSensitivity = 1, ComputerMovementMode = nil, ControlMode = Enum.ControlMode.MouseLockSwitch }, {}, { "FullscreenChanged" })
 cls("MarketplaceService", "Instance")
 cls("VirtualUser", "Instance")
 cls("Debris", "Instance")
@@ -217,6 +217,7 @@ local TS = C.TweenService.Methods
 TS.Create = function(_, inst, info, goals)
 	local tw = { Completed = M.newSignal("Tween.Completed"), PlaybackState = nil }
 	function tw:Play()
+		if M.tweenLog then table.insert(M.tweenLog, { inst = inst, goals = goals }) end
 		for k, v in pairs(goals) do inst[k] = v end
 		task.defer(function() tw.Completed:Fire(Enum.PlaybackState and Enum.PlaybackState.Completed) end)
 	end
@@ -746,7 +747,7 @@ M.floorEdgeFoot = nil
 -- same at 2x / 4x, so in game time x s), then Running; no jump from Landed. nil: landings go straight to Running
 M.landedTime = nil
 local RC = { engOff = 0, jumpedAir = false, applied = false }
-function M.resetRobloxController() RC.engOff, RC.jumpedAir, RC.applied, RC.lastRun, RC.prev, RC.finish, RC.landedLeft = 0, false, true, nil, "reset", false, nil end
+function M.resetRobloxController() RC.engOff, RC.jumpedAir, RC.applied, RC.lastRun, RC.prev, RC.finish, RC.landedLeft, RC.walk = 0, false, true, nil, "reset", false, nil, nil end
 -- (the Landed timer: real time, also through a step the root is anchored for, like the off-floor timer)
 local function landedTick(hum, dt)
 	if not M.landedTime then return end
@@ -802,6 +803,9 @@ local function robloxStep(hrp, hum, dt)
 	local md = hum.MoveDirection
 	local wv = M.walkVector(hum)
 	local target = Vector3.new(wv.X, 0, wv.Z) * hum.WalkSpeed
+	-- (Running takes the walk only on a frame with a floor: off an edge the last one goes on until it jumps or falls,
+	-- measured in the client 2026-12-23)
+	if onFloor or not RC.walk or (hum:GetState() ~= Enum.HumanoidStateType.Running and hum:GetState() ~= Enum.HumanoidStateType.Landed) then RC.walk = target else target = RC.walk end
 	local hv = Vector3.new(v.X, 0, v.Z)
 	local disp = Vector3.zero
 	local cap = onFloor and 741.6 or 143
@@ -1359,18 +1363,6 @@ do
 		if params.FilterType == Enum.RaycastFilterType.Include then return not listed end
 		return listed
 	end
-	local function candidates(params)
-		local out = {}
-		for _, d in ipairs(workspace:GetDescendants()) do
-			if d:IsA("BasePart") and d.CanQuery ~= false and d.ClassName ~= "Terrain" and not excluded(d, params) then
-				if not (params and params.RespectCanCollide and not d.CanCollide) then out[#out + 1] = d end
-			end
-		end
-		return out
-	end
-	local function overlap(c1, h1, c2, h2)
-		return math.abs(c1.X - c2.X) <= h1.X + h2.X and math.abs(c1.Y - c2.Y) <= h1.Y + h2.Y and math.abs(c1.Z - c2.Z) <= h1.Z + h2.Z
-	end
 	-- (a part's half size as an axis-aligned box: a cylinder as turned, so a standing one is a pillar, 3.23)
 	local function halfOf(p)
 		local half = p.Size / 2
@@ -1380,6 +1372,39 @@ do
 			math.abs(cr.Y) * half.X + math.abs(cu.Y) * half.Y + math.abs(cl.Y) * half.Z,
 			math.abs(cr.Z) * half.X + math.abs(cu.Z) * half.Y + math.abs(cl.Z) * half.Z)
 	end
+	-- (every part with its box, and the ones each set of params lets through, kept until the world changes (M.worldV):
+	-- one prediction casts hundreds of times into the same world)
+	local kept = { v = -1 }
+	local NONE = {}
+	local function candidates(params)
+		if kept.v ~= M.worldV then
+			local list = {}
+			for _, d in ipairs(workspace:GetDescendants()) do
+				if d:IsA("BasePart") and d.CanQuery ~= false and d.ClassName ~= "Terrain" then
+					local c, half = d.Position, halfOf(d)
+					list[#list + 1] = { p = d, c = c, half = half, solid = d.CanCollide, x = c.X, y = c.Y, z = c.Z, hx = half.X, hy = half.Y, hz = half.Z }
+				end
+			end
+			kept = { v = M.worldV, list = list, by = setmetatable({}, { __mode = "k" }) }
+		end
+		local filter = params and params.FilterDescendantsInstances or NONE
+		local kind, solid = params and params.FilterType, params and params.RespectCanCollide
+		local own = kept.by[params or NONE]
+		if own and own.kind == kind and own.solid == solid and #own.filter == #filter then
+			local same = true
+			for i, x in ipairs(filter) do if own.filter[i] ~= x then same = false break end end
+			if same then return own.list end
+		end
+		local out = {}
+		for _, e in ipairs(kept.list) do
+			if not (solid and not e.solid) and not excluded(e.p, params) then out[#out + 1] = e end
+		end
+		kept.by[params or NONE] = { kind = kind, solid = solid, filter = table.clone(filter), list = out }
+		return out
+	end
+	local function overlap(c1, h1, c2, h2)
+		return math.abs(c1.X - c2.X) <= h1.X + h2.X and math.abs(c1.Y - c2.Y) <= h1.Y + h2.Y and math.abs(c1.Z - c2.Z) <= h1.Z + h2.Z
+	end
 	-- (M.turnedBounds: the query box turned by its CFrame, as Roblox does, against the parts' axis-aligned boxes;
 	-- separating axes = the world axes and the query box's own, enough for boxes turned about Y. Off by default: the
 	-- older suites were written against the unturned box. Live 3.25: a box turned at a landing clipped a wall corner)
@@ -1387,6 +1412,7 @@ do
 		local axes = { Vector3.xAxis, Vector3.yAxis, Vector3.zAxis, cf.RightVector, cf.UpVector, cf.LookVector }
 		local r, u, l = cf.RightVector * h.X, cf.UpVector * h.Y, cf.LookVector * h.Z
 		local d = c2 - cf.Position
+		if d.Magnitude > h.Magnitude + h2.Magnitude then return false end
 		for _, ax in ipairs(axes) do
 			local ra = math.abs(r:Dot(ax)) + math.abs(u:Dot(ax)) + math.abs(l:Dot(ax))
 			local rb = math.abs(ax.X) * h2.X + math.abs(ax.Y) * h2.Y + math.abs(ax.Z) * h2.Z
@@ -1394,24 +1420,149 @@ do
 		end
 		return true
 	end
+	-- (M.exactParts, 3.5: the parts as they are turned too, any way, for copies of real tower sections: separating axes
+	-- of two boxes, their faces and their edges' cross products. Off by default: the older suites take parts unturned)
+	local function axesOf(cf, h)
+		local r, u, l = cf.RightVector, cf.UpVector, cf.LookVector
+		return { { r.X, r.Y, r.Z, h.X }, { u.X, u.Y, u.Z, h.Y }, { l.X, l.Y, l.Z, h.Z } }
+	end
+	local UNTURNED = CFrame.new()
+	local function exactOf(e)
+		if not e.ax then
+			e.ax = (e.p.Shape == Enum.PartType.Cylinder) and axesOf(UNTURNED, e.half) or axesOf(e.p.CFrame, e.half)
+			e.rad = e.half.Magnitude
+		end
+		return e.ax
+	end
+	local abs, sqrt = math.abs, math.sqrt
+	-- (a whole tower: the entries of a candidates list that may touch the box lo .. hi, in the list's order, from a grid of
+	-- 16-stud cells; big parts are always looked at)
+	local grids = setmetatable({}, { __mode = "k" })
+	local CELL = 16
+	local function around(list, x0, y0, z0, x1, y1, z1)
+		if #list < 60 or M.noGrid then return list end
+		local g = grids[list]
+		local floor = math.floor
+		if not g then
+			g = { cells = {}, big = {}, seen = {}, n = 0 }
+			grids[list] = g
+			for i, e in ipairs(list) do
+				local a = exactOf(e)
+				local ex, ey, ez = 0.01, 0.01, 0.01
+				for k = 1, 3 do local b = a[k] ex, ey, ez = ex + abs(b[1]) * b[4], ey + abs(b[2]) * b[4], ez + abs(b[3]) * b[4] end
+				local ax, ay, az = floor((e.x - ex) / CELL), floor((e.y - ey) / CELL), floor((e.z - ez) / CELL)
+				local bx, by, bz = floor((e.x + ex) / CELL), floor((e.y + ey) / CELL), floor((e.z + ez) / CELL)
+				if (bx - ax + 1) * (by - ay + 1) * (bz - az + 1) > 60 then
+					g.big[#g.big + 1] = i
+				else
+					for x = ax, bx do for y = ay, by do for z = az, bz do
+						local key = x * 1048576 + y * 1024 + z
+						local c = g.cells[key]
+						if not c then c = {}; g.cells[key] = c end
+						c[#c + 1] = i
+					end end end
+				end
+			end
+		end
+		local ax, ay, az = floor(x0 / CELL), floor(y0 / CELL), floor(z0 / CELL)
+		local bx, by, bz = floor(x1 / CELL), floor(y1 / CELL), floor(z1 / CELL)
+		if (bx - ax + 1) * (by - ay + 1) * (bz - az + 1) > #list then return list end
+		g.n = g.n + 1
+		local n, seen, idx = g.n, g.seen, table.clone(g.big)
+		for x = ax, bx do for y = ay, by do for z = az, bz do
+			for _, i in ipairs(g.cells[x * 1048576 + y * 1024 + z] or {}) do
+				if seen[i] ~= n then seen[i] = n; idx[#idx + 1] = i end
+			end
+		end end end
+		table.sort(idx)
+		for k, i in ipairs(idx) do idx[k] = list[i] end
+		return idx
+	end
+	-- the box A (axesOf; nil: a point) swept from (ox, oy, oz) by (dx, dy, dz) against the part e: the share of the way at
+	-- which they touch and the axis, "in" when they overlap at the start; nil when they don't meet
+	local function meet(A, ox, oy, oz, dx, dy, dz, e)
+		local B = exactOf(e)
+		local sx, sy, sz = e.x - ox, e.y - oy, e.z - oz
+		local t0, t1, nx, ny, nz, apart = 0, 1, nil, nil, nil, false
+		local function axis(x, y, z)
+			local R = 0
+			for i = 1, 3 do local b = B[i] R = R + b[4] * abs(b[1] * x + b[2] * y + b[3] * z) end
+			if A then for i = 1, 3 do local a = A[i] R = R + a[4] * abs(a[1] * x + a[2] * y + a[3] * z) end end
+			local s, v = sx * x + sy * y + sz * z, dx * x + dy * y + dz * z
+			if abs(s) > R then apart = true end
+			if abs(v) < 1e-12 then return abs(s) <= R end
+			local a, b = (s - R) / v, (s + R) / v
+			if a > b then a, b = b, a end
+			if a > t0 + 1e-9 then t0 = a local k = v > 0 and -1 or 1 nx, ny, nz = x * k, y * k, z * k end
+			if b < t1 then t1 = b end
+			return t0 <= t1
+		end
+		for i = 1, 3 do local b = B[i] if not axis(b[1], b[2], b[3]) then return nil end end
+		if A then
+			for i = 1, 3 do local a = A[i] if not axis(a[1], a[2], a[3]) then return nil end end
+			for i = 1, 3 do
+				for k = 1, 3 do
+					local a, b = A[i], B[k]
+					local x, y, z = a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1]
+					local m = sqrt(x * x + y * y + z * z)
+					if m > 1e-6 and not axis(x / m, y / m, z / m) then return nil end
+				end
+			end
+		end
+		if not apart then return "in" end
+		if not nx then return nil end
+		return t0, nx, ny, nz
+	end
+	local function sweepExact(A, rad, o, dir, params)
+		local best, bestT, bx, by, bz = nil, math.huge, 0, 0, 0
+		local len = dir.Magnitude
+		local mx, my, mz = o.X + dir.X / 2, o.Y + dir.Y / 2, o.Z + dir.Z / 2
+		local rx, ry, rz = abs(dir.X) / 2 + rad, abs(dir.Y) / 2 + rad, abs(dir.Z) / 2 + rad
+		for _, e in ipairs(around(candidates(params), mx - rx, my - ry, mz - rz, mx + rx, my + ry, mz + rz)) do
+			exactOf(e)
+			local x, y, z, reach = e.x - mx, e.y - my, e.z - mz, rad + e.rad + len / 2
+			if x * x + y * y + z * z <= reach * reach then
+				local t, nx, ny, nz = meet(A, o.X, o.Y, o.Z, dir.X, dir.Y, dir.Z, e)
+				if t and t ~= "in" and t < bestT then best, bestT, bx, by, bz = e.p, t, nx, ny, nz end
+			end
+		end
+		if not best then return nil end
+		return { Instance = best, Position = o + dir * bestT, Distance = len * bestT, Normal = Vector3.new(bx, by, bz), Material = best.Material }
+	end
 	M.boxQueries = 0
 	C.Workspace.Methods.GetPartBoundsInBox = function(_, cf, size, params)
 		M.boxQueries = M.boxQueries + 1
+		if M.exactParts then
+			local m = M.boundsMargin or 0
+			local h = size / 2 + Vector3.new(m, m, m)
+			local A, o, rad, out = axesOf(cf, h), cf.Position, h.Magnitude, {}
+			for _, e in ipairs(around(candidates(params), o.X - rad, o.Y - rad, o.Z - rad, o.X + rad, o.Y + rad, o.Z + rad)) do
+				exactOf(e)
+				local x, y, z = e.x - o.X, e.y - o.Y, e.z - o.Z
+				if x * x + y * y + z * z <= (rad + e.rad) ^ 2 and meet(A, o.X, o.Y, o.Z, 0, 0, 0, e) == "in" then out[#out + 1] = e.p end
+			end
+			-- (M.boundsReversed: the engine lists them in any order)
+			if M.boundsReversed then
+				local n = #out
+				for i = 1, math.floor(n / 2) do out[i], out[n + 1 - i] = out[n + 1 - i], out[i] end
+			end
+			return out
+		end
 		-- (M.boundsMargin: live a box whose bottom is 0.001 over a part's top still lists the part)
 		local m = M.boundsMargin or 0
 		local out, h = {}, size / 2 + Vector3.new(m, m, m)
-		for _, p in ipairs(candidates(params)) do
+		for _, e in ipairs(candidates(params)) do
 			local hit
-			if M.turnedBounds then hit = turnedOverlap(cf, h, p.Position, halfOf(p)) else hit = overlap(cf.Position, h, p.Position, halfOf(p)) end
-			if hit then out[#out + 1] = p end
+			if M.turnedBounds then hit = turnedOverlap(cf, h, e.c, e.half) else hit = overlap(cf.Position, h, e.c, e.half) end
+			if hit then out[#out + 1] = e.p end
 		end
 		return out
 	end
 	-- (a sphere as its bounding box, V3.1 Show Trajectory)
 	C.Workspace.Methods.GetPartBoundsInRadius = function(_, c, r, params)
 		local out, h = {}, Vector3.new(r, r, r)
-		for _, p in ipairs(candidates(params)) do
-			if overlap(c, h, p.Position, p.Size / 2) then out[#out + 1] = p end
+		for _, e in ipairs(candidates(params)) do
+			if overlap(c, h, e.c, e.p.Size / 2) then out[#out + 1] = e.p end
 		end
 		return out
 	end
@@ -1433,9 +1584,10 @@ do
 			return o.X + rx.X * a + rz.X * b, o.Z + rx.Z * a + rz.Z * b
 		end
 		local out = {}
-		for _, p in ipairs(candidates(params)) do
+		for _, e in ipairs(candidates(params)) do
+			local p = e.p
 			if p ~= q then
-				local c, ph = p.Position, p.Size / 2
+				local c, ph = e.c, p.Size / 2
 				local hit
 				if p.Shape == Enum.PartType.Cylinder or p.Shape == Enum.PartType.Ball then
 					local rad = (p.Shape == Enum.PartType.Ball) and math.min(p.Size.X, p.Size.Y, p.Size.Z) / 2 or math.min(p.Size.Y, p.Size.Z) / 2
@@ -1465,38 +1617,75 @@ do
 	-- grown by the cast box); parts the box already overlaps at the start are not hit (like Roblox's casts). The
 	-- normal is the face entered (V3.1, Show Trajectory)
 	local function sweep(o, h, dir, params)
-		local best, bestT, bestN = nil, math.huge, nil
-		for _, p in ipairs(candidates(params)) do
-			local half = halfOf(p)
-			local ph = half + h
-			local c = p.Position
-			if not overlap(o, h, c, half) then
+		local best, bestT, bAx, bSign = nil, math.huge, nil, 0
+		local abs, min = math.abs, math.min
+		local O, D, H = { o.X, o.Y, o.Z }, { dir.X, dir.Y, dir.Z }, { h.X, h.Y, h.Z }
+		for _, e in ipairs(candidates(params)) do
+			local C, E = { e.x, e.y, e.z }, { e.hx, e.hy, e.hz }
+			if not (abs(O[1] - C[1]) <= H[1] + E[1] and abs(O[2] - C[2]) <= H[2] + E[2] and abs(O[3] - C[3]) <= H[3] + E[3]) then
 				local tmin, tmax, nAx, nSign = 0, 1, nil, 0
 				local ok = true
-				for _, ax in ipairs({ "X", "Y", "Z" }) do
-					local d0, lo, hi = dir[ax], c[ax] - ph[ax], c[ax] + ph[ax]
-					if math.abs(d0) < 1e-12 then
-						if o[ax] < lo or o[ax] > hi then ok = false break end
+				for ax = 1, 3 do
+					local ph = E[ax] + H[ax]
+					local d0, lo, hi = D[ax], C[ax] - ph, C[ax] + ph
+					if abs(d0) < 1e-12 then
+						if O[ax] < lo or O[ax] > hi then ok = false break end
 					else
-						local t1, t2 = (lo - o[ax]) / d0, (hi - o[ax]) / d0
+						local t1, t2 = (lo - O[ax]) / d0, (hi - O[ax]) / d0
 						if t1 > t2 then t1, t2 = t2, t1 end
 						if t1 > tmin then tmin, nAx, nSign = t1, ax, (d0 > 0) and -1 or 1 end
-						tmax = math.min(tmax, t2)
+						tmax = min(tmax, t2)
 						if tmin > tmax then ok = false break end
 					end
 				end
-				if ok and tmin < bestT then
-					best, bestT = p, tmin
-					bestN = Vector3.new(nAx == "X" and nSign or 0, nAx == "Y" and nSign or 0, nAx == "Z" and nSign or 0)
-				end
+				if ok and tmin < bestT then best, bestT, bAx, bSign = e.p, tmin, nAx, nSign end
 			end
 		end
+		local bestN = best and Vector3.new(bAx == 1 and bSign or 0, bAx == 2 and bSign or 0, bAx == 3 and bSign or 0)
 		if not best then return nil end
 		if bestN.Magnitude < 0.5 then bestN = Vector3.yAxis end
 		return { Instance = best, Position = o + dir * bestT, Distance = dir.Magnitude * bestT, Normal = bestN, Material = best.Material }
 	end
+	-- (M.turnedBounds: a box turned about Y as it is, not the box around it: its two flat sides are two more axes to
+	-- part it from a part's box along)
+	local function sweepTurned(o, hs, r, l, dir, params)
+		local best, bestT, bestN = nil, math.huge, nil
+		local abs, min = math.abs, math.min
+		local axes = {
+			{ 1, 0, 0, hs.X * abs(r.X) + hs.Z * abs(l.X) }, { 0, 1, 0, hs.Y }, { 0, 0, 1, hs.X * abs(r.Z) + hs.Z * abs(l.Z) },
+			{ r.X, 0, r.Z, hs.X }, { l.X, 0, l.Z, hs.Z },
+		}
+		for _, a in ipairs(axes) do a[5] = dir.X * a[1] + dir.Y * a[2] + dir.Z * a[3] end
+		for _, e in ipairs(candidates(params)) do
+			local ox, oy, oz = o.X - e.x, o.Y - e.y, o.Z - e.z
+			local tmin, tmax, at, ok, apart = 0, 1, nil, true, false
+			for _, a in ipairs(axes) do
+				local s = ox * a[1] + oy * a[2] + oz * a[3]
+				local R = a[4] + e.hx * abs(a[1]) + e.hy * abs(a[2]) + e.hz * abs(a[3])
+				if abs(s) > R then apart = true end
+				local d = a[5]
+				if abs(d) < 1e-12 then
+					if abs(s) > R then ok = false break end
+				else
+					local t1, t2 = (-R - s) / d, (R - s) / d
+					if t1 > t2 then t1, t2 = t2, t1 end
+					if t1 > tmin then tmin, at = t1, a end
+					tmax = min(tmax, t2)
+					if tmin > tmax then ok = false break end
+				end
+			end
+			if ok and apart and at and tmin < bestT then best, bestT, bestN = e.p, tmin, at end
+		end
+		if not best then return nil end
+		local n = Vector3.new(bestN[1], bestN[2], bestN[3]) * (bestN[5] > 0 and -1 or 1)
+		return { Instance = best, Position = o + dir * bestT, Distance = dir.Magnitude * bestT, Normal = n, Material = best.Material }
+	end
 	C.Workspace.Methods.Blockcast = function(_, cf, size, dir, params)
 		M.casts = M.casts + 1
+		if M.exactParts then return sweepExact(axesOf(cf, size / 2), size.Magnitude / 2, cf.Position, dir, params) end
+		if M.turnedBounds and math.abs(cf.UpVector.Y) > 1 - 1e-6 and math.abs(cf.LookVector.X * cf.LookVector.Z) > 1e-6 then
+			return sweepTurned(cf.Position, size / 2, cf.RightVector, cf.LookVector, dir, params)
+		end
 		-- (a turned box as the axis-aligned box around it: exact for turns of 90 degrees)
 		local r, u, l = cf.RightVector, cf.UpVector, cf.LookVector
 		local hs = size / 2
@@ -1508,6 +1697,7 @@ do
 	M.rays = 0
 	C.Workspace.Methods.Raycast = function(_, origin, dir, params)
 		M.rays = M.rays + 1
+		if M.exactParts then return sweepExact(nil, 0, origin, dir, params) end
 		return sweep(origin, Vector3.zero, dir, params)
 	end
 end

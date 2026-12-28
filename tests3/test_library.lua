@@ -66,7 +66,7 @@ FSFAIL.log = {}
 local list = L:list()
 local m = byPath(list)
 eq(#list, 9, "nine runs (no .txt / .tmp / ~rename / .html / library.cache)")
-check(m["Run.tas"] and m["Run.tas"].frames == 240 and m["Run.tas"].length == 1.0 and m["Run.tas"].version == 6, "v6 header info")
+check(m["Run.tas"] and m["Run.tas"].frames == 240 and m["Run.tas"].length == 1.0 and m["Run.tas"].version == 7, "v7 header info")
 eq(m["Run.tas"].saved, 300, "saved date")
 eq(m["Run.tas"].script, "3.0.0-dev", "script version")
 check(m["Run.tas"].size and m["Run.tas"].size > 0, "size")

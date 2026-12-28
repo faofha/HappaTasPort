@@ -1,9 +1,9 @@
-# Auto Complete, closed loop: Part 1 research and plan
+# Pathfinder, closed loop: Part 1 research and plan
 
 Status: plan for review. No code is changed by this document.
 Base: main b49f03f (TASpectrum 3.27).
 
-## 1. What the current Auto Complete does (checked)
+## 1. What the current Pathfinder does (checked)
 
 Checked by reading the modules on main and by tests in the live client (EToH kit test
 place, about 270 FPS, frame cap 240). "Live" marks a live measurement.
@@ -19,7 +19,7 @@ place, about 270 FPS, frame cap 240). "Live" marks a live measurement.
 | Death | Health 0: the run stops, "Character died". Live: with Record Death off the TAS kept its frames up to the death minus the last one and went to Idle (mode 1). The setting "Record Death & Respawn" defaults to ON for new users. |
 | Cancel | While planning: any keyboard key, or two taps if the device counts as touch-only. While following: a user key press stops it ("Stopped: you pressed a key"). A touch does nothing while following. |
 | Window | An inactive Roblox window pauses the run ("Waiting for the Roblox window"). |
-| Messages | Status goes only to the "autoStatus" channel (the Auto Complete overlay). The normal status line (toast in the New interface, bottom text in HappaTAS/Classic) never shows it. Live: the run above produced 4 autoStatus messages and 0 status messages. |
+| Messages | Status goes only to the "autoStatus" channel (the Pathfinder overlay). The normal status line (toast in the New interface, bottom text in HappaTAS/Classic) never shows it. Live: the run above produced 4 autoStatus messages and 0 status messages. |
 
 ### The six reported problems: cause found or still open
 
@@ -178,7 +178,7 @@ pieces.
 
 ### 3.9 Messages and mobile (PR 1)
 
-- Auto Complete status also goes to the normal status line (toast / Classic bottom text).
+- Pathfinder status also goes to the normal status line (toast / Classic bottom text).
 - Touch: decide by UserInputService.PreferredInput == Touch (problem 4). Cancel on a phone:
   two taps while planning AND while following (today only while planning), with a "Sure?"
   question.
@@ -199,7 +199,7 @@ touched-part events), planned one stage at a time, so the scan box stays small (
 
 ### 3.12 Speed hack
 
-Locked at 1x while Auto Complete runs, restored after.
+Locked at 1x while Pathfinder runs, restored after.
 
 ### 3.13 Time budget
 

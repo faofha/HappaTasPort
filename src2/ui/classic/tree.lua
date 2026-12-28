@@ -144,6 +144,7 @@ do -- (the style / tree helpers are locals of this block, as in V2)
 	-- as its text (the height given is the least: V2's look for a one-line row)
 	local function LV(name, text) return { "TextLabel", name, 35, { Position = u(0, 0, 0, 0), Size = u(1, 0, 0, 30), Text = text, TextSize = 16, TextWrapped = true, AutomaticSize = Enum.AutomaticSize.Y } } end
 	local function LI(name, text) return { "TextLabel", name, 35, { Position = u(0, 0, 0, 0), Size = u(1, 0, 0, 20), Text = text, TextSize = 12, TextWrapped = true, AutomaticSize = Enum.AutomaticSize.Y } } end
+	local function LT(name, text) return { "TextLabel", name, 35, { Position = u(0, 0, 0, 0), Size = u(1, 0, 0, 26), Text = text, TextSize = 14, FontFace = G7, TextWrapped = true, TextYAlignment = 2, AutomaticSize = Enum.AutomaticSize.Y } } end
 	local UI_TREE = {
 		{"Frame","JoinMessage",1,{Position=u(0,10,1,150),Size=u(0,280,0,75),AnchorPoint=v2(0,1)},{
 			{"TextLabel","M",2,{Position=u(0,15,0,40),Size=u(0,200,0,30),Text="M - Main Menu",TextSize=20}},
@@ -238,12 +239,13 @@ do -- (the style / tree helpers are locals of this block, as in V2)
 			{"TextButton","ModalFree",27,{Position=u(0,0,0,0),Size=u(0,1,0,1),Text="",Modal=true}},
 			UC,
 			{"Frame","Line",26,{Position=u(0,0,0,40),Size=u(0,400,0,1)}},
-			-- (3.22: seven tabs, Physics and Auto after Settings: each a seventh of the menu)
-			{"TextButton","ControlsToggle",27,{Position=u(0,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="Controls",TextSize=15}},
-			{"TextButton","SettingsToggle",28,{Position=u(1/7,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="Settings",TextSize=15}},
-			{"TextButton","PhysicsToggle",28,{Position=u(2/7,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="Physics",TextSize=15}},
-			{"TextButton","AutoToggle",28,{Position=u(3/7,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="Pathfinder",TextSize=15,TextScaled=true},{ {"UITextSizeConstraint","UITextSizeConstraint",61,{MaxTextSize=15}} }},
-			{"TextButton","SavesToggle",28,{Position=u(4/7,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="Saves",TextSize=15}},
+			-- (3.5: eight tabs, each as wide as its word needs)
+			{"TextButton","ControlsToggle",27,{Position=u(0/400,0,0,41),Size=u(56/400,0,0,30),ZIndex=3,Text="Controls",TextSize=13}},
+			{"TextButton","SettingsToggle",28,{Position=u(56/400,0,0,41),Size=u(56/400,0,0,30),ZIndex=3,Text="Settings",TextSize=13}},
+			{"TextButton","PhysicsToggle",28,{Position=u(112/400,0,0,41),Size=u(52/400,0,0,30),ZIndex=3,Text="Physics",TextSize=13}},
+			{"TextButton","AutoToggle",28,{Position=u(164/400,0,0,41),Size=u(70/400,0,0,30),ZIndex=3,Text="Pathfinder",TextSize=13,TextScaled=true},{ {"UITextSizeConstraint","UITextSizeConstraint",61,{MaxTextSize=13}} }},
+			{"TextButton","EditorToggle",28,{Position=u(234/400,0,0,41),Size=u(48/400,0,0,30),ZIndex=3,Text="Editor",TextSize=13}},
+			{"TextButton","SavesToggle",28,{Position=u(282/400,0,0,41),Size=u(44/400,0,0,30),ZIndex=3,Text="Saves",TextSize=13}},
 			{"ScrollingFrame","ControlsFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),CanvasSize=u(0,0,0,0)},{
 				HD("Instruct", "Click on any control to change the keybind.", 14),
 				{"Frame","List",31,{Position=u(0,20,0,40),Size=u(0,360,0,450)},{
@@ -267,12 +269,27 @@ do -- (the style / tree helpers are locals of this block, as in V2)
 					ST(33),
 				}}
 			}},
-			{"ScrollingFrame","AutoFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),Visible=false,CanvasSize=u(0,0,0,0)},{
-				{"TextButton","PickTarget",20,{Position=u(0,20,0,12),Size=u(0,360,0,30),Text="Pick target",TextSize=16},{ K(21), ST(48) }},
-				{"TextButton","Start",20,{Position=u(0,20,0,52),Size=u(0,360,0,30),Text="Start",TextSize=16},{ K(21), ST(48) }},
-				{"TextButton","Clear",20,{Position=u(0,20,0,92),Size=u(0,360,0,30),Text="Clear",TextSize=16},{ K(21), ST(48) }},
-				{"TextLabel","Status",30,{Position=u(0,20,0,132),Size=u(0,360,0,30),Text="",TextSize=14}}
+			-- (3.5: a card saying what it does, the three buttons side by side, Search Power's levels, the details)
+			{"ScrollingFrame","AutoFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),Visible=false,CanvasSize=u(0,0,0,330)},{
+				{"Frame","Card",42,{Position=u(0,20,0,12),Size=u(0,360,0,68)},{ UC, ST(33),
+					{"TextLabel","Doing",3,{Position=u(0,12,0,9),Size=u(1,-24,0,20),Text="",TextSize=16,TextWrapped=false,TextTruncate=1}},
+					{"TextLabel","Status",35,{Position=u(0,12,0,30),Size=u(1,-24,0,16),Text="",TextSize=13,TextWrapped=true,AutomaticSize=Enum.AutomaticSize.Y}},
+					{"Frame","Bar",45,{Position=u(0,12,0,53),Size=u(1,-24,0,5)},{ K(37), {"Frame","Fill",26,{Size=u(0,0,1,0)},{ K(37) }} }}
+				}},
+				{"TextButton","PickTarget",20,{Position=u(0,20,0,92),Size=u(0,112,0,34),Text="Pick target",TextSize=15},{ K(21), ST(48) }},
+				{"TextButton","Start",20,{Position=u(0,140,0,92),Size=u(0,140,0,34),Text="Start",TextSize=17,FontFace=G7,BackgroundTransparency=0.25},{ K(21), ST(48) }},
+				{"TextButton","Clear",20,{Position=u(0,288,0,92),Size=u(0,92,0,34),Text="Clear",TextSize=15},{ K(21), ST(48) }},
+				{"TextLabel","PowerTitle",3,{Position=u(0,22,0,140),Size=u(0,356,0,18),Text="Search Power",TextSize=14}},
+				{"Frame","Power",42,{Position=u(0,20,0,162),Size=u(0,360,0,30)},{ K(21), ST(33),
+					{"TextButton","Normal",28,{Position=u(0,3,0,3),Size=u(1/3,-4,1,-6),Text="Normal",TextSize=14},{ K(21) }},
+					{"TextButton","High",28,{Position=u(1/3,2,0,3),Size=u(1/3,-4,1,-6),Text="High",TextSize=14},{ K(21) }},
+					{"TextButton","Max",28,{Position=u(2/3,1,0,3),Size=u(1/3,-4,1,-6),Text="Max",TextSize=14},{ K(21) }}
+				}},
+				{"TextLabel","PowerHint",35,{Position=u(0,22,0,195),Size=u(0,356,0,16),Text="",TextSize=12,TextTransparency=0.25}},
+				{"Frame","Details",42,{Position=u(0,20,0,220),Size=u(0,360,0,96)},{ UC, ST(33) }}
 			}},
+			-- (3.5: filled by ui/classic/editor the first time it is opened)
+			{"ScrollingFrame","EditorFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),Visible=false,CanvasSize=u(0,0,0,0)}},
 			{"ScrollingFrame","SavesFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),Visible=false,CanvasSize=u(0,0,4,0)},{
 				{"Frame","YourSlots",42,{Position=u(0,20,0,20),Size=u(0,360,0,30)},{
 					{"UIListLayout","UIListLayout",43,{}},
@@ -285,8 +302,8 @@ do -- (the style / tree helpers are locals of this block, as in V2)
 					}}
 				}}
 			}},
-			{"TextButton","HelpToggle",28,{Position=u(5/7,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="Help",TextSize=15}},
-			{"TextButton","MoreToggle",28,{Position=u(6/7,0,0,41),Size=u(1/7,0,0,30),ZIndex=3,Text="More",TextSize=15}},
+			{"TextButton","HelpToggle",28,{Position=u(326/400,0,0,41),Size=u(37/400,0,0,30),ZIndex=3,Text="Help",TextSize=13}},
+			{"TextButton","MoreToggle",28,{Position=u(363/400,0,0,41),Size=u(37/400,0,0,30),ZIndex=3,Text="More",TextSize=13}},
 			{"ScrollingFrame","MoreFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),Visible=false,CanvasSize=u(0,0,0,0),AutomaticCanvasSize=Enum.AutomaticSize.Y},{
 				{"Frame","List",19,{Position=u(0,20,0,0),Size=u(0,360,0,0),AutomaticSize=Enum.AutomaticSize.Y},{
 					{"UIListLayout","UIListLayout",44,{}},
@@ -302,7 +319,12 @@ do -- (the style / tree helpers are locals of this block, as in V2)
 						for i, e in ipairs(UpdateLog.ENTRIES) do
 							-- (one space in, like the credits: flush left, the rounded corner cut the text)
 							kids[#kids + 1] = LV(string.format("%03d", i), " " .. e.heading)
-							for j, b in ipairs(e.bullets) do kids[#kids + 1] = LI(string.format("%03d_%03d", i, j), " " .. b) end
+							local grouped = type(e.bullets[1]) == "table" -- (its lines stand under small titles)
+							for j, b in ipairs(e.bullets) do
+								local name = string.format("%03d_%03d", i, j)
+								if type(b) == "table" then kids[#kids + 1] = LT(name, " " .. b.title)
+								else kids[#kids + 1] = LI(name, (grouped and "   • " or " ") .. b) end
+							end
 						end
 						kids[#kids + 1] = UL9
 						kids[#kids + 1] = UC -- (rounded like the credits above it)
@@ -313,11 +335,8 @@ do -- (the style / tree helpers are locals of this block, as in V2)
 					{"TextButton","1Model",20,{Position=u(0.25,0,0.5,0),Size=u(1,0,0,30),AnchorPoint=v2(0.5,0.5),Text="Unload TASpectrum",TextSize=16},{ K(21), ST(48) }}
 				}}
 			}},
-			{"ScrollingFrame","HelpFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),Visible=false,CanvasSize=u(0,0,4,0)},{
-				{"Frame","List",19,{Position=u(0,20,0,10),Size=u(0,360,1,-60)},{
-					{"UIListLayout","UIListLayout",44,{}},
-					{"Frame","Spacer",19,{Position=u(0,0,0,0),Size=u(0,0,0,100)}},
-				}}
+			{"ScrollingFrame","HelpFrame",29,{Position=u(0,0,0,71),Size=u(0,400,1,-71),Visible=false,CanvasSize=u(0,0,0,0)},{
+				{"Frame","List",19,{Position=u(0,20,0,10),Size=u(0,360,0,0)}}
 			}},
 			ST(17)
 		}}

@@ -1,5 +1,5 @@
 -- ================================================================================================
---  AUTO COMPLETE: WRAPSENSE  (TASpectrum world, 3.43): knows before any sim whether a jump or fall is straight, goes
+--  PATHFINDER: WRAPSENSE  (TASpectrum world, 3.43): knows before any sim whether a jump or fall is straight, goes
 --  round something (a wraparound) or can't be made. Rays are cast along the move's arc, cut into two straight pieces
 --  (takeoff -> the top of the jump -> landing; a fall: takeoff -> landing), at the feet and at the root, through the
 --  middle of the body and its two sides:
@@ -7,13 +7,13 @@
 --    only the landing's own side       "ledge" (rising onto it from under its edge: the plain recipes' late / back takeoffs)
 --    something else, the straight line is blocked but a takeoff and landing moved along the edges (Recipes.SIDES) is
 --      clear                           "side"
---    something else, and going round it on the shorter side is no longer than a running jump flies
+--    something else, and going round it on the shorter side (3.5: from the takeoff and to the landing nearest its corners,
+--      the body side on where shift lock may be used) is no longer than a running jump flies
 --                                      "wrap" (blocker, side: +1 / -1 along the move's left)
 --    something else, too wide to go round in one jump
 --                                      "blocked"
---  The idea (a wraparound found by casting along the jump before simulating it) is the FeinOS navigator's; this is its own
---  code, fitted to TASpectrum's floors and recipes. The pieces lie under the real arc (it bulges up), so a hit can be a
---  part the jump clears: the route still runs one plain sim before it believes a "wrap" or "blocked".
+--  The pieces lie under the real arc (it bulges up), so a hit can be a part the jump clears: the route still runs one plain
+--  sim before it believes a "wrap" or "blocked".
 --  WrapSense.check(step, body, world, reach) -> { kind, blocker?, side?, detour? (studs round the blocker's shorter side) }
 -- ================================================================================================
 local Floors = import("world/auto/floors")
@@ -82,10 +82,16 @@ local function reachOf(part, p, dir, perp)
 	return left, right, lo, hi
 end
 
--- the length of the way from p round the blocker's side (out to `out` studs across, over its length lo..hi along) to q
-local function detour(dist, out, lo, hi)
-	lo, hi = math.clamp(lo, 0, dist), math.clamp(hi, 0, dist)
-	return math.sqrt(lo * lo + out * out) + (hi - lo) + math.sqrt((dist - hi) ^ 2 + out * out)
+-- the length of the way round the blocker's side: past its two corners, `across` the line p .. q and lo .. hi along it, from
+-- the takeoff on a and to the landing on b nearest them (3.5: before, from p and to q, both in the middle: a wall as wide as
+-- the platforms looked too wide, where a player goes round it from the platform's corner)
+local function detour(a, b, p, q, across, lo, hi)
+	local d = flat(q - p)
+	local dist = d.Magnitude
+	local c1 = p + d.Unit * math.clamp(lo, 0, dist) + across
+	local c2 = p + d.Unit * math.clamp(hi, 0, dist) + across
+	return flat(c1 - Floors.nearest(a, c1, WrapSense.EDGE)).Magnitude + flat(c2 - c1).Magnitude
+		+ flat(Floors.nearest(b, c2, WrapSense.EDGE) - c2).Magnitude
 end
 
 -- (reach: the studs the move flies at most, Moves.reach / Moves.fallReach)
@@ -126,14 +132,15 @@ function WrapSense.check(step, body, world, reach)
 		end
 	end
 	-- (round it: the shorter side, out past its reach by the body's half width and a little)
-	local half = (body.box or Vector3.new(2, 2, 1)).X / 2 + 0.1
+	-- (3.5: side on (shift lock) it is 1 stud wide; a long jump's takeoff and landing are at the edges: 2 studs longer)
+	local box = body.box or Vector3.new(2, 2, 1)
+	local half = (step.noLock and box.X or box.Z) / 2 + 0.1
 	local left, right, lo, hi = reachOf(other, p, dir, perp)
-	local dist = d.Magnitude
-	local lenL = detour(dist, math.max(0, left) + half, lo, hi)
-	local lenR = detour(dist, math.max(0, right) + half, lo, hi)
+	local lenL = detour(a, b, p, q, perp * (math.max(0, left) + half), lo, hi)
+	local lenR = detour(a, b, p, q, -perp * (math.max(0, right) + half), lo, hi)
 	local side, len = 1, lenL
 	if lenR < lenL then side, len = -1, lenR end
-	if len <= (reach or math.huge) + WrapSense.SLACK then
+	if len <= (reach or math.huge) + WrapSense.SLACK + (step.long and 2 * WrapSense.EDGE or 0) then
 		return { kind = "wrap", blocker = other, side = side, detour = len }
 	end
 	return { kind = "blocked", blocker = other, detour = len }

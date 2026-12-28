@@ -1,4 +1,4 @@
-# Auto Complete (normal mode): design
+# Pathfinder (normal mode): design
 
 Date: 2026-12-14. Status: for dzr's review (builder check done; dzr answered its two questions).
 
@@ -42,7 +42,7 @@ nor slow, the easiest safe route. Two later modes reuse its pieces:
 - Robotic motion in normal mode: camera snapping, instant 180-degree turns, techniques where walking works.
 - Guessing danger from part names / colours and treating that as fact.
 - Breaking anything that works today: Create / Test / Idle, the trajectory line, saving, the Physics tab, both
-  interfaces. Auto Complete off = TASpectrum behaves exactly as now.
+  interfaces. Pathfinder off = TASpectrum behaves exactly as now.
 - Mentioning or crediting any outside script in code, help, README, update log or PRs (dzr: the feature is only
   inspired by one; no code is copied).
 
@@ -99,7 +99,7 @@ nor slow, the easiest safe route. Two later modes reuse its pieces:
 
 ### Using it
 
-- A new **Auto Complete** section (both interfaces, built like the Physics tab rows): a **Pick target** button, a
+- A new **Pathfinder** section (both interfaces, built like the Physics tab rows): a **Pick target** button, a
   **Start** / **Stop** button, a status line ("Planning...", "Testing parts 3/12", "Following route", "Rerouting
   (attempt 4)", "Stuck: no way found"), and later the mode choice (only "Normal" now).
 - Pick target: the next click in the world (a raycast from the mouse, TASpectrum's own windows ignored) sets the
@@ -216,7 +216,7 @@ Each recipe is a timed key-and-camera script. Recipes need the trajectory sim to
 
 ## Speed hack (my call)
 
-Auto Complete always runs at 1x: while it runs, Speed Hack / Frame Step are off in Create even when the settings have
+Pathfinder always runs at 1x: while it runs, Speed Hack / Frame Step are off in Create even when the settings have
 them on (keeps key timing, drift checks and rewinds simple). They come back when it stops.
 
 ## Changes after dzr tested 3.22 (2026-12-14)
@@ -265,5 +265,5 @@ step before it is tested)
 - The floor-map data structure, the search's heuristic and caps, slice sizes, the exact pace numbers.
 - How the dummy is built and hidden (a stripped clone of the character's limbs + a Humanoid, anchored far away or
   under the camera), and the touch function's fallback when the executor has none.
-- Where the Auto Complete section sits in each interface, and its key binds (none by default).
+- Where the Pathfinder section sits in each interface, and its key binds (none by default).
 - Live checks in the EToH kit test place once the Real MCP is connected (dzr's rule: say "headless only" until then).

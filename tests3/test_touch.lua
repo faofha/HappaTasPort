@@ -183,6 +183,9 @@ do
 	eq(ui.classic.byPath["MainMenu.MoreFrame.List.ToggleMicroProfiler"].Visible, false, "no Toggle MicroProfiler button in More")
 	eq(E.profiler, nil, "the MicroProfiler never starts")
 	for _, r in ipairs(ui.classic.helpRows) do check(r.id ~= "profiler", "no MicroProfiler help topic") end
+	local phoneHelp = false
+	for _, r in ipairs(ui.classic.helpRows) do if r.id == "phone" then phoneHelp = true end end
+	check(phoneHelp, "a help topic about the buttons on a phone")
 	check(#ui.classic.helpRows > 5, "(the other help topics are there)")
 	E.settings:set("showMicroProfiler", 1) -- (a Settings file from a PC with it on)
 	M.steps(3)
@@ -209,7 +212,7 @@ E2.settings:set("interface", "HappaTAS")
 M.steps(2)
 check(ui.classic.byPath["MainMenu.SettingsFrame.List"]:FindFirstChild("interface") ~= nil, "the Interface row is there")
 for _, key in ipairs({ "showNohBoard", "nohboardLayout", "nohboardStyle", "nohboardMove", "nohboardCursor", "invisibleMouseSpeed", "showMicroProfiler", "microProfilerScale" }) do
-	check(ui.classic.byPath["MainMenu.SettingsFrame.List"]:FindFirstChild(key) ~= nil, "a keyboard: the " .. key .. " row is there")
+	check(ui.classic.byPath["MainMenu.SettingsFrame.List"]:FindFirstChild(key, true) ~= nil, "a keyboard: the " .. key .. " row is there")
 end
 check(ui.classic.byPath["MainMenu.ControlsFrame.List"]:FindFirstChild("microProfiler") ~= nil, "a keyboard: the MicroProfiler key")
 eq(ui.classic.byPath["MainMenu.MoreFrame.List.ToggleMicroProfiler"].Visible, true, "a keyboard: Toggle MicroProfiler")

@@ -5,7 +5,8 @@
 --  status chip, minimise), capital tabs (CONTROLS, SETTINGS, HELP, MORE) over scrolling pages, a corner grip.
 --  Drag it by the title bar; minimise folds it to the title bar (the panels close with it). Its rect, tab, the
 --  Library panel and the fold are saved in the settings file's ui.compact. Kept on screen at load and when the
---  screen changes. It lives in the root's layer with the New interface's bar, toasts and Merge window, which
+--  screen changes. Each side panel's content (ui/compact/library, inspector) is built the first time it opens and is
+--  told setOpen(on); the small Inspector shows while the menu is closed. It lives in the root's layer with the New interface's bar, toasts and Merge window, which
 --  it shares; only one interface is live (ui/app).
 -- ================================================================================================
 local W = import("ui/write")
@@ -13,15 +14,15 @@ local K = import("ui/kit/base")
 local Search = import("ui/compact/search")
 local CK = import("ui/compact/kit")
 local CONFIG = import("config")
-local Host = import("ui/compact/host")
 local Controls = import("ui/compact/controls")
 local TSettings = import("ui/compact/settings")
 local TKeys = import("ui/compact/keys")
 local THelp = import("ui/compact/help")
 local TMore = import("ui/compact/more")
 local TAuto = import("ui/compact/auto")
-local LibraryWin = import("ui/win/library")
-local InspectorWin = import("ui/win/inspector")
+local TEditor = import("ui/compact/editor")
+local TLibrary = import("ui/compact/library")
+local TInspector = import("ui/compact/inspector")
 
 local Compact = {}
 Compact.__index = Compact
@@ -29,15 +30,15 @@ Compact.__index = Compact
 Compact.W, Compact.H, Compact.MIN_W, Compact.MIN_H = 700, 500, 560, 400
 Compact.TITLE_H = 28
 Compact.SEARCH_W, Compact.SEARCH_MIN, Compact.STATUS_W, Compact.STATUS_MIN = 160, 90, 118, 70
--- (the Library's narrow layout needs ~320; 260 is the Inspector's own minimum)
-Compact.LIB_W, Compact.INS_W, Compact.GAP = 320, 260, 8
-Compact.TABS = { "controls", "settings", "physics", "auto", "help", "more" }
+Compact.LIB_W, Compact.INS_W, Compact.GAP = 320, 270, 8
+Compact.TABS = { "controls", "settings", "physics", "auto", "editor", "help", "more" }
+Compact.TAB_W = { controls = 78, settings = 76, physics = 72, auto = 90, editor = 66, help = 56, more = 56 }
 Compact.LABELS = { auto = "pathfinder" } -- (3.42: the AUTO tab reads PATHFINDER; its id stays "auto", saved in settings)
 local Z = 20 -- (pointer z: under every New window, so the shared Merge window is above it)
 
 function Compact.new(ui)
 	local self = setmetatable({ ui = ui, E = ui.E, live = false, folded = false, tab = "controls", rects = {}, offs = {},
-		pieces = {}, pages = {}, tabs = {}, panels = {}, hosted = {} }, Compact)
+		pieces = {}, pages = {}, tabs = {}, panels = {} }, Compact)
 	local th = ui.theme
 	self.ctx = { E = ui.E, ui = ui, theme = th, tween = ui.tween, typing = ui.E.typing,
 		-- (controls sit above the window's own rects: the title bar's drag, the grip)
@@ -56,11 +57,11 @@ function Compact.new(ui)
 	-- (SETTINGS: its own page in Tasability's style, V3.1)
 	self.settingsPage = TSettings.build(self)
 	self.pieces[#self.pieces + 1] = self.settingsPage
-	-- (PHYSICS: the same page with only the Physics rows, V3.16)
-	self.physicsPage = TSettings.build(self, { page = self.pages.physics, sections = { "Physics" }, live = true,
-		shown = function(def) return def.physics == true and not def.switchFor end })
+	-- (PHYSICS: the same page with only the Physics rows, V3.16, and the glide's, 3.5)
+	self.physicsPage = TSettings.build(self, { page = self.pages.physics, sections = { "Physics", "Glide" }, live = true,
+		shown = function(def) return def.section == "Glide" or (def.physics == true and not def.switchFor) end })
 	self.pieces[#self.pieces + 1] = self.physicsPage
-	-- (AUTO: Auto Complete's buttons and status, 3.22)
+	-- (AUTO: Pathfinder's buttons and status, 3.22)
 	self.autoPage = TAuto.build(self)
 	self.pieces[#self.pieces + 1] = self.autoPage
 	-- (KEYS: its own key boxes, V3.1)
@@ -71,19 +72,23 @@ function Compact.new(ui)
 	self.pieces[#self.pieces + 1] = self.helpPage
 	self.morePage = TMore.build(self)
 	self.pieces[#self.pieces + 1] = self.morePage
-	self:buildPanel("library", "LIBRARY", Compact.LIB_W, -1)
-	self:buildPanel("inspector", "INSPECTOR", Compact.INS_W, 1)
+	self:buildPanel("library", "LIBRARY", Compact.LIB_W, -1, TLibrary.build)
+	self:buildPanel("inspector", "INSPECTOR", Compact.INS_W, 1, TInspector.build)
+	self.closedInspector = TInspector.closed(self)
+	self.pieces[#self.pieces + 1] = self.closedInspector
 	self.offs[#self.offs + 1] = th:changed(function() self:paint() end)
 	-- (the CONTROLS values stop while the Menu key hides Tasability: nothing to show them on)
 	self.offs[#self.offs + 1] = ui.E.bus:on("uiShown", function() self:followControls() end)
 	self.offs[#self.offs + 1] = ui.wm:screenChanged(function() self:place(self.x, self.y, self.w, self.h) end)
-	-- (a merge started from the Library panel: the panel closes, as the Library window does)
+	-- (a merge started from the Library panel: the panel closes, you play during it)
 	self.offs[#self.offs + 1] = ui.wm:changed(function(id, open)
 		if id == "merge" and open and self.panels.library.open then self:setPanel("library", false) end
 	end)
 	self.search.onInput = function(t)
-		if self.tab ~= "settings" then self:showTab("settings") end
-		self.settingsPage:filter(t or "")
+		-- (SETTINGS shows what matches; a word only PHYSICS has shows PHYSICS, 3.5)
+		local n, phys = self.settingsPage:filter(t or ""), self.physicsPage:filter(t or "")
+		local want = (n == 0 and phys > 0) and "physics" or "settings"
+		if self.tab ~= want then self:showTab(want) end
 	end
 	self:paint()
 	self:load()
@@ -92,14 +97,29 @@ end
 
 -- ------------------------------------------------------------------------------------------------ pointer
 -- a pointer context whose rects are cut to frame (a scrolling page: a row scrolled out of view takes no click,
--- final review)
-function Compact:clippedCtx(frame)
-	local base = self.ctx
+-- final review); base: the context it is made from (a side panel's)
+function Compact:clippedCtx(frame, base)
+	base = base or self.ctx
 	local c = {}
 	for k, v in pairs(base) do c[k] = v end
 	c.pointer = {
 		add = function(r, z)
 			r.clip = r.clip or frame
+			return base.pointer.add(r, z)
+		end,
+		remove = base.pointer.remove,
+	}
+	return c
+end
+
+-- a pointer context for a side panel: outside the window, its rects belong to the panel's own frame
+function Compact:groupedCtx(gui)
+	local base = self.ctx
+	local c = {}
+	for k, v in pairs(base) do c[k] = v end
+	c.pointer = {
+		add = function(r, z)
+			r.group = r.group or gui
 			return base.pointer.add(r, z)
 		end,
 		remove = base.pointer.remove,
@@ -182,11 +202,13 @@ function Compact:buildBody()
 	inline.ZIndex = 1
 	self.inline = inline
 	self.inlineStroke = CK.border(inline)
-	for i, id in ipairs(Compact.TABS) do
+	local x = 7
+	for _, id in ipairs(Compact.TABS) do
 		local t = CK.tab(ctx, inline, Compact.LABELS[id] or id, function() self:showTab(id) end)
-		-- (3.22: six tabs, 86 apart and 82 wide, fit the narrowest window)
-		t.gui.Position = UDim2.new(0, 7 + (i - 1) * 86, 0, 7)
-		t.gui.Size = UDim2.new(0, 82, 0, 22)
+		-- (3.5: seven tabs, each as wide as its word needs, fit the narrowest window)
+		t.gui.Position = UDim2.new(0, x, 0, 7)
+		t.gui.Size = UDim2.new(0, Compact.TAB_W[id], 0, 22)
+		x = x + Compact.TAB_W[id] + 4
 		t.gui.ZIndex = 2
 		self.tabs[id] = t
 		self.pieces[#self.pieces + 1] = t
@@ -199,7 +221,7 @@ function Compact:buildBody()
 	self.content = content
 	self.contentStroke = CK.border(content)
 	for _, id in ipairs(Compact.TABS) do
-		-- (CONTROLS scrolls itself; a hosted window's page is a plain frame: the window scrolls its own list)
+		-- (CONTROLS scrolls itself; another page is a plain frame with a list of its own)
 		local page = Instance.new(id == "controls" and "ScrollingFrame" or "Frame")
 		page.Name = "Page_" .. id
 		page.BackgroundTransparency = 1
@@ -251,8 +273,9 @@ function Compact:buildBody()
 		onRelease = function() if start then start = nil; self:save() end end }, 6)
 end
 
--- a side panel docked to the window's left (side -1) or right (side 1): { gui, body, open }
-function Compact:buildPanel(id, title, width, side)
+-- a side panel docked to the window's left (side -1) or right (side 1): { gui, body, open, obj = its content, made
+-- by build(self, panel) when it first shows }
+function Compact:buildPanel(id, title, width, side, build)
 	local gui = K.frame("Panel_" .. id, self.gui, Color3.new(0, 0, 0))
 	gui.Size = UDim2.new(0, width, 1, 0)
 	gui.Position = side < 0 and UDim2.new(0, -width - Compact.GAP, 0, 0) or UDim2.new(1, Compact.GAP, 0, 0)
@@ -275,7 +298,7 @@ function Compact:buildPanel(id, title, width, side)
 	body.Size = UDim2.new(1, -8, 1, -32)
 	body.ClipsDescendants = true
 	local p = { id = id, gui = gui, body = body, open = false, width = width, side = side, stroke = stroke, line = line,
-		bar = bar, name = name }
+		bar = bar, name = name, build = build }
 	self.panels[id] = p
 	-- (a panel is outside the window: its rects are grouped with the panel, or the pointer cuts them away)
 	self:addRect({ gui = gui, group = gui }, 0)
@@ -374,49 +397,37 @@ end
 function Compact:setLive(on)
 	self.live = on == true
 	self:applyVisible()
-	self:syncHosted()
+	self:syncPanels()
 	self:followControls()
 end
 
 -- the CONTROLS page's handler runs while Tasability is live and shown
 function Compact:followControls()
 	if self.controls then self.controls:follow(self.live and self.ui.shown ~= false) end
+	self:syncEditor()
 end
 
--- ------------------------------------------------------------------------------------------------ hosting
--- what each hosted window is built from and where it goes
-function Compact:hostSpec(id)
-	if id == "library" then return LibraryWin.build, self.panels.library.body, { narrow = true, group = self.panels.library.gui } end
-	if id == "inspector" then return InspectorWin.build, self.panels.inspector.body, { group = self.panels.inspector.gui } end
-	return nil
-end
-
--- the hosted window id (built the first time it is needed)
-function Compact:host(id)
-	local h = self.hosted[id]
-	if h then return h end
-	local build, parent, opts = self:hostSpec(id)
-	if not (build and parent) then return nil end
-	h = Host.new(self, id, build, parent, opts)
-	self.hosted[id] = h
-	if self.E.typing and h.frame then self.E.typing:watch(h.frame) end
-	return h
-end
-
--- each hosted window open while it shows (its per-frame work and refreshes follow win.open)
-function Compact:syncHosted()
-	local shown = self.live and not self.folded
-	for _, id in ipairs(Compact.TABS) do
-		if self.hosted[id] or (shown and self.tab == id) then
-			local h = self:host(id)
-			if h then h:setOpen(shown and self.tab == id) end
-		end
+-- (3.5) the EDITOR page works only while it is on screen, and is made the first time it is
+function Compact:syncEditor()
+	local on = self.tab == "editor" and self.live and self.ui.shown ~= false and not self.folded and not self.dead
+	if on and not self.editorPage then
+		self.editorPage = TEditor.build(self)
+		self.pieces[#self.pieces + 1] = self.editorPage
 	end
-	for id, p in pairs(self.panels) do
-		if self.hosted[id] or (shown and p.open) then
-			local h = self:host(id)
-			if h then h:setOpen(shown and p.open) end
+	if self.editorPage then self.editorPage:setOpen(on) end
+end
+
+-- each side panel's content open while it shows (its per-frame work and its list follow that)
+function Compact:syncPanels()
+	local shown = self.live and not self.folded
+	for _, p in pairs(self.panels) do
+		local on = shown and p.open
+		if on and not p.obj then
+			local ok, obj = pcall(p.build, self, p)
+			if ok then p.obj = obj else self.E.errs:report("compact " .. p.id, obj) end
+			if ok and self.E.typing then self.E.typing:watch(p.body) end
 		end
+		if p.obj then p.obj:setOpen(on) end
 	end
 end
 
@@ -431,8 +442,7 @@ function Compact:showTab(id)
 	for name, page in pairs(self.pages) do W.set(page, "Visible", name == id) end
 	for name, t in pairs(self.tabs) do t:setActive(name == id) end
 	if id == "help" and self.helpPage then self.helpPage:refresh() end
-	self:syncHosted()
-	if self.onTab then self.onTab(id) end
+	self:syncEditor()
 	self:save()
 end
 
@@ -443,8 +453,7 @@ function Compact:setPanel(id, on)
 	if p.open and self.folded then self:setFolded(false) end
 	if self.x then self:place(self.x, self.y, self.w, self.h) end
 	self:applyVisible()
-	self:syncHosted()
-	if self.onPanel then self.onPanel(id, p.open) end
+	self:syncPanels()
 	if id == "library" then self:save() end
 end
 
@@ -452,7 +461,9 @@ function Compact:setFolded(on)
 	self.folded = on == true
 	self:place(self.x, self.y, self.w, self.h)
 	self:applyVisible()
-	self:syncHosted()
+	self:syncPanels()
+	self:syncEditor()
+	self.closedInspector:refresh()
 	self.ui:updateModal()
 	self:save()
 end
@@ -491,6 +502,7 @@ function Compact:destroy()
 	if self.dead then return end
 	self.dead = true
 	for _, off in ipairs(self.offs) do pcall(off) end
+	for _, p in pairs(self.panels) do if p.obj then pcall(function() p.obj:destroy() end) end end
 	for _, pc in ipairs(self.pieces) do pcall(function() pc:destroy() end) end
 	for _, r in ipairs(self.rects) do self.ui.pointer:remove(r) end
 	self.rects = {}
