@@ -37,7 +37,10 @@ eq(aw:creditsText(), table.concat(CREDITS, "\n"), "the credits, word for word")
 local log = aw.logAll()
 local UL = __T3("ui/updatelog").ENTRIES
 check(log:find(UL[1].heading, 1, true) == 1, "the log starts with the newest version")
-for _, item in ipairs(UL[1].bullets) do check(log:find(item, 1, true) ~= nil, "log: " .. item) end
+for _, b in ipairs(UL[1].bullets) do
+	local item = type(b) == "table" and b.title or b
+	check(log:find(item, 1, true) ~= nil, "log: " .. item)
+end
 for _, sec in ipairs({ aw.credits, aw.log }) do
 	check(sec.gui:FindFirstChildOfClass("UICorner") == nil, sec.title.Text .. ": a square Tasability section")
 end

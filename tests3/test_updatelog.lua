@@ -26,8 +26,21 @@ for _, e in ipairs(UpdateLog.ENTRIES) do
 	check(#e.bullets >= 1, e.heading .. ": has lines")
 end
 eq(table.concat(got, ","), table.concat(want, ","), "V3.5, then V3.44 down to V3.13 (no V3.45)")
-check(UpdateLog.ENTRIES[1].bullets[1]:find("Pathfinder is fully released", 1, true) == 1, "V3.5: Pathfinder is fully released")
-check(#UpdateLog.ENTRIES[1].bullets >= 10, "a big one")
+do -- V3.5: short lines under small titles
+	local titles, long, repeated = {}, {}, 0
+	for _, b in ipairs(UpdateLog.ENTRIES[1].bullets) do
+		if type(b) == "table" then titles[#titles + 1] = b.title
+		else
+			if #b > 48 then long[#long + 1] = b end
+			if b:find("^Pathfinder:") then repeated = repeated + 1 end
+		end
+	end
+	eq(table.concat(titles, ", "), "Pathfinder, TAS editor (new), Trajectory, Interface, Files and speed", "V3.5: its parts")
+	eq(#long, 0, "each line fits on one row (" .. table.concat(long, " | ") .. ")")
+	eq(repeated, 0, "no line says its title again")
+	check(UpdateLog.ENTRIES[1].bullets[2]:find("Fully released", 1, true) == 1, "Pathfinder is fully released")
+	check(#UpdateLog.ENTRIES[1].bullets >= 10, "a big one")
+end
 local text = UpdateLog.text()
 eq(text:find("Copy report", 1, true), nil, "no Copy report")
 eq(text:find("Auto Complete", 1, true), nil, "it's called Pathfinder everywhere")
@@ -68,7 +81,9 @@ local rows = {}
 for _, ch in ipairs(log:GetChildren()) do if ch:IsA("TextLabel") then rows[#rows + 1] = ch end end
 eq(#rows, lines, "every line")
 eq(rows[1] and rows[1].Text, " V3.5", "it reads V3.5 (one space in)")
-eq(rows[2] and rows[2].Text, " " .. UpdateLog.ENTRIES[1].bullets[1], "then its first line")
+eq(rows[2] and rows[2].Text, " Pathfinder", "then its first title")
+eq(rows[3] and rows[3].Text, "   • " .. UpdateLog.ENTRIES[1].bullets[2], "and that one's first line")
+check(rows[2] ~= nil and rows[3] ~= nil and rows[2].TextSize > rows[3].TextSize and rows[1].TextSize > rows[2].TextSize, "version, title, line: smaller each")
 local join
 for _, d in ipairs(c.gui:GetDescendants()) do if d:IsA("TextLabel") and d.Name == "Title" and d.Text:find("Loaded", 1, true) then join = d end end
 check(join == nil or join.Text == "TASpectrum V3.5 Loaded", "the join message")

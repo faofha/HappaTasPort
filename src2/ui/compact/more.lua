@@ -19,7 +19,7 @@ local CONFIG = import("config")
 local TMore = {}
 TMore.__index = TMore
 
-local TITLE, PAD, BTN, ROW, LINE_GAP, ENTRY_GAP = 22, 6, 22, 18, 2, 8
+local TITLE, PAD, BTN, ROW, LINE_GAP, ENTRY_GAP, TITLE_GAP = 22, 6, 22, 18, 2, 8, 5
 
 local function plainSection(cp, parent, title)
 	local sec = CK.section(cp.ctx, parent, title)
@@ -125,12 +125,13 @@ function TMore.build(cp)
 		self.logLabels[n] = { gui = h, kind = "heading", text = e.heading }
 		for _, b in ipairs(e.bullets) do
 			n = n + 1
+			local title = type(b) == "table" and b.title or nil
 			local l = K.text("TextLabel", string.format("Line%04d", n), page)
-			l.Text = "• " .. b
+			l.Text = title or "• " .. b
 			l.TextXAlignment = Enum.TextXAlignment.Left
 			l.TextYAlignment = Enum.TextYAlignment.Top
 			l.TextWrapped = true
-			self.logLabels[n] = { gui = l, kind = "line", text = b }
+			self.logLabels[n] = { gui = l, kind = title and "title" or "line", text = title or b }
 		end
 	end
 	-- (each line as tall as its wrapped text; TextBounds catches up a frame or two after a new width or size)
@@ -143,7 +144,7 @@ function TMore.build(cp)
 		if done.w == w and done.n >= 2 then return end
 		local y2 = 0
 		for i, it in ipairs(self.logLabels) do
-			if it.kind == "heading" and i > 1 then y2 = y2 + ENTRY_GAP end
+			if it.kind == "heading" and i > 1 then y2 = y2 + ENTRY_GAP elseif it.kind == "title" then y2 = y2 + TITLE_GAP end
 			local g = it.gui
 			W.set(g, "Size", UDim2.new(1, -8, 0, 1000))
 			local hgt = math.max(it.kind == "heading" and 16 or 14, math.ceil(g.TextBounds.Y))
@@ -183,7 +184,7 @@ function TMore:paint()
 		txt(r.role, 11, th.c.text2)
 	end
 	for _, it in ipairs(self.logLabels) do
-		if it.kind == "heading" then txt(it.gui, 11, th.c.accent, true) else txt(it.gui, 11, th.c.text) end
+		if it.kind == "heading" then txt(it.gui, 11, th.c.accent, true) elseif it.kind == "title" then txt(it.gui, 11, th.c.text, true) else txt(it.gui, 11, th.c.text) end
 		W.set(it.gui, "LineHeight", 1.1)
 	end
 	W.set(self.page, "ScrollBarImageColor3", th.c.accent)

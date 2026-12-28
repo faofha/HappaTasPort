@@ -144,6 +144,7 @@ do -- (the style / tree helpers are locals of this block, as in V2)
 	-- as its text (the height given is the least: V2's look for a one-line row)
 	local function LV(name, text) return { "TextLabel", name, 35, { Position = u(0, 0, 0, 0), Size = u(1, 0, 0, 30), Text = text, TextSize = 16, TextWrapped = true, AutomaticSize = Enum.AutomaticSize.Y } } end
 	local function LI(name, text) return { "TextLabel", name, 35, { Position = u(0, 0, 0, 0), Size = u(1, 0, 0, 20), Text = text, TextSize = 12, TextWrapped = true, AutomaticSize = Enum.AutomaticSize.Y } } end
+	local function LT(name, text) return { "TextLabel", name, 35, { Position = u(0, 0, 0, 0), Size = u(1, 0, 0, 26), Text = text, TextSize = 14, FontFace = G7, TextWrapped = true, TextYAlignment = 2, AutomaticSize = Enum.AutomaticSize.Y } } end
 	local UI_TREE = {
 		{"Frame","JoinMessage",1,{Position=u(0,10,1,150),Size=u(0,280,0,75),AnchorPoint=v2(0,1)},{
 			{"TextLabel","M",2,{Position=u(0,15,0,40),Size=u(0,200,0,30),Text="M - Main Menu",TextSize=20}},
@@ -318,7 +319,12 @@ do -- (the style / tree helpers are locals of this block, as in V2)
 						for i, e in ipairs(UpdateLog.ENTRIES) do
 							-- (one space in, like the credits: flush left, the rounded corner cut the text)
 							kids[#kids + 1] = LV(string.format("%03d", i), " " .. e.heading)
-							for j, b in ipairs(e.bullets) do kids[#kids + 1] = LI(string.format("%03d_%03d", i, j), " " .. b) end
+							local grouped = type(e.bullets[1]) == "table" -- (its lines stand under small titles)
+							for j, b in ipairs(e.bullets) do
+								local name = string.format("%03d_%03d", i, j)
+								if type(b) == "table" then kids[#kids + 1] = LT(name, " " .. b.title)
+								else kids[#kids + 1] = LI(name, (grouped and "   • " or " ") .. b) end
+							end
 						end
 						kids[#kids + 1] = UL9
 						kids[#kids + 1] = UC -- (rounded like the credits above it)
