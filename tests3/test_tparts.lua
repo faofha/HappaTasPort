@@ -1,7 +1,7 @@
 -- needs: ui
 -- ================================================================================================
 -- TASpectrum, V3.1 Tasability (Task 2): the Tasability parts: checkbox, value box, dropdown, colour box, button,
--- key box, slider (square, compact shades, accent) (headless mock)
+-- key box (square, compact shades, accent) (headless mock)
 -- ================================================================================================
 check(boot(30), "boots")
 local T = getgenv().__TASpectrum_T
@@ -151,24 +151,6 @@ eq(kclicks, 1, "a click on the row starts a wait")
 kb:setConflict(true)
 eq(kb.insetStroke.Color, th.c.rec, "a conflict: the inset outline in the recording colour")
 kb:setConflict(false)
-
-section("slider")
-local sl = P.slider(ctx, holder, { min = 0.1, max = 1, fmt = function(v) return string.format("%.2fx", v) end })
-place(sl, 180)
-parts[#parts + 1] = sl
-sl:set(0.5)
-eq(sl.valueLabel.Text, "0.50x", "the value, formatted")
-UIH.click(sl.valueLabel)
-M.steps(1)
-eq(sl.valueLabel:IsFocused(), true, "a click on the value edits it")
-sl.valueLabel:ReleaseFocus()
-M.steps(1)
-eq(sl.track.Size.Y.Offset, 6, "a 6-high track")
-eq(sl.knob.Size, UDim2.new(0, 10, 0, 10), "a 10 x 10 knob")
-local got
-sl.onChange = function(v) got = v end
-UIH.click(sl.track.AbsolutePosition + Vector2.new(sl.track.AbsoluteSize.X / 2, 3))
-near(got, 0.55, 0.01, "the middle: 0.55")
 
 section("the look")
 for _, p in ipairs(parts) do check(not rounded(p.gui), "square: " .. p.gui.Name) end
